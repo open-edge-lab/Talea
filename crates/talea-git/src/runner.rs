@@ -1,11 +1,13 @@
 //! Unico punto da cui Talea avvia git.
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::error::GitError;
+use crate::filters::disable_repository_filters;
 use crate::locate::GitInstallation;
 use crate::process::{self, ProcessError, ProcessLimits, ProcessRequest};
 use crate::version::GitVersion;
@@ -38,8 +40,8 @@ const REPOSITORY_VARIABLES: &[&str] = &[
 
 /// Opzioni globali di ogni lettura.
 ///
-/// `core.fsmonitor` può indicare un programma da eseguire: in un repository scaricato da altri
-/// basterebbe aprirlo per avviare codice non fidato.
+/// `core.fsmonitor` può indicare un programma: in un repository ricevuto da altri basterebbe
+/// aprirlo per avviarlo.
 const READ_OPTIONS: &[&str] = &[
     "--no-pager",
     "--no-optional-locks",
@@ -48,6 +50,25 @@ const READ_OPTIONS: &[&str] = &[
     "-c",
     "color.ui=false",
 ];
+
+/// Ambiente di ogni lettura.
+const READ_VARIABLES: &[(&str, &str)] = &[
+    // I messaggi di errore vengono riconosciuti dal testo, quindi servono in inglese.
+    ("LC_ALL", "C"),
+    ("GIT_TERMINAL_PROMPT", "0"),
+    // Un clone parziale scarica da solo gli oggetti mancanti, con i programmi indicati dal
+    // repository. Una lettura non usa mai la rete: le versioni recenti di git non ci provano,
+    // le altre si fermano perché nessun protocollo è permesso.
+    ("GIT_NO_LAZY_FETCH", "1"),
+    ("GIT_ALLOW_PROTOCOL", "none"),
+];
+
+/// Impostazione che vale per un solo comando e prevale su quella del repository.
+#[derive(Debug, Clone)]
+pub(crate) struct ConfigOverride {
+    pub(crate) key: String,
+    pub(crate) value: &'static str,
+}
 
 /// Git pronto all'uso. Si può clonare liberamente: le copie condividono la stessa installazione.
 #[derive(Debug, Clone)]
@@ -79,23 +100,48 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        let arguments = READ_OPTIONS
+        self.run(directory, command, arguments, &[]).await
+    }
+
+    /// Come [`Self::read`], per i comandi che confrontano il contenuto dei file di lavoro.
+    pub async fn read_content<I>(
+        &self,
+        directory: &Path,
+        command: &'static str,
+        arguments: I,
+    ) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        let overrides = disable_repository_filters(self, directory).await?;
+        self.run(directory, command, arguments, &overrides).await
+    }
+
+    async fn run<I>(
+        &self,
+        directory: &Path,
+        command: &'static str,
+        arguments: I,
+        overrides: &[ConfigOverride],
+    ) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        let options = READ_OPTIONS
             .iter()
-            .map(OsString::from)
-            .chain([OsString::from(command)])
-            .chain(arguments.into_iter().map(Into::into))
-            .collect();
+            .copied()
+            .chain([command])
+            .map(OsString::from);
         let started = Instant::now();
         let output = process::run(ProcessRequest {
             program: self.installation.executable(),
-            arguments,
+            arguments: options
+                .chain(arguments.into_iter().map(Into::into))
+                .collect(),
             directory: Some(directory),
-            set_variables: vec![
-                ("PATH", self.installation.path().to_owned()),
-                // I messaggi di errore vengono riconosciuti dal testo, quindi servono in inglese.
-                ("LC_ALL", "C".into()),
-                ("GIT_TERMINAL_PROMPT", "0".into()),
-            ],
+            set_variables: self.variables(overrides),
             removed_variables: REPOSITORY_VARIABLES,
             limits: READ_LIMITS,
         })
@@ -122,5 +168,34 @@ impl Git {
                 stderr: output.stderr,
             })
         }
+    }
+
+    /// Le impostazioni passano dall'ambiente e non da `-c nome=valore`: con un `=` nel nome la
+    /// seconda forma verrebbe letta in un altro modo.
+    fn variables(&self, overrides: &[ConfigOverride]) -> Vec<(Cow<'static, str>, OsString)> {
+        let settings = overrides.iter().enumerate().flat_map(|(index, setting)| {
+            [
+                (
+                    format!("GIT_CONFIG_KEY_{index}").into(),
+                    OsString::from(&setting.key),
+                ),
+                (
+                    format!("GIT_CONFIG_VALUE_{index}").into(),
+                    OsString::from(setting.value),
+                ),
+            ]
+        });
+        READ_VARIABLES
+            .iter()
+            .map(|(name, value)| (Cow::from(*name), OsString::from(value)))
+            .chain([
+                ("PATH".into(), self.installation.path().to_owned()),
+                (
+                    "GIT_CONFIG_COUNT".into(),
+                    overrides.len().to_string().into(),
+                ),
+            ])
+            .chain(settings)
+            .collect()
     }
 }

@@ -2,6 +2,7 @@
 
 mod discover;
 mod error;
+mod filters;
 mod locate;
 mod process;
 mod runner;

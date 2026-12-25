@@ -8,6 +8,8 @@ use directories::ProjectDirs;
 use talea_core::product;
 use thiserror::Error;
 
+use crate::private_folder;
+
 #[derive(Debug, Error)]
 pub enum FoldersError {
     #[error("the user has no home folder")]
@@ -23,18 +25,15 @@ pub struct AppFolders {
 }
 
 impl AppFolders {
-    /// Usa la cartella indicata, se c'è, altrimenti quella prevista dal sistema operativo.
+    /// Prepara le cartelle nel posto scelto dall'utente, se c'è, o in quello del sistema.
     pub fn prepare(home: Option<OsString>) -> Result<Self, FoldersError> {
         let data = match home {
-            Some(home) => PathBuf::from(home),
-            None => ProjectDirs::from("", "", product::NAME)
-                .ok_or(FoldersError::NoHome)?
-                .data_local_dir()
-                .to_owned(),
+            Some(home) => create_reserved(&home)?,
+            None => system_data_folder()?,
         };
         let folders = Self { data };
         for folder in [folders.logs(), folders.certificate(), folders.login_codes()] {
-            create_private(&folder).map_err(|source| FoldersError::Create { folder, source })?;
+            create(&folder, |folder| std::fs::create_dir_all(folder))?;
         }
         Ok(folders)
     }
@@ -54,21 +53,27 @@ impl AppFolders {
     }
 }
 
-/// Su Windows la cartella dei dati locali è già riservata all'utente dal sistema.
-#[cfg(windows)]
-fn create_private(folder: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(folder)
+/// Sottocartella riservata, così i permessi del posto scelto dall'utente restano come sono.
+fn create_reserved(home: &OsString) -> Result<PathBuf, FoldersError> {
+    let folder = PathBuf::from(home).join(product::COMMAND);
+    create(&folder, private_folder::create)?;
+    Ok(folder)
 }
 
-#[cfg(unix)]
-fn create_private(folder: &Path) -> io::Result<()> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)?;
-    // `mode` vale solo per le cartelle appena create: qui si correggono quelle già esistenti.
-    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+fn system_data_folder() -> Result<PathBuf, FoldersError> {
+    let project = ProjectDirs::from("", "", product::NAME).ok_or(FoldersError::NoHome)?;
+    let folder = project.data_local_dir().to_owned();
+    // Su Windows la cartella dei dati locali è già riservata all'utente.
+    #[cfg(unix)]
+    create(&folder, private_folder::create)?;
+    Ok(folder)
+}
+
+fn create(folder: &Path, with: impl FnOnce(&Path) -> io::Result<()>) -> Result<(), FoldersError> {
+    with(folder).map_err(|source| FoldersError::Create {
+        folder: folder.to_owned(),
+        source,
+    })
 }
 
 #[cfg(test)]

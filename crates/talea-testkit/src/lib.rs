@@ -28,7 +28,8 @@ impl TestRepository {
         let work_tree = folder.path().join(name);
         fs::create_dir(&work_tree).expect("work tree folder");
         let repository = Self { folder, work_tree };
-        repository.git(&["init", "--quiet", "--initial-branch=main"]);
+        // Senza gli hook di esempio, che git copierebbe uno per uno a ogni test.
+        repository.git(&["init", "--quiet", "--initial-branch=main", "--template="]);
         repository
     }
 
@@ -56,11 +57,10 @@ impl TestRepository {
         fs::write(file, content).expect("test file");
     }
 
-    /// Registra tutte le modifiche e restituisce l'identificatore del commit.
-    pub fn commit(&self, message: &str) -> String {
+    /// Registra tutte le modifiche, comprese quelle ai file nuovi.
+    pub fn commit(&self, message: &str) {
         self.git(&["add", "--all"]);
         self.git(&["commit", "--quiet", "--message", message]);
-        self.git(&["rev-parse", "HEAD"])
     }
 
     /// Esegue git e ne restituisce l'output senza spazi finali.

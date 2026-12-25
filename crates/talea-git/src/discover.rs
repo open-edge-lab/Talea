@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use talea_core::{Repository, RepositoryLayout};
+use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
 use crate::runner::Git;
@@ -10,7 +10,10 @@ use crate::runner::Git;
 const COMMAND: &str = "rev-parse";
 
 /// Trova il repository che contiene `directory`, anche partendo da una sua sottocartella.
-pub async fn discover_repository(git: &Git, directory: &Path) -> Result<Repository, GitError> {
+pub async fn discover_repository(
+    git: &Git,
+    directory: &Path,
+) -> Result<RepositoryLayout, GitError> {
     let output = rev_parse(
         git,
         directory,
@@ -31,7 +34,7 @@ pub async fn discover_repository(git: &Git, directory: &Path) -> Result<Reposito
         },
         _ => return Err(unexpected(&output)),
     };
-    Ok(Repository::new(layout))
+    Ok(layout)
 }
 
 async fn find_work_tree(git: &Git, directory: &Path) -> Result<PathBuf, GitError> {

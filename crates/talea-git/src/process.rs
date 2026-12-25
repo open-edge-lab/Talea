@@ -2,6 +2,7 @@
 //!
 //! Se il chiamante abbandona l'attesa, il processo e i suoi figli vengono chiusi.
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::io;
 use std::path::Path;
@@ -25,7 +26,7 @@ pub(crate) struct ProcessRequest<'a> {
     pub(crate) program: &'a Path,
     pub(crate) arguments: Vec<OsString>,
     pub(crate) directory: Option<&'a Path>,
-    pub(crate) set_variables: Vec<(&'static str, OsString)>,
+    pub(crate) set_variables: Vec<(Cow<'static, str>, OsString)>,
     pub(crate) removed_variables: &'static [&'static str],
     pub(crate) limits: ProcessLimits,
 }
@@ -86,7 +87,7 @@ impl RunningProcess {
                 command.env_remove(name);
             }
             for (name, value) in &request.set_variables {
-                command.env(name, value);
+                command.env(name.as_ref(), value);
             }
             command
                 .stdin(Stdio::null())
@@ -196,7 +197,7 @@ mod tests {
                 "script".into(),
             ],
             directory: Some(directory),
-            set_variables: vec![("PATH", git.path().to_owned())],
+            set_variables: vec![("PATH".into(), git.path().to_owned())],
             removed_variables: &[],
             limits,
         })

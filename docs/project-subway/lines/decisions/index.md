@@ -14,6 +14,7 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0005 — Accesso con link monouso, senza cookie](pages/0005-accesso-con-link-monouso-senza-cookie.md) — accepted — token nella scheda, mai condiviso con altre porte
 - [0006 — Server MCP via stdio con livelli di accesso](pages/0006-mcp-via-stdio-con-livelli-di-accesso.md) — accepted — lettura di default, conferma sempre per le operazioni distruttive
 - [0007 — Il prodotto si chiama Talea](pages/0007-nome-talea.md) — accepted — "Git" nel nome richiede un permesso
+- [0008 — Leggere un repository non avvia mai i suoi programmi](pages/0008-lettura-sicura-dei-repository-non-fidati.md) — accepted — filtri, fsmonitor, rete e submodule neutralizzati in lettura
 
 ## Proposed
 

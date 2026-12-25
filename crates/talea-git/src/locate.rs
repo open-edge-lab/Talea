@@ -140,7 +140,7 @@ async fn probe(executable: &Path, argument: &'static str) -> Result<String, GitE
         program: executable,
         arguments: vec![argument.into()],
         directory: None,
-        set_variables: vec![("LC_ALL", "C".into())],
+        set_variables: vec![("LC_ALL".into(), "C".into())],
         removed_variables: &[],
         limits: PROBE_LIMITS,
     })

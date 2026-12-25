@@ -7,6 +7,7 @@ mod logging;
 mod open_repositories;
 mod operation;
 pub mod operations;
+mod private_folder;
 mod repo_queue;
 mod state;
 

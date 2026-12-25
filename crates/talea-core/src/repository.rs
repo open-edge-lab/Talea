@@ -13,8 +13,16 @@ use serde::{Deserialize, Serialize};
 pub struct RepositoryId(String);
 
 impl RepositoryId {
-    pub fn from_root(root: &Path) -> Self {
-        Self(root.to_string_lossy().replace('\\', "/"))
+    /// `None` se il percorso non è un testo valido: sostituirne i caratteri potrebbe dare lo
+    /// stesso identificatore a due repository diversi.
+    fn from_root(root: &Path) -> Option<Self> {
+        let root = root.to_str()?;
+        // Altrove `\` è un carattere ammesso nei nomi, non un separatore.
+        Some(Self(if cfg!(windows) {
+            root.replace('\\', "/")
+        } else {
+            root.to_owned()
+        }))
     }
 }
 
@@ -34,17 +42,16 @@ pub struct Repository {
 }
 
 impl Repository {
-    pub fn new(layout: RepositoryLayout) -> Self {
+    /// `None` se il percorso della cartella non è un testo valido.
+    pub fn new(layout: RepositoryLayout) -> Option<Self> {
         let root = layout.root();
+        let id = RepositoryId::from_root(root)?;
         let name = root
             .file_name()
-            .map_or_else(|| root.to_string_lossy(), |name| name.to_string_lossy())
-            .into_owned();
-        Self {
-            id: RepositoryId::from_root(root),
-            name,
-            layout,
-        }
+            .unwrap_or(root.as_os_str())
+            .to_str()?
+            .to_owned();
+        Some(Self { id, name, layout })
     }
 }
 
@@ -132,17 +139,35 @@ mod tests {
 
     #[test]
     fn repository_is_named_after_its_folder() {
-        assert_eq!(
-            Repository::new(work_tree("/home/me/my project")).name,
-            "my project"
-        );
+        let repository = Repository::new(work_tree("/home/me/my project")).unwrap();
+        assert_eq!(repository.name, "my project");
     }
 
+    #[cfg(windows)]
     #[test]
-    fn repository_id_does_not_depend_on_the_separator() {
-        let forward = Repository::new(work_tree("D:/Projects/talea")).id;
-        let backward = Repository::new(work_tree(r"D:\Projects\talea")).id;
-        assert_eq!(forward, backward);
+    fn separators_do_not_matter_on_windows() {
+        let forward = Repository::new(work_tree("D:/Projects/talea")).unwrap();
+        let backward = Repository::new(work_tree(r"D:\Projects\talea")).unwrap();
+        assert_eq!(forward.id, backward.id);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn different_folders_never_share_an_id() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let nested = Repository::new(work_tree("/work/a/b")).unwrap();
+        let backslash = Repository::new(work_tree(r"/work/a\b")).unwrap();
+        assert_ne!(nested.id, backslash.id);
+
+        let unreadable = PathBuf::from(OsStr::from_bytes(b"/work/\xff"));
+        assert_eq!(
+            Repository::new(RepositoryLayout::Bare {
+                git_dir: unreadable
+            }),
+            None
+        );
     }
 
     #[test]

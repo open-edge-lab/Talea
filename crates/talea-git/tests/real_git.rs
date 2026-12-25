@@ -107,8 +107,7 @@ mod discovery {
                 .await
                 .unwrap();
 
-        assert_eq!(repository.name, "repository");
-        assert_same_folder(repository.layout.root(), test.work_tree());
+        assert_same_folder(repository.root(), test.work_tree());
     }
 
     #[tokio::test]
@@ -118,7 +117,7 @@ mod discovery {
             let repository = discover_repository(&installed_git().await, test.work_tree())
                 .await
                 .unwrap();
-            assert_eq!(repository.name, name);
+            assert_same_folder(repository.root(), test.work_tree());
         }
     }
 
@@ -139,9 +138,9 @@ mod discovery {
         let main = discover_repository(&git, test.work_tree()).await.unwrap();
         let side = discover_repository(&git, &linked).await.unwrap();
 
-        assert_ne!(main.id, side.id);
-        assert_same_folder(main.layout.common_dir(), side.layout.common_dir());
-        assert_same_folder(side.layout.root(), &linked);
+        assert_ne!(main.root(), side.root());
+        assert_same_folder(main.common_dir(), side.common_dir());
+        assert_same_folder(side.root(), &linked);
     }
 
     #[tokio::test]
@@ -154,8 +153,8 @@ mod discovery {
             .await
             .unwrap();
 
-        assert!(matches!(repository.layout, RepositoryLayout::Bare { .. }));
-        assert_eq!(repository.name, "copy.git");
+        assert!(matches!(repository, RepositoryLayout::Bare { .. }));
+        assert_same_folder(repository.root(), &bare);
     }
 
     #[tokio::test]
@@ -315,21 +314,6 @@ mod work_tree_status {
         );
     }
 
-    /// Un repository scaricato da altri non deve poter avviare programmi quando viene letto.
-    #[tokio::test]
-    async fn fsmonitor_program_of_the_repository_is_not_started() {
-        let test = TestRepository::with_commit();
-        let marker = test.parent().join("fsmonitor-was-started");
-        let program = format!("echo started > '{}'; false", marker.display()).replace('\\', "/");
-        test.git(&["config", "core.fsmonitor", &program]);
-
-        read_status(&installed_git().await, test.work_tree())
-            .await
-            .unwrap();
-
-        assert!(!marker.exists());
-    }
-
     fn run_git(directory: &Path, arguments: &[&str]) {
         let status = Command::new("git")
             .current_dir(directory)
@@ -337,6 +321,160 @@ mod work_tree_status {
             .status()
             .unwrap();
         assert!(status.success(), "git {arguments:?}");
+    }
+}
+
+/// Un repository scaricato da altri può chiedere a git di avviare programmi: leggerlo non deve
+/// eseguirne nessuno.
+mod untrusted_repository {
+    use super::*;
+
+    /// Con la stessa dimensione del file registrato git deve confrontare il contenuto, e per farlo
+    /// avvia i filtri.
+    const SAME_SIZE_AS_COMMITTED: &str = "fresh\n";
+
+    /// Repository con un comando che, se eseguito, lascia una traccia.
+    struct Trap {
+        test: TestRepository,
+        marker: PathBuf,
+    }
+
+    impl Trap {
+        fn new() -> Self {
+            let test = TestRepository::with_commit();
+            let marker = test.parent().join("program-was-started");
+            Self { test, marker }
+        }
+
+        /// Comando che lascia la traccia e poi si comporta come `then`.
+        fn command(&self, then: &str) -> String {
+            let marker = self.marker.to_string_lossy().replace('\\', "/");
+            format!("sh -c 'echo started > \"{marker}\"; {then}'")
+        }
+
+        async fn assert_reading_is_harmless(&self) {
+            read_status(&installed_git().await, self.test.work_tree())
+                .await
+                .unwrap();
+            assert!(
+                !self.marker.exists(),
+                "reading the repository started its program"
+            );
+        }
+
+        /// Conferma che la trappola funziona davvero con un normale `git status`.
+        fn assert_plain_git_is_caught(&self) {
+            self.test.git(&["status", "--porcelain"]);
+            assert!(self.marker.exists(), "the trap itself does not work");
+        }
+    }
+
+    #[tokio::test]
+    async fn fsmonitor_program_is_not_started() {
+        let trap = Trap::new();
+        trap.test
+            .git(&["config", "core.fsmonitor", &trap.command("exit 1")]);
+
+        trap.assert_reading_is_harmless().await;
+        trap.assert_plain_git_is_caught();
+    }
+
+    #[tokio::test]
+    async fn filter_process_of_the_repository_is_not_started() {
+        assert_filter_is_harmless("simple", "process").await;
+    }
+
+    /// Un `=` nel nome sfugge a chi disattiva i filtri con `git -c nome=valore`.
+    #[tokio::test]
+    async fn filter_with_a_misleading_name_is_not_started() {
+        assert_filter_is_harmless("tricky=name", "clean").await;
+    }
+
+    async fn assert_filter_is_harmless(name: &str, key: &str) {
+        let trap = Trap::new();
+        trap.test
+            .write(".gitattributes", &format!("*.md filter={name}\n"));
+        trap.test.git(&[
+            "config",
+            &format!("filter.{name}.{key}"),
+            &trap.command("cat"),
+        ]);
+        trap.test
+            .git(&["config", &format!("filter.{name}.required"), "true"]);
+        trap.test.write("README.md", SAME_SIZE_AS_COMMITTED);
+
+        trap.assert_reading_is_harmless().await;
+    }
+
+    #[tokio::test]
+    async fn filter_trap_is_real() {
+        let trap = Trap::new();
+        trap.test.write(".gitattributes", "*.md filter=simple\n");
+        trap.test
+            .git(&["config", "filter.simple.clean", &trap.command("cat")]);
+        trap.test.write("README.md", SAME_SIZE_AS_COMMITTED);
+
+        trap.assert_plain_git_is_caught();
+    }
+
+    /// Un clone parziale scarica da solo gli oggetti mancanti, avviando i programmi indicati
+    /// nella sua configurazione.
+    #[tokio::test]
+    async fn missing_objects_are_not_downloaded() {
+        let trap = Trap::new();
+        let content = "a line that makes the two files similar enough\n".repeat(20);
+        trap.test.write("before.txt", &content);
+        trap.test.commit("File to rename");
+        let blob = trap.test.git(&["rev-parse", "HEAD:before.txt"]);
+        trap.test.git(&["mv", "before.txt", "after.txt"]);
+        trap.test.write("after.txt", &format!("{content}changed\n"));
+        trap.test.git(&["add", "after.txt"]);
+        let object = trap
+            .test
+            .work_tree()
+            .join(".git/objects")
+            .join(&blob[..2])
+            .join(&blob[2..]);
+        std::fs::remove_file(object).unwrap();
+        for (key, value) in [
+            ("core.repositoryFormatVersion", "1"),
+            ("extensions.partialClone", "origin"),
+            ("remote.origin.promisor", "true"),
+            ("remote.origin.url", "."),
+            ("remote.origin.uploadpack", &trap.command("exit 1")),
+        ] {
+            trap.test.git(&["config", key, value]);
+        }
+
+        // Senza l'oggetto il confronto può fallire: conta solo che nessun programma sia partito.
+        let _ = read_status(&installed_git().await, trap.test.work_tree()).await;
+        assert!(
+            !trap.marker.exists(),
+            "reading the repository started its program"
+        );
+
+        trap.test.git_expecting_failure(&["status", "--porcelain"]);
+        assert!(trap.marker.exists(), "the trap itself does not work");
+    }
+
+    #[tokio::test]
+    async fn submodules_are_not_inspected() {
+        let trap = Trap::new();
+        trap.test.git(&["clone", "--quiet", ".", "module"]);
+        trap.test.commit("Add a submodule");
+        trap.test
+            .write("module/.gitattributes", "*.md filter=simple\n");
+        trap.test.write("module/README.md", SAME_SIZE_AS_COMMITTED);
+        trap.test.git(&[
+            "-C",
+            "module",
+            "config",
+            "filter.simple.clean",
+            &trap.command("cat"),
+        ]);
+
+        trap.assert_reading_is_harmless().await;
+        trap.assert_plain_git_is_caught();
     }
 }
 
@@ -374,6 +512,6 @@ mod inherited_environment {
         let repository = discover_repository(&installed_git().await, &folder)
             .await
             .unwrap();
-        assert_eq!(repository.name, "current");
+        assert_same_folder(repository.root(), &folder);
     }
 }

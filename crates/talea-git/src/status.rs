@@ -20,11 +20,13 @@ const ARGUMENTS: &[&str] = &[
     "--ahead-behind",
     "--untracked-files=all",
     "--find-renames",
-    "--ignore-submodules=none",
+    // Confronta solo il commit registrato: entrare in un submodule eseguirebbe git con la
+    // configurazione di quest'ultimo.
+    "--ignore-submodules=dirty",
 ];
 
 pub async fn read_status(git: &Git, work_tree: &Path) -> Result<WorkTreeStatus, GitError> {
-    let output = git.read(work_tree, COMMAND, ARGUMENTS).await?;
+    let output = git.read_content(work_tree, COMMAND, ARGUMENTS).await?;
     parser::parse(&output).map_err(|reason| GitError::InvalidOutput {
         command: COMMAND,
         reason: reason.to_string(),

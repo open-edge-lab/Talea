@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{OperationError, Repository, Risk};
+use talea_core::{ErrorCode, OperationError, Repository, Risk};
 use talea_git::discover_repository;
 
 use crate::operation::Operation;
@@ -24,10 +24,18 @@ impl Operation for RepoOpenInput {
     type Output = Repository;
 
     async fn run(self, state: &AppState) -> Result<Repository, OperationError> {
-        let folder = state.folder_access().resolve(self.path).await?;
-        let repository = discover_repository(state.git().await?, &folder).await?;
-        // La cartella chiesta può essere ammessa e la radice del repository no.
-        state.folder_access().require(repository.layout.root())?;
+        let access = state.folder_access();
+        let folder = access.resolve(self.path).await?;
+        let layout = discover_repository(state.git().await?, &folder).await?;
+        // La cartella chiesta può essere ammessa e quelle del repository no: la radice sta più in
+        // alto e `.git` può essere un file che porta altrove.
+        let layout = access.resolve_layout(layout).await?;
+        let repository = Repository::new(layout).ok_or_else(|| {
+            OperationError::new(
+                ErrorCode::PathNotFound,
+                "the repository path is not valid Unicode",
+            )
+        })?;
         state.repositories().add(repository.clone());
         Ok(repository)
     }

@@ -93,6 +93,50 @@ async fn repository_deleted_after_opening_is_reported_as_missing() {
     assert_eq!(error.code, ErrorCode::PathNotFound, "{}", error.detail);
 }
 
+/// Un file `.git` può indicare dati che stanno fuori dalle cartelle permesse.
+#[tokio::test]
+async fn repository_data_outside_the_allowed_folders_is_refused() {
+    let secret = TestRepository::in_folder("secret");
+    let allowed = tempfile::tempdir().unwrap();
+    let access = FolderAccess::within(vec![allowed.path().to_owned()])
+        .await
+        .unwrap();
+    let app = App::new(SearchEnvironment::from_process(), access);
+    let link = format!("gitdir: {}", secret.work_tree().join(".git").display());
+    std::fs::write(allowed.path().join(".git"), link).unwrap();
+
+    let error = open(&app, allowed.path()).await.unwrap_err();
+
+    assert_eq!(
+        error.code,
+        ErrorCode::RepositoryOutsideAllowedRoots,
+        "{}",
+        error.detail
+    );
+}
+
+#[tokio::test]
+async fn repository_replaced_after_opening_is_not_read() {
+    let app = app();
+    let test = TestRepository::with_commit();
+    let other = TestRepository::in_folder("other");
+    let repository = open(&app, test.work_tree()).await.unwrap();
+    let git_dir = test.work_tree().join(".git");
+    std::fs::rename(&git_dir, test.parent().join("moved")).unwrap();
+    std::fs::write(
+        &git_dir,
+        format!("gitdir: {}", other.work_tree().join(".git").display()),
+    )
+    .unwrap();
+
+    let error = app
+        .call("repo.status", json!({ "repository": repository["id"] }))
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::PathNotFound, "{}", error.detail);
+}
+
 #[tokio::test]
 async fn missing_git_is_described_instead_of_failing() {
     let search = SearchEnvironment {

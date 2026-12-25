@@ -1,11 +1,13 @@
 //! Ciò che le operazioni hanno in comune.
 
-use talea_core::OperationError;
+use std::sync::Arc;
+
+use talea_core::{ErrorCode, OperationError, RepositoryId};
 use talea_git::{Git, GitInstallation, SearchEnvironment};
 use tokio::sync::OnceCell;
 
 use crate::folder_access::FolderAccess;
-use crate::open_repositories::OpenRepositories;
+use crate::open_repositories::{OpenRepositories, OpenRepository};
 
 #[derive(Debug)]
 pub struct AppState {
@@ -34,6 +36,27 @@ impl AppState {
             .get_or_try_init(async || GitInstallation::find(&self.search).await.map(Git::new))
             .await?;
         Ok(git)
+    }
+
+    /// Repository aperto, dopo aver verificato che le sue cartelle siano ancora quelle di allora.
+    ///
+    /// Fra un'operazione e l'altra una cartella può essere stata sostituita con un collegamento
+    /// verso un posto non permesso.
+    pub(crate) async fn repository(
+        &self,
+        id: &RepositoryId,
+    ) -> Result<Arc<OpenRepository>, OperationError> {
+        let repository = self.repositories.get(id)?;
+        let current = self
+            .folder_access
+            .resolve_layout(repository.layout().clone())
+            .await?;
+        if current == *repository.layout() {
+            Ok(repository)
+        } else {
+            let detail = format!("{id} was replaced after it was opened");
+            Err(OperationError::new(ErrorCode::RepositoryNotOpen, detail))
+        }
     }
 
     pub(crate) fn repositories(&self) -> &OpenRepositories {

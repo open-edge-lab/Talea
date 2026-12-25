@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use talea_core::{ErrorCode, OperationError};
+use talea_core::{ErrorCode, OperationError, RepositoryLayout};
 
 /// Limite scelto da chi avvia Talea.
 #[derive(Debug, Clone)]
@@ -36,7 +36,28 @@ impl FolderAccess {
         Ok(folder)
     }
 
-    pub(crate) fn require(&self, folder: &Path) -> Result<(), OperationError> {
+    /// Come [`Self::resolve`], per tutte le cartelle di un repository.
+    pub(crate) async fn resolve_layout(
+        &self,
+        layout: RepositoryLayout,
+    ) -> Result<RepositoryLayout, OperationError> {
+        Ok(match layout {
+            RepositoryLayout::Bare { git_dir } => RepositoryLayout::Bare {
+                git_dir: self.resolve(git_dir).await?,
+            },
+            RepositoryLayout::WorkTree {
+                work_tree,
+                git_dir,
+                common_dir,
+            } => RepositoryLayout::WorkTree {
+                work_tree: self.resolve(work_tree).await?,
+                git_dir: self.resolve(git_dir).await?,
+                common_dir: self.resolve(common_dir).await?,
+            },
+        })
+    }
+
+    fn require(&self, folder: &Path) -> Result<(), OperationError> {
         match self {
             Self::Everywhere => Ok(()),
             Self::Within(roots) if roots.iter().any(|root| is_within(folder, root)) => Ok(()),
@@ -53,7 +74,8 @@ async fn canonicalize(folder: PathBuf) -> Result<PathBuf, OperationError> {
     // Una cartella di rete irraggiungibile può bloccare a lungo: fuori dai thread asincroni.
     let resolved = tokio::task::spawn_blocking(move || dunce::canonicalize(folder)).await;
     match resolved {
-        Ok(Ok(folder)) => Ok(folder),
+        Ok(Ok(folder)) if folder.is_dir() => Ok(folder),
+        Ok(Ok(file)) => Err(path_not_found(&file, "it is not a folder")),
         Ok(Err(error)) => Err(path_not_found(&requested, &error.to_string())),
         Err(error) => Err(OperationError::new(ErrorCode::Internal, error.to_string())),
     }

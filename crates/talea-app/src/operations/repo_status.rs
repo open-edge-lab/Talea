@@ -21,7 +21,7 @@ impl Operation for RepoStatusInput {
     type Output = WorkTreeStatus;
 
     async fn run(self, state: &AppState) -> Result<WorkTreeStatus, OperationError> {
-        let repository = state.repositories().get(&self.repository)?;
+        let repository = state.repository(&self.repository).await?;
         let git = state.git().await?;
         let read = read_status(git, repository.work_tree()?);
         Ok(repository.queue().run(Self::RISK, read).await?)

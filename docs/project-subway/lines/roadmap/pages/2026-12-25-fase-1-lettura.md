@@ -7,7 +7,7 @@ priority: high
 owner: Andrea
 tags: [v1]
 status: planned
-links: { related: [] }
+links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati] }
 ---
 
 # Fase 1 — Lettura
@@ -29,5 +29,6 @@ tempo reale.
 
 ## Notes / open questions
 
-Valutare una conferma di fiducia per i repository sconosciuti: i filtri `clean` definiti in
-`.git/config` vengono eseguiti anche da `git status`.
+- Permettere di dichiarare fidato un repository, per riattivare i suoi filtri e il download degli
+  oggetti mancanti (vedi decisione 0008).
+- Evitare di rileggere la configurazione a ogni stato: basta quando cambia.

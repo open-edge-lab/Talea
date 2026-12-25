@@ -19,6 +19,10 @@ impl OpenRepository {
         &self.queue
     }
 
+    pub fn layout(&self) -> &RepositoryLayout {
+        &self.repository.layout
+    }
+
     pub fn work_tree(&self) -> Result<&Path, OperationError> {
         match &self.repository.layout {
             RepositoryLayout::WorkTree { work_tree, .. } => Ok(work_tree),
@@ -82,6 +86,7 @@ mod tests {
             git_dir: PathBuf::from(name).join(".git"),
             common_dir: PathBuf::from(common_dir),
         })
+        .unwrap()
     }
 
     #[tokio::test]
@@ -116,7 +121,8 @@ mod tests {
         let repositories = OpenRepositories::default();
         let bare = Repository::new(RepositoryLayout::Bare {
             git_dir: PathBuf::from("/a.git"),
-        });
+        })
+        .unwrap();
         repositories.add(bare.clone());
 
         let error = repositories.get(&bare.id).unwrap().work_tree().unwrap_err();
