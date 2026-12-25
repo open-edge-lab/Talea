@@ -11,7 +11,8 @@ export class TestWindow {
   readonly page: Page;
   private readonly process: ChildProcess;
   private readonly browser: Browser;
-  private readonly home: string;
+  /** Cartella dei dati, WebView compresa. */
+  readonly home: string;
 
   private constructor(process: ChildProcess, browser: Browser, page: Page, home: string) {
     this.process = process;
@@ -20,11 +21,10 @@ export class TestWindow {
     this.home = home;
   }
 
-  static async open(): Promise<TestWindow> {
+  static async open(home = mkdtempSync(join(tmpdir(), 'talea-window-'))): Promise<TestWindow> {
     const executable =
       process.env.TALEA_DESKTOP_EXE ??
       resolve(import.meta.dirname, '../../target/debug/talea-desktop.exe');
-    const home = mkdtempSync(join(tmpdir(), 'talea-window-'));
     const port = await freePort();
     const window = spawn(executable, [], {
       env: {
@@ -54,9 +54,14 @@ export class TestWindow {
     return pid;
   }
 
-  async close(): Promise<void> {
+  /** Chiude la finestra conservandone i dati, per poterla riaprire com'era. */
+  async stop(): Promise<void> {
     await this.browser.close();
     await stopWithChildren(this.process);
+  }
+
+  async close(): Promise<void> {
+    await this.stop();
     await removeFolder(this.home);
   }
 }

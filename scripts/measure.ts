@@ -29,9 +29,10 @@ process.env.TALEA_DESKTOP_EXE = resolve(RELEASE, `talea-desktop${SUFFIX}`);
 
 report('talea executable', megabytes(statSync(process.env.TALEA_EXE).size));
 report('desktop executable', megabytes(statSync(process.env.TALEA_DESKTOP_EXE).size));
+await measureReference(resolve(repository));
 await measureService(resolve(repository));
 if (process.platform === 'win32') {
-  await measureWindow();
+  await measureWindow(resolve(repository));
 }
 
 async function measureService(path: string): Promise<void> {
@@ -58,18 +59,46 @@ async function measureService(path: string): Promise<void> {
   }
 }
 
-async function measureWindow(): Promise<void> {
-  const started = performance.now();
-  const window = await TestWindow.open();
+async function measureWindow(path: string): Promise<void> {
+  const first = await openWindow('window, first start');
+  await first.stop();
+  const window = await openWindow('window, next starts', first.home);
   try {
-    await window.page.getByRole('button').first().waitFor();
-    report('window start', milliseconds(performance.now() - started));
     await wait(SETTLING_MS);
     report('window memory, WebView included', megabytes(memoryOfTree(window.pid)));
     report('window memory, Talea only', megabytes(memoryOf([window.pid])));
+
+    await window.page.getByRole('textbox').fill(path);
+    const clicked = performance.now();
+    await window.page.locator('form button[type=submit]').click();
+    await window.page.getByTestId('head').waitFor();
+    report('window, repository shown', milliseconds(performance.now() - clicked));
   } finally {
     await window.close();
   }
+}
+
+async function openWindow(name: string, home?: string): Promise<TestWindow> {
+  const started = performance.now();
+  const window = await TestWindow.open(home);
+  await window.page.getByRole('button').first().waitFor();
+  report(name, milliseconds(performance.now() - started));
+  return window;
+}
+
+/**
+ * Tempi di git da solo nello stesso momento: dicono quanto il PC è occupato da altro, e quindi
+ * quanto valgono i tempi di Talea.
+ */
+async function measureReference(path: string): Promise<void> {
+  const git = async (...args: readonly string[]) => {
+    execFileSync('git', ['--no-optional-locks', ...args], { cwd: path, stdio: 'ignore' });
+  };
+  report('reference: one call to git', await median(() => git('rev-parse', '--git-dir')));
+  report(
+    'reference: git status',
+    await median(() => git('status', '--porcelain=v2', '--untracked-files=all')),
+  );
 }
 
 async function median(action: () => Promise<unknown>): Promise<string> {
