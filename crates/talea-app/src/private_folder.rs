@@ -28,7 +28,7 @@ pub fn create(folder: &Path) -> io::Result<()> {
 
 #[cfg(windows)]
 mod windows {
-    use std::ffi::{OsStr, OsString};
+    use std::ffi::OsStr;
     use std::io;
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
@@ -52,20 +52,22 @@ mod windows {
             .ok_or_else(|| io::Error::other("the current user could not be identified"))
     }
 
+    /// Se un altro utente avesse preparato la cartella in anticipo, resterebbe suo proprietario e
+    /// potrebbe riaprirsela: oltre ai permessi si cambia quindi il proprietario, contenuto
+    /// compreso. Se il sistema lo rifiuta la cartella non va usata.
     pub fn set_only_reader(folder: &Path, user: &str) -> io::Result<()> {
-        // `/reset` toglie i permessi espliciti, `/inheritance:r` quelli ereditati.
-        run_system_tool(
-            "icacls.exe",
-            [folder.as_os_str(), "/reset".as_ref(), "/q".as_ref()],
-        )?;
-        let grants = [user, SYSTEM_ID].map(|id| OsString::from(format!("*{id}:(OI)(CI)F")));
-        let options = ["/inheritance:r", "/grant:r"].map(OsStr::new);
-        let arguments = [folder.as_os_str()]
-            .into_iter()
-            .chain(options)
-            .chain(grants.iter().map(OsString::as_os_str))
-            .chain(["/q".as_ref()]);
-        run_system_tool("icacls.exe", arguments).map(|_| ())
+        let icacls = |options: &[&str]| {
+            let options = options.iter().map(OsStr::new).chain([OsStr::new("/q")]);
+            run_system_tool(
+                "icacls.exe",
+                [folder.as_os_str()].into_iter().chain(options),
+            )
+        };
+        let grants = [user, SYSTEM_ID].map(|id| format!("*{id}:(OI)(CI)F"));
+        icacls(&["/reset", "/t"])?;
+        icacls(&["/inheritance:r", "/grant:r", &grants[0], &grants[1]])?;
+        icacls(&["/setowner", &format!("*{user}"), "/t"])?;
+        Ok(())
     }
 
     /// Avvia uno strumento dalla cartella di sistema: cercarlo nel PATH potrebbe trovarne un altro.

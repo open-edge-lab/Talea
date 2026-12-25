@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use directories::ProjectDirs;
+use directories::{BaseDirs, ProjectDirs};
 use talea_core::product;
 use thiserror::Error;
 
@@ -51,6 +51,11 @@ impl AppFolders {
     pub fn login_codes(&self) -> PathBuf {
         self.data.join("login-codes")
     }
+}
+
+/// Cartella personale dell'utente.
+pub fn home_folder() -> Option<PathBuf> {
+    BaseDirs::new().map(|folders| folders.home_dir().to_owned())
 }
 
 /// Sottocartella riservata, così i permessi del posto scelto dall'utente restano come sono.

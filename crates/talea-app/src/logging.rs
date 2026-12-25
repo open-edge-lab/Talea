@@ -1,4 +1,4 @@
-//! Log strutturati su file, con un riepilogo leggibile sul terminale.
+//! Log strutturati su file; sul terminale compaiono solo i problemi.
 
 use std::io::IsTerminal;
 use std::panic;
@@ -13,7 +13,8 @@ use tracing_subscriber::{EnvFilter, Layer, fmt};
 
 /// Variabile d'ambiente con il livello di dettaglio, per esempio `talea=debug`.
 const LEVEL_VARIABLE: &str = "TALEA_LOG";
-const DEFAULT_LEVEL: &str = "warn,talea=info";
+const DEFAULT_FILE_LEVEL: &str = "warn,talea=info";
+const DEFAULT_CONSOLE_LEVEL: &str = "warn";
 const DAYS_KEPT: usize = 14;
 
 #[derive(Debug, Error)]
@@ -45,22 +46,22 @@ pub fn start_logging(folder: &Path, process_name: &str) -> Result<LogGuard, Logg
                 .json()
                 .flatten_event(true)
                 .with_writer(file)
-                .with_filter(level()),
+                .with_filter(level(DEFAULT_FILE_LEVEL)),
         )
         .with(
             fmt::layer()
                 .compact()
                 .with_ansi(std::io::stderr().is_terminal())
                 .with_writer(std::io::stderr)
-                .with_filter(level()),
+                .with_filter(level(DEFAULT_CONSOLE_LEVEL)),
         )
         .try_init()?;
     log_panics();
     Ok(LogGuard { _worker: worker })
 }
 
-fn level() -> EnvFilter {
-    EnvFilter::try_from_env(LEVEL_VARIABLE).unwrap_or_else(|_| EnvFilter::new(DEFAULT_LEVEL))
+fn level(default: &str) -> EnvFilter {
+    EnvFilter::try_from_env(LEVEL_VARIABLE).unwrap_or_else(|_| EnvFilter::new(default))
 }
 
 /// Porta nei log anche gli errori di programmazione, che di norma vanno solo sul terminale.

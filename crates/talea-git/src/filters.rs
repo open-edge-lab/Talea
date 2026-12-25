@@ -1,11 +1,12 @@
-//! Filtri definiti dal repository, cioè programmi che git avvia per confrontare i file.
+//! Filtri, cioè programmi che git avvia per confrontare il contenuto dei file.
 //!
-//! Aprire una cartella ricevuta da altri non deve eseguire nulla. In lettura si disattivano quindi
-//! i filtri scritti nella configurazione del repository; quelli scelti dall'utente nella propria,
-//! come Git LFS, restano attivi.
+//! Aprire una cartella ricevuta da altri non deve eseguire nulla, quindi in lettura si disattivano
+//! tutti. Anche quelli installati dall'utente: Git LFS, per esempio, avvia a sua volta le
+//! "estensioni" indicate nella configurazione del repository.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+
+use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
 use crate::runner::{ConfigOverride, Git};
@@ -15,35 +16,31 @@ const COMMAND: &str = "config";
 /// Impostazioni di un filtro che indicano un programma.
 const PROGRAM_KEYS: [&str; 3] = ["clean", "smudge", "process"];
 
-/// Impostazioni da aggiungere a un comando perché non avvii i filtri del repository.
-pub(crate) async fn disable_repository_filters(
+/// Impostazioni da aggiungere a un comando perché non avvii alcun filtro.
+pub(crate) async fn disable_filters(
     git: &Git,
-    directory: &Path,
+    repository: &RepositoryLayout,
 ) -> Result<Vec<ConfigOverride>, GitError> {
-    let arguments = ["--list", "--show-scope", "--name-only", "-z"];
-    let output = git.read(directory, COMMAND, arguments).await?;
+    let output = git
+        .read(repository, COMMAND, ["--list", "--name-only", "-z"])
+        .await?;
     // Un nome illeggibile non si potrebbe disattivare: meglio rifiutare la lettura.
     let output = String::from_utf8(output).map_err(|_| GitError::InvalidOutput {
         command: COMMAND,
         reason: "the configuration is not valid UTF-8".to_owned(),
     })?;
-    Ok(filters_of_repository(&output)
+    Ok(filter_names(&output)
         .into_iter()
         .flat_map(disabled)
         .collect())
 }
 
-/// Nomi dei filtri definiti dal repository, letti da coppie `<ambito>\0<chiave>\0`.
-fn filters_of_repository(output: &str) -> BTreeSet<&str> {
-    let entries: Vec<&str> = output.split_terminator('\0').collect();
-    let (pairs, _) = entries.as_chunks::<2>();
-    pairs
-        .iter()
-        .filter(|[scope, _]| matches!(*scope, "local" | "worktree"))
-        .filter_map(|[_, key]| {
-            let (name, key) = key.strip_prefix("filter.")?.rsplit_once('.')?;
-            PROGRAM_KEYS.contains(&key).then_some(name)
-        })
+/// Nomi dei filtri fra le chiavi di configurazione, separate da `\0`.
+fn filter_names(keys: &str) -> BTreeSet<&str> {
+    keys.split_terminator('\0')
+        .filter_map(|key| key.strip_prefix("filter.")?.rsplit_once('.'))
+        .filter(|(_, setting)| PROGRAM_KEYS.contains(setting))
+        .map(|(name, _)| name)
         .collect()
 }
 
@@ -59,20 +56,15 @@ fn disabled(filter: &str) -> impl Iterator<Item = ConfigOverride> {
 
 #[cfg(test)]
 mod tests {
-    use super::filters_of_repository;
+    use super::filter_names;
 
     #[test]
-    fn only_programs_chosen_by_the_repository_are_listed() {
-        let output = "system\0filter.lfs.clean\0\
-                      global\0filter.lfs.process\0\
-                      local\0core.bare\0\
-                      local\0filter.crypt.clean\0\
-                      local\0filter.crypt.smudge\0\
-                      local\0filter.harmless.required\0\
-                      worktree\0filter.with.dots=and equals.process\0";
+    fn every_filter_with_a_program_is_listed_once() {
+        let keys = "filter.lfs.clean\0filter.lfs.process\0core.bare\0filter.harmless.required\0\
+                    filter.with.dots=and equals.smudge\0";
 
-        let filters: Vec<_> = filters_of_repository(output).into_iter().collect();
+        let names: Vec<_> = filter_names(keys).into_iter().collect();
 
-        assert_eq!(filters, ["crypt", "with.dots=and equals"]);
+        assert_eq!(names, ["lfs", "with.dots=and equals"]);
     }
 }

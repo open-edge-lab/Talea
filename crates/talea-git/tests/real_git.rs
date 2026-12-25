@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use talea_core::{ChangeKind, ConflictKind, Head, RepositoryLayout, Upstream};
+use talea_core::{ChangeKind, ConflictKind, Head, RepositoryLayout, Upstream, WorkTreeStatus};
 use talea_git::{
     Git, GitError, GitInstallation, GitVersion, SearchEnvironment, discover_repository, read_status,
 };
@@ -17,6 +17,13 @@ async fn installed_git() -> Git {
         .await
         .unwrap();
     Git::new(installation)
+}
+
+/// Riconosce il repository e ne legge lo stato, come fa l'applicazione.
+async fn status_of(folder: &Path) -> Result<WorkTreeStatus, GitError> {
+    let git = installed_git().await;
+    let repository = discover_repository(&git, folder).await?;
+    read_status(&git, &repository).await
 }
 
 /// Confronta due percorsi anche quando la cartella temporanea passa da un collegamento.
@@ -65,8 +72,11 @@ mod installation {
         );
         make_executable(&repository.work_tree().join(".git/hooks/pre-commit"));
 
+        let layout = discover_repository(&git, repository.work_tree())
+            .await
+            .unwrap();
         let error = git
-            .read(repository.work_tree(), "hook", ["run", "pre-commit"])
+            .read(&layout, "hook", ["run", "pre-commit"])
             .await
             .unwrap_err();
 
@@ -141,6 +151,8 @@ mod discovery {
         assert_ne!(main.root(), side.root());
         assert_same_folder(main.common_dir(), side.common_dir());
         assert_same_folder(side.root(), &linked);
+        let status = read_status(&git, &side).await.unwrap();
+        assert!(matches!(status.head, Head::Branch { name, .. } if name == "side"));
     }
 
     #[tokio::test]
@@ -188,9 +200,7 @@ mod work_tree_status {
     #[tokio::test]
     async fn new_repository_is_unborn_and_clean() {
         let test = TestRepository::unborn();
-        let status = read_status(&installed_git().await, test.work_tree())
-            .await
-            .unwrap();
+        let status = status_of(test.work_tree()).await.unwrap();
 
         assert_eq!(
             status.head,
@@ -219,9 +229,7 @@ mod work_tree_status {
         test.git(&["mv", "to rename.txt", "rinominato è 🌱.txt"]);
         test.write("nuova cartella/file.txt", "new");
 
-        let status = read_status(&installed_git().await, test.work_tree())
-            .await
-            .unwrap();
+        let status = status_of(test.work_tree()).await.unwrap();
 
         let staged: Vec<_> = status
             .staged
@@ -257,9 +265,7 @@ mod work_tree_status {
         test.commit("Our change");
         test.git_expecting_failure(&["merge", "side"]);
 
-        let status = read_status(&installed_git().await, test.work_tree())
-            .await
-            .unwrap();
+        let status = status_of(test.work_tree()).await.unwrap();
 
         assert_eq!(status.conflicted.len(), 1);
         assert_eq!(status.conflicted[0].path, "README.md");
@@ -274,9 +280,7 @@ mod work_tree_status {
         test.git(&["stash", "--quiet"]);
         test.git(&["checkout", "--quiet", "--detach"]);
 
-        let status = read_status(&installed_git().await, test.work_tree())
-            .await
-            .unwrap();
+        let status = status_of(test.work_tree()).await.unwrap();
 
         assert!(
             matches!(&status.head, Head::Detached { commit: found } if found.as_str() == commit)
@@ -292,9 +296,8 @@ mod work_tree_status {
         origin.write("README.md", "newer\n");
         origin.commit("Ahead of the clone");
         run_git(&clone, &["fetch", "--quiet"]);
-        let git = installed_git().await;
 
-        let status = read_status(&git, &clone).await.unwrap();
+        let status = status_of(&clone).await.unwrap();
         assert_eq!(
             status.upstream,
             Some(Upstream::Tracked {
@@ -305,7 +308,7 @@ mod work_tree_status {
         );
 
         run_git(&clone, &["update-ref", "-d", "refs/remotes/origin/main"]);
-        let status = read_status(&git, &clone).await.unwrap();
+        let status = status_of(&clone).await.unwrap();
         assert_eq!(
             status.upstream,
             Some(Upstream::Gone {
@@ -353,9 +356,7 @@ mod untrusted_repository {
         }
 
         async fn assert_reading_is_harmless(&self) {
-            read_status(&installed_git().await, self.test.work_tree())
-                .await
-                .unwrap();
+            status_of(self.test.work_tree()).await.unwrap();
             assert!(
                 !self.marker.exists(),
                 "reading the repository started its program"
@@ -388,6 +389,23 @@ mod untrusted_repository {
     #[tokio::test]
     async fn filter_with_a_misleading_name_is_not_started() {
         assert_filter_is_harmless("tricky=name", "clean").await;
+    }
+
+    /// Git LFS è installato per tutti gli utenti da Git for Windows, ed esegue le estensioni
+    /// indicate nella configurazione del repository.
+    #[tokio::test]
+    async fn extensions_of_git_lfs_are_not_started() {
+        let trap = Trap::new();
+        trap.test.write(".gitattributes", "*.md filter=lfs\n");
+        trap.test
+            .git(&["config", "lfs.extension.evil.clean", &trap.command("cat")]);
+        trap.test
+            .git(&["config", "lfs.extension.evil.smudge", &trap.command("cat")]);
+        trap.test
+            .git(&["config", "lfs.extension.evil.priority", "0"]);
+        trap.test.write("README.md", SAME_SIZE_AS_COMMITTED);
+
+        trap.assert_reading_is_harmless().await;
     }
 
     async fn assert_filter_is_harmless(name: &str, key: &str) {
@@ -447,7 +465,7 @@ mod untrusted_repository {
         }
 
         // Senza l'oggetto il confronto può fallire: conta solo che nessun programma sia partito.
-        let _ = read_status(&installed_git().await, trap.test.work_tree()).await;
+        let _ = status_of(trap.test.work_tree()).await;
         assert!(
             !trap.marker.exists(),
             "reading the repository started its program"

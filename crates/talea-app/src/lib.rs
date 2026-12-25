@@ -13,7 +13,7 @@ mod state;
 
 pub use app::App;
 pub use folder_access::FolderAccess;
-pub use folders::{AppFolders, FoldersError};
+pub use folders::{AppFolders, FoldersError, home_folder};
 pub use logging::{LogGuard, LoggingError, start_logging};
 pub use operation::{Operation, OperationVisitor};
 pub use state::AppState;

@@ -2,9 +2,7 @@
 
 mod parser;
 
-use std::path::Path;
-
-use talea_core::WorkTreeStatus;
+use talea_core::{RepositoryLayout, WorkTreeStatus};
 
 use crate::error::GitError;
 use crate::runner::Git;
@@ -25,8 +23,16 @@ const ARGUMENTS: &[&str] = &[
     "--ignore-submodules=dirty",
 ];
 
-pub async fn read_status(git: &Git, work_tree: &Path) -> Result<WorkTreeStatus, GitError> {
-    let output = git.read_content(work_tree, COMMAND, ARGUMENTS).await?;
+pub async fn read_status(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<WorkTreeStatus, GitError> {
+    if let RepositoryLayout::Bare { git_dir } = repository {
+        return Err(GitError::WithoutWorkTree {
+            directory: git_dir.clone(),
+        });
+    }
+    let output = git.read_content(repository, COMMAND, ARGUMENTS).await?;
     parser::parse(&output).map_err(|reason| GitError::InvalidOutput {
         command: COMMAND,
         reason: reason.to_string(),

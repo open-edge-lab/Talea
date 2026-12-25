@@ -6,8 +6,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use talea_core::RepositoryLayout;
+
 use crate::error::GitError;
-use crate::filters::disable_repository_filters;
+use crate::filters::disable_filters;
 use crate::locate::GitInstallation;
 use crate::process::{self, ProcessError, ProcessLimits, ProcessRequest};
 use crate::version::GitVersion;
@@ -87,12 +89,26 @@ impl Git {
         self.installation.version()
     }
 
+    /// Cerca un repository a partire da una cartella qualsiasi.
+    pub(crate) async fn search<I>(
+        &self,
+        directory: &Path,
+        command: &'static str,
+        arguments: I,
+    ) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        self.run(directory, command, arguments, Vec::new()).await
+    }
+
     /// Esegue un comando che non modifica il repository e ne restituisce l'output.
     ///
     /// Se il chiamante abbandona l'attesa, git viene chiuso.
     pub async fn read<I>(
         &self,
-        directory: &Path,
+        repository: &RepositoryLayout,
         command: &'static str,
         arguments: I,
     ) -> Result<Vec<u8>, GitError>
@@ -100,13 +116,19 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        self.run(directory, command, arguments, &[]).await
+        self.run(
+            repository.root(),
+            command,
+            arguments,
+            location_variables(repository),
+        )
+        .await
     }
 
     /// Come [`Self::read`], per i comandi che confrontano il contenuto dei file di lavoro.
     pub async fn read_content<I>(
         &self,
-        directory: &Path,
+        repository: &RepositoryLayout,
         command: &'static str,
         arguments: I,
     ) -> Result<Vec<u8>, GitError>
@@ -114,8 +136,11 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        let overrides = disable_repository_filters(self, directory).await?;
-        self.run(directory, command, arguments, &overrides).await
+        let overrides = disable_filters(self, repository).await?;
+        let mut variables = location_variables(repository);
+        variables.extend(override_variables(&overrides));
+        self.run(repository.root(), command, arguments, variables)
+            .await
     }
 
     async fn run<I>(
@@ -123,7 +148,7 @@ impl Git {
         directory: &Path,
         command: &'static str,
         arguments: I,
-        overrides: &[ConfigOverride],
+        variables: Vec<Variable>,
     ) -> Result<Vec<u8>, GitError>
     where
         I: IntoIterator,
@@ -141,7 +166,7 @@ impl Git {
                 .chain(arguments.into_iter().map(Into::into))
                 .collect(),
             directory: Some(directory),
-            set_variables: self.variables(overrides),
+            set_variables: self.common_variables().chain(variables).collect(),
             removed_variables: REPOSITORY_VARIABLES,
             limits: READ_LIMITS,
         })
@@ -170,32 +195,51 @@ impl Git {
         }
     }
 
-    /// Le impostazioni passano dall'ambiente e non da `-c nome=valore`: con un `=` nel nome la
-    /// seconda forma verrebbe letta in un altro modo.
-    fn variables(&self, overrides: &[ConfigOverride]) -> Vec<(Cow<'static, str>, OsString)> {
-        let settings = overrides.iter().enumerate().flat_map(|(index, setting)| {
-            [
-                (
-                    format!("GIT_CONFIG_KEY_{index}").into(),
-                    OsString::from(&setting.key),
-                ),
-                (
-                    format!("GIT_CONFIG_VALUE_{index}").into(),
-                    OsString::from(setting.value),
-                ),
-            ]
-        });
+    fn common_variables(&self) -> impl Iterator<Item = Variable> {
         READ_VARIABLES
             .iter()
             .map(|(name, value)| (Cow::from(*name), OsString::from(value)))
-            .chain([
-                ("PATH".into(), self.installation.path().to_owned()),
-                (
-                    "GIT_CONFIG_COUNT".into(),
-                    overrides.len().to_string().into(),
-                ),
-            ])
-            .chain(settings)
-            .collect()
+            .chain([("PATH".into(), self.installation.path().to_owned())])
     }
+}
+
+type Variable = (Cow<'static, str>, OsString);
+
+/// Indica a git le cartelle verificate all'apertura, invece di lasciargliele cercare di nuovo: se
+/// `.git` venisse sostituito, git finirebbe su dati mai controllati.
+fn location_variables(repository: &RepositoryLayout) -> Vec<Variable> {
+    match repository {
+        RepositoryLayout::Bare { git_dir } => vec![("GIT_DIR".into(), git_dir.into())],
+        RepositoryLayout::WorkTree {
+            work_tree,
+            git_dir,
+            common_dir,
+        } => vec![
+            ("GIT_DIR".into(), git_dir.into()),
+            ("GIT_COMMON_DIR".into(), common_dir.into()),
+            ("GIT_WORK_TREE".into(), work_tree.into()),
+        ],
+    }
+}
+
+/// Le impostazioni passano dall'ambiente e non da `-c nome=valore`: con un `=` nel nome la seconda
+/// forma verrebbe letta in un altro modo.
+fn override_variables(overrides: &[ConfigOverride]) -> impl Iterator<Item = Variable> {
+    let count = (
+        "GIT_CONFIG_COUNT".into(),
+        overrides.len().to_string().into(),
+    );
+    let settings = overrides.iter().enumerate().flat_map(|(index, setting)| {
+        [
+            (
+                format!("GIT_CONFIG_KEY_{index}").into(),
+                OsString::from(&setting.key),
+            ),
+            (
+                format!("GIT_CONFIG_VALUE_{index}").into(),
+                OsString::from(setting.value),
+            ),
+        ]
+    });
+    [count].into_iter().chain(settings)
 }

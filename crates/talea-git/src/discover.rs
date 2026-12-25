@@ -52,7 +52,7 @@ async fn rev_parse(
 ) -> Result<Vec<String>, GitError> {
     let arguments = ["--path-format=absolute"].iter().chain(questions);
     let output = git
-        .read(directory, COMMAND, arguments)
+        .search(directory, COMMAND, arguments)
         .await
         .map_err(|error| explain_failure(error, directory))?;
     let text = String::from_utf8(output).map_err(|_| GitError::InvalidOutput {

@@ -1,7 +1,7 @@
 //! Repository aperti dall'utente: solo su questi lavorano le altre operazioni.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryId, RepositoryLayout};
@@ -21,16 +21,6 @@ impl OpenRepository {
 
     pub fn layout(&self) -> &RepositoryLayout {
         &self.repository.layout
-    }
-
-    pub fn work_tree(&self) -> Result<&Path, OperationError> {
-        match &self.repository.layout {
-            RepositoryLayout::WorkTree { work_tree, .. } => Ok(work_tree),
-            RepositoryLayout::Bare { git_dir } => Err(OperationError::new(
-                ErrorCode::RepositoryWithoutWorkTree,
-                format!("{} is a bare repository", git_dir.display()),
-            )),
-        }
     }
 }
 
@@ -76,7 +66,7 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    use talea_core::{ErrorCode, Repository, RepositoryLayout, Risk};
+    use talea_core::{Repository, RepositoryLayout, Risk};
 
     use super::{OpenRepositories, OpenRepository};
 
@@ -114,19 +104,5 @@ mod tests {
         );
         let other = read_during_change(&other, Duration::from_secs(5)).await;
         assert!(other.is_ok(), "an unrelated repository must not wait");
-    }
-
-    #[test]
-    fn bare_repositories_have_no_work_tree() {
-        let repositories = OpenRepositories::default();
-        let bare = Repository::new(RepositoryLayout::Bare {
-            git_dir: PathBuf::from("/a.git"),
-        })
-        .unwrap();
-        repositories.add(bare.clone());
-
-        let error = repositories.get(&bare.id).unwrap().work_tree().unwrap_err();
-
-        assert_eq!(error.code, ErrorCode::RepositoryWithoutWorkTree);
     }
 }
