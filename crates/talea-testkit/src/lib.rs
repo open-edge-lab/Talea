@@ -63,6 +63,19 @@ impl TestRepository {
         self.git(&["commit", "--quiet", "--message", message]);
     }
 
+    /// Come [`Self::commit`], con una data scelta: secondi dal 1970.
+    pub fn commit_at(&self, message: &str, seconds: i64) {
+        self.git(&["add", "--all"]);
+        let date = format!("@{seconds} +0000");
+        let status = self
+            .command(&["commit", "--quiet", "--message", message])
+            .env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date)
+            .status()
+            .expect("git must be installed");
+        assert!(status.success(), "the commit {message:?} failed");
+    }
+
     /// Esegue git e ne restituisce l'output senza spazi finali.
     pub fn git(&self, arguments: &[&str]) -> String {
         let output = self

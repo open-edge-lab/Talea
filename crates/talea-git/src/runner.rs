@@ -245,16 +245,16 @@ impl Git {
             console: self.installation.reading_console(),
             input: invocation.input,
         };
-        let finished =
-            process::run_streaming(request, receive)
-                .await
-                .map_err(|error| match error {
-                    // Il sistema non distingue sempre un programma mancante da una cartella mancante.
-                    ProcessError::Start(_) if !directory.is_dir() => GitError::MissingDirectory {
-                        directory: directory.to_owned(),
-                    },
-                    error => GitError::from_process(command, error),
-                })?;
+        // In un'allocazione a sé: è grande, e chi legge più cose insieme ne tiene diverse.
+        let finished = Box::pin(process::run_streaming(request, receive))
+            .await
+            .map_err(|error| match error {
+                // Il sistema non distingue sempre un programma mancante da una cartella mancante.
+                ProcessError::Start(_) if !directory.is_dir() => GitError::MissingDirectory {
+                    directory: directory.to_owned(),
+                },
+                error => GitError::from_process(command, error),
+            })?;
         tracing::debug!(
             command,
             exit_code = finished.status.code(),

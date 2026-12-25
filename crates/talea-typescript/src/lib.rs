@@ -81,7 +81,7 @@ pub fn generate() -> Result<String, GenerationError> {
     let mut guards_by_name = Vec::new();
     for operation in &schemas.operations {
         let input = type_name(operation.name, &operation.input)?;
-        let output = type_name(operation.name, &operation.output)?;
+        let output = read_shape(operation.name, operation.output.as_value())?;
         types_by_name.push(print::operation_types(operation.name, &input, &output));
         guards_by_name.push(print::operation_guard(operation.name, &output));
     }

@@ -19,13 +19,20 @@ pub fn declaration(name: &str, declaration: &Declaration) -> String {
 }
 
 /// Voce della mappa di tutte le operazioni.
-pub fn operation_types(name: &str, input: &str, output: &str) -> String {
+pub fn operation_types(name: &str, input: &str, output: &Shape) -> String {
+    let output = type_of(output);
     format!("  readonly '{name}': {{ readonly input: {input}; readonly output: {output} }};\n")
 }
 
 /// Voce della mappa dei controlli delle risposte.
-pub fn operation_guard(name: &str, output: &str) -> String {
-    format!("  '{name}': is{output},\n")
+pub fn operation_guard(name: &str, output: &Shape) -> String {
+    match output {
+        Shape::Named(output) => format!("  '{name}': is{output},\n"),
+        output => {
+            let (kind, check) = (type_of(output), check(output, "value"));
+            format!("  '{name}': (value): value is {kind} => {check},\n")
+        }
+    }
 }
 
 fn interface_field(field: &Field) -> String {

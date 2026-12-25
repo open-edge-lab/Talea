@@ -6,12 +6,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryId, RepositoryLayout};
 
+use crate::history::History;
 use crate::repo_queue::RepositoryQueue;
 
 #[derive(Debug)]
 pub struct OpenRepository {
     repository: Repository,
     queue: RepositoryQueue,
+    history: Arc<History>,
 }
 
 impl OpenRepository {
@@ -21,6 +23,10 @@ impl OpenRepository {
 
     pub fn layout(&self) -> &RepositoryLayout {
         &self.repository.layout
+    }
+
+    pub fn history(&self) -> &Arc<History> {
+        &self.history
     }
 }
 
@@ -35,17 +41,25 @@ struct Inner {
 }
 
 impl OpenRepositories {
+    /// Riaprire un repository già aperto ne conserva la storia in memoria.
     pub fn add(&self, repository: Repository) {
         let mut inner = self.lock();
+        let known = inner.by_id.get(&repository.id);
+        if known.is_some_and(|known| known.repository == repository) {
+            return;
+        }
         let queue = inner
             .queues
             .entry(repository.layout.common_dir().to_owned())
             .or_default()
             .clone();
-        inner.by_id.insert(
-            repository.id.clone(),
-            Arc::new(OpenRepository { repository, queue }),
-        );
+        let id = repository.id.clone();
+        let opened = OpenRepository {
+            repository,
+            queue,
+            history: Arc::default(),
+        };
+        inner.by_id.insert(id, Arc::new(opened));
     }
 
     pub fn get(&self, id: &RepositoryId) -> Result<Arc<OpenRepository>, OperationError> {

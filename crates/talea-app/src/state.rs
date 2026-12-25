@@ -7,6 +7,7 @@ use talea_git::{Git, GitInstallation, SearchEnvironment};
 use tokio::sync::OnceCell;
 
 use crate::folder_access::FolderAccess;
+use crate::history::{History, HistorySource};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
 
 #[derive(Debug)]
@@ -57,6 +58,27 @@ impl AppState {
             let detail = format!("{id} was replaced after it was opened");
             Err(OperationError::new(ErrorCode::RepositoryNotOpen, detail))
         }
+    }
+
+    /// Storia di un repository aperto, dopo averne avviato la lettura se è la prima volta.
+    pub(crate) async fn history(&self, id: &RepositoryId) -> Result<Arc<History>, OperationError> {
+        let repository = self.repository(id).await?;
+        if !repository.history().is_started() {
+            let source = self.history_source(&repository).await?;
+            repository.history().refresh(source).await?;
+        }
+        Ok(Arc::clone(repository.history()))
+    }
+
+    pub(crate) async fn history_source(
+        &self,
+        repository: &OpenRepository,
+    ) -> Result<HistorySource, OperationError> {
+        Ok(HistorySource {
+            git: self.git().await?.clone(),
+            layout: repository.layout().clone(),
+            queue: repository.queue().clone(),
+        })
     }
 
     pub(crate) fn repositories(&self) -> &OpenRepositories {

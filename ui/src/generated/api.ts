@@ -18,6 +18,21 @@ export interface AppInfo {
 
 export type AppInfoInput = Record<string, never>;
 
+/**
+ * Distanza di un branch locale. I branch che non ne seguono uno esistente non compaiono.
+ */
+export interface BranchDistance {
+  /**
+   * Commit presenti solo nel branch.
+   */
+  readonly ahead: number;
+  /**
+   * Commit presenti solo in quello seguito.
+   */
+  readonly behind: number;
+  readonly branch: string;
+}
+
 export type ChangeKind =
   | { readonly kind: 'added' }
   | { readonly kind: 'modified' }
@@ -52,6 +67,20 @@ export interface ConflictedFile {
   readonly conflict: ConflictKind;
   readonly path: string;
 }
+
+/**
+ * Tratto di linea fra una riga e la successiva.
+ */
+export interface Edge {
+  readonly color: number;
+  readonly from: number;
+  readonly style: EdgeStyle;
+  readonly to: number;
+}
+
+export type EdgeStyle =
+  | 'solid'
+  | 'dashed';
 
 /**
  * Codice stabile di un errore, tradotto dall'interfaccia in un testo per l'utente.
@@ -103,6 +132,192 @@ export type Head =
   | { readonly commit: CommitId; readonly kind: 'detached' }
   | { readonly kind: 'unborn'; readonly name: string };
 
+export interface HistoryAuthorsInput {
+  readonly repository: RepositoryId;
+}
+
+export interface HistoryFindInput {
+  readonly query: HistoryQuery;
+  readonly repository: RepositoryId;
+  readonly view?: HistoryView;
+}
+
+export interface HistoryLocateInput {
+  readonly commit: CommitId;
+  readonly repository: RepositoryId;
+  readonly view?: HistoryView;
+}
+
+export interface HistoryMatches {
+  /**
+   * Storia a cui si riferiscono le righe.
+   */
+  readonly revision: number;
+  /**
+   * Righe trovate, dall'alto.
+   */
+  readonly rows: ReadonlyArray<number>;
+}
+
+export interface HistoryPlace {
+  /**
+   * Storia a cui si riferisce la riga.
+   */
+  readonly revision: number;
+  /**
+   * Assente se la vista non mostra il commit.
+   */
+  readonly row: number | null;
+}
+
+/**
+ * Condizioni che un commit deve rispettare tutte insieme.
+ */
+export interface HistoryQuery {
+  /**
+   * Nome esatto dell'autore.
+   */
+  readonly author?: string | null;
+  /**
+   * Secondi dal 1970: restano i commit da quel momento in poi.
+   */
+  readonly since?: number | null;
+  /**
+   * Parole da trovare nel messaggio, nell'autore o all'inizio dello SHA, senza distinguere
+   * maiuscole e minuscole.
+   */
+  readonly text?: string;
+}
+
+export interface HistoryRow {
+  /**
+   * Vuoto per le modifiche messe da parte.
+   */
+  readonly author: string;
+  /**
+   * 0 per la storia del branch corrente, da 1 a 5 per le altre linee.
+   */
+  readonly color: number;
+  /**
+   * Secondi dal 1970.
+   */
+  readonly committedAt: number;
+  /**
+   * Tratti che scendono alla riga successiva.
+   */
+  readonly edges: ReadonlyArray<Edge>;
+  readonly id: CommitId;
+  readonly kind: RowKind;
+  readonly lane: number;
+  readonly subject: string;
+}
+
+/**
+ * Parte della storia da disegnare.
+ */
+export interface HistoryRows {
+  /**
+   * Riga del commit su cui si lavora, se è fra quelle note.
+   */
+  readonly headRow: number | null;
+  readonly isComplete: boolean;
+  /**
+   * Corsie che bastano quasi sempre.
+   */
+  readonly laneCount: number;
+  /**
+   * Quando cambia, le righe ricevute prima non valgono più.
+   */
+  readonly revision: number;
+  /**
+   * Righe note finora: aumentano finché `isComplete` è falso.
+   */
+  readonly rowCount: number;
+  readonly rows: ReadonlyArray<HistoryRow>;
+}
+
+export interface HistoryRowsInput {
+  readonly count: number;
+  /**
+   * Prima riga richiesta.
+   */
+  readonly from: number;
+  readonly repository: RepositoryId;
+  readonly view?: HistoryView;
+}
+
+/**
+ * Quali commit mostrare. Senza indicazioni si vede tutto.
+ */
+export interface HistoryView {
+  /**
+   * Branch nascosti, con il nome completo: per esempio `refs/heads/main`.
+   */
+  readonly hidden?: ReadonlyArray<string>;
+  /**
+   * Branch da vedere da solo, con il nome completo.
+   */
+  readonly isolated?: string | null;
+  /**
+   * Restano solo i commit che corrispondono, collegati all'antenato più vicino.
+   */
+  readonly only?: HistoryQuery | null;
+}
+
+/**
+ * Cartella di lavoro dello stesso repository.
+ */
+export interface LinkedWorkTree {
+  /**
+   * Branch su cui si trova. Assente se è su un commit senza branch.
+   */
+  readonly branch: string | null;
+  readonly commit: CommitId | null;
+  readonly isCurrent: boolean;
+  readonly path: string;
+}
+
+export interface LocalBranch {
+  readonly commit: CommitId;
+  readonly name: string;
+  /**
+   * Branch seguito, per esempio `origin/main`. Può non esistere più.
+   */
+  readonly upstream: string | null;
+}
+
+/**
+ * Tutto ciò che in un repository dà un nome a un commit.
+ */
+export interface References {
+  readonly branches: ReadonlyArray<LocalBranch>;
+  readonly head: Head;
+  readonly remoteBranches: ReadonlyArray<RemoteBranch>;
+  /**
+   * Dalla più recente.
+   */
+  readonly stashes: ReadonlyArray<Stash>;
+  readonly tags: ReadonlyArray<Tag>;
+  readonly workTrees: ReadonlyArray<LinkedWorkTree>;
+}
+
+export interface RefsDistancesInput {
+  readonly repository: RepositoryId;
+}
+
+export interface RefsListInput {
+  readonly repository: RepositoryId;
+}
+
+export interface RemoteBranch {
+  readonly commit: CommitId;
+  /**
+   * Nome senza quello del remoto.
+   */
+  readonly name: string;
+  readonly remote: string;
+}
+
 export interface RepoOpenInput {
   /**
    * Percorso completo della cartella del repository o di una sua sottocartella.
@@ -142,6 +357,32 @@ export type RepositoryLayout =
  */
 export type RequestId = string;
 
+export type RowKind =
+  | 'commit'
+  | 'merge'
+  | 'stash';
+
+/**
+ * Modifiche messe da parte.
+ */
+export interface Stash {
+  /**
+   * Commit su cui si lavorava in quel momento.
+   */
+  readonly base: CommitId;
+  readonly commit: CommitId;
+  /**
+   * Secondi dal 1970.
+   */
+  readonly createdAt: number;
+  readonly message: string;
+}
+
+export interface Tag {
+  readonly commit: CommitId;
+  readonly name: string;
+}
+
 /**
  * Branch remoto seguito da quello corrente.
  */
@@ -171,6 +412,12 @@ export interface WorkTreeStatus {
 /** Input e output di ogni operazione, per nome. */
 export interface Operations {
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
+  readonly 'history.authors': { readonly input: HistoryAuthorsInput; readonly output: ReadonlyArray<string> };
+  readonly 'history.find': { readonly input: HistoryFindInput; readonly output: HistoryMatches };
+  readonly 'history.locate': { readonly input: HistoryLocateInput; readonly output: HistoryPlace };
+  readonly 'history.rows': { readonly input: HistoryRowsInput; readonly output: HistoryRows };
+  readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
+  readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
   readonly 'repo.open': { readonly input: RepoOpenInput; readonly output: Repository };
   readonly 'repo.status': { readonly input: RepoStatusInput; readonly output: WorkTreeStatus };
 }
@@ -191,6 +438,13 @@ export function isAppInfo(value: unknown): value is AppInfo {
     isGitInfo(value.git) &&
     typeof value.name === 'string' &&
     typeof value.version === 'string';
+}
+
+export function isBranchDistance(value: unknown): value is BranchDistance {
+  return isRecord(value) &&
+    typeof value.ahead === 'number' &&
+    typeof value.behind === 'number' &&
+    typeof value.branch === 'string';
 }
 
 export function isChangeKind(value: unknown): value is ChangeKind {
@@ -228,6 +482,19 @@ export function isConflictedFile(value: unknown): value is ConflictedFile {
   return isRecord(value) &&
     isConflictKind(value.conflict) &&
     typeof value.path === 'string';
+}
+
+export function isEdge(value: unknown): value is Edge {
+  return isRecord(value) &&
+    typeof value.color === 'number' &&
+    typeof value.from === 'number' &&
+    isEdgeStyle(value.style) &&
+    typeof value.to === 'number';
+}
+
+export function isEdgeStyle(value: unknown): value is EdgeStyle {
+  return ((((value === 'solid'))) ||
+    (value === 'dashed'));
 }
 
 export function isErrorCode(value: unknown): value is ErrorCode {
@@ -280,6 +547,77 @@ export function isHead(value: unknown): value is Head {
     typeof value.name === 'string'));
 }
 
+export function isHistoryMatches(value: unknown): value is HistoryMatches {
+  return isRecord(value) &&
+    typeof value.revision === 'number' &&
+    Array.isArray(value.rows) && value.rows.every((item: unknown) => typeof item === 'number');
+}
+
+export function isHistoryPlace(value: unknown): value is HistoryPlace {
+  return isRecord(value) &&
+    typeof value.revision === 'number' &&
+    ((typeof value.row === 'number') ||
+    (value.row === null));
+}
+
+export function isHistoryRow(value: unknown): value is HistoryRow {
+  return isRecord(value) &&
+    typeof value.author === 'string' &&
+    typeof value.color === 'number' &&
+    typeof value.committedAt === 'number' &&
+    Array.isArray(value.edges) && value.edges.every((item: unknown) => isEdge(item)) &&
+    isCommitId(value.id) &&
+    isRowKind(value.kind) &&
+    typeof value.lane === 'number' &&
+    typeof value.subject === 'string';
+}
+
+export function isHistoryRows(value: unknown): value is HistoryRows {
+  return isRecord(value) &&
+    ((typeof value.headRow === 'number') ||
+    (value.headRow === null)) &&
+    typeof value.isComplete === 'boolean' &&
+    typeof value.laneCount === 'number' &&
+    typeof value.revision === 'number' &&
+    typeof value.rowCount === 'number' &&
+    Array.isArray(value.rows) && value.rows.every((item: unknown) => isHistoryRow(item));
+}
+
+export function isLinkedWorkTree(value: unknown): value is LinkedWorkTree {
+  return isRecord(value) &&
+    ((typeof value.branch === 'string') ||
+    (value.branch === null)) &&
+    ((isCommitId(value.commit)) ||
+    (value.commit === null)) &&
+    typeof value.isCurrent === 'boolean' &&
+    typeof value.path === 'string';
+}
+
+export function isLocalBranch(value: unknown): value is LocalBranch {
+  return isRecord(value) &&
+    isCommitId(value.commit) &&
+    typeof value.name === 'string' &&
+    ((typeof value.upstream === 'string') ||
+    (value.upstream === null));
+}
+
+export function isReferences(value: unknown): value is References {
+  return isRecord(value) &&
+    Array.isArray(value.branches) && value.branches.every((item: unknown) => isLocalBranch(item)) &&
+    isHead(value.head) &&
+    Array.isArray(value.remoteBranches) && value.remoteBranches.every((item: unknown) => isRemoteBranch(item)) &&
+    Array.isArray(value.stashes) && value.stashes.every((item: unknown) => isStash(item)) &&
+    Array.isArray(value.tags) && value.tags.every((item: unknown) => isTag(item)) &&
+    Array.isArray(value.workTrees) && value.workTrees.every((item: unknown) => isLinkedWorkTree(item));
+}
+
+export function isRemoteBranch(value: unknown): value is RemoteBranch {
+  return isRecord(value) &&
+    isCommitId(value.commit) &&
+    typeof value.name === 'string' &&
+    typeof value.remote === 'string';
+}
+
 export function isRepository(value: unknown): value is Repository {
   return isRecord(value) &&
     isRepositoryId(value.id) &&
@@ -304,6 +642,26 @@ export function isRepositoryLayout(value: unknown): value is RepositoryLayout {
 
 export function isRequestId(value: unknown): value is RequestId {
   return typeof value === 'string';
+}
+
+export function isRowKind(value: unknown): value is RowKind {
+  return ((value === 'commit') ||
+    (value === 'merge') ||
+    (value === 'stash'));
+}
+
+export function isStash(value: unknown): value is Stash {
+  return isRecord(value) &&
+    isCommitId(value.base) &&
+    isCommitId(value.commit) &&
+    typeof value.createdAt === 'number' &&
+    typeof value.message === 'string';
+}
+
+export function isTag(value: unknown): value is Tag {
+  return isRecord(value) &&
+    isCommitId(value.commit) &&
+    typeof value.name === 'string';
 }
 
 export function isUpstream(value: unknown): value is Upstream {
@@ -334,6 +692,12 @@ export const outputGuards: {
   readonly [N in keyof Operations]: (value: unknown) => value is Operations[N]['output'];
 } = {
   'app.info': isAppInfo,
+  'history.authors': (value): value is ReadonlyArray<string> => Array.isArray(value) && value.every((item: unknown) => typeof item === 'string'),
+  'history.find': isHistoryMatches,
+  'history.locate': isHistoryPlace,
+  'history.rows': isHistoryRows,
+  'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
+  'refs.list': isReferences,
   'repo.open': isRepository,
   'repo.status': isWorkTreeStatus,
 };

@@ -3,6 +3,7 @@
 mod app;
 mod folder_access;
 mod folders;
+pub mod history;
 mod logging;
 mod open_repositories;
 mod operation;
