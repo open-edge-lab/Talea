@@ -1,0 +1,44 @@
+import { createContext, type ReactNode, useContext } from 'react';
+import { useStore } from 'zustand';
+import type { Repository } from '../generated/api';
+import type { HistoryState } from '../history/history-store';
+import type { Transport } from '../transport/transport';
+import type { WorkspaceState } from './workspace-state';
+import type { WorkspaceActions, WorkspaceStore } from './workspace-store';
+
+/** Ciò che serve a ogni parte della schermata di un repository aperto. */
+export interface WorkspaceContext {
+  readonly transport: Transport;
+  readonly repository: Repository;
+  readonly store: WorkspaceStore;
+}
+
+const Context = createContext<WorkspaceContext | null>(null);
+
+export function WorkspaceProvider(props: {
+  readonly value: WorkspaceContext;
+  readonly children: ReactNode;
+}) {
+  return <Context value={props.value}>{props.children}</Context>;
+}
+
+export function useWorkspace(): WorkspaceContext {
+  const context = useContext(Context);
+  if (context === null) {
+    throw new Error('This component needs an open repository');
+  }
+  return context;
+}
+
+export function useActions(): WorkspaceActions {
+  return useWorkspace().store.actions;
+}
+
+/** Parte dello stato: il componente si ridisegna solo quando cambia quella. */
+export function useWorkspaceState<T>(select: (state: WorkspaceState) => T): T {
+  return useStore(useWorkspace().store.state, select);
+}
+
+export function useHistoryState<T>(select: (state: HistoryState) => T): T {
+  return useStore(useWorkspace().store.history.state, select);
+}

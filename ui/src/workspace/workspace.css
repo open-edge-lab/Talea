@@ -1,0 +1,56 @@
+@layer components {
+  .workspace {
+    @apply grid h-screen;
+    grid-template:
+      "toolbar toolbar toolbar" 48px
+      "references center details" minmax(0, 1fr)
+      "footer footer footer" 28px / var(--references) minmax(0, 1fr) var(--details);
+
+    > header {
+      grid-area: toolbar;
+    }
+
+    > nav {
+      grid-area: references;
+    }
+
+    > aside {
+      grid-area: details;
+    }
+
+    > footer {
+      grid-area: footer;
+    }
+  }
+
+  .workspace-center {
+    @apply bg-surface relative flex min-w-0 flex-col;
+    grid-area: center;
+  }
+
+  /* Il bordo si afferra anche se è sottile: l'area sensibile è più larga di ciò che si vede. */
+  .panel-handle {
+    @apply relative z-5 m-0 h-full w-2 cursor-col-resize touch-none border-0 outline-none;
+    grid-row: 2;
+
+    &[data-side="left"] {
+      grid-column: 1;
+      justify-self: end;
+      margin-right: -4px;
+    }
+
+    &[data-side="right"] {
+      grid-column: 3;
+      margin-left: -4px;
+    }
+
+    &::after {
+      @apply absolute inset-y-0 left-[3px] w-0.5;
+      content: "";
+    }
+
+    &:is(:hover, :active, :focus-visible)::after {
+      @apply bg-muted;
+    }
+  }
+}

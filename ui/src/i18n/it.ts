@@ -1,4 +1,7 @@
+import { createDates } from './dates';
 import type { Messages } from './messages';
+
+const integers = new Intl.NumberFormat('it');
 
 export const it: Messages = {
   tagline: 'Client Git leggero',
@@ -20,21 +23,91 @@ export const it: Messages = {
     chooseFolder: 'Scegli cartella…',
     opening: 'Apertura in corso…',
   },
-  status: {
+  toolbar: {
+    title: 'Comandi',
+    toggleReferences: 'Mostra o nascondi i riferimenti',
+    openAnother: 'Apri un altro repository',
+    goToHead: 'Vai al commit su cui lavori',
     refresh: 'Aggiorna',
-    loading: 'Lettura dello stato…',
-    clean: 'Nessuna modifica: la cartella corrisponde all’ultimo commit.',
+    theme: 'Cambia tema',
+  },
+  head: {
     detached: (commit) => `Commit ${commit}, senza branch`,
     unborn: (branch) => `${branch}, ancora senza commit`,
-    tracked: (upstream, ahead, behind) =>
-      ahead === 0 && behind === 0
-        ? `Allineato con ${upstream}`
-        : `${upstream}: ${ahead} avanti, ${behind} indietro`,
-    gone: (upstream) => `${upstream} non esiste più fra i branch remoti`,
-    stashes: (count) => (count === 1 ? '1 stash' : `${count} stash`),
-    renamedFrom: (path) => `da ${path}`,
-    untrackedFile: 'Nuovo',
-    bare: 'Repository senza cartella di lavoro: non ci sono file da mostrare.',
+  },
+  graph: {
+    title: 'Storia dei commit',
+    columns: {
+      references: 'Branch e tag',
+      graph: 'Grafo',
+      message: 'Messaggio',
+      author: 'Autore',
+      date: 'Data',
+    },
+    labelKinds: { local: 'Branch', remote: 'Branch remoto', tag: 'Tag' },
+    changes: (files) => `Modifiche locali: ${files} file`,
+    noCommits: 'Questo repository non ha ancora commit.',
+    noMatches: 'Nessun commit corrisponde alla ricerca.',
+  },
+  references: {
+    title: 'Riferimenti',
+    find: 'Trova un branch o un tag',
+    sections: {
+      branches: 'Branch locali',
+      remotes: 'Remoti',
+      workTrees: 'Worktree',
+      stashes: 'Stash',
+      tags: 'Tag',
+    },
+    found: (found, total) => `${found} di ${total}`,
+    isolate: 'Mostra solo questo branch',
+    showAll: 'Mostra di nuovo tutti i branch',
+    hide: 'Nascondi dal grafo',
+    show: 'Mostra di nuovo nel grafo',
+    distance: (ahead, behind) =>
+      `Rispetto al branch remoto: ${ahead} commit avanti, ${behind} indietro`,
+  },
+  search: {
+    label: 'Cerca nella storia',
+    placeholder: 'Cerca per messaggio, autore o SHA',
+    filters: 'Filtri',
+    author: 'Autore',
+    anyAuthor: 'Tutti',
+    period: 'Periodo',
+    anyPeriod: 'Da sempre',
+    lastDays: (days) => (days === 365 ? 'Ultimo anno' : `Ultimi ${days} giorni`),
+    matches: (count) =>
+      count === 0
+        ? 'Nessun commit trovato'
+        : count === 1
+          ? '1 commit trovato'
+          : `${integers.format(count)} commit trovati`,
+    previous: 'Risultato precedente',
+    next: 'Risultato successivo',
+    display: 'Come mostrare i risultati',
+    highlight: 'Evidenzia',
+    onlyMatches: 'Mostra solo questi',
+    only: (branch) => `Solo ${branch}`,
+    hiddenBranches: (count) =>
+      count === 1 ? '1 branch nascosto' : `${integers.format(count)} branch nascosti`,
+    clear: 'Azzera ricerca',
+  },
+  details: {
+    title: 'Dettaglio',
+    loading: 'Lettura in corso…',
+    author: 'Autore',
+    committer: 'Registrato da',
+    date: 'Data',
+    copyId: 'Copia lo SHA completo',
+    copied: 'SHA copiato',
+    copyFailed: 'Non è stato possibile copiare lo SHA',
+    parents: (count) => (count > 1 ? 'Genitori' : 'Genitore'),
+    noParents: 'Nessuno, è il primo commit',
+    stashedOn: 'Creato su',
+    changedFiles: (count) => (count === 1 ? 'File modificato' : 'File modificati'),
+    noFiles: 'Questo commit non cambia nessun file.',
+    localChanges: 'Modifiche locali',
+    clean: 'Nessuna modifica: la cartella corrisponde all’ultimo commit.',
   },
   sections: {
     conflicted: 'In conflitto',
@@ -49,6 +122,7 @@ export const it: Messages = {
     type_changed: 'Tipo cambiato',
     renamed: 'Rinominato',
     copied: 'Copiato',
+    untracked: 'Nuovo',
   },
   conflicts: {
     both_modified: 'Modificato da entrambi',
@@ -58,6 +132,29 @@ export const it: Messages = {
     added_by_them: 'Aggiunto da loro',
     deleted_by_us: 'Eliminato da noi',
     deleted_by_them: 'Eliminato da loro',
+  },
+  renamedFrom: (path) => `da ${path}`,
+  difference: {
+    title: 'Differenze',
+    back: 'Torna al grafo',
+    display: 'Come mostrare le differenze',
+    unified: 'Unificato',
+    sideBySide: 'Affiancato',
+    loading: 'Lettura delle differenze…',
+    binary: 'File binario: non ci sono righe da confrontare.',
+    tooLarge: 'File troppo grande per mostrarne le differenze.',
+    sameContent: 'Il contenuto non cambia: sono diversi solo il nome o i permessi.',
+    expand: (lines) =>
+      lines === 1 ? 'Mostra 1 riga uguale' : `Mostra ${integers.format(lines)} righe uguali`,
+    noFinalNewline: 'Manca l’a capo alla fine del file',
+  },
+  footer: {
+    reading: (commits) => `Lettura della storia: ${commits} commit`,
+    commits: (commits) => `${commits} commit`,
+    move: 'scorri',
+    open: 'apri il primo file',
+    back: 'torna indietro',
+    search: 'cerca',
   },
   failures: {
     unreachable: 'Il servizio di Talea non risponde. Controlla che sia avviato e riprova.',
@@ -87,4 +184,6 @@ export const it: Messages = {
   },
   technicalDetails: 'Dettagli tecnici',
   requestId: (id) => `Richiesta ${id}`,
+  dates: createDates('it', { today: 'oggi', yesterday: 'ieri' }),
+  number: integers.format,
 };

@@ -1,0 +1,37 @@
+/** Nodo di un albero di nomi: `feature/uno` e `feature/due` stanno nella cartella `feature`. */
+export type TreeNode<T> =
+  | { readonly kind: 'leaf'; readonly name: string; readonly value: T }
+  | {
+      readonly kind: 'folder';
+      readonly name: string;
+      /** `parent` seguito dal percorso, per distinguere cartelle con lo stesso nome. */
+      readonly path: string;
+      readonly children: readonly TreeNode<T>[];
+    };
+
+export interface TreeItem<T> {
+  readonly path: readonly string[];
+  readonly value: T;
+}
+
+/** Prima i nomi semplici, poi le cartelle, ognuno nell'ordine in cui arriva. */
+export function buildTree<T>(
+  items: readonly TreeItem<T>[],
+  parent: string,
+): readonly TreeNode<T>[] {
+  const leaves: TreeNode<T>[] = [];
+  const folders = new Map<string, TreeItem<T>[]>();
+  for (const { path, value } of items) {
+    const [name = '', ...rest] = path;
+    if (rest.length === 0) {
+      leaves.push({ kind: 'leaf', name, value });
+    } else {
+      folders.set(name, [...(folders.get(name) ?? []), { path: rest, value }]);
+    }
+  }
+  const nested = [...folders].map(([name, children]): TreeNode<T> => {
+    const path = `${parent}${name}/`;
+    return { kind: 'folder', name, path, children: buildTree(children, path) };
+  });
+  return [...leaves, ...nested];
+}

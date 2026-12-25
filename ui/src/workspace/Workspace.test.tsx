@@ -1,0 +1,117 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { WorkTreeStatus } from '../generated/api';
+import { LanguageProvider } from '../i18n/language';
+import { appInfo, cleanStatus, startEngine, type TestEngine } from '../test-engine';
+import { Workspace } from './Workspace';
+
+function show(engine: TestEngine) {
+  render(
+    <LanguageProvider language="it">
+      <Workspace transport={engine.transport} shell="browser" />
+    </LanguageProvider>,
+  );
+  return userEvent.setup();
+}
+
+async function openRepository(engine: TestEngine) {
+  const user = show(engine);
+  await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
+  await user.click(screen.getByRole('button', { name: 'Apri' }));
+  await screen.findByTestId('head');
+  return user;
+}
+
+const changed: WorkTreeStatus = {
+  ...cleanStatus,
+  staged: [{ path: 'new.txt', change: { kind: 'renamed', from: 'old.txt' } }],
+  unstaged: [{ path: 'src/main.rs', change: { kind: 'modified' } }],
+  untracked: ['<img src=x onerror=alert(1)>.txt'],
+};
+
+describe('Workspace', () => {
+  it('shows branches, commits and the selected commit', async () => {
+    const user = await openRepository(startEngine());
+
+    expect(screen.getByTestId('head').textContent).toBe('main');
+    const history = screen.getByRole('listbox', { name: 'Storia dei commit' });
+    const first = await within(history).findByRole('option', { name: /First commit/ });
+    const second = within(history).getByRole('option', { name: /Second commit/ });
+    expect(second.getAttribute('aria-selected')).toBe('true');
+    await user.click(first);
+    const details = screen.getByRole('complementary', { name: 'Dettaglio' });
+    expect(await within(details).findByRole('heading', { name: 'First commit' })).toBeDefined();
+    expect(within(details).getByText('Nessuno, è il primo commit')).toBeDefined();
+
+    const references = screen.getByRole('navigation', { name: 'Riferimenti' });
+    await user.click(within(references).getAllByRole('button', { name: 'main' })[0] ?? first);
+    expect(await within(details).findByRole('heading', { name: 'Second commit' })).toBeDefined();
+  });
+
+  it('opens a file in place of the graph and goes back', async () => {
+    const user = await openRepository(startEngine());
+    await user.click(await screen.findByRole('button', { name: /main\.rs/ }));
+    const difference = await screen.findByRole('region', { name: 'Differenze' });
+    expect(await within(difference).findByText('old')).toBeDefined();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Differenze' })).toBeNull();
+  });
+
+  it('lists local changes by group, with file names as plain text', async () => {
+    const engine = startEngine();
+    engine.answer('repo.status', () => changed);
+    await openRepository(engine);
+
+    expect(await screen.findByRole('option', { name: /Modifiche locali: 3 file/ })).toBeDefined();
+    const group = (name: RegExp) => screen.getByRole('region', { name });
+    expect(within(group(/^In stage/)).getByTitle('Rinominato: new.txt (da old.txt)')).toBeDefined();
+    expect(within(group(/^Non in stage/)).getByText('main.rs')).toBeDefined();
+    const untracked = group(/^Non tracciati/);
+    expect(untracked.textContent).toContain('<img src=x onerror=alert(1)>.txt');
+    expect(untracked.querySelector('img')).toBeNull();
+  });
+
+  it('searches the history and shows only the results', async () => {
+    const engine = startEngine();
+    const user = await openRepository(engine);
+    await user.keyboard('/');
+    await user.keyboard('first');
+    expect(await screen.findByText('1 commit trovato')).toBeDefined();
+    const second = screen.getByRole('option', { name: /Second commit/ });
+    expect(second.getAttribute('data-dimmed')).toBe('true');
+
+    await user.click(screen.getByRole('button', { name: 'Mostra solo questi' }));
+    const { input } = engine.calls.findLast(({ name }) => name === 'history.rows') ?? {};
+    expect(input).toMatchObject({ view: { only: { text: 'first' } } });
+  });
+
+  it('hides a branch and shows it again', async () => {
+    const engine = startEngine();
+    const user = await openRepository(engine);
+    const [hide] = screen.getAllByRole('button', { name: 'Nascondi dal grafo', hidden: true });
+    await user.click(hide ?? document.body);
+    const { input } = engine.calls.findLast(({ name }) => name === 'history.rows') ?? {};
+    expect(input).toMatchObject({ view: { hidden: ['refs/heads/main'] } });
+    await user.click(screen.getByRole('button', { name: '1 branch nascosto' }));
+    expect(screen.queryByRole('button', { name: '1 branch nascosto' })).toBeNull();
+  });
+
+  it('explains why a folder cannot be opened', async () => {
+    const engine = startEngine();
+    engine.answer('repo.open', () => Promise.reject(new Error('connection refused')));
+    const user = show(engine);
+    await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
+    await user.click(screen.getByRole('button', { name: 'Apri' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('non risponde');
+  });
+
+  it('warns about a git version that is unsafe when cloning', async () => {
+    const engine = startEngine();
+    const git = { kind: 'available', version: '2.37.2', hasUnsafeClone: true } as const;
+    engine.answer('app.info', () => ({ ...appInfo, git }));
+    show(engine);
+    expect(await screen.findByText(/vulnerabilità critica/)).toBeDefined();
+  });
+});

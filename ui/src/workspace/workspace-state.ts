@@ -1,0 +1,102 @@
+import type { StoreApi } from 'zustand/vanilla';
+import type {
+  BranchDistance,
+  CommitDetails,
+  CommitId,
+  HistoryQuery,
+  HistoryView,
+  LineCount,
+  References,
+  Repository,
+  WorkTreeStatus,
+} from '../generated/api';
+import type { HistoryStore } from '../history/history-store';
+import { LOADING, type Loadable } from '../state/loadable';
+import type { Transport } from '../transport/transport';
+import type { ListedFile } from './files';
+
+export type Selection =
+  | { readonly kind: 'none' }
+  /** Modifiche non ancora registrate in un commit. */
+  | { readonly kind: 'changes' }
+  /** La riga manca se la vista in uso non mostra il commit. */
+  | { readonly kind: 'commit'; readonly id: CommitId; readonly row: number | null };
+
+/** Ciò che si mostra di un commit scelto. */
+export interface CommitContents {
+  readonly details: CommitDetails;
+  readonly files: readonly ListedFile[];
+  /** Righe cambiate in ogni file, per percorso. Arrivano dopo: richiedono il contenuto dei file. */
+  readonly lineCounts: ReadonlyMap<string, LineCount> | null;
+}
+
+/** Condizioni di ricerca, come le ha scelte l'utente. */
+export interface SearchCriteria {
+  readonly text: string;
+  readonly author: string | null;
+  /** Restano i commit degli ultimi giorni indicati. */
+  readonly days: number | null;
+}
+
+export const NO_CRITERIA: SearchCriteria = { text: '', author: null, days: null };
+
+export interface WorkspaceState {
+  /** Assente per un repository senza cartella di lavoro. */
+  readonly status: Loadable<WorkTreeStatus> | null;
+  readonly references: Loadable<References>;
+  /** Distanza di ogni branch locale da quello che segue. */
+  readonly distances: ReadonlyMap<string, BranchDistance>;
+  /** Aumenta a ogni rilettura dei file: le differenze aperte vanno rilette. */
+  readonly refreshes: number;
+
+  readonly selection: Selection;
+  /** Aumenta quando la riga scelta va portata in vista. */
+  readonly reveals: number;
+  /** Contenuto del commit scelto. */
+  readonly contents: Loadable<CommitContents>;
+  readonly openFile: ListedFile | null;
+
+  /** Branch nascosti dal grafo, con il nome completo. */
+  readonly hidden: ReadonlySet<string>;
+  /** Branch da vedere da solo, con il nome completo. */
+  readonly isolated: string | null;
+  readonly criteria: SearchCriteria;
+  /** Ricerca che corrisponde alle condizioni, o `null` se non ce ne sono. */
+  readonly query: HistoryQuery | null;
+  readonly isOnlyMatches: boolean;
+  /** Righe trovate nella vista in uso, dall'alto. `null` finché non arrivano. */
+  readonly matches: readonly number[] | null;
+}
+
+/** Ciò che serve ai gruppi di azioni sullo stesso repository. */
+export interface WorkspaceParts {
+  readonly transport: Transport;
+  readonly repository: Repository;
+  readonly state: StoreApi<WorkspaceState>;
+  readonly history: HistoryStore;
+}
+
+export function initialState(repository: Repository): WorkspaceState {
+  return {
+    status: repository.layout.kind === 'work_tree' ? LOADING : null,
+    references: LOADING,
+    distances: new Map(),
+    refreshes: 0,
+    selection: { kind: 'none' },
+    reveals: 0,
+    contents: LOADING,
+    openFile: null,
+    hidden: new Set(),
+    isolated: null,
+    criteria: NO_CRITERIA,
+    query: null,
+    isOnlyMatches: false,
+    matches: null,
+  };
+}
+
+/** Vista della storia che corrisponde alle scelte fatte. */
+export function viewOf(state: WorkspaceState): HistoryView {
+  const { hidden, isolated, query, isOnlyMatches } = state;
+  return { hidden: [...hidden].sort(), isolated, only: isOnlyMatches === true ? query : null };
+}

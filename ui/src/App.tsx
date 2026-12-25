@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { assertNever } from './assert-never';
 import { SignedOut } from './components/SignedOut';
-import { Workspace } from './components/Workspace';
 import { useMessages } from './i18n/language';
 import { connect, type Session } from './transport/session';
+import { Workspace } from './workspace/Workspace';
 
 export function App() {
   const [session, setSession] = useState<Session>({ kind: 'connecting' });
@@ -23,11 +23,7 @@ export function App() {
     };
   }, []);
 
-  return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
-      <Screen session={session} />
-    </main>
-  );
+  return <Screen session={session} />;
 }
 
 function Screen(props: { readonly session: Session }) {
@@ -35,7 +31,7 @@ function Screen(props: { readonly session: Session }) {
   const { session } = props;
   switch (session.kind) {
     case 'connecting':
-      return <p className="text-sm text-muted">{messages.connecting}</p>;
+      return <p className="appear-late p-6 text-muted">{messages.connecting}</p>;
     case 'connected':
       return <Workspace transport={session.transport} shell={session.shell} />;
     case 'signed_out':

@@ -1,56 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import type { Repository } from '../generated/api';
-import { cleanStatus, fakeTransport, workTree } from '../test-transport';
-import { type RawAnswer, transportOver } from '../transport/transport';
+import { startEngine, workTree } from '../test-engine';
 import { createRepositoryStore } from './repository-store';
 
 describe('repository store', () => {
-  it('shows the status of the opened repository', async () => {
-    const repository = workTree('/work/talea');
-    const store = createRepositoryStore(
-      fakeTransport({ 'repo.open': repository, 'repo.status': cleanStatus }),
-    );
+  it('keeps the current repository until another one is open', async () => {
+    const engine = startEngine();
+    const store = createRepositoryStore(engine.transport);
+    expect(await store.open('/work/first')).toBe(true);
+    expect(store.state.getState().current?.repository.name).toBe('first');
 
-    await store.actions.open('/work/talea');
-
-    expect(store.state.getState()).toEqual({
-      kind: 'open',
-      repository,
-      status: { kind: 'ready', status: cleanStatus },
-    });
-  });
-
-  it('does not read the status of a bare repository', async () => {
-    const bare: Repository = {
-      id: '/work/copy.git',
-      name: 'copy.git',
-      layout: { kind: 'bare', gitDir: '/work/copy.git' },
-    };
-    const store = createRepositoryStore(fakeTransport({ 'repo.open': bare }));
-
-    await store.actions.open('/work/copy.git');
-
-    expect(store.state.getState()).toMatchObject({ status: { kind: 'not_applicable' } });
+    engine.answer('repo.open', () => ({ wrong: 'shape' }) as unknown as Repository);
+    expect(await store.open('/work/second')).toBe(false);
+    const { current, opening } = store.state.getState();
+    expect(current?.repository.name).toBe('first');
+    expect(opening).toMatchObject({ kind: 'failed', failure: { kind: 'unexpected_answer' } });
   });
 
   it('ignores the answer of a request that was replaced', async () => {
-    const answers: ((answer: RawAnswer) => void)[] = [];
-    const store = createRepositoryStore(
-      transportOver((name) =>
-        name === 'repo.open'
-          ? new Promise((resolve) => answers.push(resolve))
-          : Promise.resolve({ succeeded: true, content: cleanStatus }),
-      ),
+    const engine = startEngine();
+    const answers = new Map<string, () => void>();
+    engine.answer(
+      'repo.open',
+      ({ path }) =>
+        new Promise((resolve) => {
+          answers.set(path, () => resolve(workTree(path)));
+        }),
     );
+    const store = createRepositoryStore(engine.transport);
 
-    const first = store.actions.open('/work/first');
-    const second = store.actions.open('/work/second');
-    const [answerFirst, answerSecond] = answers;
-    answerSecond?.({ succeeded: true, content: workTree('/work/second') });
-    await second;
-    answerFirst?.({ succeeded: true, content: workTree('/work/first') });
-    await first;
+    const first = store.open('/work/first');
+    const second = store.open('/work/second');
+    answers.get('/work/second')?.();
+    expect(await second).toBe(true);
+    answers.get('/work/first')?.();
+    expect(await first).toBe(false);
 
-    expect(store.state.getState()).toMatchObject({ repository: { name: 'second' } });
+    expect(store.state.getState().current?.repository.name).toBe('second');
   });
 });

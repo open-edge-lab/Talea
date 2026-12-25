@@ -1,0 +1,89 @@
+@layer components {
+  .code {
+    --number: 52px;
+    @apply min-h-0 flex-1 overflow-auto pb-6 font-mono text-[13px] leading-[21px];
+    tab-size: 2;
+  }
+
+  .code-content {
+    @apply w-max min-w-full;
+  }
+
+  .code-chunk {
+    content-visibility: auto;
+  }
+
+  .code-line {
+    @apply grid whitespace-pre;
+    grid-template-columns: var(--number) var(--number) 22px minmax(max-content, 1fr);
+  }
+
+  .code-text-cell {
+    @apply pr-4;
+  }
+
+  /* Affiancate: ogni metà occupa metà pagina e le righe lunghe vanno a capo. */
+  .code[data-layout="side_by_side"] {
+    .code-content {
+      @apply w-full;
+    }
+
+    .code-line {
+      grid-template-columns: repeat(2, var(--number) 22px minmax(0, 1fr));
+    }
+
+    .code-text-cell {
+      @apply wrap-anywhere whitespace-pre-wrap;
+    }
+  }
+
+  .code-number {
+    @apply text-muted pr-2.5 text-right select-none;
+  }
+
+  [data-change="added"] {
+    --change: var(--added);
+  }
+
+  [data-change="removed"] {
+    --change: var(--removed);
+  }
+
+  :is(.code-line, .code-half):is([data-change="added"], [data-change="removed"]) {
+    background: color-mix(in oklab, var(--change) 15%, transparent);
+
+    [data-changed] {
+      @apply rounded-xs;
+      background: color-mix(in oklab, var(--change) 34%, transparent);
+    }
+  }
+
+  .code-half[data-change="none"] {
+    background: color-mix(in oklab, var(--line) 40%, transparent);
+  }
+
+  .code-fold {
+    @apply bg-panel text-muted hover:bg-selected hover:text-text sticky left-0 flex h-7 w-full items-center gap-2 px-4 font-sans;
+    contain: inline-size;
+  }
+
+  .code-keyword {
+    color: light-dark(#5a45b8, #b7a6ff);
+  }
+
+  .code-text {
+    color: light-dark(#7a5400, #e0bb6a);
+  }
+
+  .code-value {
+    color: light-dark(#005f78, #7fd0e4);
+  }
+
+  .code-comment {
+    @apply text-muted;
+  }
+
+  .code-heading {
+    @apply font-bold;
+  }
+}

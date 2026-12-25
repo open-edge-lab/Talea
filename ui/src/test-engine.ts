@@ -1,0 +1,165 @@
+import type {
+  AppInfo,
+  CommitDetails,
+  FileDifference,
+  HistoryRow,
+  HistoryRows,
+  References,
+  Repository,
+  WorkTreeStatus,
+} from './generated/api';
+import type { InputOf, OperationName, OutputOf, RawAnswer, Transport } from './transport/transport';
+import { transportOver } from './transport/transport';
+
+/** Identificatore finto: la stessa cifra ripetuta, per riconoscerlo a colpo d'occhio. */
+export function commitId(digit: string): string {
+  return digit.repeat(40);
+}
+
+export const cleanStatus: WorkTreeStatus = {
+  head: { kind: 'branch', name: 'main', commit: commitId('a') },
+  upstream: null,
+  stashCount: 0,
+  staged: [],
+  unstaged: [],
+  untracked: [],
+  conflicted: [],
+};
+
+export const appInfo: AppInfo = {
+  name: 'Talea',
+  version: '0.1.0',
+  git: { kind: 'available', version: '2.56.1', hasUnsafeClone: false },
+};
+
+export function workTree(path: string): Repository {
+  const name = path.split('/').at(-1) ?? path;
+  const gitDir = `${path}/.git`;
+  return {
+    id: path,
+    name,
+    layout: { kind: 'work_tree', workTree: path, gitDir, commonDir: gitDir },
+  };
+}
+
+export function historyRow(digit: string, subject: string): HistoryRow {
+  return {
+    id: commitId(digit),
+    kind: 'commit',
+    subject,
+    author: 'Test User',
+    committedAt: 0,
+    lane: 0,
+    color: 0,
+    edges: [],
+  };
+}
+
+const ROWS = [historyRow('a', 'Second commit'), historyRow('b', 'First commit')];
+
+const references: References = {
+  head: { kind: 'branch', name: 'main', commit: commitId('a') },
+  branches: [
+    { name: 'main', commit: commitId('a'), upstream: 'origin/main' },
+    { name: 'feature/one', commit: commitId('b'), upstream: null },
+  ],
+  remoteBranches: [{ remote: 'origin', name: 'main', commit: commitId('b') }],
+  tags: [{ name: 'v1.0', commit: commitId('b') }],
+  stashes: [],
+  workTrees: [],
+};
+
+function details(id: string): CommitDetails {
+  const signature = { name: 'Test User', email: 'test@example.com', at: 0 };
+  const isFirst = id === commitId('b');
+  return {
+    id,
+    parents: isFirst === true ? [] : [commitId('b')],
+    subject: isFirst === true ? 'First commit' : 'Second commit',
+    body: '',
+    author: signature,
+    committer: signature,
+  };
+}
+
+const difference: FileDifference = {
+  kind: 'text',
+  parts: [
+    { kind: 'removed', lines: ['old line'] },
+    { kind: 'added', lines: ['new line'] },
+  ],
+  oldEndsWithNewline: true,
+  newEndsWithNewline: true,
+};
+
+type Answers = {
+  readonly [N in OperationName]: (input: InputOf<N>) => OutputOf<N>;
+};
+
+/** Repository con due commit, un branch in più, un remoto e un tag. */
+const ANSWERS: Answers = {
+  'app.info': () => appInfo,
+  'repo.open': ({ path }) => workTree(path),
+  'repo.status': () => cleanStatus,
+  'refs.list': () => references,
+  'refs.distances': () => [{ branch: 'main', ahead: 1, behind: 0 }],
+  'history.rows': ({ from, count }): HistoryRows => ({
+    revision: 1,
+    rowCount: ROWS.length,
+    isComplete: true,
+    laneCount: 1,
+    headRow: 0,
+    rows: ROWS.slice(from, from + count),
+  }),
+  'history.locate': ({ commit }) => {
+    const row = ROWS.findIndex(({ id }) => id === commit);
+    return { revision: 1, row: row === -1 ? null : row };
+  },
+  'history.find': ({ query }) => ({
+    revision: 1,
+    rows: ROWS.flatMap(({ subject }, row) =>
+      subject.toLowerCase().includes((query.text ?? '').toLowerCase()) ? [row] : [],
+    ),
+  }),
+  'history.authors': () => ['Test User'],
+  'history.colors': () => [{ branch: 'refs/heads/main', color: 0 }],
+  'commit.show': ({ commit }) => details(commit),
+  'commit.files': () => [{ path: 'src/main.rs', change: { kind: 'modified' } }],
+  'commit.line_counts': () => [{ path: 'src/main.rs', lines: { added: 1, removed: 1 } }],
+  'diff.commit': () => difference,
+  'diff.staged': () => difference,
+  'diff.unstaged': () => difference,
+  'diff.conflicted': () => difference,
+  'diff.untracked': () => difference,
+};
+
+export interface TestEngine {
+  readonly transport: Transport;
+  /** Operazioni chiamate finora, in ordine. */
+  readonly calls: readonly { readonly name: OperationName; readonly input: unknown }[];
+  /** Cambia la risposta di un'operazione. */
+  readonly answer: <N extends OperationName>(
+    name: N,
+    respond: (input: InputOf<N>) => OutputOf<N> | Promise<OutputOf<N>>,
+  ) => void;
+}
+
+/** Motore finto: risponde subito, con contenuti che il test può sostituire. */
+export function startEngine(): TestEngine {
+  const answers = new Map<OperationName, (input: never) => unknown>(
+    Object.entries(ANSWERS).map(([name, respond]) => [name as OperationName, respond]),
+  );
+  const calls: { name: OperationName; input: unknown }[] = [];
+  const transport = transportOver(async (name, input): Promise<RawAnswer> => {
+    calls.push({ name, input });
+    const content = await answers.get(name)?.(input as never);
+    return { succeeded: true, content };
+  });
+  return {
+    transport,
+    calls,
+    answer: (name, respond) => {
+      answers.set(name, respond);
+    },
+  };
+}

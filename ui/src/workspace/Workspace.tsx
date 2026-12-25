@@ -1,0 +1,29 @@
+import { useMemo } from 'react';
+import { useStore } from 'zustand';
+import { createRepositoryStore } from '../state/repository-store';
+import type { Shell } from '../transport/session';
+import type { Transport } from '../transport/transport';
+import { WorkspaceProvider } from './context';
+import { RepositoryScreen } from './RepositoryScreen';
+import { Welcome } from './Welcome';
+
+/** Tutto ciò che si vede una volta collegati al motore. */
+export function Workspace(props: { readonly transport: Transport; readonly shell: Shell }) {
+  const { transport, shell } = props;
+  const store = useMemo(() => createRepositoryStore(transport), [transport]);
+  const { current, opening } = useStore(store.state);
+  const opener = { shell, opening, open: store.open };
+  const context = useMemo(
+    () => (current === null ? null : { transport, ...current }),
+    [transport, current],
+  );
+  if (context === null) {
+    return <Welcome transport={transport} opener={opener} />;
+  }
+  return (
+    // La chiave fa ripartire la schermata da zero quando si apre un altro repository.
+    <WorkspaceProvider key={context.repository.id} value={context}>
+      <RepositoryScreen opener={opener} />
+    </WorkspaceProvider>
+  );
+}

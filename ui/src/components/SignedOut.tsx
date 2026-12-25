@@ -8,13 +8,13 @@ const OPEN_COMMAND = 'talea open';
 export function SignedOut(props: { readonly failure: Failure | null }) {
   const messages = useMessages();
   return (
-    <section className="flex flex-col gap-3">
-      <h1 className="text-lg font-semibold">{messages.signedOut.title}</h1>
-      <p className="text-sm">{messages.signedOut.instructions(OPEN_COMMAND)}</p>
-      <code className="self-start rounded-md border border-line bg-field px-3 py-2 text-sm">
+    <main className="mx-auto flex max-w-2xl flex-col gap-3 px-6 pt-[16vh]">
+      <h1 className="text-xl font-[650]">{messages.signedOut.title}</h1>
+      <p>{messages.signedOut.instructions(OPEN_COMMAND)}</p>
+      <code className="self-start rounded-[5px] border border-line bg-field px-3 py-2">
         {OPEN_COMMAND}
       </code>
       {props.failure !== null && <FailureNotice failure={props.failure} />}
-    </section>
+    </main>
   );
 }

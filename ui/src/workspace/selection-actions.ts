@@ -1,0 +1,121 @@
+import type { CommitId } from '../generated/api';
+import { rowAt } from '../history/history-store';
+import { createLatest } from '../state/latest';
+import { createContentsReader } from './contents';
+import { CHANGE_GROUPS, filesOfGroup, type ListedFile } from './files';
+import type { Placement } from './placement';
+import type { ViewActions } from './view-actions';
+import { viewOf, type WorkspaceParts, type WorkspaceState } from './workspace-state';
+
+/** Azioni su ciò che è scelto: un commit, le modifiche locali, un file. */
+export interface SelectionActions {
+  readonly selectChanges: () => void;
+  readonly selectRow: (row: number) => Promise<void>;
+  /** Un commit cercato di proposito torna visibile anche se i filtri lo escludevano. */
+  readonly goTo: (commit: CommitId) => Promise<void>;
+  /** Passa al risultato della ricerca successivo o precedente. */
+  readonly goToMatch: (direction: 1 | -1) => Promise<void>;
+  readonly openFile: (file: ListedFile) => void;
+  readonly openFirstFile: () => void;
+  readonly closeFile: () => void;
+}
+
+export function createSelectionActions(
+  parts: WorkspaceParts,
+  placement: Placement,
+  view: ViewActions,
+): SelectionActions {
+  const { transport, repository, state, history } = parts;
+  const readContents = createContentsReader(parts);
+  const selections = createLatest();
+
+  /** Sceglie un commit che sta nella riga indicata e la porta in vista. */
+  function select(id: CommitId, row: number | null): void {
+    selections.start();
+    const { reveals } = state.getState();
+    state.setState({
+      selection: { kind: 'commit', id, row },
+      reveals: reveals + 1,
+      openFile: null,
+    });
+    void readContents(id);
+  }
+
+  async function goTo(commit: CommitId): Promise<void> {
+    select(commit, null);
+    let row = await placement.locate(commit);
+    const { hidden, isolated, isOnlyMatches } = state.getState();
+    if (row === null && (hidden.size > 0 || isolated !== null || isOnlyMatches === true)) {
+      view.showAllBranches();
+      if (isOnlyMatches === true) {
+        view.setOnlyMatches(false);
+      }
+      row = await placement.locate(commit);
+    }
+    if (row !== undefined) {
+      const { reveals } = state.getState();
+      state.setState({ selection: { kind: 'commit', id: commit, row }, reveals: reveals + 1 });
+    }
+  }
+
+  async function selectRow(row: number): Promise<void> {
+    placement.forgetLocate();
+    const known = rowAt(history.state.getState(), row);
+    if (known !== null) {
+      select(known.id, row);
+      return;
+    }
+    // Un salto lontano arriva dove le righe non sono ancora state chieste.
+    const isCurrent = selections.start();
+    const input = {
+      repository: repository.id,
+      view: viewOf(state.getState()),
+      from: row,
+      count: 1,
+    };
+    const result = await transport.call('history.rows', input);
+    const [found] = result.ok === true ? result.value.rows : [];
+    if (found !== undefined && isCurrent() === true) {
+      select(found.id, row);
+    }
+  }
+
+  async function goToMatch(direction: 1 | -1): Promise<void> {
+    const { matches, selection } = state.getState();
+    const from = selection.kind === 'commit' ? (selection.row ?? -1) : -1;
+    const next =
+      direction === 1 ? matches?.find((row) => row > from) : matches?.findLast((row) => row < from);
+    if (next !== undefined) {
+      await selectRow(next);
+    }
+  }
+
+  return {
+    selectChanges: () => {
+      selections.start();
+      placement.forgetLocate();
+      const { reveals } = state.getState();
+      state.setState({ selection: { kind: 'changes' }, reveals: reveals + 1, openFile: null });
+    },
+    selectRow,
+    goTo,
+    goToMatch,
+    openFile: (openFile) => state.setState({ openFile }),
+    openFirstFile: () => {
+      const [first] = shownFiles(state.getState());
+      if (first !== undefined) {
+        state.setState({ openFile: first });
+      }
+    },
+    closeFile: () => state.setState({ openFile: null }),
+  };
+}
+
+/** File elencati nel pannello di dettaglio, dall'alto. */
+export function shownFiles(state: WorkspaceState): readonly ListedFile[] {
+  const { selection, status, contents } = state;
+  if (selection.kind === 'changes' && status?.kind === 'ready') {
+    return CHANGE_GROUPS.flatMap((group) => filesOfGroup(status.value, group));
+  }
+  return selection.kind === 'commit' && contents.kind === 'ready' ? contents.value.files : [];
+}

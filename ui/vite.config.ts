@@ -5,7 +5,12 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // La WebView di sistema e i browser aggiornati bastano: niente codice per versioni vecchie.
-  build: { target: 'es2023', assetsInlineLimit: 0 },
+  build: {
+    target: 'es2023',
+    // Queste versioni conoscono `light-dark()`: convertirla impedirebbe di cambiare tema.
+    cssTarget: ['chrome123', 'edge123', 'firefox120', 'safari17.5'],
+    assetsInlineLimit: 0,
+  },
   server: {
     port: 5420,
     strictPort: true,

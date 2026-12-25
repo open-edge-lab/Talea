@@ -8,7 +8,7 @@ export function FailureNotice(props: { readonly failure: Failure }) {
   const messages = useMessages();
   const { summary, details } = explain(props.failure, messages);
   return (
-    <div role="alert" className="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm">
+    <div role="alert" className="notice notice-error">
       <p>{summary}</p>
       <details className="mt-2 text-muted">
         <summary className="cursor-pointer">{messages.technicalDetails}</summary>

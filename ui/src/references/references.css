@@ -1,0 +1,64 @@
+@layer components {
+  .panel-row {
+    @apply absolute flex h-7 w-full items-center gap-1.75 whitespace-nowrap;
+  }
+
+  .reference {
+    @apply hover:bg-selected focus-within:bg-selected pr-2.5;
+  }
+
+  .reference-icon {
+    @apply text-muted;
+  }
+
+  /* Stesso colore della linea nel grafo. */
+  .reference-icon[data-lane] {
+    color: var(--tone);
+
+    .icon {
+      @apply stroke-[1.8];
+    }
+  }
+
+  .reference[data-current="true"] {
+    @apply font-bold;
+
+    .reference-icon {
+      @apply text-trunk;
+    }
+  }
+
+  .reference[data-hidden="true"] > button {
+    @apply text-muted line-through;
+  }
+
+  .reference-note {
+    @apply text-muted text-[12.5px] font-normal;
+  }
+
+  /* I comandi prendono il posto della distanza solo quando servono. */
+  .reference-visibility {
+    @apply hidden gap-0.5;
+
+    button {
+      @apply hover:bg-surface grid size-5.5 place-items-center rounded-sm;
+    }
+
+    [aria-pressed="false"] .icon {
+      @apply text-muted;
+    }
+
+    [aria-pressed="true"] .icon {
+      @apply stroke-2;
+    }
+  }
+
+  .reference:is(:hover, :focus-within) .reference-visibility,
+  .reference-visibility:has([aria-pressed="true"]) {
+    @apply flex;
+  }
+
+  .reference:is(:hover, :focus-within) .reference-note {
+    @apply hidden;
+  }
+}

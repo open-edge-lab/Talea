@@ -1,0 +1,95 @@
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { DetailsPanel } from '../details/DetailsPanel';
+import { DifferenceView } from '../diff/DifferenceView';
+import { Graph } from '../graph/Graph';
+import { useMessages } from '../i18n/language';
+import { ReferencesPanel } from '../references/ReferencesPanel';
+import { ResultsBar } from '../search/ResultsBar';
+import { useActions, useWorkspace, useWorkspaceState } from './context';
+import { Footer } from './Footer';
+import { PanelHandle } from './PanelHandle';
+import { type RepositoryOpener, Toolbar } from './Toolbar';
+import { usePanelWidths } from './use-panel-widths';
+
+/** Sotto questa larghezza il pannello dei riferimenti parte chiuso, per lasciare spazio al grafo. */
+const NARROW_WINDOW = 860;
+
+/** Schermata di un repository: riferimenti, storia, dettaglio. */
+export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
+  const messages = useMessages();
+  const [widths, setWidths] = usePanelWidths();
+  const [isShowingReferences, setIsShowingReferences] = useState(
+    () => window.innerWidth > NARROW_WINDOW,
+  );
+  const openFile = useWorkspaceState((state) => state.openFile);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useShortcuts(searchInput);
+
+  return (
+    <div
+      className="workspace"
+      style={{
+        '--references': `${isShowingReferences === true ? widths.references : 0}px`,
+        '--details': `${widths.details}px`,
+      }}
+    >
+      <Toolbar
+        opener={props.opener}
+        searchInput={searchInput}
+        onToggleReferences={() => setIsShowingReferences(!isShowingReferences)}
+      />
+      {isShowingReferences === true && (
+        <>
+          <ReferencesPanel />
+          <PanelHandle
+            label={messages.references.title}
+            side="left"
+            width={widths.references}
+            onResize={(references) => setWidths({ references })}
+          />
+        </>
+      )}
+      <main className="workspace-center">
+        {/* Nascosto senza toglierlo: al ritorno si ritrova lo stesso punto. */}
+        <div className={openFile === null ? 'contents' : 'invisible contents'}>
+          <ResultsBar />
+          <Graph isCovered={openFile !== null} />
+        </div>
+        {openFile !== null && <DifferenceView file={openFile} />}
+      </main>
+      <PanelHandle
+        label={messages.details.title}
+        side="right"
+        width={widths.details}
+        onResize={(details) => setWidths({ details })}
+      />
+      <DetailsPanel />
+      <Footer />
+    </div>
+  );
+}
+
+/** Tasti validi in tutta la schermata. */
+function useShortcuts(searchInput: RefObject<HTMLInputElement | null>): void {
+  const { store } = useWorkspace();
+  const actions = useActions();
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const isTyping =
+        event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+      if (event.key === '/' && isTyping === false) {
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+      if (event.key === 'Escape') {
+        if (store.state.getState().openFile !== null) {
+          actions.closeFile();
+        } else if (store.state.getState().query !== null) {
+          actions.clearSearch();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [store, actions, searchInput]);
+}

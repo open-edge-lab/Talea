@@ -1,0 +1,80 @@
+import type { ReactNode } from 'react';
+
+/** Disegni su una griglia di 16 punti, a tratto. */
+const SHAPES = {
+  branch: (
+    <>
+      <path d="M5 4.8v6.4M5 10.2c0-3.4 5.8-1.9 5.8-5.2" />
+      <circle cx="5" cy="3.2" r="1.6" />
+      <circle cx="5" cy="12.8" r="1.6" />
+      <circle cx="10.8" cy="3.4" r="1.6" />
+    </>
+  ),
+  remote: <path d="M4.6 12.6h6.9a2.7 2.7 0 0 0 .4-5.4 4 4 0 0 0-7.7-.7 3.1 3.1 0 0 0 .4 6.1z" />,
+  local: (
+    <>
+      <rect x="3.4" y="3.4" width="9.2" height="6.6" rx="1" />
+      <path d="M1.8 12.6h12.4" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M2.6 7.3V3.1a.5.5 0 0 1 .5-.5h4.2l5.9 5.9a.8.8 0 0 1 0 1.1l-3.6 3.6a.8.8 0 0 1-1.1 0z" />
+      <circle cx="5.4" cy="5.4" r=".6" />
+    </>
+  ),
+  stash: <path d="M2.5 9.3 4.4 3.5h7.2l1.9 5.8v3.2h-11zM2.5 9.3h3.2l1 1.6h2.6l1-1.6h3.2" />,
+  folder: <path d="M2.2 12.6V3.4h4l1.5 1.9h6.1v7.3z" />,
+  search: (
+    <>
+      <circle cx="7" cy="7" r="4.2" />
+      <path d="m10.2 10.2 3.4 3.4" />
+    </>
+  ),
+  filter: <path d="M2.5 4.2h11M4.6 8h6.8M6.7 11.8h2.6" />,
+  hide: (
+    <>
+      <path d="M1.8 8S4.2 3.9 8 3.9 14.2 8 14.2 8 11.8 12.1 8 12.1 1.8 8 1.8 8z" />
+      <circle cx="8" cy="8" r="1.8" />
+    </>
+  ),
+  isolate: (
+    <>
+      <circle cx="8" cy="8" r="2" />
+      <path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3" />
+    </>
+  ),
+  right: <path d="m6 4 4 4-4 4" />,
+  up: <path d="m4 10 4-4 4 4" />,
+  down: <path d="m4 6 4 4 4-4" />,
+  close: <path d="m4 4 8 8M12 4l-8 8" />,
+  unfold: <path d="m5 5.5 3-3 3 3M5 10.5l3 3 3-3" />,
+  theme: (
+    <>
+      <circle cx="8" cy="8" r="5.4" />
+      <path d="M8 2.6v10.8a5.4 5.4 0 0 0 0-10.8z" className="fill-current stroke-none" />
+    </>
+  ),
+  panel: (
+    <>
+      <rect x="2.4" y="3.2" width="11.2" height="9.6" rx="1.2" />
+      <path d="M6.2 3.2v9.6" />
+    </>
+  ),
+  refresh: <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.6v2.8h-2.8" />,
+} satisfies Readonly<Record<string, ReactNode>>;
+
+export type IconName = keyof typeof SHAPES;
+
+/** Icona decorativa: il significato sta sempre nel testo o nell'etichetta di chi la contiene. */
+export function Icon(props: { readonly name: IconName; readonly isSmall?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className={props.isSmall === true ? 'icon size-3' : 'icon'}
+    >
+      {SHAPES[props.name]}
+    </svg>
+  );
+}

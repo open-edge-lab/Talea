@@ -1,0 +1,170 @@
+import type { ReactNode } from 'react';
+import { Icon, type IconName } from '../components/Icon';
+import type { BranchDistance } from '../generated/api';
+import { useMessages } from '../i18n/language';
+import { useActions, useWorkspaceState } from '../workspace/context';
+import type { PanelRow, ReferenceItem, SectionKind } from './rows';
+
+export const REFERENCE_ROW_HEIGHT = 28;
+const INDENT = 14;
+const ICONS: Readonly<Record<SectionKind, IconName>> = {
+  branches: 'branch',
+  remotes: 'branch',
+  workTrees: 'folder',
+  stashes: 'stash',
+  tags: 'tag',
+};
+
+export function ReferenceRow(props: {
+  readonly row: PanelRow;
+  readonly top: number;
+  /** Vero durante una ricerca: accanto ai titoli conta quanti sono i risultati. */
+  readonly isFiltering: boolean;
+  /** Colore della linea nel grafo, se si conosce. */
+  readonly color: number | undefined;
+  readonly onToggle: (key: string) => void;
+}) {
+  const { row, top, onToggle } = props;
+  const messages = useMessages();
+  switch (row.kind) {
+    case 'section':
+      return (
+        <Group row={row} top={top} padding={8} onToggle={onToggle} className="font-[650]">
+          {messages.references.sections[row.key]}
+          <span className="ml-auto font-normal text-muted">
+            {props.isFiltering === true
+              ? messages.references.found(row.found, row.total)
+              : messages.number(row.total)}
+          </span>
+        </Group>
+      );
+    case 'folder':
+      return (
+        <Group row={row} top={top} padding={indent(row.depth)} onToggle={onToggle}>
+          <span className="truncate text-muted">{row.name}</span>
+        </Group>
+      );
+    case 'reference':
+      return <Reference row={row} top={top} color={props.color} />;
+  }
+}
+
+function indent(depth: number): number {
+  return 12 + depth * INDENT;
+}
+
+function Group(props: {
+  readonly row: Extract<PanelRow, { kind: 'section' | 'folder' }>;
+  readonly top: number;
+  readonly padding: number;
+  readonly className?: string;
+  readonly onToggle: (key: string) => void;
+  readonly children: ReactNode;
+}) {
+  const { row, top, padding, className = '', onToggle } = props;
+  return (
+    <button
+      type="button"
+      aria-expanded={row.isOpen}
+      onClick={() => onToggle(row.key)}
+      className={`panel-row pr-3 text-left hover:bg-selected ${className}`}
+      style={{ top, paddingLeft: padding }}
+    >
+      <Icon name={row.isOpen === true ? 'down' : 'right'} isSmall />
+      {props.children}
+    </button>
+  );
+}
+
+function Reference(props: {
+  readonly row: Extract<PanelRow, { kind: 'reference' }>;
+  readonly top: number;
+  readonly color: number | undefined;
+}) {
+  const actions = useActions();
+  const { item, label, depth } = props.row;
+  const { commit, branch } = item;
+  const isHidden = useWorkspaceState((state) => branch !== null && state.hidden.has(branch));
+  return (
+    <div
+      className="panel-row reference"
+      style={{ top: props.top, paddingLeft: indent(depth) }}
+      data-current={item.isCurrent}
+      data-hidden={isHidden}
+    >
+      <span data-lane={props.color} className="reference-icon">
+        <Icon name={ICONS[item.section]} />
+      </span>
+      <button
+        type="button"
+        title={item.name}
+        disabled={commit === null}
+        onClick={() => commit !== null && void actions.goTo(commit)}
+        className="min-w-0 flex-1 truncate text-left"
+      >
+        {label}
+      </button>
+      <Note item={item} />
+      {branch !== null && <Visibility branch={branch} isHidden={isHidden} />}
+    </div>
+  );
+}
+
+function Note(props: { readonly item: ReferenceItem }) {
+  const messages = useMessages();
+  const { distance, workTreeBranch } = props.item;
+  if (workTreeBranch !== null) {
+    return <span className="reference-note max-w-2/5 truncate">{workTreeBranch}</span>;
+  }
+  const text = distance === null ? '' : shortDistance(distance);
+  return (
+    distance !== null &&
+    text !== '' && (
+      <span
+        className="reference-note"
+        title={messages.references.distance(distance.ahead, distance.behind)}
+      >
+        {text}
+      </span>
+    )
+  );
+}
+
+/** Per esempio `↑2 ↓1`; vuoto se il branch è allineato. */
+export function shortDistance({ ahead, behind }: BranchDistance): string {
+  return [ahead > 0 ? `↑${ahead}` : '', behind > 0 ? `↓${behind}` : '']
+    .filter((part) => part !== '')
+    .join(' ');
+}
+
+/** Comandi per vedere un branch da solo o toglierlo dal grafo. */
+function Visibility(props: { readonly branch: string; readonly isHidden: boolean }) {
+  const { branch, isHidden } = props;
+  const actions = useActions();
+  const { references } = useMessages();
+  const isIsolated = useWorkspaceState((state) => state.isolated === branch);
+  const isolateLabel = isIsolated === true ? references.showAll : references.isolate;
+  const hideLabel = isHidden === true ? references.show : references.hide;
+  return (
+    <span className="reference-visibility">
+      <button
+        type="button"
+        title={isolateLabel}
+        aria-label={isolateLabel}
+        aria-pressed={isIsolated}
+        onClick={() => actions.isolate(isIsolated === true ? null : branch)}
+      >
+        <Icon name="isolate" />
+      </button>
+      <button
+        type="button"
+        title={hideLabel}
+        aria-label={hideLabel}
+        aria-pressed={isHidden}
+        onClick={() => actions.toggleHidden(branch)}
+      >
+        <Icon name="hide" />
+      </button>
+    </span>
+  );
+}

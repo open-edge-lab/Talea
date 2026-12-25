@@ -1,0 +1,129 @@
+/* Storia: i testi nella pagina, linee e nodi disegnati sopra su canvas. */
+@layer components {
+  .graph {
+    --labels: 204px;
+    @apply relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto;
+    outline-offset: -2px;
+    container: graph / inline-size;
+  }
+
+  .graph-row {
+    @apply grid h-7 items-center pr-2.5 whitespace-nowrap;
+    grid-template-columns: var(--labels) var(--graph-width) minmax(0, 1fr) 122px 104px 74px;
+  }
+
+  .graph-row > * {
+    @apply truncate;
+  }
+
+  .graph-heading {
+    @apply text-muted bg-surface sticky top-0 z-3 text-xs;
+    box-shadow: 0 1px var(--line);
+  }
+
+  .graph-canvas {
+    @apply pointer-events-none absolute z-2;
+    left: var(--labels);
+  }
+
+  .graph-item {
+    --row: var(--surface);
+    @apply absolute inset-x-0 cursor-default;
+    background: var(--row);
+  }
+
+  .graph-item:hover {
+    --row: var(--hover);
+  }
+
+  .graph-item[aria-selected="true"] {
+    --row: var(--selected);
+  }
+
+  .graph-detail {
+    @apply text-muted pl-3;
+  }
+
+  /* Fuori dai risultati di una ricerca. */
+  .graph-item[data-dimmed="true"] > * {
+    @apply opacity-40;
+  }
+
+  .graph-labels {
+    @apply flex items-center justify-end gap-1 pl-3;
+  }
+
+  /* Cartellino da vivaio: la punta indica il commit a cui è legato. */
+  .graph-label {
+    --edge: polygon(
+      0 3px,
+      3px 0,
+      calc(100% - 9px) 0,
+      100% 50%,
+      calc(100% - 9px) 100%,
+      3px 100%,
+      0 calc(100% - 3px)
+    );
+    @apply relative z-0 inline-flex h-[21px] min-w-0 items-center gap-1.25 pr-3.75 pl-1.75 text-[12.5px] font-[560];
+    background: color-mix(in oklab, var(--tone) 34%, var(--row));
+    clip-path: var(--edge);
+  }
+
+  .graph-label .icon {
+    @apply size-3.25 stroke-[1.6];
+  }
+
+  .graph-label[data-current="true"] {
+    color: var(--on-trunk);
+    background: var(--trunk);
+    @apply font-bold;
+  }
+
+  /* Solo contorno: un branch remoto o un tag non sono un posto in cui lavorare subito. */
+  .graph-label:is([data-kind="remote"], [data-kind="tag"]) {
+    @apply font-[450];
+    background: color-mix(in oklab, var(--tone, var(--muted)) 62%, var(--row));
+  }
+
+  .graph-label:is([data-kind="remote"], [data-kind="tag"])::before {
+    @apply absolute -z-1;
+    content: "";
+    inset: 1.25px 1.75px 1.25px 1.25px;
+    background: var(--row);
+    clip-path: var(--edge);
+  }
+
+  /* Con meno spazio restano le colonne che servono di più. */
+  @container graph (max-width: 920px) {
+    .graph-row {
+      grid-template-columns: var(--labels) var(--graph-width) minmax(0, 1fr) 108px 96px 0;
+    }
+    .graph-id {
+      @apply invisible p-0;
+    }
+  }
+
+  @container graph (max-width: 740px) {
+    .graph-row {
+      grid-template-columns: 148px var(--graph-width) minmax(0, 1fr) 0 96px 0;
+    }
+    .graph-canvas {
+      left: 148px;
+    }
+    .graph-author {
+      @apply invisible p-0;
+    }
+  }
+
+  @container graph (max-width: 560px) {
+    .graph-row {
+      grid-template-columns: 112px var(--graph-width) minmax(0, 1fr) 0 0 0;
+    }
+    .graph-canvas {
+      left: 112px;
+    }
+    .graph-date {
+      @apply invisible p-0;
+    }
+  }
+}
