@@ -153,6 +153,7 @@ async fn probe(executable: &Path, argument: &'static str) -> Result<String, GitE
         removed_variables: &[],
         limits: PROBE_LIMITS,
         console: Console::Hidden,
+        input: Vec::new(),
     })
     .await
     .map_err(|error| GitError::from_process(argument, error))?;

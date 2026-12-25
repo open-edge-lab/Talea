@@ -20,6 +20,12 @@ const READ_LIMITS: ProcessLimits = ProcessLimits {
     stdout_bytes: 64 * 1024 * 1024,
 };
 
+/// Per la storia: di un repository enorme può essere lunga, ma viene elaborata mentre arriva.
+const STREAMING_LIMITS: ProcessLimits = ProcessLimits {
+    time: Duration::from_mins(10),
+    stdout_bytes: 4 * 1024 * 1024 * 1024,
+};
+
 /// Variabili che legano git a un repository preciso.
 ///
 /// Sono presenti quando Talea parte da un hook o da un alias di git: ereditarle farebbe lavorare
@@ -63,6 +69,10 @@ const READ_VARIABLES: &[(&str, &str)] = &[
     ("GIT_NO_LAZY_FETCH", "1"),
     // Se manca, Git for Windows rimette nel PATH le proprie cartelle.
     ("MSYSTEM", "MINGW64"),
+    // Un percorso è un nome, non un modello: `*` e `:` non hanno un significato speciale.
+    ("GIT_LITERAL_PATHSPECS", "1"),
+    // Senza, git consegna la storia un commit alla volta invece che a blocchi.
+    ("GIT_FLUSH", "0"),
 ];
 
 /// Impostazione che vale per un solo comando e prevale su quella del repository.
@@ -70,6 +80,45 @@ const READ_VARIABLES: &[(&str, &str)] = &[
 pub(crate) struct ConfigOverride {
     pub(crate) key: String,
     pub(crate) value: &'static str,
+}
+
+/// Comando da eseguire, con ciò che cambia da uno all'altro.
+struct Invocation<'a> {
+    directory: &'a Path,
+    command: &'static str,
+    arguments: Vec<OsString>,
+    variables: Vec<Variable>,
+    input: Vec<u8>,
+    limits: ProcessLimits,
+}
+
+impl<'a> Invocation<'a> {
+    fn new<I>(directory: &'a Path, command: &'static str, arguments: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        Self {
+            directory,
+            command,
+            arguments: arguments.into_iter().map(Into::into).collect(),
+            variables: Vec::new(),
+            input: Vec::new(),
+            limits: READ_LIMITS,
+        }
+    }
+
+    /// Comando su un repository già riconosciuto.
+    fn inside<I>(repository: &'a RepositoryLayout, command: &'static str, arguments: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        Self {
+            variables: location_variables(repository),
+            ..Self::new(repository.root(), command, arguments)
+        }
+    }
 }
 
 /// Git pronto all'uso. Si può clonare liberamente: le copie condividono la stessa installazione.
@@ -102,7 +151,8 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        self.run(directory, command, arguments, Vec::new()).await
+        self.read_all(Invocation::new(directory, command, arguments))
+            .await
     }
 
     /// Esegue un comando che non modifica il repository e ne restituisce l'output.
@@ -118,13 +168,31 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        self.run(
-            repository.root(),
-            command,
-            arguments,
-            location_variables(repository),
-        )
-        .await
+        self.read_all(Invocation::inside(repository, command, arguments))
+            .await
+    }
+
+    /// Come [`Self::read`], per un output lungo: lo consegna a pezzi mentre arriva.
+    ///
+    /// `input` arriva al comando come testo, per esempio un elenco troppo lungo per gli argomenti.
+    pub(crate) async fn read_streaming<I>(
+        &self,
+        repository: &RepositoryLayout,
+        command: &'static str,
+        arguments: I,
+        input: Vec<u8>,
+        receive: impl FnMut(&[u8]),
+    ) -> Result<(), GitError>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        let invocation = Invocation {
+            input,
+            limits: STREAMING_LIMITS,
+            ..Invocation::inside(repository, command, arguments)
+        };
+        self.run(invocation, receive).await
     }
 
     /// Come [`Self::read`], per i comandi che confrontano il contenuto dei file di lavoro.
@@ -139,58 +207,67 @@ impl Git {
         I::Item: Into<OsString>,
     {
         let overrides = disable_filters(self, repository).await?;
-        let mut variables = location_variables(repository);
-        variables.extend(override_variables(&overrides));
-        self.run(repository.root(), command, arguments, variables)
-            .await
+        let mut invocation = Invocation::inside(repository, command, arguments);
+        invocation.variables.extend(override_variables(&overrides));
+        self.read_all(invocation).await
     }
 
-    async fn run<I>(
+    async fn read_all(&self, invocation: Invocation<'_>) -> Result<Vec<u8>, GitError> {
+        let mut output = Vec::new();
+        self.run(invocation, |part| output.extend_from_slice(part))
+            .await?;
+        Ok(output)
+    }
+
+    async fn run(
         &self,
-        directory: &Path,
-        command: &'static str,
-        arguments: I,
-        variables: Vec<Variable>,
-    ) -> Result<Vec<u8>, GitError>
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
+        invocation: Invocation<'_>,
+        receive: impl FnMut(&[u8]),
+    ) -> Result<(), GitError> {
+        let Invocation {
+            directory, command, ..
+        } = invocation;
         let started = Instant::now();
-        let output = process::run(ProcessRequest {
+        let request = ProcessRequest {
             program: self.installation.executable(),
             arguments: self
                 .common_options()
                 .chain([command.into()])
-                .chain(arguments.into_iter().map(Into::into))
+                .chain(invocation.arguments)
                 .collect(),
             directory: Some(directory),
-            set_variables: self.common_variables().chain(variables).collect(),
+            set_variables: self
+                .common_variables()
+                .chain(invocation.variables)
+                .collect(),
             removed_variables: REPOSITORY_VARIABLES,
-            limits: READ_LIMITS,
+            limits: invocation.limits,
             console: self.installation.reading_console(),
-        })
-        .await
-        .map_err(|error| match error {
-            // Il sistema non distingue sempre un programma mancante da una cartella mancante.
-            ProcessError::Start(_) if !directory.is_dir() => GitError::MissingDirectory {
-                directory: directory.to_owned(),
-            },
-            error => GitError::from_process(command, error),
-        })?;
+            input: invocation.input,
+        };
+        let finished =
+            process::run_streaming(request, receive)
+                .await
+                .map_err(|error| match error {
+                    // Il sistema non distingue sempre un programma mancante da una cartella mancante.
+                    ProcessError::Start(_) if !directory.is_dir() => GitError::MissingDirectory {
+                        directory: directory.to_owned(),
+                    },
+                    error => GitError::from_process(command, error),
+                })?;
         tracing::debug!(
             command,
-            exit_code = output.status.code(),
+            exit_code = finished.status.code(),
             elapsed_ms = started.elapsed().as_millis(),
             "git finished"
         );
-        if output.status.success() {
-            Ok(output.stdout)
+        if finished.status.success() {
+            Ok(())
         } else {
             Err(GitError::Failed {
                 command: command.to_owned(),
-                exit_code: output.status.code(),
-                stderr: output.stderr,
+                exit_code: finished.status.code(),
+                stderr: finished.stderr,
             })
         }
     }

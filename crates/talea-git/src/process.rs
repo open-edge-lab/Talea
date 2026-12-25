@@ -10,10 +10,12 @@ use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::process::ChildStdin;
 
 /// Quanto basta per un messaggio di errore; il resto viene letto e scartato.
 const STDERR_LIMIT_BYTES: u64 = 64 * 1024;
+const READ_BUFFER_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ProcessLimits {
@@ -40,6 +42,14 @@ pub(crate) struct ProcessRequest<'a> {
     pub(crate) removed_variables: &'static [&'static str],
     pub(crate) limits: ProcessLimits,
     pub(crate) console: Console,
+    /// Testo da consegnare al processo. Se è vuoto il processo non riceve nulla.
+    pub(crate) input: Vec<u8>,
+}
+
+#[derive(Debug)]
+pub(crate) struct FinishedProcess {
+    pub(crate) status: ExitStatus,
+    pub(crate) stderr: String,
 }
 
 #[derive(Debug)]
@@ -58,27 +68,42 @@ pub(crate) enum ProcessError {
 }
 
 pub(crate) async fn run(request: ProcessRequest<'_>) -> Result<ProcessOutput, ProcessError> {
+    let mut stdout = Vec::new();
+    let finished = run_streaming(request, |part| stdout.extend_from_slice(part)).await?;
+    Ok(ProcessOutput {
+        status: finished.status,
+        stdout,
+        stderr: finished.stderr,
+    })
+}
+
+/// Come [`run`], ma consegna l'output a pezzi mentre arriva.
+pub(crate) async fn run_streaming(
+    request: ProcessRequest<'_>,
+    receive: impl FnMut(&[u8]),
+) -> Result<FinishedProcess, ProcessError> {
     let time_limit = request.limits.time;
-    tokio::time::timeout(time_limit, run_to_completion(request))
+    tokio::time::timeout(time_limit, run_to_completion(request, receive))
         .await
         .unwrap_or(Err(ProcessError::TimedOut(time_limit)))
 }
 
-async fn run_to_completion(request: ProcessRequest<'_>) -> Result<ProcessOutput, ProcessError> {
+async fn run_to_completion(
+    request: ProcessRequest<'_>,
+    receive: impl FnMut(&[u8]),
+) -> Result<FinishedProcess, ProcessError> {
     let mut process = RunningProcess::start(&request).map_err(ProcessError::Start)?;
+    let stdin = process.child.stdin().take();
     let (stdout, stderr) = process.take_output().map_err(ProcessError::Communication)?;
-    // Le due letture procedono insieme: se una si fermasse, il processo resterebbe bloccato
-    // sull'altra appena riempito il buffer.
-    let (stdout, stderr) = tokio::try_join!(
-        read_within_limit(stdout, request.limits.stdout_bytes),
+    // Tutto procede insieme: se una lettura si fermasse, il processo resterebbe bloccato appena
+    // riempito il buffer.
+    let (stderr, (), ()) = tokio::try_join!(
         read_beginning(stderr),
+        deliver(stdout, request.limits.stdout_bytes, receive),
+        write_input(stdin, &request.input),
     )?;
     let status = process.wait().await.map_err(ProcessError::Communication)?;
-    Ok(ProcessOutput {
-        status,
-        stdout,
-        stderr,
-    })
+    Ok(FinishedProcess { status, stderr })
 }
 
 /// Processo in corso: se viene abbandonato prima della fine, chiude tutto il suo albero.
@@ -100,8 +125,13 @@ impl RunningProcess {
             for (name, value) in &request.set_variables {
                 command.env(name.as_ref(), value);
             }
+            let stdin = if request.input.is_empty() {
+                Stdio::null()
+            } else {
+                Stdio::piped()
+            };
             command
-                .stdin(Stdio::null())
+                .stdin(stdin)
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
         });
@@ -160,20 +190,38 @@ fn prepare_for_platform(command: &mut CommandWrap, _: Console) {
     command.wrap(process_wrap::tokio::ProcessGroup::leader());
 }
 
-async fn read_within_limit(
-    reader: impl AsyncRead + Unpin,
+/// Consegna l'output pezzo per pezzo, finché resta nel limite.
+async fn deliver(
+    mut stdout: impl AsyncRead + Unpin,
     limit_bytes: u64,
-) -> Result<Vec<u8>, ProcessError> {
-    let mut content = Vec::new();
-    let read = reader
-        .take(limit_bytes.saturating_add(1))
-        .read_to_end(&mut content)
-        .await
-        .map_err(ProcessError::Communication)?;
-    if u64::try_from(read).is_ok_and(|read| read <= limit_bytes) {
-        Ok(content)
-    } else {
-        Err(ProcessError::OutputTooLarge(limit_bytes))
+    mut receive: impl FnMut(&[u8]),
+) -> Result<(), ProcessError> {
+    let mut buffer = vec![0; READ_BUFFER_BYTES];
+    let mut remaining = limit_bytes;
+    loop {
+        let read = stdout
+            .read(&mut buffer)
+            .await
+            .map_err(ProcessError::Communication)?;
+        if read == 0 {
+            return Ok(());
+        }
+        remaining = u64::try_from(read)
+            .ok()
+            .and_then(|read| remaining.checked_sub(read))
+            .ok_or(ProcessError::OutputTooLarge(limit_bytes))?;
+        receive(&buffer[..read]);
+    }
+}
+
+async fn write_input(stdin: Option<ChildStdin>, input: &[u8]) -> Result<(), ProcessError> {
+    let Some(mut stdin) = stdin else {
+        return Ok(());
+    };
+    match stdin.write_all(input).await {
+        // Il processo ha già finito: il motivo sta nel suo codice di uscita e nei suoi messaggi.
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        written => written.map_err(ProcessError::Communication),
     }
 }
 
@@ -218,6 +266,7 @@ mod tests {
             removed_variables: &[],
             limits,
             console: Console::Hidden,
+            input: Vec::new(),
         })
         .await
     }

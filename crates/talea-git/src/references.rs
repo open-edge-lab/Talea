@@ -1,0 +1,227 @@
+//! Lettura di branch, tag, modifiche messe da parte e cartelle di lavoro.
+
+use std::path::{Path, PathBuf};
+
+use talea_core::{
+    CommitId, Head, LinkedWorkTree, LocalBranch, References, RemoteBranch, RepositoryLayout, Stash,
+    Tag,
+};
+
+use crate::error::GitError;
+use crate::runner::Git;
+
+const LOCAL: &str = "refs/heads/";
+const REMOTE: &str = "refs/remotes/";
+const TAG: &str = "refs/tags/";
+const STASH: &str = "refs/stash";
+
+const LIST: &str = "for-each-ref";
+const LIST_FORMAT: &str = "--format=%(refname)%00%(objecttype)%00%(objectname)%00%(*objecttype)%00%(*objectname)%00%(upstream)%00%(symref)";
+
+pub async fn read_references(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<References, GitError> {
+    let list = git.read(
+        repository,
+        LIST,
+        [LIST_FORMAT, LOCAL, REMOTE, TAG, STASH].map(|argument| argument.trim_end_matches('/')),
+    );
+    let (list, head, work_trees) = tokio::try_join!(
+        list,
+        read_head_name(git, repository),
+        read_work_trees(git, repository),
+    )?;
+    let mut references = References {
+        head: Head::Unborn {
+            name: String::new(),
+        },
+        branches: Vec::new(),
+        remote_branches: Vec::new(),
+        tags: Vec::new(),
+        stashes: Vec::new(),
+        work_trees,
+    };
+    let mut has_stash = false;
+    for line in String::from_utf8_lossy(&list).lines() {
+        has_stash |= line.starts_with(STASH);
+        add_reference(&mut references, line)?;
+    }
+    if has_stash {
+        references.stashes = read_stashes(git, repository).await?;
+    }
+    references.head = match head {
+        Some(name) => locate_head(name, &references.branches),
+        None => Head::Detached {
+            commit: read_detached_commit(git, repository).await?,
+        },
+    };
+    Ok(references)
+}
+
+/// Aggiunge un riferimento all'elenco a cui appartiene. Quelli che non portano a un commit, come il
+/// tag di un file, non hanno posto nella storia.
+fn add_reference(references: &mut References, line: &str) -> Result<(), GitError> {
+    let fields: Vec<_> = line.split('\0').collect();
+    let [name, kind, object, peeled_kind, peeled, upstream, symbolic] = fields.as_slice() else {
+        return Err(unexpected(LIST, line));
+    };
+    let commit = match (*kind, *peeled_kind) {
+        ("commit", _) => object,
+        ("tag", "commit") => peeled,
+        _ => return Ok(()),
+    };
+    let commit = parse_commit(LIST, commit)?;
+    if let Some(name) = name.strip_prefix(LOCAL) {
+        references.branches.push(LocalBranch {
+            name: name.to_owned(),
+            commit,
+            upstream: short_name(upstream),
+        });
+    } else if let Some(name) = name.strip_prefix(TAG) {
+        references.tags.push(Tag {
+            name: name.to_owned(),
+            commit,
+        });
+    } else if let Some((remote, name)) = name
+        .strip_prefix(REMOTE)
+        .and_then(|name| name.split_once('/'))
+        // `origin/HEAD` è solo un altro nome del branch principale.
+        .filter(|_| symbolic.is_empty())
+    {
+        references.remote_branches.push(RemoteBranch {
+            remote: remote.to_owned(),
+            name: name.to_owned(),
+            commit,
+        });
+    }
+    Ok(())
+}
+
+/// `refs/remotes/origin/main` diventa `origin/main`, `refs/heads/main` diventa `main`.
+fn short_name(reference: &str) -> Option<String> {
+    [REMOTE, LOCAL]
+        .iter()
+        .find_map(|prefix| reference.strip_prefix(prefix))
+        .map(str::to_owned)
+}
+
+fn locate_head(name: String, branches: &[LocalBranch]) -> Head {
+    match branches.iter().find(|branch| branch.name == name) {
+        Some(branch) => Head::Branch {
+            name,
+            commit: branch.commit,
+        },
+        None => Head::Unborn { name },
+    }
+}
+
+/// Branch corrente, o niente se la cartella di lavoro è su un commit senza branch.
+async fn read_head_name(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<Option<String>, GitError> {
+    match git
+        .read(repository, "symbolic-ref", ["--quiet", "HEAD"])
+        .await
+    {
+        Ok(output) => {
+            let name = String::from_utf8_lossy(&output).trim_end().to_owned();
+            Ok(Some(short_name(&name).unwrap_or(name)))
+        }
+        // Con `--quiet` è la risposta prevista quando HEAD non è un branch.
+        Err(GitError::Failed {
+            exit_code: Some(1), ..
+        }) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+async fn read_detached_commit(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<CommitId, GitError> {
+    const COMMAND: &str = "rev-parse";
+    let output = git
+        .read(repository, COMMAND, ["--verify", "HEAD^{commit}"])
+        .await?;
+    parse_commit(COMMAND, String::from_utf8_lossy(&output).trim_end())
+}
+
+async fn read_stashes(git: &Git, repository: &RepositoryLayout) -> Result<Vec<Stash>, GitError> {
+    const COMMAND: &str = "rev-list";
+    let arguments = [
+        "--walk-reflogs",
+        "--no-commit-header",
+        "--format=%H%x00%P%x00%ct%x00%s",
+        STASH,
+    ];
+    let output = git.read(repository, COMMAND, arguments).await?;
+    let output = String::from_utf8_lossy(&output);
+    output
+        .lines()
+        .map(|line| {
+            let mut fields = line.splitn(4, '\0');
+            let mut next = || fields.next().ok_or_else(|| unexpected(COMMAND, line));
+            let (commit, parents, created_at, message) = (next()?, next()?, next()?, next()?);
+            Ok(Stash {
+                commit: parse_commit(COMMAND, commit)?,
+                // Il primo genitore è il commit di partenza; gli altri servono solo a git.
+                base: parse_commit(COMMAND, parents.split(' ').next().unwrap_or_default())?,
+                message: message.to_owned(),
+                created_at: created_at.parse().map_err(|_| unexpected(COMMAND, line))?,
+            })
+        })
+        .collect()
+}
+
+async fn read_work_trees(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<Vec<LinkedWorkTree>, GitError> {
+    const COMMAND: &str = "worktree";
+    let output = git
+        .read(repository, COMMAND, ["list", "--porcelain", "-z"])
+        .await?;
+    let output = String::from_utf8_lossy(&output);
+    let current = same_form(repository.root()).await;
+    let mut work_trees = Vec::new();
+    // Ogni cartella è un gruppo di righe chiuse da uno zero; i gruppi sono separati da un altro.
+    for group in output.split("\0\0").filter(|group| !group.is_empty()) {
+        let value = |name: &str| {
+            let mut lines = group.split('\0');
+            lines.find_map(|line| line.strip_prefix(name))
+        };
+        let path = value("worktree ").ok_or_else(|| unexpected(COMMAND, group))?;
+        let path: PathBuf = Path::new(path).components().collect();
+        work_trees.push(LinkedWorkTree {
+            is_current: same_form(&path).await == current,
+            path,
+            branch: value("branch ").and_then(short_name),
+            // Un branch senza commit ha un identificatore di soli zeri.
+            commit: value("HEAD ")
+                .filter(|commit| commit.bytes().any(|byte| byte != b'0'))
+                .and_then(CommitId::parse),
+        });
+    }
+    Ok(work_trees)
+}
+
+/// Percorso confrontabile con un altro, anche se uno dei due passa da un collegamento.
+async fn same_form(path: &Path) -> PathBuf {
+    // Una cartella collegata può essere stata eliminata: allora vale il percorso com'è scritto.
+    tokio::fs::canonicalize(path)
+        .await
+        .unwrap_or_else(|_| path.to_owned())
+}
+
+fn parse_commit(command: &'static str, text: &str) -> Result<CommitId, GitError> {
+    CommitId::parse(text).ok_or_else(|| unexpected(command, text))
+}
+
+fn unexpected(command: &'static str, content: &str) -> GitError {
+    GitError::InvalidOutput {
+        command,
+        reason: format!("unexpected answer {content:?}"),
+    }
+}

@@ -4,8 +4,10 @@
 #![allow(clippy::unwrap_used)]
 
 mod discovery;
+mod history;
 mod inherited_environment;
 mod installation;
+mod references;
 mod untrusted_repository;
 mod work_tree_status;
 

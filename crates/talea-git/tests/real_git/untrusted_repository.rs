@@ -5,7 +5,8 @@ use std::fs::File;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use talea_git::discover_repository;
+use talea_core::CommitId;
+use talea_git::{discover_repository, read_history, read_references};
 use talea_testkit::TestRepository;
 
 use super::{installed_git, status_of, write_hook};
@@ -27,6 +28,19 @@ impl Trap {
         let test = TestRepository::with_commit();
         let marker = test.parent().join("program-was-started");
         Self { test, marker }
+    }
+
+    /// Come [`Self::command`], per le impostazioni che accettano solo il percorso di un programma.
+    fn program(&self, then: &str) -> String {
+        let script = self.test.parent().join("trap.sh");
+        std::fs::write(&script, format!("#!/bin/sh\n{}\n", self.command(then))).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let executable = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&script, executable).unwrap();
+        }
+        script.to_string_lossy().replace('\\', "/")
     }
 
     /// Comando che lascia la traccia e poi si comporta come `then`.
@@ -218,6 +232,41 @@ async fn assert_download_is_harmless(trap: &Trap, remote: &[(&str, &str)]) {
     );
 
     trap.test.git_expecting_failure(&["status", "--porcelain"]);
+    assert!(trap.marker.exists(), "the trap itself does not work");
+}
+
+/// `git log` verifica le firme se il repository lo chiede, con il programma indicato da lui.
+#[tokio::test]
+async fn signatures_are_not_verified() {
+    let trap = Trap::new();
+    trap.test.git(&["config", "log.showSignature", "true"]);
+    trap.test
+        .git(&["config", "gpg.program", &trap.program("exit 1")]);
+    let unsigned = trap.test.git(&["cat-file", "commit", "HEAD"]);
+    let signature = "gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQ==\n -----END PGP SIGNATURE-----";
+    let signed = unsigned.replacen("\n\n", &format!("\n{signature}\n\n"), 1);
+    trap.test.write("signed", &format!("{signed}\n"));
+    let commit = trap
+        .test
+        .git(&["hash-object", "-t", "commit", "-w", "signed"]);
+    trap.test.git(&["reset", "--quiet", "--soft", &commit]);
+
+    let git = installed_git().await;
+    let repository = discover_repository(&git, trap.test.work_tree())
+        .await
+        .unwrap();
+    read_references(&git, &repository).await.unwrap();
+    let tip = CommitId::parse(&commit).unwrap();
+    let mut read = 0;
+    read_history(&git, &repository, &[tip], &[], |commits| {
+        read += commits.len();
+    })
+    .await
+    .unwrap();
+    assert_eq!(read, 1);
+    assert!(!trap.marker.exists(), "reading started a program");
+
+    trap.test.git(&["log", "-1"]);
     assert!(trap.marker.exists(), "the trap itself does not work");
 }
 
