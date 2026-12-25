@@ -15,7 +15,7 @@ Priority: `critical` 🔴 / `high` 🟠 / `medium` 🟡 / `low` ⚪.
 
 - [Fase 1 — Lettura](pages/2026-12-25-fase-1-lettura.md) — `high` 🟠 — grafo, riferimenti, diff, filtri
 - [Fase 2 — Modifiche locali](pages/2026-12-25-fase-2-modifiche-locali.md) — `high` 🟠 — stage, commit, branch, merge, worktree, Annulla
-- [Fase 3 — Remoti](pages/2026-12-25-fase-3-remoti.md) — `high` 🟠 — clone, fetch, pull, push, login, PR e MR
+- [Fase 3 — Remoti](pages/2026-12-25-fase-3-remoti.md) — `high` 🟠 — clone, fetch, pull, push, login, PR e MR, immagini profilo
 - [Fase 4 — Conflitti](pages/2026-12-25-fase-4-conflitti.md) — `medium` 🟡 — editor a tre riquadri
 - [Fase 5 — MCP](pages/2026-12-25-fase-5-mcp.md) — `medium` 🟡 — strumenti per LLM esterni con permessi
 - [Fase 6 — Distribuzione v1](pages/2026-12-25-fase-6-distribuzione-v1.md) — `medium` 🟡 — installer, avvio automatico, guida

@@ -16,6 +16,9 @@ links: { related: [] }
 
 Clone, fetch, pull e push con avanzamento, login GitHub e GitLab, pull request e merge request.
 
+Immagini profilo degli account, chieste dall'utente il 2026-12-25: accanto all'autore di un commit, di
+una pull request o merge request e per l'account collegato.
+
 ## Why
 
 Collega Talea ai servizi su cui stanno i repository.
@@ -24,8 +27,16 @@ Collega Talea ai servizi su cui stanno i repository.
 
 - [ ] Ciclo completo su un progetto di prova GitHub e uno GitLab
 - [ ] Token solo nel portachiavi di sistema, mai in URL, argomenti o log
+- [ ] Chi ha un'immagine profilo sull'account collegato si riconosce da quella; gli altri dalle iniziali
 
 ## Notes / open questions
 
 Prima di iniziare servono due app OAuth registrate dall'utente, una su GitHub e una su GitLab. Dal
 5 gennaio 2027 le nuove app OAuth di GitHub avranno solo token a scadenza.
+
+Immagini profilo:
+
+- Le scarica il motore, non la pagina: la CSP ammette solo immagini del servizio stesso.
+- Solo dai server degli account collegati, con una copia su disco per non richiederle ogni volta.
+- Quale account ha scritto un commit lo dice il servizio collegato. Niente servizi terzi come
+  Gravatar, che riceverebbero un'impronta degli indirizzi email.

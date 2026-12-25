@@ -38,3 +38,4 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-25] features/ingest | Stato di un repository su desktop e browser
 ## [2026-12-25] decisions/update | 0008 — Leggere un repository non avvia mai i suoi programmi
 ## [2026-12-25] roadmap/update | Fase 0 — Fondamenta
+## [2026-12-25] roadmap/update | Fase 3 — Remoti: immagini profilo degli account
