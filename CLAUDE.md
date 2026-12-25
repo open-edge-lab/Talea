@@ -45,7 +45,8 @@ il piano.**
 - `git` si avvia solo da `talea-git::runner`: argomenti come lista, `--end-of-options` e `--`
   prima dei valori che arrivano dall'utente, mai una shell.
 - Leggere un repository non deve mai avviare programmi scelti da lui (decisione 0008): un nuovo
-  comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`.
+  comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`. I filtri
+  partono solo dopo `repo.trust`, attraverso `Git::running_filters`.
 - Il servizio web ascolta solo su loopback e in HTTPS. Le difese stanno in `talea-server::guard`.
 - Messaggi di commit, nomi e contenuti dei file sono dati non fidati: nella UI solo come testo.
 - Dopo ogni modifica a server, credenziali o MCP si passa da `paranoid-security-auditor`; dopo ogni
@@ -65,6 +66,15 @@ il piano.**
 | file modificato: in stage, non in stage | `FileChange`: `staged`, `unstaged` |
 | non tracciato, in conflitto | `untracked`, `conflicted` |
 | cartelle ammesse dal servizio web | `FolderAccess` |
+| storia, vista (nascosti, isolati, ricerca), ricerca | `History`, `HistoryView`, `HistoryQuery` |
+| corsia, linea del branch corrente ("tronco") | `lane`, `trunk` |
+| la storia è cambiata: le righe di prima non valgono più | `revision` |
+| riferimenti: branch, remoti, tag, stash, worktree | `References` |
+| etichetta nel grafo ("cartellino") | `GraphLabel` |
+| differenza di un file, sue parti | `FileDifference`, `DifferencePart` |
+| novità sul disco, chi le segue | `RepositoryChange`, `RepositoryWatch` |
+| filtro (Git LFS), repository fidato | `filter`, `trusted` |
+| repository recenti, preferenze | `RecentRepository`, `Settings` |
 | codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |
 | pull request / merge request | `changeRequest` |
 
@@ -81,7 +91,7 @@ crates/talea-testkit/     repository temporanei per i test
 apps/desktop/             finestra Tauri
 ui/                       interfaccia React, comune a desktop e browser
 e2e/                      prove Playwright
-scripts/                  misure di peso e tempi
+scripts/measure/          misure di peso e tempi
 docs/                     guide, misure e knowledge base
 ```
 

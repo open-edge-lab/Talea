@@ -39,3 +39,10 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-25] decisions/update | 0008 — Leggere un repository non avvia mai i suoi programmi
 ## [2026-12-25] roadmap/update | Fase 0 — Fondamenta
 ## [2026-12-25] roadmap/update | Fase 3 — Remoti: immagini profilo degli account
+## [2026-12-25] decisions/ingest | 0009 — La storia si legge una volta e resta in memoria
+## [2026-12-25] decisions/ingest | 0010 — Le differenze si mostrano senza un editor
+## [2026-12-25] decisions/ingest | 0011 — Tempo reale, ma solo mentre si guarda
+## [2026-12-25] decisions/update | 0008 — Leggere un repository non avvia mai i suoi programmi: repository fidati
+## [2026-12-25] features/ingest | Storia, riferimenti e differenze di un repository
+## [2026-12-25] roadmap/update | Fase 1 — Lettura: in corso
+## [2026-12-25] roadmap/update | Fase 5 — MCP: la fiducia resta fuori dagli strumenti

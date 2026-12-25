@@ -3,8 +3,21 @@
 Client Git leggero con grafo ad albero. Un solo motore in Rust, usabile come app desktop o dal
 browser tramite un servizio locale. In arrivo: controllo da LLM esterni via MCP e terminale.
 
-> In sviluppo: è in corso la Fase 0, le fondamenta. Le fasi sono descritte in
+> In sviluppo: oggi Talea legge i repository ma non li modifica. Stage, commit e branch arrivano con la
+> Fase 2. Le fasi sono descritte in
 > [docs/project-subway/lines/roadmap](docs/project-subway/lines/roadmap/index.md).
+
+## Che cosa fa oggi
+
+- Grafo dei commit con branch, tag e stash. Ogni branch si può nascondere o vedere da solo.
+- Dettaglio di un commit e delle modifiche locali, con le differenze unificate o affiancate.
+- Ricerca per testo, autore, SHA, periodo e percorso, e storia di un singolo file.
+- Aggiornamento in tempo reale: un commit fatto dal terminale compare da solo.
+- Aprire un repository ricevuto da altri non avvia mai i suoi programmi. I filtri come Git LFS partono
+  solo se dichiari di fidarti.
+
+Tasti principali: frecce per scorrere, Invio per aprire il primo file, Esc per tornare indietro, `/`
+per cercare.
 
 ## Requisiti
 

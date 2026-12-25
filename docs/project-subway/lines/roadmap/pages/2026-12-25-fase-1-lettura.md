@@ -6,8 +6,8 @@ done_date:
 priority: high
 owner: Andrea
 tags: [v1]
-status: planned
-links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati] }
+status: in-progress
+links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0009-storia-letta-una-volta-e-tenuta-in-memoria, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda], implemented_by: [features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
 # Fase 1 — Lettura
@@ -23,18 +23,14 @@ tempo reale.
 
 ## Acceptance criteria
 
-- [ ] Prototipo della schermata principale approvato prima di scrivere la UI
+- [x] Prototipo della schermata principale approvato prima di scrivere la UI
 - [ ] Un repository da 13.600 commit appare in meno di 1 s e scorre fluido
-- [ ] Filtri per testo, autore, SHA, data, percorso e branch; branch nascosti o isolati
+- [x] Filtri per testo, autore, SHA, data, percorso e branch; branch nascosti o isolati
+- [x] Un commit fatto da terminale compare da solo
+- [x] Si può dichiarare fidato un repository, per riattivare i suoi filtri
 
 ## Notes / open questions
 
-- Permettere di dichiarare fidato un repository, per riattivare i suoi filtri e il download degli
-  oggetti mancanti (vedi decisione 0008).
-- Evitare di rileggere la configurazione a ogni stato: basta quando cambia.
-- Mostrare solo le righe visibili anche negli elenchi di file: oggi vengono disegnate tutte e un
-  repository può averne migliaia di modificati.
-- Diff e log vanno letti con `--no-textconv` e `--no-ext-diff`: altrimenti partono programmi
-  indicati dal repository.
-- `git diff` riscrive l'indice da solo: usare `diff-files` e `diff-index`, oppure
-  `diff.autoRefreshIndex=false`.
+- La configurazione si rilegge ancora a ogni stato: ricordarla non è sicuro (decisione 0011).
+- Nei cloni parziali il download degli oggetti mancanti resta vietato anche dopo la fiducia: servirà
+  la rete, quindi la Fase 3.

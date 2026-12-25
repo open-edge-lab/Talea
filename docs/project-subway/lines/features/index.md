@@ -12,6 +12,7 @@ Status: `experimental` 🟡 / `stable` 🟢 / `deprecated` 🟠 / `removed` ⚫.
 ## backend
 
 - [Stato di un repository su desktop e browser](pages/2026-12-25-stato-del-repository-su-desktop-e-browser.md) — Andrea — branch e file modificati, stessa schermata nella finestra e nel browser 🟡
+- [Storia, riferimenti e differenze di un repository](pages/2026-12-25-storia-riferimenti-e-differenze.md) — Andrea — grafo, ricerca, differenze e aggiornamento in tempo reale 🟡
 
 ## infra
 

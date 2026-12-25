@@ -7,7 +7,7 @@ priority: medium
 owner: Andrea
 tags: [v1]
 status: planned
-links: { related: [] }
+links: { related: [decisions/0010-differenze-senza-editor] }
 ---
 
 # Fase 4 — Conflitti

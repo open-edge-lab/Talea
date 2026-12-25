@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, git]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-1-lettura, decisions/0002-git-installato-come-motore], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
+links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
 # 0008 — Leggere un repository non avvia mai i suoi programmi
@@ -32,6 +32,16 @@ In lettura Talea:
 - indica a `git` le cartelle verificate all'apertura (`GIT_DIR`, `GIT_COMMON_DIR`,
   `GIT_WORK_TREE`), così non può finire su altri dati se `.git` viene sostituito.
 
+### Repository fidati (Fase 1)
+
+L'utente può dichiarare fidato un repository. Da quel momento, confrontando i file di lavoro, `git`
+trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fsmonitor`, download.
+
+- La domanda compare solo quando dei file modificati dipendono davvero da un filtro.
+- La fiducia vale per la cartella creata in quel momento: un altro repository messo allo stesso posto
+  non la eredita.
+- `repo.trust` è una decisione dell'utente e non va mai offerta a un LLM (decisione 0006).
+
 ## Alternatives considered
 
 - **Chiedere fiducia all'apertura e poi eseguire tutto**: comodo, ma la prima lettura avverrebbe
@@ -47,7 +57,7 @@ In lettura Talea:
 ## Consequences
 
 - Nei repository che usano filtri (Git LFS, git-crypt) un file toccato ma identico può risultare
-  modificato, finché non si potrà dichiarare fidato il repository (Fase 1).
+  modificato, finché l'utente non dichiara fidato il repository.
 - Nei cloni parziali una lettura che richiede oggetti mancanti fallisce invece di scaricarli.
 - I comandi che modificano (Fase 2) useranno invece il `PATH` completo, perché hook, firme e helper
   delle credenziali devono funzionare.

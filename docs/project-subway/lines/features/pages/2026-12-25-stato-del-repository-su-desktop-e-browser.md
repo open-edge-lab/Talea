@@ -41,7 +41,6 @@ stessa nella finestra desktop e nel browser.
 
 - Richiede `git` 2.37 o successivo.
 - Dal browser si aprono solo le cartelle ammesse con `talea serve --root`.
-- Lo stato si aggiorna a richiesta: l'aggiornamento in tempo reale arriva con la Fase 1.
 - Provato su Windows 11. Per Linux e macOS è stata verificata solo la compilazione di motore, app e
   gestione dei certificati.
 - `talea cert trust` su Linux richiede `certutil` di NSS.
