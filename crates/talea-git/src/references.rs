@@ -175,11 +175,17 @@ async fn read_stashes(git: &Git, repository: &RepositoryLayout) -> Result<Vec<St
         .collect()
 }
 
+/// Cartelle di lavoro dello stesso repository. L'elenco è vuoto se quella aperta è l'unica.
 async fn read_work_trees(
     git: &Git,
     repository: &RepositoryLayout,
 ) -> Result<Vec<LinkedWorkTree>, GitError> {
     const COMMAND: &str = "worktree";
+    // Quasi sempre non ce ne sono altre, e allora non serve chiederlo a git.
+    let linked = repository.common_dir().join("worktrees");
+    if !tokio::fs::try_exists(linked).await.unwrap_or(true) {
+        return Ok(Vec::new());
+    }
     let output = git
         .read(repository, COMMAND, ["list", "--porcelain", "-z"])
         .await?;
@@ -203,6 +209,9 @@ async fn read_work_trees(
                 .filter(|commit| commit.bytes().any(|byte| byte != b'0'))
                 .and_then(CommitId::parse),
         });
+    }
+    if let [_only] = work_trees.as_slice() {
+        work_trees.clear();
     }
     Ok(work_trees)
 }

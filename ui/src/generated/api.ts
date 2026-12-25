@@ -461,6 +461,9 @@ export interface References {
    */
   readonly stashes: ReadonlyArray<Stash>;
   readonly tags: ReadonlyArray<Tag>;
+  /**
+   * Tutte le cartelle di lavoro, compresa quella aperta. Vuoto se è l'unica.
+   */
   readonly workTrees: ReadonlyArray<LinkedWorkTree>;
 }
 

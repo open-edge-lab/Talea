@@ -12,7 +12,7 @@ const references: References = {
   remoteBranches: [{ remote: 'origin', name: 'main', commit }],
   tags: [{ name: 'v1.0', commit }],
   stashes: [{ commit, base: commit, message: 'On main: later', createdAt: 0 }],
-  workTrees: [{ path: '/work/talea', branch: 'feature/graph', commit, isCurrent: true }],
+  workTrees: [],
 };
 const distances = new Map([['feature/graph', { branch: 'feature/graph', ahead: 2, behind: 0 }]]);
 

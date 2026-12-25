@@ -18,6 +18,7 @@ pub struct References {
     pub tags: Vec<Tag>,
     /// Dalla più recente.
     pub stashes: Vec<Stash>,
+    /// Tutte le cartelle di lavoro, compresa quella aperta. Vuoto se è l'unica.
     pub work_trees: Vec<LinkedWorkTree>,
 }
 

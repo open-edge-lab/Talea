@@ -137,17 +137,14 @@ function sections(
     },
     {
       kind: 'workTrees',
-      // La cartella aperta c'è sempre: la sezione serve solo se ce ne sono altre.
-      entries: (workTrees.length > 1 ? workTrees : []).map(
-        ({ path, branch, commit, isCurrent }) => ({
-          path: [path.split(/[\\/]/).at(-1) ?? path],
-          value: {
-            ...item({ section: 'workTrees', name: path, commit }),
-            isCurrent,
-            workTreeBranch: branch,
-          },
-        }),
-      ),
+      entries: workTrees.map(({ path, branch, commit, isCurrent }) => ({
+        path: [path.split(/[\\/]/).at(-1) ?? path],
+        value: {
+          ...item({ section: 'workTrees', name: path, commit }),
+          isCurrent,
+          workTreeBranch: branch,
+        },
+      })),
     },
     {
       kind: 'stashes',

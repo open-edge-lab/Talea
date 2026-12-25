@@ -117,3 +117,15 @@ async fn linked_work_trees_are_listed_from_any_of_them() {
     assert_eq!(branches, [(Some("main"), false), (Some("side"), true)]);
     assert_same_folder(&work_trees[0].path, test.work_tree());
 }
+
+#[tokio::test]
+async fn the_only_work_tree_is_not_listed() {
+    let test = TestRepository::with_commit();
+
+    let before = references_in(test.work_tree()).await.work_trees;
+    // Resta così se qualcuno elimina a mano l'ultima cartella collegata.
+    std::fs::create_dir(test.work_tree().join(".git/worktrees")).unwrap();
+    let after = references_in(test.work_tree()).await.work_trees;
+
+    assert_eq!((before, after), (Vec::new(), Vec::new()));
+}
