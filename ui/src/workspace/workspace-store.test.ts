@@ -59,6 +59,36 @@ describe('workspace', () => {
     expect(workspace.countOf('history.rows')).toBe(2);
   });
 
+  it('reads only what changed, one reading at a time', async () => {
+    const workspace = await openWorkspace();
+    await workspace.refresh();
+    await workspace.refresh({ references: false, files: true });
+    expect(workspace.countOf('refs.list')).toBe(1);
+    expect(workspace.countOf('repo.status')).toBe(2);
+
+    // Ciò che cambia durante una lettura si legge dopo, tutto insieme.
+    const changes = [1, 2, 3].map(() => workspace.refresh({ references: false, files: true }));
+    void workspace.refresh({ references: true, files: false });
+    await Promise.all(changes);
+    expect(workspace.countOf('repo.status')).toBe(4);
+    expect(workspace.countOf('refs.list')).toBe(2);
+  });
+
+  it('follows an open file to the group it moves to, and closes it when it is gone', async () => {
+    const workspace = await openWorkspace();
+    const change = { path: 'a.txt', change: { kind: 'modified' } } as const;
+    workspace.engine.answer('repo.status', () => ({ ...cleanStatus, unstaged: [change] }));
+    await workspace.refresh();
+    await workspace.openFirstFile();
+
+    workspace.engine.answer('repo.status', () => ({ ...cleanStatus, staged: [change] }));
+    await workspace.refresh();
+    expect(workspace.state.getState().openFile).toMatchObject({ source: { kind: 'staged' } });
+    workspace.engine.answer('repo.status', () => cleanStatus);
+    await workspace.refresh();
+    expect(workspace.state.getState().openFile).toBeNull();
+  });
+
   it('shows everything again to reach a commit that is hidden', async () => {
     const workspace = await openWorkspace();
     await workspace.refresh();
@@ -90,7 +120,7 @@ describe('workspace', () => {
       headRow: 1,
       rows: [],
     }));
-    workspace.history.reload();
+    void workspace.history.reload();
     await vi.waitFor(() => expect(workspace.state.getState().selection).toMatchObject({ row: 1 }));
     expect(workspace.state.getState().reveals).toBe(reveals);
   });

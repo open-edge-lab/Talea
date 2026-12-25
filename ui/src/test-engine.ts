@@ -6,9 +6,17 @@ import type {
   HistoryRows,
   References,
   Repository,
+  RepositoryChange,
   WorkTreeStatus,
 } from './generated/api';
-import type { InputOf, OperationName, OutputOf, RawAnswer, Transport } from './transport/transport';
+import type {
+  InputOf,
+  OperationName,
+  OutputOf,
+  RawAnswer,
+  RawListener,
+  Transport,
+} from './transport/transport';
 import { transportOver } from './transport/transport';
 
 /** Identificatore finto: la stessa cifra ripetuta, per riconoscerlo a colpo d'occhio. */
@@ -138,6 +146,10 @@ export interface TestEngine {
   /** Operazioni chiamate finora, in ordine. */
   readonly calls: readonly { readonly name: OperationName; readonly input: unknown }[];
   /** Cambia la risposta di un'operazione. */
+  /** Annuncia una novità del repository a chi la segue. */
+  readonly announce: (change: RepositoryChange) => void;
+  /** Quanti stanno seguendo un repository. */
+  readonly watchers: () => number;
   readonly answer: <N extends OperationName>(
     name: N,
     respond: (input: InputOf<N>) => OutputOf<N> | Promise<OutputOf<N>>,
@@ -150,14 +162,32 @@ export function startEngine(): TestEngine {
     Object.entries(ANSWERS).map(([name, respond]) => [name as OperationName, respond]),
   );
   const calls: { name: OperationName; input: unknown }[] = [];
-  const transport = transportOver(async (name, input): Promise<RawAnswer> => {
-    calls.push({ name, input });
-    const content = await answers.get(name)?.(input as never);
-    return { succeeded: true, content };
+  const listeners = new Set<RawListener>();
+  const transport = transportOver({
+    send: async (name, input): Promise<RawAnswer> => {
+      calls.push({ name, input });
+      const content = await answers.get(name)?.(input as never);
+      return { succeeded: true, content };
+    },
+    listen: (_, listener, signal) =>
+      new Promise((done) => {
+        listeners.add(listener);
+        signal.addEventListener('abort', () => {
+          listeners.delete(listener);
+          done({ succeeded: true, content: null });
+        });
+        listener.onStart();
+      }),
   });
   return {
     transport,
     calls,
+    announce: (change) => {
+      for (const { onMessage } of listeners) {
+        onMessage(change);
+      }
+    },
+    watchers: () => listeners.size,
     answer: (name, respond) => {
       answers.set(name, respond);
     },

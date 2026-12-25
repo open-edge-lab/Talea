@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AppError, Repository } from '../generated/api';
-import { type RawAnswer, transportOver } from './transport';
+import type { AppError, Repository, RepositoryChange } from '../generated/api';
+import { type RawAnswer, transportOver, type Wire } from './transport';
 
 const repository: Repository = {
   id: '/work/talea',
@@ -14,8 +14,9 @@ const repository: Repository = {
 };
 const error: AppError = { code: 'repository_not_found', detail: 'nothing here', requestId: 'a-1' };
 
-function open(answer: () => Promise<RawAnswer>) {
-  return transportOver(answer).call('repo.open', { path: '/work/talea' });
+function open(send: () => Promise<RawAnswer>) {
+  const transport = transportOver({ send, listen: send });
+  return transport.call('repo.open', { path: '/work/talea' });
 }
 
 describe('transport', () => {
@@ -49,5 +50,42 @@ describe('transport', () => {
       throw new TypeError('Failed to fetch');
     });
     expect(result).toMatchObject({ ok: false, failure: { kind: 'unreachable' } });
+  });
+});
+
+describe('repository changes', () => {
+  function watch(listen: Wire['listen'], signal = new AbortController().signal) {
+    const changes: RepositoryChange[] = [];
+    const transport = transportOver({ send: () => Promise.reject(new Error('not used')), listen });
+    const listener = {
+      onStart: () => {},
+      onChange: (change: RepositoryChange) => changes.push(change),
+    };
+    return { changes, ended: transport.watch('/work/talea', listener, signal) };
+  }
+  const end: RawAnswer = { succeeded: true, content: null };
+
+  it('delivers changes, and anything unknown as a change of everything', async () => {
+    const { changes, ended } = watch(async (_, { onMessage }) => {
+      onMessage({ references: false, files: true });
+      onMessage({ from: 'another version' });
+      return end;
+    });
+    expect(await ended).toMatchObject({ kind: 'unreachable' });
+    expect(changes).toEqual([
+      { references: false, files: true },
+      { references: true, files: true },
+    ]);
+  });
+
+  it('ends without a failure only when asked to', async () => {
+    const controller = new AbortController();
+    const { ended } = watch(async () => {
+      controller.abort();
+      throw new DOMException('aborted', 'AbortError');
+    }, controller.signal);
+    expect(await ended).toBeNull();
+    const refused = watch(async () => ({ succeeded: false, content: error }));
+    expect(await refused.ended).toEqual({ kind: 'engine', error });
   });
 });

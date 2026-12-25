@@ -7,20 +7,36 @@ import { type RawAnswer, type Result, receive, type Transport, transportOver } f
  * un riavvio.
  */
 export function httpTransport(sessionToken: string, onSessionLost: () => void): Transport {
-  return transportOver(async (name, input) => {
-    const answer = await post(`/api/operations/${name}`, input, {
-      Authorization: `Bearer ${sessionToken}`,
-    });
-    if (answer.status === 401) {
+  const authorized = async (path: string, body: unknown, signal: AbortSignal | null) => {
+    const headers = { Authorization: `Bearer ${sessionToken}` };
+    const response = await post(path, body, headers, signal);
+    if (response.status === 401) {
       onSessionLost();
     }
-    return answer;
+    return response;
+  };
+  return transportOver({
+    send: async (name, input) => answerOf(await authorized(`/api/operations/${name}`, input, null)),
+    listen: async (repository, { onStart, onMessage }, signal) => {
+      const response = await authorized('/api/watch', { repository }, signal);
+      if (response.ok === false || response.body === null) {
+        return answerOf(response);
+      }
+      onStart();
+      for await (const line of linesOf(response.body)) {
+        onMessage(JSON.parse(line));
+      }
+      return { succeeded: true, content: null };
+    },
   });
 }
 
 /** Scambia il codice monouso del link di accesso con un token di sessione. */
 export function exchangeLoginCode(code: string): Promise<Result<SessionGrant>> {
-  return receive(() => post('/api/session', { code }, {}), isSessionGrant);
+  return receive(
+    async () => answerOf(await post('/api/session', { code }, {}, null)),
+    isSessionGrant,
+  );
 }
 
 interface SessionGrant {
@@ -36,16 +52,37 @@ function isSessionGrant(content: unknown): content is SessionGrant {
   );
 }
 
-async function post(
+function post(
   path: string,
   body: unknown,
   headers: Readonly<Record<string, string>>,
-): Promise<RawAnswer & { readonly status: number }> {
-  const response = await fetch(path, {
+  signal: AbortSignal | null,
+): Promise<Response> {
+  return fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
+    signal,
   });
+}
+
+async function answerOf(response: Response): Promise<RawAnswer> {
   const content: unknown = await response.json();
-  return { succeeded: response.ok, status: response.status, content };
+  return { succeeded: response.ok, content };
+}
+
+/** Righe non vuote di una risposta che arriva a pezzi: quelle vuote dicono solo "sono qui". */
+async function* linesOf(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let incomplete = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done === true) {
+      return;
+    }
+    const lines = (incomplete + decoder.decode(value, { stream: true })).split('\n');
+    incomplete = lines.pop() ?? '';
+    yield* lines.filter((line) => line !== '');
+  }
 }

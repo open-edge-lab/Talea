@@ -29,10 +29,12 @@ test('shows the branch and the changed files of a repository', async ({ openInte
   await expect(difference).toContainText('second');
   await page.keyboard.press('Escape');
 
+  // Commit e file cambiati da un altro programma compaiono da soli.
   repository.commit('Everything');
-  await page.getByRole('button', { name: 'Aggiorna' }).click();
-  await expect(detailsOf(page)).toContainText('Nessuna modifica');
   await expect(commitRow(page, 'Everything')).toBeVisible();
+  await expect(detailsOf(page)).toContainText('Nessuna modifica');
+  repository.write('later.txt', 'later\n');
+  await expect(group('Non tracciati')).toContainText('later.txt');
   expect(errors).toEqual([]);
 });
 

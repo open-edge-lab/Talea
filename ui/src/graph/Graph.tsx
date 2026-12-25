@@ -13,6 +13,7 @@ import type { GraphLabel } from './labels';
 import { useChangesRow, useLabels, useSearchMarks } from './use-graph-data';
 import { useReveal } from './use-reveal';
 import { useScene } from './use-scene';
+import { useSteadyScroll } from './use-steady-scroll';
 
 const NO_LABELS: readonly GraphLabel[] = [];
 
@@ -51,9 +52,12 @@ export function Graph(props: {
   });
   const selected = indexOf(selection, offset);
 
+  // Dopo uno spostamento le righe in vista sono altre, anche se l'intervallo è lo stesso.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shift` serve proprio a chiederle di nuovo
   useEffect(() => {
     store.history.need(first - offset, last - offset);
-  }, [store, first, last, offset]);
+  }, [store, first, last, offset, history.shift]);
+  useSteadyScroll(viewport, offset);
   useReveal(viewport, selected);
   useEffect(() => {
     if (isCovered === false) {

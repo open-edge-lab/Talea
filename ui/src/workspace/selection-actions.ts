@@ -1,8 +1,8 @@
-import type { CommitId } from '../generated/api';
+import type { CommitId, WorkTreeStatus } from '../generated/api';
 import { rowAt } from '../history/history-store';
 import { createLatest } from '../state/latest';
 import { createContentsReader } from './contents';
-import { CHANGE_GROUPS, filesOfGroup, type ListedFile } from './files';
+import { CHANGE_GROUPS, filesOfGroup, isSameFile, type ListedFile } from './files';
 import type { Placement } from './placement';
 import type { ViewActions } from './view-actions';
 import {
@@ -23,6 +23,8 @@ export interface SelectionActions {
   readonly openFile: (file: ListedFile) => void;
   readonly openFirstFile: () => Promise<void>;
   readonly closeFile: () => void;
+  /** Dopo una rilettura il file aperto può essere passato in un altro gruppo, o non esserci più. */
+  readonly followOpenFile: (status: WorkTreeStatus) => void;
 }
 
 export function createSelectionActions(
@@ -123,6 +125,16 @@ export function createSelectionActions(
       }
     },
     closeFile: () => state.setState({ openFile: null }),
+    followOpenFile: (status) => {
+      const { openFile } = state.getState();
+      if (openFile === null || openFile.source.kind === 'commit') {
+        return;
+      }
+      const files = CHANGE_GROUPS.flatMap((group) => filesOfGroup(status, group));
+      if (files.some((file) => isSameFile(file, openFile)) === false) {
+        state.setState({ openFile: files.find(({ path }) => path === openFile.path) ?? null });
+      }
+    },
   };
 }
 

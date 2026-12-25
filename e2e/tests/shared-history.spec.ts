@@ -89,3 +89,22 @@ test('shows the history of a single file', async ({ openInterface }) => {
   await expect(historyOf(page).getByRole('option')).toHaveCount(1);
   await expect(commitRow(page, /Side work/)).toHaveAttribute('aria-selected', 'true');
 });
+
+test('keeps still what is on screen when new commits arrive', async ({ openInterface }) => {
+  const page = await openInterface(repository);
+  await openRepository(page, repository.path);
+  await expect(commitRow(page, /Merge/)).toHaveAttribute('aria-selected', 'true');
+  await historyOf(page).hover();
+  await page.mouse.wheel(0, 3000);
+  const middle = commitRow(page, /Commit 190(?!\d)/);
+  await expect(middle).toBeInViewport();
+  const before = await middle.boundingBox();
+
+  repository.write('new.txt', 'new');
+  repository.commit('From a terminal');
+  await expect(page.getByText('303 commit')).toBeVisible();
+  await expect.poll(async () => (await middle.boundingBox())?.y).toBe(before?.y);
+
+  await historyOf(page).press('Home');
+  await expect(commitRow(page, 'From a terminal')).toHaveAttribute('aria-selected', 'true');
+});

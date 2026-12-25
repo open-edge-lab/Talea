@@ -1,19 +1,19 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { Repository } from '../generated/api';
+import type { Repository, RepositoryChange } from '../generated/api';
 import { createHistoryStore, type HistoryStore } from '../history/history-store';
-import { createLatest } from '../state/latest';
 import { settled } from '../state/loadable';
 import { isSame } from '../state/use-loaded';
 import type { Transport } from '../transport/transport';
 import { countChanges } from './files';
+import { EVERYTHING } from './keep-watching';
 import { createPlacement } from './placement';
 import { createSelectionActions, type SelectionActions } from './selection-actions';
 import { createViewActions, type ViewActions } from './view-actions';
 import { initialState, type WorkspaceParts, type WorkspaceState } from './workspace-state';
 
 export interface WorkspaceActions extends ViewActions, SelectionActions {
-  /** Rilegge file e riferimenti; la storia segue da sola se è cambiata. */
-  readonly refresh: () => Promise<void>;
+  /** Rilegge ciò che può essere cambiato, o tutto. La storia segue da sola i riferimenti. */
+  readonly refresh: (change?: RepositoryChange) => Promise<void>;
   readonly close: () => void;
 }
 
@@ -31,39 +31,58 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   const placement = createPlacement(parts);
   const view = createViewActions(parts, placement);
   const selection = createSelectionActions(parts, placement, view);
-  const refreshes = createLatest();
+  let wanted: RepositoryChange | null = null;
+  let refreshing: Promise<void> | null = null;
 
-  async function refresh(): Promise<void> {
-    const isCurrent = refreshes.start();
-    await Promise.all([readStatus(isCurrent), readReferences(isCurrent)]);
-    if (isCurrent() === true) {
+  /** Una rilettura alla volta: ciò che cambia nel frattempo si legge subito dopo. */
+  function refresh(change: RepositoryChange = EVERYTHING): Promise<void> {
+    wanted = {
+      references: change.references || wanted?.references === true,
+      files: change.files || wanted?.files === true,
+    };
+    refreshing ??= readWanted();
+    return refreshing;
+  }
+
+  async function readWanted(): Promise<void> {
+    while (wanted !== null) {
+      const { references, files } = wanted;
+      wanted = null;
+      await Promise.all([
+        files === true ? readStatus() : null,
+        references === true ? readReferences() : null,
+      ]);
       state.setState({ refreshes: state.getState().refreshes + 1 });
       if (state.getState().selection.kind === 'none') {
         selectStart();
       }
     }
+    refreshing = null;
   }
 
-  async function readStatus(isCurrent: () => boolean): Promise<void> {
+  async function readStatus(): Promise<void> {
     if (state.getState().status === null) {
       return;
     }
     const status = settled(await transport.call('repo.status', { repository: repository.id }));
-    if (isCurrent() === true && isSame(state.getState().status, status) === false) {
+    if (isSame(state.getState().status, status) === false) {
       state.setState({ status });
+      if (status.kind === 'ready') {
+        selection.followOpenFile(status.value);
+      }
     }
   }
 
-  async function readReferences(isCurrent: () => boolean): Promise<void> {
+  async function readReferences(): Promise<void> {
     const references = settled(await transport.call('refs.list', { repository: repository.id }));
     const previous = state.getState().references;
-    if (isCurrent() === false || isSame(previous, references) === true) {
+    if (isSame(previous, references) === true) {
       return;
     }
     state.setState({ references });
     if (references.kind === 'ready') {
       if (previous.kind === 'ready') {
-        history.reload();
+        await history.reload();
         void placement.placeAgain({ isRevealed: false });
       }
       void readDistances();
@@ -96,7 +115,6 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
       ...selection,
       refresh,
       close: () => {
-        refreshes.start();
         placement.close();
         history.close();
       },

@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Repository } from '../generated/api';
 import type { Failure, Transport } from '../transport/transport';
+import { keepWatching } from '../workspace/keep-watching';
 import { createWorkspaceStore, type WorkspaceStore } from '../workspace/workspace-store';
 import { createLatest } from './latest';
 
@@ -30,6 +31,7 @@ export interface RepositoryStore {
 export function createRepositoryStore(transport: Transport): RepositoryStore {
   const state = createStore<RepositoryState>(() => ({ current: null, opening: { kind: 'idle' } }));
   const attempts = createLatest();
+  let stopWatching = () => {};
 
   async function open(path: string): Promise<boolean> {
     const isCurrent = attempts.start();
@@ -44,9 +46,13 @@ export function createRepositoryStore(transport: Transport): RepositoryStore {
     }
     const repository = result.value;
     const store = createWorkspaceStore(transport, repository);
+    stopWatching();
     state.getState().current?.store.actions.close();
     state.setState({ current: { repository, store }, opening: { kind: 'idle' } });
     void store.actions.refresh();
+    stopWatching = keepWatching(transport, repository.id, (change) => {
+      void store.actions.refresh(change);
+    });
     return true;
   }
 

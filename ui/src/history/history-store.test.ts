@@ -1,93 +1,105 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HistoryRow, HistoryRows } from '../generated/api';
-import { type RawAnswer, transportOver } from '../transport/transport';
+import type { HistoryRow } from '../generated/api';
+import { historyRow, startEngine } from '../test-engine';
 import { createHistoryStore, rowAt } from './history-store';
 
-function rows(from: number, count: number): readonly HistoryRow[] {
+/** Righe il cui commit ha per nome la propria posizione iniziale; quelle aggiunte sopra ne hanno una negativa. */
+function numbered(from: number, count: number): readonly HistoryRow[] {
   return Array.from({ length: count }, (_, index) => ({
-    id: String(from + index).padStart(40, '0'),
-    kind: 'commit' as const,
-    subject: `Commit ${from + index}`,
-    author: 'Someone',
-    committedAt: 0,
-    lane: 0,
-    color: 0,
-    edges: [],
+    ...historyRow('a', `Commit ${from + index}`),
+    id: String(from + index),
   }));
 }
 
-interface Engine {
+interface Changing {
   total: number;
   isComplete: boolean;
   revision: number;
+  /** Commit comparsi in cima dopo l'inizio. */
+  added: number;
   /** Prima riga di ogni richiesta di righe ricevuta. */
   readonly asked: number[];
 }
 
 /** Motore finto con una storia che il test può cambiare. */
-function startEngine(total: number) {
-  const engine: Engine = { total, isComplete: true, revision: 1, asked: [] };
-  const transport = transportOver(async (_, input): Promise<RawAnswer> => {
-    const { from, count } = input as { from: number; count: number };
+function startHistory(total: number) {
+  const engine = startEngine();
+  const history: Changing = { total, isComplete: true, revision: 1, added: 0, asked: [] };
+  engine.answer('history.rows', ({ from, count }) => {
     if (count > 0) {
-      engine.asked.push(from);
+      history.asked.push(from);
     }
-    const content: HistoryRows = {
-      revision: engine.revision,
-      rowCount: engine.total,
-      isComplete: engine.isComplete,
-      laneCount: 1,
-      headRow: 0,
-      rows: rows(from, Math.max(0, Math.min(count, engine.total - from))),
-    };
-    return { succeeded: true, content };
+    const { total: rowCount, isComplete, revision, added } = history;
+    const rows = numbered(from - added, Math.max(0, Math.min(count, rowCount - from)));
+    return { revision, rowCount, isComplete, laneCount: 1, headRow: 0, rows };
   });
-  return { engine, store: createHistoryStore(transport, 'repository') };
+  engine.answer('history.locate', ({ commit }) => ({
+    revision: history.revision,
+    row: Number(commit) + history.added,
+  }));
+  return { history, store: createHistoryStore(engine.transport, 'repository') };
 }
 
 describe('history store', () => {
   it('asks only for the pages in view, once', async () => {
-    const { engine, store } = startEngine(1000);
+    const { history, store } = startHistory(1000);
     store.need(0, 40);
     store.need(10, 50);
     await vi.waitFor(() => expect(rowAt(store.state.getState(), 50)?.subject).toBe('Commit 50'));
     store.need(390, 430);
     await vi.waitFor(() => expect(rowAt(store.state.getState(), 430)).not.toBeNull());
-    expect(engine.asked).toEqual([0, 200, 400]);
+    expect(history.asked).toEqual([0, 200, 400]);
     expect(store.state.getState().rowCount).toBe(1000);
   });
 
   it('grows while the history is still being read', async () => {
-    const { engine, store } = startEngine(120);
-    engine.isComplete = false;
+    const { history, store } = startHistory(120);
+    history.isComplete = false;
     store.need(0, 199);
     await vi.waitFor(() => expect(store.state.getState().rowCount).toBe(120));
     expect(rowAt(store.state.getState(), 150)).toBeNull();
 
-    Object.assign(engine, { total: 500, isComplete: true });
+    Object.assign(history, { total: 500, isComplete: true });
     await vi.waitFor(() => expect(rowAt(store.state.getState(), 150)).not.toBeNull());
     expect(store.state.getState()).toMatchObject({ rowCount: 500, isComplete: true });
   });
 
   it('drops the rows of a history that has changed', async () => {
-    const { engine, store } = startEngine(1000);
+    const { history, store } = startHistory(1000);
     store.need(0, 40);
     await vi.waitFor(() => expect(rowAt(store.state.getState(), 0)).not.toBeNull());
     store.need(600, 640);
     await vi.waitFor(() => expect(rowAt(store.state.getState(), 600)).not.toBeNull());
 
-    engine.revision = 2;
-    store.reload();
+    history.revision = 2;
+    void store.reload();
     await vi.waitFor(() => expect(store.state.getState().revision).toBe(2));
     expect(rowAt(store.state.getState(), 0)).toBeNull();
     expect(rowAt(store.state.getState(), 600)).not.toBeNull();
   });
 
   it('ignores answers to a view that was left', async () => {
-    const { store } = startEngine(1000);
+    const { store } = startHistory(1000);
     store.need(0, 40);
     store.show({ isolated: 'refs/heads/main' });
     await vi.waitFor(() => expect(store.state.getState().revision).toBe(1));
     expect(store.state.getState().view).toEqual({ isolated: 'refs/heads/main' });
+  });
+
+  it('follows what is on screen when new commits arrive above it', async () => {
+    const { history, store } = startHistory(1000);
+    store.need(300, 340);
+    await vi.waitFor(() => expect(rowAt(store.state.getState(), 340)).not.toBeNull());
+
+    Object.assign(history, { revision: 2, added: 250, total: 1250 });
+    await store.reload();
+    await vi.waitFor(() => expect(store.state.getState().shift).toEqual({ rows: 250 }));
+    expect(rowAt(store.state.getState(), 550)?.subject).toBe('Commit 300');
+
+    // Una vista diversa ricomincia da capo: non c'è nulla da tenere fermo.
+    const { shift } = store.state.getState();
+    store.show({ isolated: 'refs/heads/main' });
+    await vi.waitFor(() => expect(store.state.getState().revision).toBe(2));
+    expect(store.state.getState().shift).toBe(shift);
   });
 });

@@ -1,4 +1,12 @@
-import { type AppError, isAppError, type Operations, outputGuards } from '../generated/api';
+import {
+  type AppError,
+  isAppError,
+  isRepositoryChange,
+  type Operations,
+  outputGuards,
+  type RepositoryChange,
+  type RepositoryId,
+} from '../generated/api';
 
 export type OperationName = keyof Operations;
 export type InputOf<N extends OperationName> = Operations[N]['input'];
@@ -20,9 +28,26 @@ export type Failure =
   /** La risposta non ha la forma attesa: di solito il servizio è stato aggiornato. */
   | { readonly kind: 'unexpected_answer'; readonly detail: string };
 
+/** Chi vuole sapere quando un repository cambia. */
+export interface ChangeListener {
+  /** Da qui in poi nessuna novità va persa. */
+  readonly onStart: () => void;
+  readonly onChange: (change: RepositoryChange) => void;
+}
+
 /** Collegamento fra interfaccia e motore, uguale per finestra desktop e browser. */
 export interface Transport {
   call<N extends OperationName>(name: N, input: InputOf<N>): Promise<Result<OutputOf<N>>>;
+  /**
+   * Segue le novità di un repository aperto finché `signal` non dice di smettere.
+   *
+   * Termina con il motivo per cui si è interrotta, oppure con `null` se è stato `signal`.
+   */
+  watch(
+    repository: RepositoryId,
+    listener: ChangeListener,
+    signal: AbortSignal,
+  ): Promise<Failure | null>;
 }
 
 /** Risposta appena ricevuta, di cui si sa solo se è un successo o un errore. */
@@ -31,14 +56,46 @@ export interface RawAnswer {
   readonly content: unknown;
 }
 
-/** Invia una chiamata; solleva un'eccezione se il motore non è raggiungibile. */
-export type Send = (name: OperationName, input: unknown) => Promise<RawAnswer>;
+/** Messaggi in arrivo dal motore, di cui non si conosce ancora la forma. */
+export interface RawListener {
+  readonly onStart: () => void;
+  readonly onMessage: (content: unknown) => void;
+}
 
-/** Costruisce un collegamento a partire dal solo modo di inviare le chiamate. */
-export function transportOver(send: Send): Transport {
+/** Il solo modo di scambiare dati con il motore, diverso per finestra e browser. */
+export interface Wire {
+  /** Invia una chiamata; solleva un'eccezione se il motore non è raggiungibile. */
+  readonly send: (name: OperationName, input: unknown) => Promise<RawAnswer>;
+  /**
+   * Riceve messaggi finché `signal` non dice di smettere. Restituisce la risposta con cui il motore
+   * rifiuta l'ascolto; solleva un'eccezione se il collegamento si interrompe.
+   */
+  readonly listen: (
+    repository: RepositoryId,
+    listener: RawListener,
+    signal: AbortSignal,
+  ) => Promise<RawAnswer>;
+}
+
+export function transportOver({ send, listen }: Wire): Transport {
   return {
     call<N extends OperationName>(name: N, input: InputOf<N>): Promise<Result<OutputOf<N>>> {
       return receive<OutputOf<N>>(() => send(name, input), outputGuards[name]);
+    },
+    async watch(repository, { onStart, onChange }, signal) {
+      const onMessage = (content: unknown) => {
+        // Un messaggio incomprensibile vale come "può essere cambiato tutto".
+        const isKnown = isRepositoryChange(content);
+        onChange(isKnown === true ? content : { references: true, files: true });
+      };
+      const isEnd = (content: unknown): content is null => content === null;
+      const ended = await receive(() => listen(repository, { onStart, onMessage }, signal), isEnd);
+      if (signal.aborted === true) {
+        return null;
+      }
+      return ended.ok === true
+        ? { kind: 'unreachable', detail: 'the engine stopped reporting changes' }
+        : ended.failure;
     },
   };
 }

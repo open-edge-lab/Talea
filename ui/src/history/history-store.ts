@@ -20,6 +20,8 @@ export interface HistoryState {
   readonly pages: ReadonlyMap<number, readonly HistoryRow[]>;
   /** Cambia quando le righe ricevute prima non valgono più. */
   readonly revision: number | null;
+  /** Righe di cui si è spostato, con l'ultima rilettura, ciò che era sullo schermo. */
+  readonly shift: { readonly rows: number };
   readonly failure: Failure | null;
 }
 
@@ -28,8 +30,8 @@ export interface HistoryStore {
   /** Fa arrivare le righe indicate, se mancano. */
   readonly need: (first: number, last: number) => void;
   readonly show: (view: HistoryView) => void;
-  /** Ricomincia da capo: i riferimenti sono cambiati. */
-  readonly reload: () => void;
+  /** Rilegge la stessa vista: i riferimenti sono cambiati. */
+  readonly reload: () => Promise<void>;
   readonly close: () => void;
 }
 
@@ -40,6 +42,7 @@ const EMPTY: Omit<HistoryState, 'view'> = {
   headRow: null,
   pages: new Map(),
   revision: null,
+  shift: { rows: 0 },
   failure: null,
 };
 
@@ -49,6 +52,8 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
   let isWanted = views.start();
   let requested = new Set<number>();
   let visible = { first: 0, last: 0 };
+  /** Spostamento già noto, da applicare insieme alle righe nuove. */
+  let pendingShift = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   async function requestPage(page: number): Promise<void> {
@@ -75,7 +80,9 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
     const pages = new Map(isSameHistory === true ? state.getState().pages : []);
     pages.set(page, rows);
     const needed = [laneCount, state.getState().laneCount, ...rows.map(lanesOf)];
-    state.setState({ ...summary, laneCount: Math.max(...needed), pages, failure: null });
+    const shift = pendingShift === 0 ? state.getState().shift : { rows: pendingShift };
+    pendingShift = 0;
+    state.setState({ ...summary, laneCount: Math.max(...needed), pages, shift, failure: null });
     if (summary.isComplete === false) {
       followProgress();
     }
@@ -135,14 +142,34 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
     void requestPage(pageOf(visible.first));
   }
 
+  async function reload(): Promise<void> {
+    const { view } = state.getState();
+    const anchor = rowAt(state.getState(), visible.first);
+    if (anchor !== null) {
+      const isCurrent = isWanted;
+      const input = { repository, view, commit: anchor.id };
+      const place = await transport.call('history.locate', input);
+      if (isCurrent() === false) {
+        return;
+      }
+      const row = place.ok === true ? place.value.row : null;
+      pendingShift = row === null ? 0 : row - Math.max(0, visible.first);
+      visible = { first: visible.first + pendingShift, last: visible.last + pendingShift };
+    }
+    restart(view);
+  }
+
   return {
     state,
     need: (first, last) => {
       visible = { first, last };
       needVisible();
     },
-    show: (view) => restart(view),
-    reload: () => restart(state.getState().view),
+    show: (view) => {
+      pendingShift = 0;
+      restart(view);
+    },
+    reload,
     close: () => {
       isWanted = views.start();
       if (timer !== null) {
