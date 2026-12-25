@@ -1,0 +1,114 @@
+//! Repository temporanei creati con il `git` vero, per i test degli altri crate.
+
+// Crate usato solo dai test: un'operazione di preparazione che fallisce deve fermarli subito.
+#![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use tempfile::TempDir;
+
+/// Repository in una cartella temporanea, eliminata alla fine del test.
+#[derive(Debug)]
+pub struct TestRepository {
+    folder: TempDir,
+    work_tree: PathBuf,
+}
+
+impl TestRepository {
+    /// Repository appena inizializzato sul branch `main`, senza commit.
+    pub fn unborn() -> Self {
+        Self::in_folder("repository")
+    }
+
+    /// Come [`Self::unborn`], con il nome della cartella scelto dal test.
+    pub fn in_folder(name: &str) -> Self {
+        let folder = tempfile::tempdir().expect("temporary folder");
+        let work_tree = folder.path().join(name);
+        fs::create_dir(&work_tree).expect("work tree folder");
+        let repository = Self { folder, work_tree };
+        repository.git(&["init", "--quiet", "--initial-branch=main"]);
+        repository
+    }
+
+    /// Repository con un file `README.md` in un primo commit.
+    pub fn with_commit() -> Self {
+        let repository = Self::unborn();
+        repository.write("README.md", "first\n");
+        repository.commit("First commit");
+        repository
+    }
+
+    pub fn work_tree(&self) -> &Path {
+        &self.work_tree
+    }
+
+    /// Cartella temporanea che contiene il repository, utile per crearne altri accanto.
+    pub fn parent(&self) -> &Path {
+        self.folder.path()
+    }
+
+    pub fn write(&self, path: &str, content: &str) {
+        let file = self.work_tree.join(path);
+        let folder = file.parent().expect("file inside the work tree");
+        fs::create_dir_all(folder).expect("folder of the file");
+        fs::write(file, content).expect("test file");
+    }
+
+    /// Registra tutte le modifiche e restituisce l'identificatore del commit.
+    pub fn commit(&self, message: &str) -> String {
+        self.git(&["add", "--all"]);
+        self.git(&["commit", "--quiet", "--message", message]);
+        self.git(&["rev-parse", "HEAD"])
+    }
+
+    /// Esegue git e ne restituisce l'output senza spazi finali.
+    pub fn git(&self, arguments: &[&str]) -> String {
+        let output = self
+            .command(arguments)
+            .output()
+            .expect("git must be installed");
+        assert!(
+            output.status.success(),
+            "git {arguments:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned()
+    }
+
+    /// Esegue un comando di git che deve fallire, per esempio un merge con conflitti.
+    pub fn git_expecting_failure(&self, arguments: &[&str]) {
+        let output = self
+            .command(arguments)
+            .output()
+            .expect("git must be installed");
+        assert!(
+            !output.status.success(),
+            "git {arguments:?} was expected to fail"
+        );
+    }
+
+    /// Git isolato dalla configurazione del PC, con identità fittizia.
+    fn command(&self, arguments: &[&str]) -> Command {
+        let mut command = Command::new("git");
+        command
+            .current_dir(&self.work_tree)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                self.folder.path().join("missing-config"),
+            )
+            .args([
+                "-c",
+                "user.name=Test User",
+                "-c",
+                "user.email=test@example.com",
+            ])
+            .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
+            .args(arguments);
+        command
+    }
+}

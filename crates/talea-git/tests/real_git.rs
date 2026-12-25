@@ -1,0 +1,379 @@
+//! Prove con il git installato su repository temporanei.
+
+// Anche le funzioni di appoggio fanno parte del test: se falliscono deve fallire.
+#![allow(clippy::unwrap_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use talea_core::{ChangeKind, ConflictKind, Head, RepositoryLayout, Upstream};
+use talea_git::{
+    Git, GitError, GitInstallation, GitVersion, SearchEnvironment, discover_repository, read_status,
+};
+use talea_testkit::TestRepository;
+
+async fn installed_git() -> Git {
+    let installation = GitInstallation::find(&SearchEnvironment::from_process())
+        .await
+        .unwrap();
+    Git::new(installation)
+}
+
+/// Confronta due percorsi anche quando la cartella temporanea passa da un collegamento.
+fn assert_same_folder(actual: &Path, expected: &Path) {
+    let resolve = |path: &Path| std::fs::canonicalize(path).unwrap();
+    assert_eq!(resolve(actual), resolve(expected));
+}
+
+mod installation {
+    use super::*;
+
+    #[tokio::test]
+    async fn installed_git_is_found_and_recent_enough() {
+        let installation = GitInstallation::find(&SearchEnvironment::from_process())
+            .await
+            .unwrap();
+        assert!(installation.version() >= GitVersion::MINIMUM);
+    }
+
+    #[tokio::test]
+    async fn missing_git_reports_where_it_was_searched() {
+        let empty = tempfile::tempdir().unwrap();
+        let environment = SearchEnvironment {
+            explicit: None,
+            path: empty.path().into(),
+            known_folders: Vec::new(),
+        };
+        let error = GitInstallation::find(&environment).await.unwrap_err();
+        assert!(matches!(error, GitError::NotFound { searched } if searched.len() == 1));
+    }
+
+    /// Un'app grafica può ricevere un PATH senza le cartelle degli strumenti di git.
+    #[tokio::test]
+    async fn hooks_run_even_with_a_minimal_path() {
+        let found = which_git();
+        let environment = SearchEnvironment {
+            explicit: None,
+            path: found.parent().unwrap().into(),
+            known_folders: Vec::new(),
+        };
+        let git = Git::new(GitInstallation::find(&environment).await.unwrap());
+        let repository = TestRepository::with_commit();
+        repository.write(
+            ".git/hooks/pre-commit",
+            "#!/bin/sh\necho hook-was-here >&2\nexit 7\n",
+        );
+        make_executable(&repository.work_tree().join(".git/hooks/pre-commit"));
+
+        let error = git
+            .read(repository.work_tree(), "hook", ["run", "pre-commit"])
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(&error, GitError::Failed { exit_code: Some(7), stderr, .. } if stderr.contains("hook-was-here")),
+            "{error:?}"
+        );
+    }
+
+    fn which_git() -> PathBuf {
+        let name = if cfg!(windows) { "git.exe" } else { "git" };
+        std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .map(|folder| folder.join(name))
+            .find(|candidate| candidate.is_file())
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    fn make_executable(file: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(windows)]
+    fn make_executable(_file: &Path) {}
+}
+
+mod discovery {
+    use super::*;
+
+    #[tokio::test]
+    async fn repository_is_found_from_a_subfolder() {
+        let test = TestRepository::with_commit();
+        test.write("src/deep/file.txt", "content");
+
+        let repository =
+            discover_repository(&installed_git().await, &test.work_tree().join("src/deep"))
+                .await
+                .unwrap();
+
+        assert_eq!(repository.name, "repository");
+        assert_same_folder(repository.layout.root(), test.work_tree());
+    }
+
+    #[tokio::test]
+    async fn folder_names_can_contain_spaces_accents_and_emoji() {
+        for name in ["with space", "però così", "ramo 🌱"] {
+            let test = TestRepository::in_folder(name);
+            let repository = discover_repository(&installed_git().await, test.work_tree())
+                .await
+                .unwrap();
+            assert_eq!(repository.name, name);
+        }
+    }
+
+    #[tokio::test]
+    async fn linked_work_trees_share_the_common_folder() {
+        let test = TestRepository::with_commit();
+        let linked = test.parent().join("linked");
+        test.git(&[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "side",
+            linked.to_str().unwrap(),
+        ]);
+        let git = installed_git().await;
+
+        let main = discover_repository(&git, test.work_tree()).await.unwrap();
+        let side = discover_repository(&git, &linked).await.unwrap();
+
+        assert_ne!(main.id, side.id);
+        assert_same_folder(main.layout.common_dir(), side.layout.common_dir());
+        assert_same_folder(side.layout.root(), &linked);
+    }
+
+    #[tokio::test]
+    async fn bare_repository_has_no_work_tree() {
+        let test = TestRepository::with_commit();
+        let bare = test.parent().join("copy.git");
+        test.git(&["clone", "--quiet", "--bare", ".", bare.to_str().unwrap()]);
+
+        let repository = discover_repository(&installed_git().await, &bare)
+            .await
+            .unwrap();
+
+        assert!(matches!(repository.layout, RepositoryLayout::Bare { .. }));
+        assert_eq!(repository.name, "copy.git");
+    }
+
+    #[tokio::test]
+    async fn ordinary_folder_is_not_a_repository() {
+        let folder = tempfile::tempdir().unwrap();
+        let error = discover_repository(&installed_git().await, folder.path())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, GitError::NotARepository { .. }),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn git_folder_itself_is_not_a_work_tree() {
+        let test = TestRepository::with_commit();
+        let error = discover_repository(&installed_git().await, &test.work_tree().join(".git"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, GitError::WithoutWorkTree { .. }),
+            "{error:?}"
+        );
+    }
+}
+
+mod work_tree_status {
+    use super::*;
+
+    #[tokio::test]
+    async fn new_repository_is_unborn_and_clean() {
+        let test = TestRepository::unborn();
+        let status = read_status(&installed_git().await, test.work_tree())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            status.head,
+            Head::Unborn {
+                name: "main".into()
+            }
+        );
+        assert!(status.staged.is_empty() && status.unstaged.is_empty());
+        assert!(status.untracked.is_empty() && status.conflicted.is_empty());
+        assert_eq!(status.upstream, None);
+    }
+
+    #[tokio::test]
+    async fn changes_are_split_between_stage_and_work_tree() {
+        let test = TestRepository::with_commit();
+        test.write("to delete.txt", "bye");
+        test.write(
+            "to rename.txt",
+            "a long enough content to be recognized as the same file\n",
+        );
+        test.commit("More files");
+        test.write("README.md", "second\n");
+        test.git(&["add", "README.md"]);
+        test.write("README.md", "third\n");
+        test.git(&["rm", "--quiet", "to delete.txt"]);
+        test.git(&["mv", "to rename.txt", "rinominato è 🌱.txt"]);
+        test.write("nuova cartella/file.txt", "new");
+
+        let status = read_status(&installed_git().await, test.work_tree())
+            .await
+            .unwrap();
+
+        let staged: Vec<_> = status
+            .staged
+            .iter()
+            .map(|file| (file.path.as_str(), &file.change))
+            .collect();
+        assert_eq!(
+            staged,
+            [
+                ("README.md", &ChangeKind::Modified),
+                (
+                    "rinominato è 🌱.txt",
+                    &ChangeKind::Renamed {
+                        from: "to rename.txt".into()
+                    }
+                ),
+                ("to delete.txt", &ChangeKind::Deleted),
+            ]
+        );
+        assert_eq!(status.unstaged.len(), 1);
+        assert_eq!(status.unstaged[0].path, "README.md");
+        assert_eq!(status.untracked, ["nuova cartella/file.txt"]);
+    }
+
+    #[tokio::test]
+    async fn conflicts_of_a_merge_are_listed() {
+        let test = TestRepository::with_commit();
+        test.git(&["switch", "--quiet", "-c", "side"]);
+        test.write("README.md", "theirs\n");
+        test.commit("Their change");
+        test.git(&["switch", "--quiet", "main"]);
+        test.write("README.md", "ours\n");
+        test.commit("Our change");
+        test.git_expecting_failure(&["merge", "side"]);
+
+        let status = read_status(&installed_git().await, test.work_tree())
+            .await
+            .unwrap();
+
+        assert_eq!(status.conflicted.len(), 1);
+        assert_eq!(status.conflicted[0].path, "README.md");
+        assert_eq!(status.conflicted[0].conflict, ConflictKind::BothModified);
+    }
+
+    #[tokio::test]
+    async fn detached_head_and_stash_are_reported() {
+        let test = TestRepository::with_commit();
+        let commit = test.git(&["rev-parse", "HEAD"]);
+        test.write("README.md", "to stash\n");
+        test.git(&["stash", "--quiet"]);
+        test.git(&["checkout", "--quiet", "--detach"]);
+
+        let status = read_status(&installed_git().await, test.work_tree())
+            .await
+            .unwrap();
+
+        assert!(
+            matches!(&status.head, Head::Detached { commit: found } if found.as_str() == commit)
+        );
+        assert_eq!(status.stash_count, 1);
+    }
+
+    #[tokio::test]
+    async fn distance_from_the_followed_branch_is_reported() {
+        let origin = TestRepository::with_commit();
+        let clone = origin.parent().join("clone");
+        origin.git(&["clone", "--quiet", ".", clone.to_str().unwrap()]);
+        origin.write("README.md", "newer\n");
+        origin.commit("Ahead of the clone");
+        run_git(&clone, &["fetch", "--quiet"]);
+        let git = installed_git().await;
+
+        let status = read_status(&git, &clone).await.unwrap();
+        assert_eq!(
+            status.upstream,
+            Some(Upstream::Tracked {
+                name: "origin/main".into(),
+                ahead: 0,
+                behind: 1
+            })
+        );
+
+        run_git(&clone, &["update-ref", "-d", "refs/remotes/origin/main"]);
+        let status = read_status(&git, &clone).await.unwrap();
+        assert_eq!(
+            status.upstream,
+            Some(Upstream::Gone {
+                name: "origin/main".into()
+            })
+        );
+    }
+
+    /// Un repository scaricato da altri non deve poter avviare programmi quando viene letto.
+    #[tokio::test]
+    async fn fsmonitor_program_of_the_repository_is_not_started() {
+        let test = TestRepository::with_commit();
+        let marker = test.parent().join("fsmonitor-was-started");
+        let program = format!("echo started > '{}'; false", marker.display()).replace('\\', "/");
+        test.git(&["config", "core.fsmonitor", &program]);
+
+        read_status(&installed_git().await, test.work_tree())
+            .await
+            .unwrap();
+
+        assert!(!marker.exists());
+    }
+
+    fn run_git(directory: &Path, arguments: &[&str]) {
+        let status = Command::new("git")
+            .current_dir(directory)
+            .args(arguments)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {arguments:?}");
+    }
+}
+
+/// Talea può essere avviato da un hook, che riceve `GIT_DIR` e altre variabili simili.
+mod inherited_environment {
+    use super::*;
+
+    const FOLDER_VARIABLE: &str = "TALEA_TEST_WORK_TREE";
+
+    #[test]
+    fn variables_of_another_repository_are_ignored() {
+        let current = TestRepository::in_folder("current");
+        let other = TestRepository::in_folder("other");
+
+        // Le variabili d'ambiente valgono per tutto il processo: il controllo gira in uno a parte.
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "inherited_environment::current_repository_is_used",
+            ])
+            .env(FOLDER_VARIABLE, current.work_tree())
+            .env("GIT_DIR", other.work_tree().join(".git"))
+            .env("GIT_WORK_TREE", other.work_tree())
+            .status()
+            .unwrap();
+
+        assert!(status.success());
+    }
+
+    #[tokio::test]
+    #[ignore = "started by variables_of_another_repository_are_ignored"]
+    async fn current_repository_is_used() {
+        let folder = PathBuf::from(std::env::var_os(FOLDER_VARIABLE).unwrap());
+        let repository = discover_repository(&installed_git().await, &folder)
+            .await
+            .unwrap();
+        assert_eq!(repository.name, "current");
+    }
+}

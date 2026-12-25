@@ -1,0 +1,81 @@
+//! Stato della cartella di lavoro.
+
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::repository::Head;
+
+/// Differenze fra ultimo commit, stage e cartella di lavoro.
+///
+/// Un file con modifiche sia in stage sia fuori compare in entrambi gli elenchi, come nella
+/// schermata di commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkTreeStatus {
+    pub head: Head,
+    /// Branch remoto seguito, se configurato.
+    pub upstream: Option<Upstream>,
+    pub stash_count: u32,
+    pub staged: Vec<FileChange>,
+    pub unstaged: Vec<FileChange>,
+    pub untracked: Vec<String>,
+    pub conflicted: Vec<ConflictedFile>,
+}
+
+/// Branch remoto seguito da quello corrente.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Upstream {
+    /// Confrontabile con il branch locale.
+    Tracked {
+        name: String,
+        ahead: u32,
+        behind: u32,
+    },
+    /// Configurato, ma non presente fra i branch remoti conosciuti.
+    Gone { name: String },
+}
+
+/// Modifica di un singolo file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct FileChange {
+    /// Percorso relativo alla radice del repository, con `/` come separatore.
+    pub path: String,
+    pub change: ChangeKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ChangeKind {
+    Added,
+    Modified,
+    Deleted,
+    /// Per esempio da file normale a collegamento simbolico.
+    TypeChanged,
+    Renamed {
+        from: String,
+    },
+    Copied {
+        from: String,
+    },
+}
+
+/// File con un conflitto ancora da risolvere.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ConflictedFile {
+    pub path: String,
+    pub conflict: ConflictKind,
+}
+
+/// Che cosa hanno fatto al file le due parti: "nostra" è quella corrente, "loro" quella in arrivo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictKind {
+    BothModified,
+    BothAdded,
+    BothDeleted,
+    AddedByUs,
+    AddedByThem,
+    DeletedByUs,
+    DeletedByThem,
+}

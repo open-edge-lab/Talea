@@ -13,14 +13,17 @@ workspace = true
 talea-core.workspace = true
 talea-git.workspace = true
 directories.workspace = true
+dunce.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
-ts-rs.workspace = true
 
 [dev-dependencies]
+talea-testkit.workspace = true
 tempfile.workspace = true
