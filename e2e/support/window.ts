@@ -1,0 +1,87 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { type Browser, chromium, type Page } from '@playwright/test';
+
+/** Finestra desktop vera, comandata attraverso il protocollo di debug di WebView2. */
+export class TestWindow {
+  readonly page: Page;
+  private readonly process: ChildProcess;
+  private readonly browser: Browser;
+  private readonly home: string;
+
+  private constructor(process: ChildProcess, browser: Browser, page: Page, home: string) {
+    this.process = process;
+    this.browser = browser;
+    this.page = page;
+    this.home = home;
+  }
+
+  static async open(): Promise<TestWindow> {
+    const executable =
+      process.env.TALEA_DESKTOP_EXE ??
+      resolve(import.meta.dirname, '../../target/debug/talea-desktop.exe');
+    const home = mkdtempSync(join(tmpdir(), 'talea-window-'));
+    const port = await freePort();
+    const window = spawn(executable, [], {
+      env: {
+        ...process.env,
+        TALEA_HOME: home,
+        // Profilo proprio, per non toccare quello dell'app installata.
+        WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview'),
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --lang=it-IT`,
+      },
+      stdio: 'inherit',
+    });
+    const browser = await connect(`http://127.0.0.1:${port}`, window);
+    const context = browser.contexts()[0];
+    const page = context?.pages()[0] ?? (await context?.waitForEvent('page'));
+    if (page === undefined) {
+      throw new Error('the window has no page');
+    }
+    return new TestWindow(window, browser, page, home);
+  }
+
+  async close(): Promise<void> {
+    await this.browser.close();
+    if (this.process.exitCode === null) {
+      const exited = new Promise((done) => this.process.once('exit', done));
+      this.process.kill();
+      await exited;
+    }
+    rmSync(this.home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+}
+
+/** Attende che la WebView accetti il collegamento, finché la finestra resta aperta. */
+async function connect(address: string, window: ChildProcess): Promise<Browser> {
+  const deadline = Date.now() + 30_000;
+  while (window.exitCode === null && Date.now() < deadline) {
+    const isReady = await fetch(`${address}/json/version`).then(
+      (response) => response.ok,
+      () => false,
+    );
+    if (isReady === true) {
+      return chromium.connectOverCDP(address);
+    }
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  throw new Error(`the window did not open (exit code ${window.exitCode})`);
+}
+
+function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.once('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() =>
+        typeof address === 'object' && address !== null
+          ? done(address.port)
+          : fail(new Error('no free port')),
+      );
+    });
+  });
+}

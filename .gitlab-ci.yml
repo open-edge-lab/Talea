@@ -1,0 +1,122 @@
+# Controlli a ogni push, pacchetti dai tag o avviati a mano.
+#
+# I pacchetti per Windows e macOS usano i runner ospitati da GitLab per quei sistemi, o runner
+# propri con gli stessi tag: vanno adattati a ciò che il progetto ha a disposizione.
+
+stages:
+  - check
+  - e2e
+  - package
+
+variables:
+  CARGO_HOME: $CI_PROJECT_DIR/.cargo
+  npm_config_cache: $CI_PROJECT_DIR/.npm
+  PLAYWRIGHT_BROWSERS_PATH: $CI_PROJECT_DIR/.playwright
+
+.cache: &cache
+  key:
+    files: [package-lock.json, Cargo.lock]
+  paths: [.npm/, .playwright/, .cargo/registry/, target/]
+
+.node: &node
+  - curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  - apt-get install -y --no-install-recommends nodejs
+  - npm ci
+
+.webview: &webview
+  - apt-get update
+  - >
+    apt-get install -y --no-install-recommends
+    libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
+    librsvg2-dev patchelf file curl build-essential
+
+.package-rules: &package-rules
+  rules:
+    - if: $CI_COMMIT_TAG
+    - when: manual
+      allow_failure: true
+
+rust:
+  stage: check
+  image: rust:1-bookworm
+  cache: *cache
+  script:
+    - *webview
+    - rustup component add rustfmt clippy
+    - cargo fmt --all --check
+    - cargo clippy --workspace --all-targets -- -D warnings
+    - cargo test
+
+interface:
+  stage: check
+  image: node:22-bookworm
+  cache: *cache
+  script:
+    - npm ci
+    - npm run check:ui
+    - npm run test:ui
+
+browser:
+  stage: e2e
+  image: rust:1-bookworm
+  cache: *cache
+  script:
+    - *node
+    - npm run build:ui
+    - cargo build -p talea-cli
+    - npx playwright install --with-deps chromium
+    - npm run test:e2e
+  artifacts:
+    when: on_failure
+    paths: [e2e/.artifacts/]
+
+package:linux:
+  stage: package
+  image: rust:1-bookworm
+  cache: *cache
+  <<: *package-rules
+  script:
+    - *webview
+    - *node
+    - npm run build
+    - npx tauri build --bundles deb,appimage
+  artifacts:
+    paths:
+      - target/release/talea
+      - target/release/bundle/deb/*.deb
+      - target/release/bundle/appimage/*.AppImage
+
+package:windows:
+  stage: package
+  tags: [saas-windows-medium-amd64]
+  <<: *package-rules
+  before_script:
+    - choco install -y nodejs-lts rustup.install
+    - $env:Path += ";$env:USERPROFILE\.cargo\bin;C:\Program Files\nodejs"
+    - rustup default stable
+    - npm ci
+  script:
+    - npm run build
+    - npx tauri build --bundles nsis,msi
+  artifacts:
+    paths:
+      - target/release/talea.exe
+      - target/release/bundle/nsis/*.exe
+      - target/release/bundle/msi/*.msi
+
+package:macos:
+  stage: package
+  tags: [saas-macos-medium-m1]
+  image: macos-14-xcode-15
+  <<: *package-rules
+  before_script:
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    - source "$HOME/.cargo/env"
+    - rustup target add x86_64-apple-darwin aarch64-apple-darwin
+    - npm ci
+  script:
+    # Un solo pacchetto per i Mac con Apple Silicon e Intel.
+    - npx tauri build --target universal-apple-darwin --bundles dmg
+  artifacts:
+    paths:
+      - target/universal-apple-darwin/release/bundle/dmg/*.dmg
