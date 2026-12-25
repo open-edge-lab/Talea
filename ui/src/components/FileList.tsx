@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 /** Riga di un elenco di file: percorso, stato e nota facoltativa. */
 export interface FileRow {
   readonly path: string;
@@ -7,12 +9,13 @@ export interface FileRow {
 
 /** Elenco di file con titolo e conteggio; non appare se è vuoto. */
 export function FileList(props: { readonly title: string; readonly rows: readonly FileRow[] }) {
+  const titleId = useId();
   if (props.rows.length === 0) {
     return null;
   }
   return (
-    <section>
-      <h3 className="mb-1 text-sm font-medium">
+    <section aria-labelledby={titleId}>
+      <h3 id={titleId} className="mb-1 text-sm font-medium">
         {props.title} <span className="text-muted">{props.rows.length}</span>
       </h3>
       <ul className="divide-y divide-line rounded-md border border-line text-sm">

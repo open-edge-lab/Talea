@@ -42,10 +42,7 @@ describe('Workspace', () => {
 
     expect(await screen.findByTestId('head')).toHaveProperty('textContent', 'main');
     expect(screen.getByText('origin/main: 2 avanti, 1 indietro')).toBeDefined();
-    const staged = screen.getByRole('heading', { name: /In stage/ }).parentElement;
-    if (staged === null) {
-      throw new Error('the group of staged files is missing');
-    }
+    const staged = screen.getByRole('region', { name: /^In stage/ });
     expect(within(staged).getByText(/new\.txt/).textContent).toContain('(da old.txt)');
     expect(screen.getByText('src/main.rs')).toBeDefined();
     expect(screen.getByText('notes.md')).toBeDefined();

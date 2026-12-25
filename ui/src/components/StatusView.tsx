@@ -34,7 +34,7 @@ function ReadyStatus(props: { readonly status: WorkTreeStatus }) {
   }));
   const untracked = status.untracked.map((path) => ({
     path,
-    label: messages.sections.untracked,
+    label: messages.status.untrackedFile,
     note: null,
   }));
   const changes = [conflicted, status.staged, status.unstaged, untracked];

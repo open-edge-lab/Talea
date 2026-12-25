@@ -31,6 +31,8 @@ export interface Messages {
     readonly gone: (upstream: string) => string;
     readonly stashes: (count: number) => string;
     readonly renamedFrom: (path: string) => string;
+    /** Etichetta di un file non ancora tracciato. */
+    readonly untrackedFile: string;
     readonly bare: string;
   };
   readonly sections: {

@@ -33,6 +33,7 @@ export const en: Messages = {
     gone: (upstream) => `${upstream} no longer exists among the remote branches`,
     stashes: (count) => (count === 1 ? '1 stash' : `${count} stashes`),
     renamedFrom: (path) => `from ${path}`,
+    untrackedFile: 'New',
     bare: 'This repository has no working folder: there are no files to show.',
   },
   sections: {
