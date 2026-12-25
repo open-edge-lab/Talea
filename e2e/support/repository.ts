@@ -93,3 +93,18 @@ export function repositoryWithChanges(): TestRepository {
   repository.write('note/<b>appunti</b>.txt'.replaceAll(/[<>/]/g, '_'), 'new\n');
   return repository;
 }
+
+/**
+ * Repository in cui `git` registra il testo in maiuscolo. Senza quel filtro il file di lavoro sembra
+ * modificato.
+ */
+export function repositoryWithFilter(): TestRepository {
+  const repository = new TestRepository('con filtri');
+  repository.git(['config', 'filter.upper.clean', 'tr a-z A-Z']);
+  repository.write('.gitattributes', '*.md filter=upper\n');
+  repository.write('README.md', 'first\n');
+  repository.commit('First commit');
+  // Riscritto uguale: cambia solo la data, e git deve confrontare il contenuto.
+  repository.write('README.md', 'first\n');
+  return repository;
+}
