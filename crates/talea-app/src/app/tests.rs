@@ -41,6 +41,23 @@ async fn opened_repository_can_be_read_by_its_id() {
 }
 
 #[tokio::test]
+async fn bare_repository_opens_but_has_no_status() {
+    let test = TestRepository::with_commit();
+    let bare = test.parent().join("copy.git");
+    test.git(&["clone", "--quiet", "--bare", ".", bare.to_str().unwrap()]);
+    let app = app();
+
+    let repository = open(&app, &bare).await.unwrap();
+    let error = app
+        .call("repo.status", json!({ "repository": repository["id"] }))
+        .await
+        .unwrap_err();
+
+    assert_eq!(repository["layout"]["kind"], "bare");
+    assert_eq!(error.code, ErrorCode::RepositoryWithoutWorkTree);
+}
+
+#[tokio::test]
 async fn expected_failures_have_their_own_code() {
     let app = app();
     let empty = tempfile::tempdir().unwrap();
