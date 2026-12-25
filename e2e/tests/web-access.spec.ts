@@ -53,8 +53,8 @@ test('folders outside the allowed ones cannot be opened', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('fuori da quelle permesse');
 
   await limited.stop();
-  outside.remove();
-  inside.remove();
+  await outside.remove();
+  await inside.remove();
 });
 
 test('logs never contain sign-in codes or tokens', async ({ page }) => {

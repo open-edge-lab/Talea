@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { removeFolder } from './temporary.ts';
 
 /** Repository temporaneo creato con git vero, isolato dalla configurazione del PC. */
 export class TestRepository {
@@ -44,8 +45,8 @@ export class TestRepository {
     });
   }
 
-  remove(): void {
-    rmSync(this.parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  remove(): Promise<void> {
+    return removeFolder(this.parent);
   }
 }
 

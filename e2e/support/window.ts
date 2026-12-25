@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { type Browser, chromium, type Page } from '@playwright/test';
+import { removeFolder, stopWithChildren } from './temporary.ts';
 
 /** Finestra desktop vera, comandata attraverso il protocollo di debug di WebView2. */
 export class TestWindow {
@@ -44,14 +45,19 @@ export class TestWindow {
     return new TestWindow(window, browser, page, home);
   }
 
+  /** Identificatore del processo, per misurarne la memoria. */
+  get pid(): number {
+    const { pid } = this.process;
+    if (pid === undefined) {
+      throw new Error('the process did not start');
+    }
+    return pid;
+  }
+
   async close(): Promise<void> {
     await this.browser.close();
-    if (this.process.exitCode === null) {
-      const exited = new Promise((done) => this.process.once('exit', done));
-      this.process.kill();
-      await exited;
-    }
-    rmSync(this.home, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await stopWithChildren(this.process);
+    await removeFolder(this.home);
   }
 }
 

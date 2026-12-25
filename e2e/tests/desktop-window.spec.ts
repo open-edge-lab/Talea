@@ -1,21 +1,19 @@
-import { expect, test } from '@playwright/test';
-import { TestWindow } from '../support/window.ts';
+import { expect, test } from '../support/shell.ts';
 
-test('the window can only reach the engine through its own command', async () => {
-  const window = await TestWindow.open();
-  const { page } = window;
+test('the window can only reach the engine through its own command', async ({ desktopWindow }) => {
+  const { page } = desktopWindow;
   await expect(page.getByRole('button', { name: 'Scegli cartella…' })).toBeVisible();
 
+  // Il ponte interno di Tauri, lo stesso che userebbe codice estraneo finito nella pagina.
   const attempt = (command: string) =>
     page.evaluate(
       (name) =>
-        // Il ponte interno di Tauri, lo stesso che userebbe codice estraneo finito nella pagina.
         (
           globalThis as unknown as {
             __TAURI_INTERNALS__: { invoke: (name: string, input: object) => Promise<unknown> };
           }
         ).__TAURI_INTERNALS__
-          .invoke(name, {})
+          .invoke(name, { name: 'app.info', input: {} })
           .then(
             () => 'allowed',
             (error: unknown) => String(error),
@@ -23,7 +21,13 @@ test('the window can only reach the engine through its own command', async () =>
       command,
     );
 
-  expect(await attempt('plugin:dialog|save')).toContain('not allowed');
-  expect(await attempt('plugin:webview|create_webview_window')).toContain('not allowed');
-  await window.close();
+  expect(await attempt('call_operation')).toBe('allowed');
+  for (const command of [
+    'plugin:dialog|save',
+    'plugin:event|listen',
+    'plugin:webview|create_webview_window',
+    'plugin:window|close',
+  ]) {
+    expect(await attempt(command), command).toContain('not allowed');
+  }
 });

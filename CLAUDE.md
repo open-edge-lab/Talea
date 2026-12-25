@@ -22,7 +22,9 @@ il piano.**
 ### 2. Atomicità
 
 - Ogni funzione del prodotto è un'**operazione**: un file in `crates/talea-app/src/operations/`,
-  con nome, rischio, input, output e test. Le interfacce non contengono logica Git.
+  con nome, rischio, input, output e test. Le interfacce non contengono logica Git. Per
+  convenzione `repo.open` è implementata da `RepoOpenInput` in `repo_open.rs`; dopo averla aggiunta
+  a `operations/mod.rs` si lancia `npm run generate`.
 - Le varianti pericolose sono operazioni separate, mai un flag.
 - Una funzione fa un solo lavoro. Un file oltre le 300 righe va diviso.
 - Un'operazione che modifica riesce, torna allo stato precedente o resta in pausa per conflitti.
@@ -42,6 +44,8 @@ il piano.**
 
 - `git` si avvia solo da `talea-git::runner`: argomenti come lista, `--end-of-options` e `--`
   prima dei valori che arrivano dall'utente, mai una shell.
+- Leggere un repository non deve mai avviare programmi scelti da lui (decisione 0008): un nuovo
+  comando di lettura va provato nel modulo `untrusted_repository` di `real_git.rs`.
 - Il servizio web ascolta solo su loopback e in HTTPS. Le difese stanno in `talea-server::guard`.
 - Messaggi di commit, nomi e contenuti dei file sono dati non fidati: nella UI solo come testo.
 - Dopo ogni modifica a server, credenziali o MCP si passa da `paranoid-security-auditor`; dopo ogni
@@ -52,28 +56,33 @@ il piano.**
 | Dominio | Codice |
 |---|---|
 | operazione, livello di rischio | `Operation`, `Risk` |
-| repository aperto | `OpenRepository`, `RepositoryId` |
+| repository, sue cartelle, repository aperto | `Repository`, `RepositoryLayout`, `OpenRepository` |
 | cartella di lavoro, cartella git | `workTree`, `gitDir` |
+| coda di un repository | `RepositoryQueue` |
+| fallimento mostrato nell'interfaccia | `Failure` |
 | testa: su un branch, staccata, senza commit | `Head`: `Branch`, `Detached`, `Unborn` |
 | branch remoto seguito, avanti / indietro | `Upstream`, `ahead` / `behind` |
 | file modificato: in stage, non in stage | `FileChange`: `staged`, `unstaged` |
 | non tracciato, in conflitto | `untracked`, `conflicted` |
-| cartelle ammesse dal servizio web | `allowedRoots` |
-| codice di accesso monouso, token di sessione | `loginCode`, `sessionToken` |
+| cartelle ammesse dal servizio web | `FolderAccess` |
+| codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |
 | pull request / merge request | `changeRequest` |
 
 ## Struttura
 
 ```
-crates/talea-core/    tipi di dominio, errori, costanti del prodotto; nessun I/O
-crates/talea-git/     avvio di git e lettura del suo output
-crates/talea-app/     operazioni, registro, coda per repository, log
-crates/talea-server/  servizio HTTPS per il browser
-crates/talea-cli/     comando `talea`
-apps/desktop/         finestra Tauri
-ui/                   interfaccia React, comune a desktop e browser
-e2e/                  prove Playwright
-docs/                 guide, misure e knowledge base
+crates/talea-core/        tipi di dominio, errori, costanti del prodotto; nessun I/O
+crates/talea-git/         avvio di git e lettura del suo output
+crates/talea-app/         operazioni, registro, coda per repository, log
+crates/talea-server/      servizio HTTPS per il browser
+crates/talea-cli/         comando `talea`
+crates/talea-typescript/  genera i tipi e i controlli usati dalla UI
+crates/talea-testkit/     repository temporanei per i test
+apps/desktop/             finestra Tauri
+ui/                       interfaccia React, comune a desktop e browser
+e2e/                      prove Playwright
+scripts/                  misure di peso e tempi
+docs/                     guide, misure e knowledge base
 ```
 
 Le dipendenze vanno in una sola direzione: `core` ← `git` ← `app` ← `server`, `cli`, `desktop`.
@@ -86,9 +95,14 @@ Le dipendenze vanno in una sola direzione: `core` ← `git` ← `app` ← `serve
 - `npm run test:e2e` — prove Playwright sul servizio web
 - `npm run test:desktop` — prove Playwright sulla finestra Tauri (Windows)
 - `npm run generate` — rigenera `ui/src/generated/` dai tipi Rust
+- `npm run measure -- <repository>` — peso e tempi delle versioni definitive
 - `npm run dev` — servizio e UI con ricarica automatica
 - `npm run desktop` — finestra desktop in sviluppo
-- `npm run build` — eseguibile `talea` con la UI incorporata
+- `npm run build` — eseguibile `talea` con la UI incorporata; `npm run build:desktop` per la finestra
+
+Cargo blocca la cartella `target/`: due comandi `cargo` insieme si aspettano a vicenda, mentre test
+della UI ed e2e possono girare in parallelo a quelli Rust. Le prove usano il Chromium di Playwright
+(`npx playwright install chromium`): Edge resta appeso alla chiusura.
 
 ## Project Subway knowledge base
 

@@ -1,8 +1,9 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { removeFolder, stopWithChildren } from './temporary.ts';
 
 const EXECUTABLE = process.platform === 'win32' ? 'talea.exe' : 'talea';
 
@@ -48,6 +49,15 @@ export class TestService {
     throw new Error(`the service stopped before listening (exit code ${service.exitCode})`);
   }
 
+  /** Identificatore del processo, per misurarne la memoria. */
+  get pid(): number {
+    const { pid } = this.process;
+    if (pid === undefined) {
+      throw new Error('the process did not start');
+    }
+    return pid;
+  }
+
   /** Nuovo link di accesso, ottenuto con il comando che userebbe l'utente. */
   signInLink(): string {
     return execFileSync(taleaExecutable(), ['open', '--print', '--port', this.port], {
@@ -66,11 +76,7 @@ export class TestService {
   }
 
   async stop(): Promise<void> {
-    if (this.process.exitCode === null) {
-      const exited = new Promise((done) => this.process.once('exit', done));
-      this.process.kill();
-      await exited;
-    }
-    rmSync(this.home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await stopWithChildren(this.process);
+    await removeFolder(this.home);
   }
 }
