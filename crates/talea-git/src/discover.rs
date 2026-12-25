@@ -14,35 +14,42 @@ pub async fn discover_repository(
     git: &Git,
     directory: &Path,
 ) -> Result<RepositoryLayout, GitError> {
-    let output = rev_parse(
-        git,
-        directory,
-        &["--is-bare-repository", "--git-dir", "--git-common-dir"],
-    )
-    .await?;
-    let [is_bare, git_dir, common_dir] = output.as_slice() else {
-        return Err(unexpected(&output));
-    };
-    let layout = match is_bare.as_str() {
-        "true" => RepositoryLayout::Bare {
-            git_dir: native_path(git_dir),
-        },
-        "false" => RepositoryLayout::WorkTree {
-            work_tree: find_work_tree(git, directory).await?,
-            git_dir: native_path(git_dir),
-            common_dir: native_path(common_dir),
-        },
-        _ => return Err(unexpected(&output)),
-    };
-    Ok(layout)
+    // Il caso comune si risolve con una sola chiamata.
+    match discover_work_tree(git, directory).await {
+        Err(GitError::WithoutWorkTree { .. }) => discover_bare(git, directory).await,
+        result => result,
+    }
 }
 
-async fn find_work_tree(git: &Git, directory: &Path) -> Result<PathBuf, GitError> {
-    let output = rev_parse(git, directory, &["--show-toplevel"]).await?;
-    let [work_tree] = output.as_slice() else {
+async fn discover_work_tree(git: &Git, directory: &Path) -> Result<RepositoryLayout, GitError> {
+    let questions = ["--show-toplevel", "--git-dir", "--git-common-dir"];
+    let output = rev_parse(git, directory, &questions).await?;
+    let [work_tree, git_dir, common_dir] = output.as_slice() else {
         return Err(unexpected(&output));
     };
-    Ok(native_path(work_tree))
+    Ok(RepositoryLayout::WorkTree {
+        work_tree: native_path(work_tree),
+        git_dir: native_path(git_dir),
+        common_dir: native_path(common_dir),
+    })
+}
+
+/// Anche la cartella `.git` di un repository normale è senza cartella di lavoro, ma non è un
+/// repository a sé.
+async fn discover_bare(git: &Git, directory: &Path) -> Result<RepositoryLayout, GitError> {
+    let output = rev_parse(git, directory, &["--is-bare-repository", "--git-dir"]).await?;
+    let [is_bare, git_dir] = output.as_slice() else {
+        return Err(unexpected(&output));
+    };
+    match is_bare.as_str() {
+        "true" => Ok(RepositoryLayout::Bare {
+            git_dir: native_path(git_dir),
+        }),
+        "false" => Err(GitError::WithoutWorkTree {
+            directory: directory.to_owned(),
+        }),
+        _ => Err(unexpected(&output)),
+    }
 }
 
 async fn rev_parse(
