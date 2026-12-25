@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 import { FailureNotice } from '../components/FailureNotice';
 import { OpenRepositoryForm } from '../components/OpenRepositoryForm';
+import { RecentRepositories } from '../components/RecentRepositories';
 import type { AppInfo } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useLoaded } from '../state/use-loaded';
 import type { Transport } from '../transport/transport';
-import type { RepositoryOpener } from './Toolbar';
+import type { RepositoryOpener } from './RepositoryMenu';
 
 /** Prima schermata: nessun repository aperto. */
 export function Welcome(props: {
@@ -17,7 +18,7 @@ export function Welcome(props: {
   const load = useCallback(() => transport.call('app.info', {}), [transport]);
   const info = useLoaded(load, { subject: transport, version: 0 });
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-7 px-6 pt-[16vh]">
+    <main className="mx-auto flex max-w-2xl flex-col gap-7 px-6 pt-[14vh]">
       <header className="flex items-center gap-3.5">
         <img src="/talea.svg" alt="" className="size-11" />
         <div>
@@ -31,6 +32,11 @@ export function Welcome(props: {
       <OpenRepositoryForm
         shell={opener.shell}
         opening={opener.opening}
+        onOpen={(path) => void opener.open(path)}
+      />
+      <RecentRepositories
+        transport={transport}
+        current={null}
         onOpen={(path) => void opener.open(path)}
       />
     </main>

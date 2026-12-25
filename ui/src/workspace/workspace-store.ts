@@ -3,7 +3,7 @@ import type { Repository, RepositoryChange } from '../generated/api';
 import { createHistoryStore, type HistoryStore } from '../history/history-store';
 import { settled } from '../state/loadable';
 import { isSame } from '../state/use-loaded';
-import type { Transport } from '../transport/transport';
+import type { Failure, Transport } from '../transport/transport';
 import { countChanges } from './files';
 import { EVERYTHING } from './keep-watching';
 import { createPlacement } from './placement';
@@ -14,6 +14,11 @@ import { initialState, type WorkspaceParts, type WorkspaceState } from './worksp
 export interface WorkspaceActions extends ViewActions, SelectionActions {
   /** Rilegge ciò che può essere cambiato, o tutto. La storia segue da sola i riferimenti. */
   readonly refresh: (change?: RepositoryChange) => Promise<void>;
+  /**
+   * Dà o toglie fiducia al repository, cioè accende o spegne i suoi filtri. Restituisce il motivo se
+   * non è riuscito.
+   */
+  readonly setTrusted: (isTrusted: boolean) => Promise<Failure | null>;
   readonly close: () => void;
 }
 
@@ -97,6 +102,17 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     }
   }
 
+  async function setTrusted(isTrusted: boolean): Promise<Failure | null> {
+    const operation = isTrusted === true ? 'repo.trust' : 'repo.distrust';
+    const result = await transport.call(operation, { repository: repository.id });
+    if (result.ok === false) {
+      return result.failure;
+    }
+    state.setState({ trustChanges: state.getState().trustChanges + 1 });
+    await refresh({ references: false, files: true });
+    return null;
+  }
+
   /** All'apertura si parte da ciò su cui si sta lavorando. */
   function selectStart(): void {
     const { status, references } = state.getState();
@@ -114,6 +130,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
       ...view,
       ...selection,
       refresh,
+      setTrusted,
       close: () => {
         placement.close();
         history.close();

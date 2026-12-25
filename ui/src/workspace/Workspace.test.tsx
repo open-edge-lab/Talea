@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { WorkTreeStatus } from '../generated/api';
@@ -96,6 +96,43 @@ describe('Workspace', () => {
     expect(input).toMatchObject({ view: { hidden: ['refs/heads/main'] } });
     await user.click(screen.getByRole('button', { name: '1 branch nascosto' }));
     expect(screen.queryByRole('button', { name: '1 branch nascosto' })).toBeNull();
+  });
+
+  it('opens a recent repository and forgets another one', async () => {
+    const engine = startEngine();
+    let recent = ['/work/talea', '/work/old'].map((path) => ({
+      path,
+      name: path.replace('/work/', ''),
+      openedAt: 0,
+    }));
+    engine.answer('repo.recent', () => recent);
+    engine.answer('repo.forget', ({ path }) => {
+      recent = recent.filter((known) => known.path !== path);
+      return null;
+    });
+    const user = show(engine);
+    await user.click(await screen.findByRole('button', { name: 'Togli dall’elenco: old' }));
+    await waitFor(() => expect(screen.queryByText('/work/old')).toBeNull());
+    await user.click(screen.getByRole('button', { name: /^talea/ }));
+    expect((await screen.findByTestId('head')).textContent).toBe('main');
+  });
+
+  it('asks for trust when files depend on a filter that is off', async () => {
+    const engine = startEngine();
+    let isTrusted = false;
+    engine.answer('repo.status', () => (isTrusted === true ? cleanStatus : changed));
+    engine.answer('repo.filters', () => ({ isTrusted, names: ['lfs'] }));
+    engine.answer('repo.trust', () => {
+      isTrusted = true;
+      return null;
+    });
+    const user = await openRepository(engine);
+    expect(await screen.findByText(/configurazione di Git: lfs/)).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Mi fido di questo repository' }));
+    expect(await screen.findByText(/Nessuna modifica/)).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'talea' }));
+    expect(await screen.findByRole('button', { name: 'Non fidarti più' })).toBeDefined();
   });
 
   it('explains why a folder cannot be opened', async () => {

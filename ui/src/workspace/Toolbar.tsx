@@ -1,23 +1,14 @@
 import type { RefObject } from 'react';
 import { Icon } from '../components/Icon';
-import { OpenRepositoryForm } from '../components/OpenRepositoryForm';
-import { Popup } from '../components/Popup';
 import { ShortenedName } from '../components/ShortenedName';
 import type { Head } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import type { Messages } from '../i18n/messages';
 import { shortDistance } from '../references/ReferenceRow';
 import { SearchBox } from '../search/SearchBox';
-import type { OpeningState } from '../state/repository-store';
 import { toggleTheme } from '../theme';
-import type { Shell } from '../transport/session';
-import { useActions, useWorkspace, useWorkspaceState } from './context';
-
-export interface RepositoryOpener {
-  readonly shell: Shell;
-  readonly opening: OpeningState;
-  readonly open: (path: string) => Promise<boolean>;
-}
+import { useActions, useWorkspaceState } from './context';
+import { RepositoryMenu, type RepositoryOpener } from './RepositoryMenu';
 
 /** Repository, branch corrente, ricerca e comandi generali. */
 export function Toolbar(props: {
@@ -58,37 +49,6 @@ function IconButton(props: {
     >
       <Icon name={props.icon} />
     </button>
-  );
-}
-
-function RepositoryMenu(props: { readonly opener: RepositoryOpener }) {
-  const { opener } = props;
-  const { repository } = useWorkspace();
-  const { toolbar } = useMessages();
-  return (
-    <Popup
-      title={toolbar.openAnother}
-      label={
-        <>
-          <strong className="max-w-60 truncate font-[650]">{repository.name}</strong>
-          <Icon name="down" isSmall />
-        </>
-      }
-      className="tool"
-      panelClassName="left-0 w-120 p-4"
-    >
-      {(close) => (
-        <OpenRepositoryForm
-          shell={opener.shell}
-          opening={opener.opening}
-          onOpen={async (path) => {
-            if ((await opener.open(path)) === true) {
-              close();
-            }
-          }}
-        />
-      )}
-    </Popup>
   );
 }
 

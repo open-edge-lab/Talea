@@ -50,6 +50,8 @@ export interface WorkspaceState {
   readonly distances: ReadonlyMap<string, BranchDistance>;
   /** Aumenta a ogni rilettura dei file: le differenze aperte vanno rilette. */
   readonly refreshes: number;
+  /** Aumenta quando l'utente dà o toglie fiducia al repository. */
+  readonly trustChanges: number;
 
   readonly selection: Selection;
   /** Aumenta quando la riga scelta va portata in vista. */
@@ -84,6 +86,7 @@ export function initialState(repository: Repository): WorkspaceState {
     references: LOADING,
     distances: new Map(),
     refreshes: 0,
+    trustChanges: 0,
     selection: { kind: 'none' },
     reveals: 0,
     contents: LOADING,

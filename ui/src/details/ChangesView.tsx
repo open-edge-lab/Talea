@@ -3,6 +3,7 @@ import type { WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { CHANGE_GROUPS, countChanges, filesOfGroup } from '../workspace/files';
 import { FileList } from './FileList';
+import { FilterNotice } from './FilterNotice';
 
 /** File cambiati dopo l'ultimo commit, divisi per gruppo. */
 export function ChangesView(props: {
@@ -17,6 +18,7 @@ export function ChangesView(props: {
         {messages.details.localChanges}
       </h1>
       {countChanges(status) === 0 && <p className="px-4 text-muted">{messages.details.clean}</p>}
+      {status.unstaged.length > 0 && <FilterNotice status={status} />}
       {CHANGE_GROUPS.filter((group) => status[group].length > 0).map((group) => (
         <div key={group} className="pb-2">
           <FileList

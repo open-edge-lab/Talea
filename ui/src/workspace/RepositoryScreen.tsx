@@ -8,7 +8,8 @@ import { ResultsBar } from '../search/ResultsBar';
 import { useActions, useWorkspace, useWorkspaceState } from './context';
 import { Footer } from './Footer';
 import { PanelHandle } from './PanelHandle';
-import { type RepositoryOpener, Toolbar } from './Toolbar';
+import type { RepositoryOpener } from './RepositoryMenu';
+import { Toolbar } from './Toolbar';
 import { usePanelWidths } from './use-panel-widths';
 
 /** Sotto questa larghezza il pannello dei riferimenti parte chiuso, per lasciare spazio al grafo. */
