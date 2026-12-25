@@ -36,7 +36,6 @@ export const it: Messages = {
     distrust: 'Non fidarti più',
   },
   toolbar: {
-    title: 'Comandi',
     toggleReferences: 'Mostra o nascondi i riferimenti',
     openAnother: 'Apri un altro repository',
     goToHead: 'Vai al commit su cui lavori',

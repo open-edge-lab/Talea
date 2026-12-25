@@ -34,7 +34,6 @@ export interface Messages {
     readonly distrust: string;
   };
   readonly toolbar: {
-    readonly title: string;
     readonly toggleReferences: string;
     readonly openAnother: string;
     readonly goToHead: string;
