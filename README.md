@@ -28,7 +28,7 @@ Dal browser si possono aprire solo i repository dentro la cartella personale e q
 il comando. Per ammetterne altre si usa `--root`, anche più volte:
 
 ```bash
-target/release/talea serve --root D:\Projects
+target/release/talea serve --root D:/Projects
 ```
 
 Il certificato è generato sul PC e vale solo per `localhost`. Per togliere l'avviso del browser:
