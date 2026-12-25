@@ -21,6 +21,16 @@ pub(crate) struct ProcessLimits {
     pub(crate) stdout_bytes: u64,
 }
 
+/// Console del processo su Windows. Gli altri sistemi non ne hanno bisogno.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Console {
+    /// Invisibile, e condivisa con i programmi che il processo avvia a sua volta.
+    Hidden,
+    /// Nessuna: ogni avvio dura circa 35 ms in meno. Un programma avviato dal processo aprirebbe
+    /// però una finestra propria, quindi vale solo per chi non ne avvia.
+    Absent,
+}
+
 #[derive(Debug)]
 pub(crate) struct ProcessRequest<'a> {
     pub(crate) program: &'a Path,
@@ -29,6 +39,7 @@ pub(crate) struct ProcessRequest<'a> {
     pub(crate) set_variables: Vec<(Cow<'static, str>, OsString)>,
     pub(crate) removed_variables: &'static [&'static str],
     pub(crate) limits: ProcessLimits,
+    pub(crate) console: Console,
 }
 
 #[derive(Debug)]
@@ -95,7 +106,7 @@ impl RunningProcess {
                 .stderr(Stdio::piped());
         });
         command.wrap(KillOnDrop);
-        keep_children_together(&mut command);
+        prepare_for_platform(&mut command, request.console);
         Ok(Self {
             child: command.spawn()?,
             finished: false,
@@ -130,16 +141,22 @@ impl Drop for RunningProcess {
     }
 }
 
+/// Tiene insieme il processo e i suoi figli, per poterli chiudere tutti, e su Windows evita che
+/// un'app grafica mostri una console a ogni comando.
 #[cfg(windows)]
-fn keep_children_together(command: &mut CommandWrap) {
-    /// `CREATE_NO_WINDOW`: senza, un'app grafica mostrerebbe una console a ogni comando.
+fn prepare_for_platform(command: &mut CommandWrap, console: Console) {
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.wrap(process_wrap::tokio::CreationFlags(CREATE_NO_WINDOW));
+    let flags = match console {
+        Console::Hidden => CREATE_NO_WINDOW,
+        Console::Absent => DETACHED_PROCESS,
+    };
+    command.wrap(process_wrap::tokio::CreationFlags(flags));
     command.wrap(process_wrap::tokio::JobObject);
 }
 
 #[cfg(unix)]
-fn keep_children_together(command: &mut CommandWrap) {
+fn prepare_for_platform(command: &mut CommandWrap, _: Console) {
     command.wrap(process_wrap::tokio::ProcessGroup::leader());
 }
 
@@ -177,7 +194,7 @@ async fn read_beginning(mut reader: impl AsyncRead + Unpin) -> Result<String, Pr
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{ProcessError, ProcessLimits, ProcessRequest, run};
+    use super::{Console, ProcessError, ProcessLimits, ProcessRequest, run};
     use crate::locate::{GitInstallation, SearchEnvironment};
 
     /// Esegue uno script con la shell di git, in una cartella temporanea.
@@ -200,6 +217,7 @@ mod tests {
             set_variables: vec![("PATH".into(), git.path().to_owned())],
             removed_variables: &[],
             limits,
+            console: Console::Hidden,
         })
         .await
     }

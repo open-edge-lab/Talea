@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::error::GitError;
-use crate::process::{self, ProcessLimits, ProcessRequest};
+use crate::process::{self, Console, ProcessLimits, ProcessRequest};
 use crate::version::GitVersion;
 
 const EXECUTABLE: &str = if cfg!(windows) { "git.exe" } else { "git" };
@@ -80,6 +80,7 @@ pub struct GitInstallation {
     executable: PathBuf,
     path: OsString,
     version: GitVersion,
+    reading_console: Console,
 }
 
 impl GitInstallation {
@@ -112,11 +113,14 @@ impl GitInstallation {
                 path: direct.extend_path(&environment.path),
                 executable: direct.executable,
                 version,
+                reading_console: Console::Absent,
             },
             None => Self {
                 executable: found,
                 path: environment.path.clone(),
                 version,
+                // Su Windows potrebbe essere un avviatore, che lancia a sua volta git.
+                reading_console: Console::Hidden,
             },
         })
     }
@@ -134,6 +138,10 @@ impl GitInstallation {
     pub fn version(&self) -> GitVersion {
         self.version
     }
+
+    pub(crate) fn reading_console(&self) -> Console {
+        self.reading_console
+    }
 }
 
 async fn probe(executable: &Path, argument: &'static str) -> Result<String, GitError> {
@@ -144,6 +152,7 @@ async fn probe(executable: &Path, argument: &'static str) -> Result<String, GitE
         set_variables: vec![("LC_ALL".into(), "C".into())],
         removed_variables: &[],
         limits: PROBE_LIMITS,
+        console: Console::Hidden,
     })
     .await
     .map_err(|error| GitError::from_process(argument, error))?;

@@ -168,6 +168,7 @@ impl Git {
             set_variables: self.common_variables().chain(variables).collect(),
             removed_variables: REPOSITORY_VARIABLES,
             limits: READ_LIMITS,
+            console: self.installation.reading_console(),
         })
         .await
         .map_err(|error| match error {
