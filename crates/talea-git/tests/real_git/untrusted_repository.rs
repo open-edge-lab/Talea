@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime};
 use talea_core::{CommitId, FileDifference};
 use talea_git::{
     ComparedFile, discover_repository, read_commit, read_commit_difference, read_commit_files,
-    read_commit_line_counts, read_history, read_references, read_staged_difference,
-    read_unstaged_difference,
+    read_commit_line_counts, read_commits_changing, read_history, read_references,
+    read_staged_difference, read_unstaged_difference,
 };
 use talea_testkit::TestRepository;
 
@@ -269,6 +269,8 @@ async fn difference_programs_are_not_started() {
     read_commit_line_counts(&git, &repository, head)
         .await
         .unwrap();
+    let changing = read_commits_changing(&git, &repository, &[head], file.path).await;
+    assert_eq!(changing.unwrap().len(), 2);
     for difference in [
         read_commit_difference(&git, &repository, head, file).await,
         read_staged_difference(&git, &repository, file).await,

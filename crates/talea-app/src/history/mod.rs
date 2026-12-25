@@ -5,18 +5,21 @@
 
 mod answers;
 mod loaded;
+mod paths;
 mod query;
 mod rows;
 mod view;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use talea_core::history::PositionSet;
 use talea_core::{ErrorCode, OperationError, References, RepositoryLayout, Risk};
-use talea_git::{Git, read_history, read_references};
+use talea_git::{Git, read_commits_changing, read_history, read_references};
 use tokio::sync::watch;
 use tokio_util::task::AbortOnDropHandle;
 
-pub(crate) use self::loaded::Loaded;
+use self::loaded::tips;
+pub(crate) use self::loaded::{Loaded, NotYet};
 pub use self::query::HistoryQuery;
 pub use self::rows::{HistoryRow, HistoryRows, RowKind};
 pub use self::view::HistoryView;
@@ -28,6 +31,8 @@ pub struct History {
     /// Cambia a ogni gruppo di commit letti, per svegliare chi li aspetta.
     progress: watch::Sender<()>,
     reading: Mutex<Option<AbortOnDropHandle<()>>>,
+    /// Un percorso si cerca una volta sola, anche se lo chiedono in più insieme.
+    path_search: tokio::sync::Mutex<()>,
 }
 
 /// Dove e con cosa leggere la storia.
@@ -78,31 +83,82 @@ impl History {
         lock(&self.loaded).is_started()
     }
 
-    /// Risponde appena la storia letta finora basta, cioè quando `answer` restituisce qualcosa.
-    ///
-    /// I calcoli su una storia lunga impegnano il processore: girano fuori dai thread che servono
-    /// le altre richieste.
-    pub(crate) async fn answer<T: Send + 'static>(
-        self: &Arc<Self>,
-        answer: impl Fn(&mut Loaded) -> Option<T> + Clone + Send + 'static,
+    /// Chiede a git quali commit cambiano un percorso.
+    async fn search_path(
+        &self,
+        source: &HistorySource,
+        path: String,
+    ) -> Result<(), OperationError> {
+        let _turn = self.path_search.lock().await;
+        let references = {
+            let loaded = lock(&self.loaded);
+            match loaded.complete() {
+                Ok(references) if loaded.paths.get(&path).is_none() => Arc::clone(references),
+                // Già cercato da un altro, oppure la storia è cambiata: chi chiede riproverà.
+                _ => return Ok(()),
+            }
+        };
+        let tips = tips(&references);
+        let read = read_commits_changing(&source.git, &source.layout, &tips, &path);
+        let commits = source.queue.run(Risk::Read, read).await?;
+        let mut loaded = lock(&self.loaded);
+        let is_current = loaded
+            .complete()
+            .is_ok_and(|current| Arc::ptr_eq(current, &references));
+        if is_current {
+            let mut changing = PositionSet::empty(&loaded.store);
+            for commit in commits {
+                if let Some(position) = loaded.store.find(commit) {
+                    changing.insert(position);
+                }
+            }
+            loaded.paths.add(path, changing);
+        }
+        Ok(())
+    }
+}
+
+/// Storia di un repository aperto, con ciò che serve per completarla.
+#[derive(Debug)]
+pub(crate) struct HistoryReader {
+    pub history: Arc<History>,
+    pub source: HistorySource,
+}
+
+impl HistoryReader {
+    /// Risponde appena la storia letta finora basta, cioè quando `answer` riesce.
+    pub async fn answer<T: Send + 'static>(
+        &self,
+        answer: impl Fn(&mut Loaded) -> Result<T, NotYet> + Clone + Send + 'static,
     ) -> Result<T, OperationError> {
-        let mut progress = self.progress.subscribe();
+        let mut progress = self.history.progress.subscribe();
         loop {
             progress.mark_unchanged();
-            let history = Arc::clone(self);
-            let attempt = answer.clone();
-            let answered = tokio::task::spawn_blocking(move || {
-                let mut loaded = lock(&history.loaded);
-                loaded.check()?;
-                Ok(attempt(&mut loaded))
-            });
-            let answered: Result<Option<T>, OperationError> =
-                answered.await.unwrap_or_else(|error| Err(stopped(&error)));
-            if let Some(answer) = answered? {
-                return Ok(answer);
+            match self.attempt(answer.clone()).await? {
+                Ok(answer) => return Ok(answer),
+                Err(NotYet::PathNotSearched(path)) => {
+                    self.history.search_path(&self.source, path).await?;
+                }
+                Err(NotYet::Reading) => {
+                    progress.changed().await.map_err(|error| stopped(&error))?;
+                }
             }
-            progress.changed().await.map_err(|error| stopped(&error))?;
         }
+    }
+
+    /// I calcoli su una storia lunga impegnano il processore: girano fuori dai thread che servono
+    /// le altre richieste.
+    async fn attempt<T: Send + 'static>(
+        &self,
+        answer: impl Fn(&mut Loaded) -> Result<T, NotYet> + Send + 'static,
+    ) -> Result<Result<T, NotYet>, OperationError> {
+        let history = Arc::clone(&self.history);
+        let answered = tokio::task::spawn_blocking(move || {
+            let mut loaded = lock(&history.loaded);
+            loaded.check()?;
+            Ok(answer(&mut loaded))
+        });
+        answered.await.unwrap_or_else(|error| Err(stopped(&error)))
     }
 }
 

@@ -2,7 +2,10 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::history::{CommitStore, Position};
+use talea_core::history::{CommitStore, Position, PositionSet};
+
+use super::loaded::NotYet;
+use super::paths::SearchedPaths;
 
 /// Come in git: con meno cifre, quasi ogni parola sarebbe l'inizio di qualche SHA.
 const SHORTEST_ID: usize = 4;
@@ -18,18 +21,24 @@ pub struct HistoryQuery {
     pub author: Option<String>,
     /// Secondi dal 1970: restano i commit da quel momento in poi.
     pub since: Option<i64>,
+    /// File o cartella che il commit deve cambiare, relativo alla radice e con `/` come separatore.
+    pub path: Option<String>,
 }
 
 impl HistoryQuery {
-    pub fn matcher(&self) -> Matcher<'_> {
-        Matcher {
+    /// Prepara la ricerca, se si sa già quali commit cambiano il percorso richiesto.
+    pub fn matcher<'a>(&'a self, paths: &'a SearchedPaths) -> Result<Matcher<'a>, NotYet> {
+        let search = |path: &'a String| {
+            let changing = paths.get(path);
+            changing.ok_or_else(|| NotYet::PathNotSearched(path.clone()))
+        };
+        let changing = self.path.as_ref().map(search).transpose()?;
+        let words = self.text.split_whitespace();
+        Ok(Matcher {
             query: self,
-            words: self
-                .text
-                .split_whitespace()
-                .map(str::to_lowercase)
-                .collect(),
-        }
+            words: words.map(str::to_lowercase).collect(),
+            changing,
+        })
     }
 }
 
@@ -38,6 +47,8 @@ impl HistoryQuery {
 pub struct Matcher<'a> {
     query: &'a HistoryQuery,
     words: Vec<String>,
+    /// Commit che cambiano il percorso richiesto, se ce n'è uno.
+    changing: Option<&'a PositionSet>,
 }
 
 impl Matcher<'_> {
@@ -46,11 +57,12 @@ impl Matcher<'_> {
             return false;
         };
         let author = self.query.author.as_deref();
+        let since = self.query.since;
         if author.is_some_and(|author| author != &*commit.author)
+            || since.is_some_and(|since| commit.committed_at < since)
             || self
-                .query
-                .since
-                .is_some_and(|since| commit.committed_at < since)
+                .changing
+                .is_some_and(|changing| !changing.contains(position))
         {
             return false;
         }

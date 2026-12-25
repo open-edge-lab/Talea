@@ -7,7 +7,7 @@ use serde::Serialize;
 use talea_core::CommitId;
 use talea_core::history::{CommitKind, CommitStore, Edge, LaneRow, Lanes};
 
-use super::loaded::Loaded;
+use super::loaded::{Loaded, NotYet};
 use super::view::HistoryView;
 
 /// Parte della storia da disegnare.
@@ -53,7 +53,11 @@ pub enum RowKind {
 
 impl Loaded {
     /// Righe richieste, appena sono note.
-    pub fn rows(&mut self, view: &HistoryView, range: &Range<usize>) -> Option<HistoryRows> {
+    pub fn rows(
+        &mut self,
+        view: &HistoryView,
+        range: &Range<usize>,
+    ) -> Result<HistoryRows, NotYet> {
         let (revision, is_complete) = (self.revision(), self.is_complete());
         let head = self
             .references()
@@ -63,7 +67,7 @@ impl Loaded {
         let rows = lanes.rows();
         let end = range.end.min(rows.len());
         let shown = rows.get(range.start.min(end)..end).unwrap_or_default();
-        Some(HistoryRows {
+        Ok(HistoryRows {
             revision,
             row_count: rows.len(),
             is_complete,

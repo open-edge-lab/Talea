@@ -1,6 +1,7 @@
 //! Lettura della storia.
 
 use std::collections::HashSet;
+use std::path::{Component, Path};
 use std::sync::Arc;
 
 use talea_core::history::{CommitKind, LoggedCommit};
@@ -46,6 +47,43 @@ pub async fn read_history(
     .await?;
     outcome?;
     parser.finish()
+}
+
+/// Commit che cambiano un file o una cartella, fra quelli che si raggiungono da `tips`.
+///
+/// Un merge compare solo se il suo contenuto è diverso da quello di ogni genitore: di solito porta
+/// modifiche già fatte in altri commit. Mancano le modifiche di un branch poi annullate dal merge.
+pub async fn read_commits_changing(
+    git: &Git,
+    repository: &RepositoryLayout,
+    tips: &[CommitId],
+    path: &str,
+) -> Result<Vec<CommitId>, GitError> {
+    if tips.is_empty() || !is_inside(path) {
+        return Ok(Vec::new());
+    }
+    let arguments = ["--stdin", "--", path];
+    let tips: Vec<_> = tips.iter().map(CommitId::to_string).collect();
+    let input = tips.join("\n");
+    let mut output = Vec::new();
+    git.read_streaming(
+        repository,
+        COMMAND,
+        &arguments,
+        input.into_bytes(),
+        |part| {
+            output.extend_from_slice(part);
+        },
+    )
+    .await?;
+    let output = String::from_utf8_lossy(&output);
+    output.lines().map(parse_id).collect()
+}
+
+/// Git rifiuta con un errore i percorsi fuori dal repository: nessun commit può cambiarli.
+fn is_inside(path: &str) -> bool {
+    let mut parts = Path::new(path).components();
+    parts.all(|part| matches!(part, Component::Normal(_)))
 }
 
 /// Ricompone i commit da pezzi di output tagliati in un punto qualsiasi.

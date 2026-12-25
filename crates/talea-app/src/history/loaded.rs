@@ -8,6 +8,7 @@ use talea_core::history::{
 };
 use talea_core::{CommitId, OperationError, References};
 
+use super::paths::SearchedPaths;
 use super::view::{HistoryView, arrange, visible_commits};
 
 /// Viste tenute pronte: quella normale e le ultime usate per filtrare o isolare.
@@ -22,6 +23,7 @@ pub struct Loaded {
     revision: u64,
     /// Dalla usata più di recente.
     views: VecDeque<(HistoryView, Lanes)>,
+    pub(super) paths: SearchedPaths,
 }
 
 #[derive(Debug, Default)]
@@ -34,6 +36,15 @@ enum Stage {
     Updating,
     Complete,
     Failed(OperationError),
+}
+
+/// Perché una domanda sulla storia non ha ancora risposta.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotYet {
+    /// I commit stanno ancora arrivando.
+    Reading,
+    /// Va prima chiesto a git quali commit cambiano questo percorso.
+    PathNotSearched(String),
 }
 
 /// Commit da chiedere a git.
@@ -58,6 +69,12 @@ impl Loaded {
 
     pub fn is_complete(&self) -> bool {
         matches!(self.stage, Stage::Complete)
+    }
+
+    /// Per le domande che hanno senso solo quando si conosce tutta la storia.
+    pub(super) fn complete(&self) -> Result<&Arc<References>, NotYet> {
+        let references = self.references.as_ref().filter(|_| self.is_complete());
+        references.ok_or(NotYet::Reading)
     }
 
     pub fn revision(&self) -> u64 {
@@ -88,6 +105,7 @@ impl Loaded {
                 kind: CommitKind::Stash,
             });
         }
+        self.paths.clear();
         let tips = tips(&references);
         let is_first = known.is_empty();
         self.stage = if is_first {
@@ -140,30 +158,39 @@ impl Loaded {
 
     /// Dispone le righe di una vista. Risponde quando ce ne sono almeno `needed`, oppure quando la
     /// storia è completa.
-    pub fn view(&mut self, view: &HistoryView, needed: usize) -> Option<(&CommitStore, &Lanes)> {
+    pub fn view(
+        &mut self,
+        view: &HistoryView,
+        needed: usize,
+    ) -> Result<(&CommitStore, &Lanes), NotYet> {
         if let Stage::Appearing(Appearing { lanes, .. }) = &self.stage {
             let is_enough = *view == HistoryView::default() && lanes.rows().len() >= needed;
-            return is_enough.then_some((&self.store, lanes));
+            return is_enough
+                .then_some((&self.store, lanes))
+                .ok_or(NotYet::Reading);
         }
-        if !self.is_complete() {
-            return None;
-        }
+        let references = Arc::clone(self.complete()?);
         let ready = self.views.iter().position(|(known, _)| known == view);
         let latest = if let Some(ready) = ready.and_then(|index| self.views.remove(index)) {
             ready
         } else {
-            let references = self.references.as_ref()?;
-            (view.clone(), arrange(&self.store, references, view))
+            let lanes = arrange(&self.store, &references, &self.paths, view)?;
+            (view.clone(), lanes)
         };
         self.views.push_front(latest);
         self.views.truncate(KEPT_VIEWS);
-        let (_, lanes) = self.views.front()?;
-        Some((&self.store, lanes))
+        self.latest_view()
+    }
+
+    /// Ultima vista disposta con [`Self::view`].
+    pub(super) fn latest_view(&self) -> Result<(&CommitStore, &Lanes), NotYet> {
+        let (_, lanes) = self.views.front().ok_or(NotYet::Reading)?;
+        Ok((&self.store, lanes))
     }
 }
 
 /// Commit da cui si raggiunge tutta la storia.
-fn tips(references: &References) -> Vec<CommitId> {
+pub(super) fn tips(references: &References) -> Vec<CommitId> {
     let mut tips: Vec<_> = references
         .branches
         .iter()

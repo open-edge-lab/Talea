@@ -234,6 +234,38 @@ async fn search_marks_rows_or_keeps_only_them() {
     assert_eq!(authors, json!(["Test User"]));
 }
 
+/// Più domande sullo stesso percorso arrivano insieme, come fa l'interfaccia.
+#[tokio::test]
+async fn commits_can_be_found_by_the_path_they_change() {
+    let test = repository_with_a_merge();
+    test.write("docs/guida è.md", "text");
+    test.commit_at("Guide", 600);
+    let opened = Opened::new(&test).await;
+
+    let expected = [
+        ("Side work.txt", vec!["Side work"]),
+        ("docs", vec!["Guide"]),
+        ("docs/guida è.md", vec!["Guide"]),
+        ("missing", vec![]),
+        ("../outside", vec![]),
+    ];
+    for (path, subjects) in expected {
+        let query = json!({ "path": path });
+        let find = opened.call("history.find", json!({ "query": query }));
+        let rows = opened.subjects(json!({ "only": query }));
+        let (found, shown) = tokio::join!(find, rows);
+        assert_eq!(found["rows"].as_array().unwrap().len(), subjects.len());
+        assert_eq!(shown, subjects, "{path}");
+    }
+
+    test.write("docs/other.md", "text");
+    test.commit_at("More docs", 700);
+    opened.call("refs.list", json!({})).await;
+    let query = json!({ "path": "docs", "text": "docs" });
+    let shown = opened.subjects(json!({ "only": query })).await;
+    assert_eq!(shown, ["More docs"]);
+}
+
 #[tokio::test]
 async fn distances_compare_each_branch_with_the_one_it_follows() {
     let test = TestRepository::unborn();

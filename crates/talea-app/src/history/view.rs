@@ -10,7 +10,8 @@ use talea_core::history::{
 };
 use talea_core::{CommitId, References};
 
-use super::loaded::{direct, style_of};
+use super::loaded::{NotYet, direct, style_of};
+use super::paths::SearchedPaths;
 use super::query::HistoryQuery;
 
 /// Quali commit mostrare. Senza indicazioni si vede tutto.
@@ -71,7 +72,12 @@ pub fn visible_commits(
 }
 
 /// Dispone nel grafo i commit di una vista.
-pub fn arrange(store: &CommitStore, references: &References, view: &HistoryView) -> Lanes {
+pub fn arrange(
+    store: &CommitStore,
+    references: &References,
+    paths: &SearchedPaths,
+    view: &HistoryView,
+) -> Result<Lanes, NotYet> {
     let trunk = trunk_of(store, references);
     let visible = visible_commits(store, references, view);
     let rows: Vec<_> = match &view.only {
@@ -83,7 +89,7 @@ pub fn arrange(store: &CommitStore, references: &References, view: &HistoryView)
             })
             .collect(),
         Some(query) => {
-            let matcher = query.matcher();
+            let matcher = query.matcher(paths)?;
             keep_only(store, &visible, |position| matcher.accepts(store, position))
                 .into_iter()
                 .map(|(position, link)| (position, Vec::from_iter(link)))
@@ -101,7 +107,7 @@ pub fn arrange(store: &CommitStore, references: &References, view: &HistoryView)
             style: style_of(kind.unwrap_or(CommitKind::Ordinary)),
         });
     }
-    lanes
+    Ok(lanes)
 }
 
 /// Storia del branch corrente, seguendo solo il primo genitore.

@@ -293,6 +293,10 @@ export interface HistoryQuery {
    */
   readonly author?: string | null;
   /**
+   * File o cartella che il commit deve cambiare, relativo alla radice e con `/` come separatore.
+   */
+  readonly path?: string | null;
+  /**
    * Secondi dal 1970: restano i commit da quel momento in poi.
    */
   readonly since?: number | null;
