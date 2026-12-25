@@ -45,7 +45,7 @@ il piano.**
 - `git` si avvia solo da `talea-git::runner`: argomenti come lista, `--end-of-options` e `--`
   prima dei valori che arrivano dall'utente, mai una shell.
 - Leggere un repository non deve mai avviare programmi scelti da lui (decisione 0008): un nuovo
-  comando di lettura va provato nel modulo `untrusted_repository` di `real_git.rs`.
+  comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`.
 - Il servizio web ascolta solo su loopback e in HTTPS. Le difese stanno in `talea-server::guard`.
 - Messaggi di commit, nomi e contenuti dei file sono dati non fidati: nella UI solo come testo.
 - Dopo ogni modifica a server, credenziali o MCP si passa da `paranoid-security-auditor`; dopo ogni

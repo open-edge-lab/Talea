@@ -13,9 +13,10 @@ links: { related: [roadmap/2026-12-25-fase-1-lettura, decisions/0002-git-install
 
 La configurazione di un repository può indicare programmi che `git` esegue anche in semplice
 lettura. Un archivio scaricato con dentro una cartella `.git` preparata ad arte basta a eseguire
-codice appena lo si apre. Le prove in `talea-git/tests/real_git.rs` riproducono le strade note:
-`core.fsmonitor`, gli hook, i filtri `clean` e `process`, le estensioni di Git LFS, il download
-automatico degli oggetti di un clone parziale, i submodule.
+codice appena lo si apre. Le prove in
+`talea-git/tests/real_git/untrusted_repository.rs` riproducono le strade note: `core.fsmonitor`, gli
+hook, i filtri `clean` e `process`, le estensioni di Git LFS, il download automatico degli oggetti
+di un clone parziale, i submodule.
 
 ## Decision
 
