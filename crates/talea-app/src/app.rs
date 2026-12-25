@@ -16,6 +16,7 @@ use tracing::Instrument;
 use crate::folder_access::FolderAccess;
 use crate::operation::{Operation, OperationVisitor};
 use crate::operations;
+use crate::settings::Settings;
 use crate::state::AppState;
 use crate::watch::RepositoryWatch;
 
@@ -28,12 +29,12 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(search: SearchEnvironment, folder_access: FolderAccess) -> Self {
+    pub fn new(search: SearchEnvironment, folder_access: FolderAccess, settings: Settings) -> Self {
         let mut registry = Registry::default();
         operations::visit_all(&mut registry);
         Self {
             registry,
-            state: Arc::new(AppState::new(search, folder_access)),
+            state: Arc::new(AppState::new(search, folder_access, settings)),
             requests: RequestCounter::starting_at(SystemTime::now()),
         }
     }

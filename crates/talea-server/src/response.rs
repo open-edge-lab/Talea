@@ -54,7 +54,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
             StatusCode::SERVICE_UNAVAILABLE
         }
         ErrorCode::GitTimedOut => StatusCode::GATEWAY_TIMEOUT,
-        ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+        ErrorCode::SettingsNotSaved | ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
 

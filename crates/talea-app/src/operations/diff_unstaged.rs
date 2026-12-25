@@ -24,8 +24,8 @@ impl Operation for DiffUnstagedInput {
 
     async fn run(self, state: &AppState) -> Result<Self::Output, OperationError> {
         let repository = state.repository(&self.repository).await?;
-        let git = state.git().await?;
-        let read = read_unstaged_difference(git, repository.layout(), &self.path);
+        let git = state.content_git(&repository).await?;
+        let read = read_unstaged_difference(&git, repository.layout(), &self.path);
         Ok(repository.queue().run(Self::RISK, read).await?)
     }
 }

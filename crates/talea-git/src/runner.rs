@@ -1,138 +1,50 @@
 //! Unico punto da cui Talea avvia git.
 
-use std::borrow::Cow;
-use std::ffi::{OsStr, OsString};
-use std::hash::{BuildHasher, Hasher, RandomState};
+mod invocation;
+mod protections;
+
+use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use talea_core::RepositoryLayout;
 
+pub(crate) use self::invocation::ConfigOverride;
+use self::invocation::{Invocation, Programs, READ_LIMITS, STREAMING_LIMITS, override_variables};
+use self::protections::{Protections, REPOSITORY_VARIABLES};
 use crate::error::GitError;
 use crate::filters::disable_filters;
 use crate::locate::GitInstallation;
-use crate::process::{self, ProcessError, ProcessLimits, ProcessRequest};
+use crate::process::{self, Console, ProcessError, ProcessRequest};
 use crate::version::GitVersion;
-
-const READ_LIMITS: ProcessLimits = ProcessLimits {
-    time: Duration::from_secs(30),
-    stdout_bytes: 64 * 1024 * 1024,
-};
-
-/// Per la storia: di un repository enorme può essere lunga, ma viene elaborata mentre arriva.
-const STREAMING_LIMITS: ProcessLimits = ProcessLimits {
-    time: Duration::from_mins(10),
-    stdout_bytes: 4 * 1024 * 1024 * 1024,
-};
-
-/// Variabili che legano git a un repository preciso.
-///
-/// Sono presenti quando Talea parte da un hook o da un alias di git: ereditarle farebbe lavorare
-/// ogni comando sul repository sbagliato.
-const REPOSITORY_VARIABLES: &[&str] = &[
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_CONFIG",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_DIR",
-    "GIT_GRAFT_FILE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_NAMESPACE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_PREFIX",
-    "GIT_SHALLOW_FILE",
-    "GIT_WORK_TREE",
-];
-
-/// Opzioni globali di ogni lettura.
-///
-/// `core.fsmonitor` può indicare un programma: in un repository ricevuto da altri basterebbe
-/// aprirlo per avviarlo.
-const READ_OPTIONS: &[&str] = &[
-    "--no-pager",
-    "--no-optional-locks",
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "color.ui=false",
-];
-
-/// Ambiente di ogni lettura.
-const READ_VARIABLES: &[(&str, &str)] = &[
-    // I messaggi di errore vengono riconosciuti dal testo, quindi servono in inglese.
-    ("LC_ALL", "C"),
-    ("GIT_TERMINAL_PROMPT", "0"),
-    // Un clone parziale scarica da solo gli oggetti mancanti. Una lettura non usa mai la rete.
-    ("GIT_NO_LAZY_FETCH", "1"),
-    // Se manca, Git for Windows rimette nel PATH le proprie cartelle.
-    ("MSYSTEM", "MINGW64"),
-    // Un percorso è un nome, non un modello: `*` e `:` non hanno un significato speciale.
-    ("GIT_LITERAL_PATHSPECS", "1"),
-    // Senza, git consegna la storia un commit alla volta invece che a blocchi.
-    ("GIT_FLUSH", "0"),
-];
-
-/// Impostazione che vale per un solo comando e prevale su quella del repository.
-#[derive(Debug, Clone)]
-pub(crate) struct ConfigOverride {
-    pub(crate) key: String,
-    pub(crate) value: &'static str,
-}
-
-/// Comando da eseguire, con ciò che cambia da uno all'altro.
-struct Invocation<'a> {
-    directory: &'a Path,
-    command: &'static str,
-    arguments: Vec<OsString>,
-    variables: Vec<Variable>,
-    input: Vec<u8>,
-    limits: ProcessLimits,
-}
-
-impl<'a> Invocation<'a> {
-    fn new<I>(directory: &'a Path, command: &'static str, arguments: I) -> Self
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
-        Self {
-            directory,
-            command,
-            arguments: arguments.into_iter().map(Into::into).collect(),
-            variables: Vec::new(),
-            input: Vec::new(),
-            limits: READ_LIMITS,
-        }
-    }
-
-    /// Comando su un repository già riconosciuto.
-    fn inside<I>(repository: &'a RepositoryLayout, command: &'static str, arguments: I) -> Self
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
-        Self {
-            variables: location_variables(repository),
-            ..Self::new(repository.root(), command, arguments)
-        }
-    }
-}
 
 /// Git pronto all'uso. Si può clonare liberamente: le copie condividono la stessa installazione.
 #[derive(Debug, Clone)]
 pub struct Git {
     installation: Arc<GitInstallation>,
-    only_protocol: Arc<str>,
+    protections: Protections,
+    runs_filters: bool,
 }
 
 impl Git {
     pub fn new(installation: GitInstallation) -> Self {
         Self {
             installation: Arc::new(installation),
-            only_protocol: unpredictable_name().into(),
+            protections: Protections::new(),
+            runs_filters: false,
+        }
+    }
+
+    /// Copia che, confrontando i file di lavoro, avvia i programmi con cui il repository li
+    /// converte, come Git LFS.
+    ///
+    /// Solo per i repository di cui l'utente ha detto di fidarsi.
+    #[must_use]
+    pub fn running_filters(&self) -> Self {
+        Self {
+            runs_filters: true,
+            ..self.clone()
         }
     }
 
@@ -222,10 +134,30 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        let overrides = disable_filters(self, repository).await?;
         let mut invocation = Invocation::inside(repository, command, arguments);
-        invocation.variables.extend(override_variables(&overrides));
+        if self.runs_filters {
+            invocation.programs = Programs::Filters;
+        } else {
+            let overrides = disable_filters(self, repository).await?;
+            invocation.variables.extend(override_variables(&overrides));
+        }
         invocation.limits.stdout_bytes = largest_bytes;
+        self.read_all(invocation).await
+    }
+
+    /// Come [`Self::read`], per i comandi che ricevono dati da elaborare.
+    pub(crate) async fn read_about(
+        &self,
+        repository: &RepositoryLayout,
+        command: &'static str,
+        arguments: &[&str],
+        input: Vec<u8>,
+    ) -> Result<Vec<u8>, GitError> {
+        let invocation = Invocation {
+            input,
+            limits: STREAMING_LIMITS,
+            ..Invocation::inside(repository, command, arguments)
+        };
         self.read_all(invocation).await
     }
 
@@ -264,19 +196,22 @@ impl Git {
         let started = Instant::now();
         let request = ProcessRequest {
             program: self.installation.executable(),
-            arguments: self
-                .common_options()
+            arguments: Protections::options(&self.installation)
                 .chain([command.into()])
                 .chain(invocation.arguments)
                 .collect(),
             directory: Some(directory),
             set_variables: self
-                .common_variables()
+                .protections
+                .variables(&self.installation, invocation.programs)
                 .chain(invocation.variables)
                 .collect(),
             removed_variables: REPOSITORY_VARIABLES,
             limits: invocation.limits,
-            console: self.installation.reading_console(),
+            console: match invocation.programs {
+                Programs::Unreachable => self.installation.reading_console(),
+                Programs::Filters => Console::Hidden,
+            },
             input: invocation.input,
         };
         // In un'allocazione a sé: è grande, e chi legge più cose insieme ne tiene diverse.
@@ -305,82 +240,4 @@ impl Git {
             })
         }
     }
-
-    /// Dove cercare i programmi durante una lettura: da nessuna parte.
-    ///
-    /// Una lettura non ha bisogno di altri programmi, quindi git non ne deve trovare nessuno,
-    /// neppure sé stesso. Un file al posto di una cartella non può contenerne, su ogni sistema.
-    fn nowhere(&self) -> &OsStr {
-        self.installation.executable().as_os_str()
-    }
-
-    fn common_options(&self) -> impl Iterator<Item = OsString> {
-        let mut no_hooks = OsString::from("core.hooksPath=");
-        no_hooks.push(self.nowhere());
-        READ_OPTIONS
-            .iter()
-            .map(OsString::from)
-            .chain(["-c".into(), no_hooks])
-    }
-
-    fn common_variables(&self) -> impl Iterator<Item = Variable> {
-        // Se git è avviato da uno script che ricostruisce il PATH, ogni protocollo resta comunque
-        // vietato tranne uno, dal nome casuale. Con un nome fisso, o vuoto, il repository
-        // potrebbe definirne uno che si chiama così.
-        let only_protocol = OsString::from(&*self.only_protocol);
-        READ_VARIABLES
-            .iter()
-            .map(|(name, value)| (Cow::from(*name), OsString::from(value)))
-            .chain([
-                ("PATH".into(), self.nowhere().to_owned()),
-                ("GIT_EXEC_PATH".into(), self.nowhere().to_owned()),
-                ("GIT_ALLOW_PROTOCOL".into(), only_protocol),
-            ])
-    }
-}
-
-/// Nome diverso a ogni avvio, che chi prepara un repository non può conoscere.
-fn unpredictable_name() -> String {
-    format!("{:016x}", RandomState::new().build_hasher().finish())
-}
-
-type Variable = (Cow<'static, str>, OsString);
-
-/// Indica a git le cartelle verificate all'apertura, invece di lasciargliele cercare di nuovo: se
-/// `.git` venisse sostituito, git finirebbe su dati mai controllati.
-fn location_variables(repository: &RepositoryLayout) -> Vec<Variable> {
-    match repository {
-        RepositoryLayout::Bare { git_dir } => vec![("GIT_DIR".into(), git_dir.into())],
-        RepositoryLayout::WorkTree {
-            work_tree,
-            git_dir,
-            common_dir,
-        } => vec![
-            ("GIT_DIR".into(), git_dir.into()),
-            ("GIT_COMMON_DIR".into(), common_dir.into()),
-            ("GIT_WORK_TREE".into(), work_tree.into()),
-        ],
-    }
-}
-
-/// Le impostazioni passano dall'ambiente e non da `-c nome=valore`: con un `=` nel nome la seconda
-/// forma verrebbe letta in un altro modo.
-fn override_variables(overrides: &[ConfigOverride]) -> impl Iterator<Item = Variable> {
-    let count = (
-        "GIT_CONFIG_COUNT".into(),
-        overrides.len().to_string().into(),
-    );
-    let settings = overrides.iter().enumerate().flat_map(|(index, setting)| {
-        [
-            (
-                format!("GIT_CONFIG_KEY_{index}").into(),
-                OsString::from(&setting.key),
-            ),
-            (
-                format!("GIT_CONFIG_VALUE_{index}").into(),
-                OsString::from(setting.value),
-            ),
-        ]
-    });
-    [count].into_iter().chain(settings)
 }

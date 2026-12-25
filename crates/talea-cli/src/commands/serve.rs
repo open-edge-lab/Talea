@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use clap::Args;
-use talea_app::{App, AppFolders, FolderAccess, home_folder, start_logging};
+use talea_app::{App, AppFolders, FolderAccess, Settings, home_folder, start_logging};
 use talea_core::product;
 use talea_git::SearchEnvironment;
 use talea_server::{LocalCertificate, LoginCodes, Service, TrustStore};
@@ -47,7 +47,8 @@ async fn serve(arguments: ServeArguments, folders: &AppFolders) -> Result<(), Cl
         arguments.roots
     };
     let access = FolderAccess::within(roots).await.map_err(CliError::Root)?;
-    let app = App::new(SearchEnvironment::from_process(), access);
+    let settings = Settings::in_folder(folders.settings());
+    let app = App::new(SearchEnvironment::from_process(), access, settings);
     let certificate =
         LocalCertificate::load_or_create(&folders.certificate(), OffsetDateTime::now_utc())?;
     let login_codes = LoginCodes::in_folder(folders.login_codes());

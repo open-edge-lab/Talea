@@ -9,6 +9,7 @@ use tokio::sync::OnceCell;
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
+use crate::settings::Settings;
 
 #[derive(Debug)]
 pub struct AppState {
@@ -16,15 +17,21 @@ pub struct AppState {
     git: OnceCell<Git>,
     repositories: OpenRepositories,
     folder_access: FolderAccess,
+    settings: Settings,
 }
 
 impl AppState {
-    pub(crate) fn new(search: SearchEnvironment, folder_access: FolderAccess) -> Self {
+    pub(crate) fn new(
+        search: SearchEnvironment,
+        folder_access: FolderAccess,
+        settings: Settings,
+    ) -> Self {
         Self {
             search,
             git: OnceCell::new(),
             repositories: OpenRepositories::default(),
             folder_access,
+            settings,
         }
     }
 
@@ -37,6 +44,21 @@ impl AppState {
             .get_or_try_init(async || GitInstallation::find(&self.search).await.map(Git::new))
             .await?;
         Ok(git)
+    }
+
+    /// Git per confrontare i file di lavoro: avvia i filtri del repository solo se l'utente se ne
+    /// fida.
+    pub(crate) async fn content_git(
+        &self,
+        repository: &OpenRepository,
+    ) -> Result<Git, OperationError> {
+        let git = self.git().await?;
+        let is_trusted = self.settings.is_trusted(repository.layout()).await?;
+        Ok(if is_trusted {
+            git.running_filters()
+        } else {
+            git.clone()
+        })
     }
 
     /// Repository aperto, dopo aver verificato che le sue cartelle siano ancora quelle di allora.
@@ -88,5 +110,9 @@ impl AppState {
 
     pub(crate) fn folder_access(&self) -> &FolderAccess {
         &self.folder_access
+    }
+
+    pub(crate) fn settings(&self) -> &Settings {
+        &self.settings
     }
 }

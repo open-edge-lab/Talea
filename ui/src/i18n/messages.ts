@@ -22,6 +22,17 @@ export interface Messages {
     readonly chooseFolder: string;
     readonly opening: string;
   };
+  readonly recent: {
+    readonly title: string;
+    readonly forget: string;
+  };
+  readonly trust: {
+    /** `names` sono i filtri da cui dipendono i file modificati. */
+    readonly sleepingFilters: (names: readonly string[]) => string;
+    readonly trust: string;
+    readonly trusted: string;
+    readonly distrust: string;
+  };
   readonly toolbar: {
     readonly title: string;
     readonly toggleReferences: string;

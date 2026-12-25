@@ -2,6 +2,7 @@ import { createDates } from './dates';
 import type { Messages } from './messages';
 
 const integers = new Intl.NumberFormat('en');
+const lists = new Intl.ListFormat('en');
 
 export const en: Messages = {
   tagline: 'Lightweight Git client',
@@ -22,6 +23,17 @@ export const en: Messages = {
     submit: 'Open',
     chooseFolder: 'Choose folder…',
     opening: 'Opening…',
+  },
+  recent: {
+    title: 'Recently opened',
+    forget: 'Remove from the list',
+  },
+  trust: {
+    sleepingFilters: (names) =>
+      `Some files go through a program set in the Git configuration: ${lists.format(names)}. It stays off until you trust this repository, and meanwhile files can look modified even when they are not.`,
+    trust: 'I trust this repository',
+    trusted: 'You trust this repository: its filters are on.',
+    distrust: 'Stop trusting it',
   },
   toolbar: {
     title: 'Commands',
@@ -180,6 +192,7 @@ export const en: Messages = {
     repository_without_work_tree: 'This repository has no working folder.',
     repository_not_watchable:
       'Changes in this folder cannot be noticed automatically: use Refresh.',
+    settings_not_saved: 'Talea could not save its settings.',
     operation_unknown: 'This feature is not available in the current version.',
     operation_input_invalid: 'The request is not valid.',
     session_required: 'Your session has expired.',

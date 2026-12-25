@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use talea_git::SearchEnvironment;
 use talea_testkit::TestRepository;
 
-use crate::{App, FolderAccess};
+use crate::{App, FolderAccess, Settings};
 
 /// Repository aperto come farebbe un'interfaccia.
 struct Opened {
@@ -14,7 +14,11 @@ struct Opened {
 
 impl Opened {
     async fn new(test: &TestRepository) -> Self {
-        let app = App::new(SearchEnvironment::from_process(), FolderAccess::Everywhere);
+        let app = App::new(
+            SearchEnvironment::from_process(),
+            FolderAccess::Everywhere,
+            Settings::forgetful(),
+        );
         let path = json!({ "path": test.work_tree() });
         let repository = app.call("repo.open", path).await.unwrap();
         let id = repository["id"].clone();

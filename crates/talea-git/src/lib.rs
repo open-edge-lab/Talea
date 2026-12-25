@@ -21,6 +21,7 @@ pub use difference::{
 };
 pub use discover::discover_repository;
 pub use error::GitError;
+pub use filters::read_filters_of;
 pub use history::{read_commits_changing, read_history};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use references::read_references;

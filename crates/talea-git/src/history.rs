@@ -65,17 +65,9 @@ pub async fn read_commits_changing(
     let arguments = ["--stdin", "--", path];
     let tips: Vec<_> = tips.iter().map(CommitId::to_string).collect();
     let input = tips.join("\n");
-    let mut output = Vec::new();
-    git.read_streaming(
-        repository,
-        COMMAND,
-        &arguments,
-        input.into_bytes(),
-        |part| {
-            output.extend_from_slice(part);
-        },
-    )
-    .await?;
+    let output = git
+        .read_about(repository, COMMAND, &arguments, input.into_bytes())
+        .await?;
     let output = String::from_utf8_lossy(&output);
     output.lines().map(parse_id).collect()
 }

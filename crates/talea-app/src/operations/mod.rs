@@ -16,8 +16,13 @@ mod history_locate;
 mod history_rows;
 mod refs_distances;
 mod refs_list;
+mod repo_distrust;
+mod repo_filters;
+mod repo_forget;
 mod repo_open;
+mod repo_recent;
 mod repo_status;
+mod repo_trust;
 
 pub use app_info::{AppInfo, AppInfoInput, GitInfo};
 pub use commit_files::CommitFilesInput;
@@ -35,8 +40,13 @@ pub use history_locate::{HistoryLocateInput, HistoryPlace};
 pub use history_rows::HistoryRowsInput;
 pub use refs_distances::{BranchDistance, RefsDistancesInput};
 pub use refs_list::RefsListInput;
+pub use repo_distrust::RepoDistrustInput;
+pub use repo_filters::{FilterUse, RepoFiltersInput};
+pub use repo_forget::RepoForgetInput;
 pub use repo_open::RepoOpenInput;
+pub use repo_recent::RepoRecentInput;
 pub use repo_status::RepoStatusInput;
+pub use repo_trust::RepoTrustInput;
 
 use crate::operation::OperationVisitor;
 
@@ -58,6 +68,14 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<HistoryRowsInput>();
     visitor.visit::<RefsDistancesInput>();
     visitor.visit::<RefsListInput>();
+    visitor.visit::<RepoDistrustInput>();
+    visitor.visit::<RepoFiltersInput>();
+    visitor.visit::<RepoForgetInput>();
     visitor.visit::<RepoOpenInput>();
+    visitor.visit::<RepoRecentInput>();
     visitor.visit::<RepoStatusInput>();
+    visitor.visit::<RepoTrustInput>();
 }
+
+#[cfg(test)]
+mod tests;

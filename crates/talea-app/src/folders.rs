@@ -32,10 +32,20 @@ impl AppFolders {
             None => system_data_folder()?,
         };
         let folders = Self { data };
-        for folder in [folders.logs(), folders.certificate(), folders.login_codes()] {
+        for folder in [
+            folders.settings(),
+            folders.logs(),
+            folders.certificate(),
+            folders.login_codes(),
+        ] {
             create(&folder, |folder| std::fs::create_dir_all(folder))?;
         }
         Ok(folders)
+    }
+
+    /// Preferenze dell'utente.
+    pub fn settings(&self) -> PathBuf {
+        self.data.join("settings")
     }
 
     pub fn logs(&self) -> PathBuf {
@@ -90,7 +100,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let folders = AppFolders::prepare(Some(home.path().join("talea").into())).unwrap();
 
-        for folder in [folders.logs(), folders.certificate(), folders.login_codes()] {
+        for folder in [folders.settings(), folders.logs(), folders.certificate()] {
             assert!(folder.is_dir());
             assert!(folder.starts_with(home.path()));
         }

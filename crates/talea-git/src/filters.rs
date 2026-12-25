@@ -21,18 +21,53 @@ pub(crate) async fn disable_filters(
     git: &Git,
     repository: &RepositoryLayout,
 ) -> Result<Vec<ConfigOverride>, GitError> {
+    let keys = read_configuration_keys(git, repository).await?;
+    Ok(filter_names(&keys).into_iter().flat_map(disabled).collect())
+}
+
+/// Filtri da cui dipende il contenuto dei file indicati. Senza di loro un file può sembrare
+/// modificato anche se non lo è.
+pub async fn read_filters_of(
+    git: &Git,
+    repository: &RepositoryLayout,
+    paths: &[String],
+) -> Result<Vec<String>, GitError> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let keys = read_configuration_keys(git, repository).await?;
+    let known = filter_names(&keys);
+    if known.is_empty() {
+        return Ok(Vec::new());
+    }
+    let input = paths.join("\0").into_bytes();
+    let arguments = ["-z", "--stdin", "filter"];
+    let output = git
+        .read_about(repository, "check-attr", &arguments, input)
+        .await?;
+    // Per ogni file: percorso, nome dell'attributo, valore.
+    let output = String::from_utf8_lossy(&output);
+    let fields: Vec<_> = output.split_terminator('\0').collect();
+    let (files, _) = fields.as_chunks::<3>();
+    let used: BTreeSet<_> = files
+        .iter()
+        .filter_map(|[_, _, value]| known.get(value))
+        .collect();
+    Ok(used.into_iter().map(|name| (*name).to_owned()).collect())
+}
+
+async fn read_configuration_keys(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<String, GitError> {
     let output = git
         .read(repository, COMMAND, ["--list", "--name-only", "-z"])
         .await?;
     // Un nome illeggibile non si potrebbe disattivare: meglio rifiutare la lettura.
-    let output = String::from_utf8(output).map_err(|_| GitError::InvalidOutput {
+    String::from_utf8(output).map_err(|_| GitError::InvalidOutput {
         command: COMMAND,
         reason: "the configuration is not valid UTF-8".to_owned(),
-    })?;
-    Ok(filter_names(&output)
-        .into_iter()
-        .flat_map(disabled)
-        .collect())
+    })
 }
 
 /// Nomi dei filtri fra le chiavi di configurazione, separate da `\0`.

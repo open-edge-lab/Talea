@@ -57,15 +57,22 @@ impl FolderAccess {
         })
     }
 
-    fn require(&self, folder: &Path) -> Result<(), OperationError> {
+    /// Dice se il percorso è fra quelli ammessi, senza guardare che cosa c'è sul disco.
+    pub(crate) fn allows(&self, folder: &Path) -> bool {
         match self {
-            Self::Everywhere => Ok(()),
-            Self::Within(roots) if roots.iter().any(|root| is_within(folder, root)) => Ok(()),
-            Self::Within(_) => Err(OperationError::new(
-                ErrorCode::RepositoryOutsideAllowedRoots,
-                format!("{} is outside the allowed folders", folder.display()),
-            )),
+            Self::Everywhere => true,
+            Self::Within(roots) => roots.iter().any(|root| is_within(folder, root)),
         }
+    }
+
+    fn require(&self, folder: &Path) -> Result<(), OperationError> {
+        if self.allows(folder) {
+            return Ok(());
+        }
+        Err(OperationError::new(
+            ErrorCode::RepositoryOutsideAllowedRoots,
+            format!("{} is outside the allowed folders", folder.display()),
+        ))
     }
 }
 

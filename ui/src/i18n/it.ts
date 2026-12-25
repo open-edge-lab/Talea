@@ -2,6 +2,7 @@ import { createDates } from './dates';
 import type { Messages } from './messages';
 
 const integers = new Intl.NumberFormat('it');
+const lists = new Intl.ListFormat('it');
 
 export const it: Messages = {
   tagline: 'Client Git leggero',
@@ -22,6 +23,17 @@ export const it: Messages = {
     submit: 'Apri',
     chooseFolder: 'Scegli cartella…',
     opening: 'Apertura in corso…',
+  },
+  recent: {
+    title: 'Aperti di recente',
+    forget: 'Togli dall’elenco',
+  },
+  trust: {
+    sleepingFilters: (names) =>
+      `Alcuni file passano da un programma indicato nella configurazione di Git: ${lists.format(names)}. Resta spento finché non ti fidi di questo repository, e nel frattempo i file possono sembrare modificati anche se non lo sono.`,
+    trust: 'Mi fido di questo repository',
+    trusted: 'Ti fidi di questo repository: i suoi filtri sono attivi.',
+    distrust: 'Non fidarti più',
   },
   toolbar: {
     title: 'Comandi',
@@ -181,6 +193,7 @@ export const it: Messages = {
     repository_without_work_tree: 'Questo repository non ha una cartella di lavoro.',
     repository_not_watchable:
       'Non è possibile accorgersi da soli delle novità in questa cartella: usa Aggiorna.',
+    settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',
     operation_unknown: 'Questa funzione non è disponibile nella versione in uso.',
     operation_input_invalid: 'La richiesta non è valida.',
     session_required: 'L’accesso è scaduto.',

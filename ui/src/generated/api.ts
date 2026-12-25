@@ -203,6 +203,7 @@ export type ErrorCode =
   | 'repository_outside_allowed_roots'
   | 'repository_without_work_tree'
   | 'repository_not_watchable'
+  | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
   | 'session_required'
@@ -226,6 +227,18 @@ export type FileDifference =
   | { readonly kind: 'binary' }
   | { readonly kind: 'too_large' }
   | { readonly kind: 'same_content' };
+
+export interface FilterUse {
+  /**
+   * Vero se l'utente si fida del repository: i filtri sono attivi. Altrimenti restano spenti, e
+   * un file che ne ha bisogno può sembrare modificato anche se non lo è.
+   */
+  readonly isTrusted: boolean;
+  /**
+   * Filtri usati dai file indicati.
+   */
+  readonly names: ReadonlyArray<string>;
+}
 
 /**
  * Un git assente non impedisce a Talea di avviarsi: l'interfaccia spiega come rimediare.
@@ -422,6 +435,21 @@ export type PartKind =
   | 'added';
 
 /**
+ * Repository aperto di recente.
+ */
+export interface RecentRepository {
+  readonly name: string;
+  /**
+   * Secondi dal 1970.
+   */
+  readonly openedAt: number;
+  /**
+   * Cartella con cui riaprirlo.
+   */
+  readonly path: string;
+}
+
+/**
  * Tutto ciò che in un repository dà un nome a un commit.
  */
 export interface References {
@@ -453,6 +481,25 @@ export interface RemoteBranch {
   readonly remote: string;
 }
 
+export interface RepoDistrustInput {
+  readonly repository: RepositoryId;
+}
+
+export interface RepoFiltersInput {
+  /**
+   * Percorsi relativi alla radice. Contano solo i primi mille.
+   */
+  readonly paths: ReadonlyArray<string>;
+  readonly repository: RepositoryId;
+}
+
+export interface RepoForgetInput {
+  /**
+   * Percorso, come compare nell'elenco.
+   */
+  readonly path: string;
+}
+
 export interface RepoOpenInput {
   /**
    * Percorso completo della cartella del repository o di una sua sottocartella.
@@ -460,7 +507,13 @@ export interface RepoOpenInput {
   readonly path: string;
 }
 
+export type RepoRecentInput = Record<string, never>;
+
 export interface RepoStatusInput {
+  readonly repository: RepositoryId;
+}
+
+export interface RepoTrustInput {
   readonly repository: RepositoryId;
 }
 
@@ -588,8 +641,13 @@ export interface Operations {
   readonly 'history.rows': { readonly input: HistoryRowsInput; readonly output: HistoryRows };
   readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
+  readonly 'repo.distrust': { readonly input: RepoDistrustInput; readonly output: null };
+  readonly 'repo.filters': { readonly input: RepoFiltersInput; readonly output: FilterUse };
+  readonly 'repo.forget': { readonly input: RepoForgetInput; readonly output: null };
   readonly 'repo.open': { readonly input: RepoOpenInput; readonly output: Repository };
+  readonly 'repo.recent': { readonly input: RepoRecentInput; readonly output: ReadonlyArray<RecentRepository> };
   readonly 'repo.status': { readonly input: RepoStatusInput; readonly output: WorkTreeStatus };
+  readonly 'repo.trust': { readonly input: RepoTrustInput; readonly output: null };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -708,6 +766,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'repository_outside_allowed_roots') ||
     (value === 'repository_without_work_tree') ||
     (value === 'repository_not_watchable') ||
+    (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||
     (value === 'session_required') ||
@@ -734,6 +793,12 @@ export function isFileDifference(value: unknown): value is FileDifference {
     value.kind === 'too_large') ||
     (isRecord(value) &&
     value.kind === 'same_content'));
+}
+
+export function isFilterUse(value: unknown): value is FilterUse {
+  return isRecord(value) &&
+    typeof value.isTrusted === 'boolean' &&
+    Array.isArray(value.names) && value.names.every((item: unknown) => typeof item === 'string');
 }
 
 export function isGitInfo(value: unknown): value is GitInfo {
@@ -825,6 +890,13 @@ export function isPartKind(value: unknown): value is PartKind {
   return ((value === 'same') ||
     (value === 'removed') ||
     (value === 'added'));
+}
+
+export function isRecentRepository(value: unknown): value is RecentRepository {
+  return isRecord(value) &&
+    typeof value.name === 'string' &&
+    typeof value.openedAt === 'number' &&
+    typeof value.path === 'string';
 }
 
 export function isReferences(value: unknown): value is References {
@@ -946,6 +1018,11 @@ export const outputGuards: {
   'history.rows': isHistoryRows,
   'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
   'refs.list': isReferences,
+  'repo.distrust': (value): value is null => value === null,
+  'repo.filters': isFilterUse,
+  'repo.forget': (value): value is null => value === null,
   'repo.open': isRepository,
+  'repo.recent': (value): value is ReadonlyArray<RecentRepository> => Array.isArray(value) && value.every((item: unknown) => isRecentRepository(item)),
   'repo.status': isWorkTreeStatus,
+  'repo.trust': (value): value is null => value === null,
 };

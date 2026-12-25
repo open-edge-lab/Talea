@@ -10,6 +10,7 @@ mod operation;
 pub mod operations;
 mod private_folder;
 mod repo_queue;
+mod settings;
 mod state;
 mod watch;
 
@@ -18,5 +19,6 @@ pub use folder_access::FolderAccess;
 pub use folders::{AppFolders, FoldersError, home_folder};
 pub use logging::{LogGuard, LoggingError, start_logging};
 pub use operation::{Operation, OperationVisitor};
+pub use settings::{RecentRepository, Settings};
 pub use state::AppState;
 pub use watch::{RepositoryChange, RepositoryWatch};

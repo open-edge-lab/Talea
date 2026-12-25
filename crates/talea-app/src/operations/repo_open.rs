@@ -37,6 +37,10 @@ impl Operation for RepoOpenInput {
             )
         })?;
         state.repositories().add(repository.clone());
+        if let Err(error) = state.settings().remember(&repository).await {
+            // Il repository è aperto comunque: mancherà solo dall'elenco dei recenti.
+            tracing::warn!(%error, "the recent repositories were not updated");
+        }
         Ok(repository)
     }
 }
