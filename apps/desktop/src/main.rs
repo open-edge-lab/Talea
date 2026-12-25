@@ -1,1 +1,51 @@
-fn main() {}
+//! Finestra desktop: mostra l'interfaccia e ne inoltra le chiamate al motore.
+
+// In versione definitiva Windows non deve aprire anche una console.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::error::Error;
+
+use serde_json::Value;
+use talea_app::{App, AppFolders, FolderAccess, start_logging};
+use talea_core::{AppError, product};
+use talea_git::SearchEnvironment;
+use tauri::{AppHandle, Manager, State};
+
+const MAIN_WINDOW: &str = "main";
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let folders = AppFolders::prepare(std::env::var_os(product::HOME_VARIABLE))?;
+    let _logs = start_logging(&folders.logs(), "desktop")?;
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|handle, _, _| {
+            show_window(handle);
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(App::new(
+            SearchEnvironment::from_process(),
+            FolderAccess::Everywhere,
+        ))
+        .invoke_handler(tauri::generate_handler![call_operation])
+        .run(tauri::generate_context!())?;
+    Ok(())
+}
+
+/// Unico punto di passaggio fra interfaccia e motore.
+#[tauri::command]
+async fn call_operation(
+    app: State<'_, App>,
+    name: String,
+    input: Value,
+) -> Result<Value, AppError> {
+    app.call(&name, input).await
+}
+
+/// Avviare Talea una seconda volta riporta in primo piano la finestra già aperta.
+fn show_window(handle: &AppHandle) {
+    let Some(window) = handle.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    if let Err(error) = window.unminimize().and_then(|()| window.set_focus()) {
+        tracing::warn!(%error, "the window could not be brought to the front");
+    }
+}

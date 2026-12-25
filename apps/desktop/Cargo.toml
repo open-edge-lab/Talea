@@ -15,6 +15,7 @@ tauri-build.workspace = true
 [dependencies]
 talea-app.workspace = true
 talea-core.workspace = true
+talea-git.workspace = true
 serde_json.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
