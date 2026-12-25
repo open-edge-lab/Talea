@@ -32,3 +32,7 @@ tempo reale.
 - Permettere di dichiarare fidato un repository, per riattivare i suoi filtri e il download degli
   oggetti mancanti (vedi decisione 0008).
 - Evitare di rileggere la configurazione a ogni stato: basta quando cambia.
+- Diff e log vanno letti con `--no-textconv` e `--no-ext-diff`: altrimenti partono programmi
+  indicati dal repository.
+- `git diff` riscrive l'indice da solo: usare `diff-files` e `diff-index`, oppure
+  `diff.autoRefreshIndex=false`.

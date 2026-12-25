@@ -14,15 +14,19 @@ links: { related: [roadmap/2026-12-25-fase-1-lettura, decisions/0002-git-install
 La configurazione di un repository può indicare programmi che `git` esegue anche in semplice
 lettura. Un archivio scaricato con dentro una cartella `.git` preparata ad arte basta a eseguire
 codice appena lo si apre. Le prove in `talea-git/tests/real_git.rs` riproducono le strade note:
-`core.fsmonitor`, i filtri `clean` e `process`, le estensioni di Git LFS, il download automatico
-degli oggetti di un clone parziale, i submodule.
+`core.fsmonitor`, gli hook, i filtri `clean` e `process`, le estensioni di Git LFS, il download
+automatico degli oggetti di un clone parziale, i submodule.
 
 ## Decision
 
 In lettura Talea:
 
-- disattiva `core.fsmonitor` e tutti i filtri, compresi quelli installati dall'utente;
-- non permette alcun protocollo di rete, quindi nessun download automatico;
+- non lascia trovare a `git` nessun altro programma, neppure sé stesso: `PATH` e `GIT_EXEC_PATH`
+  indicano un file invece di una cartella. È la protezione generale; le voci seguenti fermano i
+  programmi indicati con un percorso completo;
+- disattiva `core.fsmonitor`, gli hook e tutti i filtri, compresi quelli installati dall'utente;
+- vieta i download automatici con `GIT_NO_LAZY_FETCH` e ammettendo un solo protocollo, dal nome
+  casuale;
 - confronta dei submodule solo il commit registrato, senza entrarci;
 - indica a `git` le cartelle verificate all'apertura (`GIT_DIR`, `GIT_COMMON_DIR`,
   `GIT_WORK_TREE`), così non può finire su altri dati se `.git` viene sostituito.
@@ -33,6 +37,9 @@ In lettura Talea:
   comunque prima della risposta. La domanda si può aggiungere sopra questa protezione.
 - **Lasciare attivi i filtri dell'utente**: Git LFS, che Git for Windows installa per tutti, avvia le
   estensioni (`lfs.extension.*`) indicate nella configurazione del repository.
+- **`GIT_ALLOW_PROTOCOL` con un nome fisso, o vuoto**: il repository può definire un protocollo che
+  si chiama così e farlo eseguire da un alias. La prima versione usava `none`: il problema è stato
+  trovato dalla revisione di sicurezza e riprodotto.
 - **`git -c filter.<nome>.clean=`**: aggirabile con un nome che contiene `=`. Le impostazioni
   passano quindi da `GIT_CONFIG_KEY_<n>` e `GIT_CONFIG_VALUE_<n>`.
 
@@ -41,4 +48,6 @@ In lettura Talea:
 - Nei repository che usano filtri (Git LFS, git-crypt) un file toccato ma identico può risultare
   modificato, finché non si potrà dichiarare fidato il repository (Fase 1).
 - Nei cloni parziali una lettura che richiede oggetti mancanti fallisce invece di scaricarli.
+- I comandi che modificano (Fase 2) useranno invece il `PATH` completo, perché hook, firme e helper
+  delle credenziali devono funzionare.
 - Ogni lettura dello stato costa un comando in più, circa 30 ms su Windows.

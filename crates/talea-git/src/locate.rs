@@ -125,7 +125,8 @@ impl GitInstallation {
         &self.executable
     }
 
-    /// PATH con cui avviare git perché trovi `sh`, `ssh` e i suoi helper.
+    /// PATH per i comandi che possono avviare altri programmi: hook, `ssh`, helper delle
+    /// credenziali. Le letture non lo ricevono.
     pub fn path(&self) -> &OsStr {
         &self.path
     }

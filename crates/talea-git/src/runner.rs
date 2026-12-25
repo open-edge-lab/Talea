@@ -1,7 +1,8 @@
 //! Unico punto da cui Talea avvia git.
 
 use std::borrow::Cow;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -58,11 +59,10 @@ const READ_VARIABLES: &[(&str, &str)] = &[
     // I messaggi di errore vengono riconosciuti dal testo, quindi servono in inglese.
     ("LC_ALL", "C"),
     ("GIT_TERMINAL_PROMPT", "0"),
-    // Un clone parziale scarica da solo gli oggetti mancanti, con i programmi indicati dal
-    // repository. Una lettura non usa mai la rete: le versioni recenti di git non ci provano,
-    // le altre si fermano perché nessun protocollo è permesso.
+    // Un clone parziale scarica da solo gli oggetti mancanti. Una lettura non usa mai la rete.
     ("GIT_NO_LAZY_FETCH", "1"),
-    ("GIT_ALLOW_PROTOCOL", "none"),
+    // Se manca, Git for Windows rimette nel PATH le proprie cartelle.
+    ("MSYSTEM", "MINGW64"),
 ];
 
 /// Impostazione che vale per un solo comando e prevale su quella del repository.
@@ -76,12 +76,14 @@ pub(crate) struct ConfigOverride {
 #[derive(Debug, Clone)]
 pub struct Git {
     installation: Arc<GitInstallation>,
+    only_protocol: Arc<str>,
 }
 
 impl Git {
     pub fn new(installation: GitInstallation) -> Self {
         Self {
             installation: Arc::new(installation),
+            only_protocol: unpredictable_name().into(),
         }
     }
 
@@ -154,15 +156,12 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        let options = READ_OPTIONS
-            .iter()
-            .copied()
-            .chain([command])
-            .map(OsString::from);
         let started = Instant::now();
         let output = process::run(ProcessRequest {
             program: self.installation.executable(),
-            arguments: options
+            arguments: self
+                .common_options()
+                .chain([command.into()])
                 .chain(arguments.into_iter().map(Into::into))
                 .collect(),
             directory: Some(directory),
@@ -195,12 +194,42 @@ impl Git {
         }
     }
 
+    /// Dove cercare i programmi durante una lettura: da nessuna parte.
+    ///
+    /// Una lettura non ha bisogno di altri programmi, quindi git non ne deve trovare nessuno,
+    /// neppure sé stesso. Un file al posto di una cartella non può contenerne, su ogni sistema.
+    fn nowhere(&self) -> &OsStr {
+        self.installation.executable().as_os_str()
+    }
+
+    fn common_options(&self) -> impl Iterator<Item = OsString> {
+        let mut no_hooks = OsString::from("core.hooksPath=");
+        no_hooks.push(self.nowhere());
+        READ_OPTIONS
+            .iter()
+            .map(OsString::from)
+            .chain(["-c".into(), no_hooks])
+    }
+
     fn common_variables(&self) -> impl Iterator<Item = Variable> {
+        // Se git è avviato da uno script che ricostruisce il PATH, ogni protocollo resta comunque
+        // vietato tranne uno, dal nome casuale. Con un nome fisso, o vuoto, il repository
+        // potrebbe definirne uno che si chiama così.
+        let only_protocol = OsString::from(&*self.only_protocol);
         READ_VARIABLES
             .iter()
             .map(|(name, value)| (Cow::from(*name), OsString::from(value)))
-            .chain([("PATH".into(), self.installation.path().to_owned())])
+            .chain([
+                ("PATH".into(), self.nowhere().to_owned()),
+                ("GIT_EXEC_PATH".into(), self.nowhere().to_owned()),
+                ("GIT_ALLOW_PROTOCOL".into(), only_protocol),
+            ])
     }
+}
+
+/// Nome diverso a ogni avvio, che chi prepara un repository non può conoscere.
+fn unpredictable_name() -> String {
+    format!("{:016x}", RandomState::new().build_hasher().finish())
 }
 
 type Variable = (Cow<'static, str>, OsString);

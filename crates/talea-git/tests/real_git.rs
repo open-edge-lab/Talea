@@ -3,8 +3,10 @@
 // Anche le funzioni di appoggio fanno parte del test: se falliscono deve fallire.
 #![allow(clippy::unwrap_used)]
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use talea_core::{ChangeKind, ConflictKind, Head, RepositoryLayout, Upstream, WorkTreeStatus};
 use talea_git::{
@@ -30,6 +32,17 @@ async fn status_of(folder: &Path) -> Result<WorkTreeStatus, GitError> {
 fn assert_same_folder(actual: &Path, expected: &Path) {
     let resolve = |path: &Path| std::fs::canonicalize(path).unwrap();
     assert_eq!(resolve(actual), resolve(expected));
+}
+
+fn write_hook(repository: &TestRepository, name: &str, script: &str) {
+    let hook = format!(".git/hooks/{name}");
+    repository.write(&hook, &format!("#!/bin/sh\n{script}\n"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let executable = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(repository.work_tree().join(&hook), executable).unwrap();
+    }
 }
 
 mod installation {
@@ -64,26 +77,20 @@ mod installation {
             path: found.parent().unwrap().into(),
             known_folders: Vec::new(),
         };
-        let git = Git::new(GitInstallation::find(&environment).await.unwrap());
+        let installation = GitInstallation::find(&environment).await.unwrap();
         let repository = TestRepository::with_commit();
-        repository.write(
-            ".git/hooks/pre-commit",
-            "#!/bin/sh\necho hook-was-here >&2\nexit 7\n",
-        );
-        make_executable(&repository.work_tree().join(".git/hooks/pre-commit"));
+        write_hook(&repository, "pre-commit", "echo hook-was-here >&2; exit 7");
 
-        let layout = discover_repository(&git, repository.work_tree())
-            .await
+        let output = Command::new(installation.executable())
+            .args(["hook", "run", "pre-commit"])
+            .current_dir(repository.work_tree())
+            .env("PATH", installation.path())
+            .output()
             .unwrap();
-        let error = git
-            .read(&layout, "hook", ["run", "pre-commit"])
-            .await
-            .unwrap_err();
 
-        assert!(
-            matches!(&error, GitError::Failed { exit_code: Some(7), stderr, .. } if stderr.contains("hook-was-here")),
-            "{error:?}"
-        );
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(7), "{message}");
+        assert!(message.contains("hook-was-here"), "{message}");
     }
 
     fn which_git() -> PathBuf {
@@ -93,15 +100,6 @@ mod installation {
             .find(|candidate| candidate.is_file())
             .unwrap()
     }
-
-    #[cfg(unix)]
-    fn make_executable(file: &Path) {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-
-    #[cfg(windows)]
-    fn make_executable(_file: &Path) {}
 }
 
 mod discovery {
@@ -336,6 +334,8 @@ mod untrusted_repository {
     /// avvia i filtri.
     const SAME_SIZE_AS_COMMITTED: &str = "fresh\n";
 
+    const ONE_DAY: Duration = Duration::from_hours(24);
+
     /// Repository con un comando che, se eseguito, lascia una traccia.
     struct Trap {
         test: TestRepository,
@@ -378,6 +378,35 @@ mod untrusted_repository {
 
         trap.assert_reading_is_harmless().await;
         trap.assert_plain_git_is_caught();
+    }
+
+    /// `git diff` riscrive da solo l'indice quando un file è stato toccato, e dopo averlo scritto
+    /// avvia un hook.
+    #[tokio::test]
+    async fn hooks_are_not_started() {
+        let trap = Trap::new();
+        write_hook(&trap.test, "post-index-change", &trap.command("exit 0"));
+        let touch_on_day = |day| {
+            File::options()
+                .write(true)
+                .open(trap.test.work_tree().join("README.md"))
+                .and_then(|file| file.set_modified(SystemTime::UNIX_EPOCH + day * ONE_DAY))
+                .unwrap();
+        };
+
+        touch_on_day(1);
+        let git = installed_git().await;
+        let repository = discover_repository(&git, trap.test.work_tree())
+            .await
+            .unwrap();
+        git.read_content(&repository, "diff", ["--patch"])
+            .await
+            .unwrap();
+        assert!(!trap.marker.exists(), "reading started a hook");
+
+        touch_on_day(2);
+        trap.test.git(&["diff", "--patch"]);
+        assert!(trap.marker.exists(), "the trap itself does not work");
     }
 
     #[tokio::test]
@@ -435,11 +464,54 @@ mod untrusted_repository {
         trap.assert_plain_git_is_caught();
     }
 
+    #[tokio::test]
+    async fn program_of_a_local_remote_is_not_started() {
+        let trap = Trap::new();
+        let program = trap.command("exit 1");
+        assert_download_is_harmless(
+            &trap,
+            &[
+                ("remote.origin.url", "."),
+                ("remote.origin.uploadpack", &program),
+            ],
+        )
+        .await;
+    }
+
+    /// Per l'indirizzo `nome::altro` git avvia `git remote-nome`, che può essere un alias del
+    /// repository. Permettere un solo protocollo dal nome fisso, qui `none`, non basta.
+    #[tokio::test]
+    async fn protocol_invented_by_the_repository_is_not_started() {
+        let trap = Trap::new();
+        let alias = format!("!{}", trap.command("exit 1"));
+        assert_download_is_harmless(
+            &trap,
+            &[
+                ("remote.origin.url", "none::anywhere"),
+                ("alias.remote-none", &alias),
+            ],
+        )
+        .await;
+    }
+
+    /// Anche un elenco vuoto di protocolli permessi ne ammette uno: quello senza nome.
+    #[tokio::test]
+    async fn protocol_without_a_name_is_not_started() {
+        let trap = Trap::new();
+        let alias = format!("!{}", trap.command("exit 1"));
+        assert_download_is_harmless(
+            &trap,
+            &[
+                ("remote.origin.url", "::anywhere"),
+                ("alias.remote-", &alias),
+            ],
+        )
+        .await;
+    }
+
     /// Un clone parziale scarica da solo gli oggetti mancanti, avviando i programmi indicati
     /// nella sua configurazione.
-    #[tokio::test]
-    async fn missing_objects_are_not_downloaded() {
-        let trap = Trap::new();
+    async fn assert_download_is_harmless(trap: &Trap, remote: &[(&str, &str)]) {
         let content = "a line that makes the two files similar enough\n".repeat(20);
         trap.test.write("before.txt", &content);
         trap.test.commit("File to rename");
@@ -447,20 +519,14 @@ mod untrusted_repository {
         trap.test.git(&["mv", "before.txt", "after.txt"]);
         trap.test.write("after.txt", &format!("{content}changed\n"));
         trap.test.git(&["add", "after.txt"]);
-        let object = trap
-            .test
-            .work_tree()
-            .join(".git/objects")
-            .join(&blob[..2])
-            .join(&blob[2..]);
-        std::fs::remove_file(object).unwrap();
-        for (key, value) in [
+        let objects = trap.test.work_tree().join(".git/objects");
+        std::fs::remove_file(objects.join(&blob[..2]).join(&blob[2..])).unwrap();
+        let partial_clone = [
             ("core.repositoryFormatVersion", "1"),
             ("extensions.partialClone", "origin"),
             ("remote.origin.promisor", "true"),
-            ("remote.origin.url", "."),
-            ("remote.origin.uploadpack", &trap.command("exit 1")),
-        ] {
+        ];
+        for (key, value) in partial_clone.iter().chain(remote) {
             trap.test.git(&["config", key, value]);
         }
 
