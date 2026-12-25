@@ -5,6 +5,9 @@ import { keepWatching } from '../workspace/keep-watching';
 import { createWorkspaceStore, type WorkspaceStore } from '../workspace/workspace-store';
 import { createLatest } from './latest';
 
+/** Righe che servono di sicuro, qualunque sia l'altezza della finestra. */
+const FIRST_ROWS = 40;
+
 export interface OpenRepository {
   readonly repository: Repository;
   readonly store: WorkspaceStore;
@@ -48,8 +51,10 @@ export function createRepositoryStore(transport: Transport): RepositoryStore {
     const store = createWorkspaceStore(transport, repository);
     stopWatching();
     state.getState().current?.store.actions.close();
-    state.setState({ current: { repository, store }, opening: { kind: 'idle' } });
+    // Prima di costruire la schermata, che richiede più tempo della risposta.
+    store.history.need(0, FIRST_ROWS);
     void store.actions.refresh();
+    state.setState({ current: { repository, store }, opening: { kind: 'idle' } });
     stopWatching = keepWatching(transport, repository.id, (change) => {
       void store.actions.refresh(change);
     });
