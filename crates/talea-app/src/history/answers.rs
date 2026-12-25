@@ -1,14 +1,15 @@
 //! Domande sulla storia già letta.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use talea_core::CommitId;
 use talea_core::history::distance;
 
 use super::loaded::Loaded;
 use super::query::HistoryQuery;
-use super::view::HistoryView;
-use crate::operations::{BranchDistance, HistoryMatches, HistoryPlace};
+use super::view::{HistoryView, named_branches};
+use crate::operations::{BranchColor, BranchDistance, HistoryMatches, HistoryPlace};
 
 impl Loaded {
     pub fn locate(&mut self, view: &HistoryView, commit: CommitId) -> Option<HistoryPlace> {
@@ -34,6 +35,21 @@ impl Loaded {
         let found = rows.filter(|(_, row)| matcher.accepts(store, row.position));
         let rows = found.map(|(index, _)| index).collect();
         Some(HistoryMatches { revision, rows })
+    }
+
+    pub fn colors(&mut self, view: &HistoryView) -> Option<Vec<BranchColor>> {
+        if !self.is_complete() {
+            return None;
+        }
+        let references = Arc::clone(self.references()?);
+        let (store, lanes) = self.view(view, 0)?;
+        let rows = lanes.rows().iter();
+        let colors: HashMap<_, _> = rows.map(|row| (row.position, row.color)).collect();
+        let shown = named_branches(&references).filter_map(|(branch, commit)| {
+            let color = *colors.get(&store.find(commit)?)?;
+            Some(BranchColor { branch, color })
+        });
+        Some(shown.collect())
     }
 
     /// Autori dal più attivo.

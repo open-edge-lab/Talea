@@ -18,6 +18,17 @@ export interface AppInfo {
 
 export type AppInfoInput = Record<string, never>;
 
+export interface BranchColor {
+  /**
+   * Nome completo del branch, per esempio `refs/heads/main`.
+   */
+  readonly branch: string;
+  /**
+   * Stesso numero usato nelle righe della storia.
+   */
+  readonly color: number;
+}
+
 /**
  * Distanza di un branch locale. I branch che non ne seguono uno esistente non compaiono.
  */
@@ -234,6 +245,11 @@ export interface HistoryAuthorsInput {
   readonly repository: RepositoryId;
 }
 
+export interface HistoryColorsInput {
+  readonly repository: RepositoryId;
+  readonly view?: HistoryView;
+}
+
 export interface HistoryFindInput {
   readonly query: HistoryQuery;
   readonly repository: RepositoryId;
@@ -281,8 +297,8 @@ export interface HistoryQuery {
    */
   readonly since?: number | null;
   /**
-   * Parole da trovare nel messaggio, nell'autore o all'inizio dello SHA, senza distinguere
-   * maiuscole e minuscole.
+   * Parole da trovare nel messaggio o nell'autore, senza distinguere maiuscole e minuscole. Una
+   * di almeno quattro caratteri può anche essere l'inizio di uno SHA.
    */
   readonly text?: string;
 }
@@ -547,6 +563,7 @@ export interface Operations {
   readonly 'diff.unstaged': { readonly input: DiffUnstagedInput; readonly output: FileDifference };
   readonly 'diff.untracked': { readonly input: DiffUntrackedInput; readonly output: FileDifference };
   readonly 'history.authors': { readonly input: HistoryAuthorsInput; readonly output: ReadonlyArray<string> };
+  readonly 'history.colors': { readonly input: HistoryColorsInput; readonly output: ReadonlyArray<BranchColor> };
   readonly 'history.find': { readonly input: HistoryFindInput; readonly output: HistoryMatches };
   readonly 'history.locate': { readonly input: HistoryLocateInput; readonly output: HistoryPlace };
   readonly 'history.rows': { readonly input: HistoryRowsInput; readonly output: HistoryRows };
@@ -572,6 +589,12 @@ export function isAppInfo(value: unknown): value is AppInfo {
     isGitInfo(value.git) &&
     typeof value.name === 'string' &&
     typeof value.version === 'string';
+}
+
+export function isBranchColor(value: unknown): value is BranchColor {
+  return isRecord(value) &&
+    typeof value.branch === 'string' &&
+    typeof value.color === 'number';
 }
 
 export function isBranchDistance(value: unknown): value is BranchDistance {
@@ -891,6 +914,7 @@ export const outputGuards: {
   'diff.unstaged': isFileDifference,
   'diff.untracked': isFileDifference,
   'history.authors': (value): value is ReadonlyArray<string> => Array.isArray(value) && value.every((item: unknown) => typeof item === 'string'),
+  'history.colors': (value): value is ReadonlyArray<BranchColor> => Array.isArray(value) && value.every((item: unknown) => isBranchColor(item)),
   'history.find': isHistoryMatches,
   'history.locate': isHistoryPlace,
   'history.rows': isHistoryRows,

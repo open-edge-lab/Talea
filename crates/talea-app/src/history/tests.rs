@@ -184,6 +184,24 @@ async fn branches_can_be_hidden_or_seen_alone() {
 }
 
 #[tokio::test]
+async fn branches_know_the_color_of_their_line() {
+    let test = repository_with_a_merge();
+    let opened = Opened::new(&test).await;
+    let colors = opened.call("history.colors", json!({})).await;
+    assert_eq!(
+        colors,
+        json!([
+            { "branch": "refs/heads/main", "color": 0 },
+            { "branch": "refs/heads/side", "color": 1 },
+        ])
+    );
+    let view = json!({ "view": { "isolated": "refs/heads/side" } });
+    let colors = opened.call("history.colors", view).await;
+    assert_eq!(colors[0]["branch"], "refs/heads/side");
+    assert_eq!(colors.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn search_marks_rows_or_keeps_only_them() {
     let test = repository_with_a_merge();
     let opened = Opened::new(&test).await;
@@ -203,11 +221,12 @@ async fn search_marks_rows_or_keeps_only_them() {
         .await;
     assert_eq!(located["row"], 1);
 
-    let short_id = &id.as_str().unwrap()[..9];
-    let found = opened
-        .call("history.find", json!({ "query": { "text": short_id } }))
-        .await;
-    assert_eq!(found["rows"], json!([3]));
+    // Tre cifre sono troppo poche per essere uno SHA.
+    for (digits, expected) in [(9, json!([3])), (3, json!([]))] {
+        let query = json!({ "text": id.as_str().unwrap()[..digits] });
+        let found = opened.call("history.find", json!({ "query": query })).await;
+        assert_eq!(found["rows"], expected, "{digits} digits");
+    }
     let recent = json!({ "query": { "since": 400, "author": "Test User" } });
     let found = opened.call("history.find", recent).await;
     assert_eq!(found["rows"], json!([0, 1]));

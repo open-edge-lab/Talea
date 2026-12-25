@@ -4,12 +4,15 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::history::{CommitStore, Position};
 
+/// Come in git: con meno cifre, quasi ogni parola sarebbe l'inizio di qualche SHA.
+const SHORTEST_ID: usize = 4;
+
 /// Condizioni che un commit deve rispettare tutte insieme.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct HistoryQuery {
-    /// Parole da trovare nel messaggio, nell'autore o all'inizio dello SHA, senza distinguere
-    /// maiuscole e minuscole.
+    /// Parole da trovare nel messaggio o nell'autore, senza distinguere maiuscole e minuscole. Una
+    /// di almeno quattro caratteri può anche essere l'inizio di uno SHA.
     pub text: String,
     /// Nome esatto dell'autore.
     pub author: Option<String>,
@@ -58,7 +61,8 @@ impl Matcher<'_> {
         let author = commit.author.to_lowercase();
         let id = store.id(position).to_string();
         self.words.iter().all(|word| {
-            subject.contains(word) || author.contains(word) || id.starts_with(word.as_str())
+            let is_id = word.len() >= SHORTEST_ID && id.starts_with(word.as_str());
+            is_id || subject.contains(word) || author.contains(word)
         })
     }
 }

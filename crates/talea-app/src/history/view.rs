@@ -25,6 +25,17 @@ pub struct HistoryView {
     pub only: Option<HistoryQuery>,
 }
 
+/// Branch locali e remoti con il nome completo, quello usato nelle viste.
+pub fn named_branches(references: &References) -> impl Iterator<Item = (String, CommitId)> {
+    let local = references.branches.iter();
+    let local = local.map(|branch| (format!("refs/heads/{}", branch.name), branch.commit));
+    let remote = references.remote_branches.iter();
+    local.chain(remote.map(|branch| {
+        let name = format!("refs/remotes/{}/{}", branch.remote, branch.name);
+        (name, branch.commit)
+    }))
+}
+
 /// Commit da mostrare, dal più recente, prima di applicare la ricerca.
 pub fn visible_commits(
     store: &CommitStore,
@@ -32,15 +43,7 @@ pub fn visible_commits(
     view: &HistoryView,
 ) -> Vec<Position> {
     let find = |commit: &CommitId| store.find(*commit);
-    let branches = || {
-        let local = references.branches.iter();
-        let local = local.map(|branch| (format!("refs/heads/{}", branch.name), branch.commit));
-        let remote = references.remote_branches.iter();
-        local.chain(remote.map(|branch| {
-            let name = format!("refs/remotes/{}/{}", branch.remote, branch.name);
-            (name, branch.commit)
-        }))
-    };
+    let branches = || named_branches(references);
     if let Some(isolated) = &view.isolated {
         let commits = branches().filter(|(name, _)| name == isolated);
         return newest_first(store, commits.filter_map(|(_, commit)| find(&commit)));
