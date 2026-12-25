@@ -67,9 +67,8 @@ async fn trusted_repository_starts_only_its_filters() {
     trap.test.write(".gitattributes", "*.md filter=upper\n");
     let upper = "tr a-z A-Z";
     trap.test.git(&["config", "filter.upper.clean", upper]);
-    trap.test.commit("Attributes");
     // Ciò che è registrato è in maiuscolo: il file di lavoro, in minuscolo, non è cambiato.
-    trap.test.write("README.md", "first\n");
+    trap.test.git(&["add", "--all"]);
     trap.test.git(&["add", "--renormalize", "."]);
     trap.test.commit("Normalized");
     trap.test.write("README.md", "FIRST\n");

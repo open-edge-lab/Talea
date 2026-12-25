@@ -35,10 +35,12 @@ fn subjects(commits: &[LoggedCommit]) -> Vec<&str> {
 
 #[tokio::test]
 async fn merges_name_all_their_parents() {
-    let test = TestRepository::with_commit();
+    let test = TestRepository::unborn();
+    test.write("README.md", "first\n");
+    test.commit_at("First commit", 100);
     test.git(&["checkout", "--quiet", "-b", "side"]);
     test.write("side.txt", "side");
-    test.commit("Perché così 🌱\n\nIl corpo non compare nell'elenco.");
+    test.commit_at("Perché così 🌱\n\nIl corpo non compare nell'elenco.", 200);
     test.git(&["checkout", "--quiet", "main"]);
     test.git(&["merge", "--quiet", "--no-ff", "--message", "Join", "side"]);
 
