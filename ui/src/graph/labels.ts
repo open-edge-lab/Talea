@@ -26,24 +26,23 @@ export function labelsByCommit(
     const list = labels.get(commit) ?? [];
     labels.set(commit, label.isCurrent === true ? [label, ...list] : [...list, label]);
   };
-  const paired = new Set<string>();
   const remotes = references.remoteBranches.filter(({ remote, name }) =>
     isVisible(remoteReference(remote, name)),
   );
-  for (const { name, commit } of references.branches) {
-    if (isVisible(localReference(name)) === true) {
-      const twin = remotes.find((branch) => branch.name === name && branch.commit === commit);
-      if (twin !== undefined) {
-        paired.add(remoteReference(twin.remote, twin.name));
-      }
-      const isAlsoRemote = twin !== undefined;
-      add(commit, { kind: 'local', name, isCurrent: name === current, isAlsoRemote });
-    }
+  const locals = references.branches.filter(({ name }) => isVisible(localReference(name)));
+  const place = ({ name, commit }: { readonly name: string; readonly commit: CommitId }) =>
+    `${commit} ${name}`;
+  const remotePlaces = new Set(remotes.map(place));
+  const localPlaces = new Set(locals.map(place));
+  for (const branch of locals) {
+    const { name, commit } = branch;
+    const isAlsoRemote = remotePlaces.has(place(branch));
+    add(commit, { kind: 'local', name, isCurrent: name === current, isAlsoRemote });
   }
-  for (const { remote, name, commit } of remotes) {
-    if (paired.has(remoteReference(remote, name)) === false) {
-      add(commit, { kind: 'remote', name, isCurrent: false, isAlsoRemote: false });
-    }
+  // Un branch remoto allo stesso punto di quello locale è già nella sua etichetta.
+  for (const branch of remotes.filter((remote) => localPlaces.has(place(remote)) === false)) {
+    const { name, commit } = branch;
+    add(commit, { kind: 'remote', name, isCurrent: false, isAlsoRemote: false });
   }
   for (const { name, commit } of references.tags) {
     add(commit, { kind: 'tag', name, isCurrent: false, isAlsoRemote: false });

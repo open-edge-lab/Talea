@@ -81,12 +81,14 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   async function readReferences(): Promise<void> {
     const references = settled(await transport.call('refs.list', { repository: repository.id }));
     const previous = state.getState().references;
-    if (isSame(previous, references) === true) {
+    const hasHistoryFailed = history.state.getState().failure !== null;
+    if (isSame(previous, references) === true && hasHistoryFailed === false) {
       return;
     }
     state.setState({ references });
     if (references.kind === 'ready') {
-      if (previous.kind === 'ready') {
+      // La prima lettura della storia la chiede il grafo, quando sa quante righe mostra.
+      if (previous.kind !== 'loading') {
         await history.reload();
         void placement.placeAgain({ isRevealed: false });
       }

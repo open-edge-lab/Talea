@@ -59,6 +59,25 @@ describe('workspace', () => {
     expect(workspace.countOf('history.rows')).toBe(2);
   });
 
+  it('recovers when a reading that failed works again', async () => {
+    const workspace = await openWorkspace();
+    workspace.engine.answer('history.rows', () => Promise.reject(new Error('unreachable')));
+    workspace.history.need(0, 10);
+    await workspace.refresh();
+    await vi.waitFor(() => expect(workspace.history.state.getState().failure).not.toBeNull());
+
+    workspace.engine.answer('history.rows', () => ({
+      revision: 1,
+      rowCount: 0,
+      isComplete: true,
+      laneCount: 1,
+      headRow: null,
+      rows: [],
+    }));
+    await workspace.refresh();
+    await vi.waitFor(() => expect(workspace.history.state.getState().failure).toBeNull());
+  });
+
   it('reads only what changed, one reading at a time', async () => {
     const workspace = await openWorkspace();
     await workspace.refresh();
