@@ -30,6 +30,11 @@ fn id(number: usize) -> CommitId {
     CommitId::parse(&format!("{number:040x}")).unwrap()
 }
 
+/// Storia in cui un innesto può rendere un commit antenato di sé stesso: i genitori sono qualsiasi.
+fn tangled() -> impl Strategy<Value = Vec<Vec<usize>>> {
+    prop::collection::vec(prop::collection::vec(0..30_usize, 0..4), 1..30)
+}
+
 /// Storia in memoria e i suoi commit, dal più vecchio al più recente.
 fn build(sketch: &[Sketch]) -> (CommitStore, Vec<Position>) {
     let mut store = CommitStore::default();
@@ -69,8 +74,9 @@ fn tips(store: &CommitStore, positions: &[Position]) -> Vec<Position> {
 fn trunk_of(store: &CommitStore, head: Position) -> PositionSet {
     let mut trunk = PositionSet::empty(store);
     let mut next = Some(head);
-    while let Some(position) = next {
-        trunk.insert(position);
+    while let Some(position) = next
+        && trunk.insert(position)
+    {
         next = store.parents(position).next();
     }
     trunk
@@ -108,6 +114,31 @@ fn follow(lanes: &Lanes, from_row: usize, to_row: usize) -> HashSet<u32> {
             .collect();
     }
     reached
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
+
+    #[test]
+    fn cycles_hide_no_commit(parents in tangled()) {
+        let mut store = CommitStore::default();
+        let mut positions = Vec::new();
+        for (number, parents) in parents.iter().enumerate() {
+            positions.push(store.insert(LoggedCommit {
+                id: id(number),
+                parents: parents.iter().copied().map(id).collect(),
+                author: "Someone".into(),
+                committed_at: 0,
+                subject: "Commit".into(),
+                kind: CommitKind::Ordinary,
+            }));
+        }
+        let ordered = newest_first(&store, positions.iter().copied());
+        prop_assert_eq!(ordered.iter().collect::<HashSet<_>>().len(), positions.len());
+        prop_assert_eq!(ordered.len(), positions.len());
+        prop_assert_eq!(arrange(&store, &ordered, positions[0]).rows().len(), positions.len());
+        prop_assert_eq!(keep_only(&store, &ordered, |_| true).len(), positions.len());
+    }
 }
 
 proptest! {
@@ -212,6 +243,18 @@ proptest! {
             }
         }
     }
+}
+
+/// Migliaia di branch abbandonati non devono lasciare una linea ciascuno in ogni riga.
+#[test]
+fn only_the_lines_that_can_be_seen_are_kept() {
+    let sketch: Vec<Sketch> = (0..500).map(|number| (vec![number], 0)).collect();
+    let (store, positions) = build(&sketch);
+    let ordered = newest_first(&store, positions.iter().copied());
+    let lanes = arrange(&store, &ordered, positions[499]);
+    let most = lanes.rows().iter().map(|row| lanes.edges_below(row).len());
+    assert!(most.max().unwrap() <= 65);
+    assert_eq!(lanes.rows()[498].lane, 498);
 }
 
 #[test]

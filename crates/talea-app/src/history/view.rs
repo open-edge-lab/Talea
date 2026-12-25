@@ -114,8 +114,10 @@ pub fn arrange(
 fn trunk_of(store: &CommitStore, references: &References) -> PositionSet {
     let mut trunk = PositionSet::empty(store);
     let mut next = references.head.commit().and_then(|head| store.find(head));
-    while let Some(position) = next {
-        trunk.insert(position);
+    // Un innesto può rendere un commit antenato di sé stesso: al secondo passaggio ci si ferma.
+    while let Some(position) = next
+        && trunk.insert(position)
+    {
         next = store.parents(position).next();
     }
     trunk

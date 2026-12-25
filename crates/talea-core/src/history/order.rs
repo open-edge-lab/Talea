@@ -11,6 +11,9 @@ use super::reach::{PositionSet, reachable};
 /// Un genitore sta sempre sotto tutti i suoi figli, anche quando le date dicono il contrario
 /// perché l'orologio di qualcuno era sbagliato. A parità di data vale l'ordine di `starts` e poi
 /// quello di arrivo, che è quello già mostrato durante la lettura.
+///
+/// Con gli innesti (`info/grafts`, `refs/replace`) un commit può risultare antenato di sé stesso:
+/// allora un figlio finisce sotto il genitore, ma nessuno manca.
 pub fn newest_first(
     store: &CommitStore,
     starts: impl IntoIterator<Item = Position>,
@@ -25,7 +28,15 @@ pub fn newest_first(
         .collect();
     let mut ordered = Vec::new();
     let mut placed = PositionSet::empty(store);
-    while let Some((_, Reverse(position))) = ready.pop() {
+    let mut left_out = None;
+    loop {
+        let next = ready.pop().or_else(|| {
+            let find = || not_placed(store, &included, &placed);
+            left_out.get_or_insert_with(find).pop()
+        });
+        let Some((_, Reverse(position))) = next else {
+            return ordered;
+        };
         if !placed.insert(position) {
             continue;
         }
@@ -37,7 +48,20 @@ pub fn newest_first(
             }
         }
     }
-    ordered
+}
+
+/// Commit che aspettano ancora un figlio quando non ce ne sono più di pronti: fanno parte di un ciclo
+/// o ne discendono.
+fn not_placed(
+    store: &CommitStore,
+    included: &PositionSet,
+    placed: &PositionSet,
+) -> BinaryHeap<Candidate> {
+    (0..store.len())
+        .map(Position)
+        .filter(|position| included.contains(*position) && !placed.contains(*position))
+        .map(|position| candidate(store, position))
+        .collect()
 }
 
 type Candidate = (i64, Reverse<Position>);

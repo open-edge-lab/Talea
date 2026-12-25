@@ -6,10 +6,12 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::commit_store::Position;
+use super::open_lanes::{OpenLane, OpenLanes, TRUNK_COLOR};
 
-/// Colore riservato alla storia del branch corrente. Gli altri vanno da 1 a [`BRANCH_COLORS`].
-pub const TRUNK_COLOR: u8 = 0;
-const BRANCH_COLORS: u8 = 5;
+/// Corsie di cui si conservano le linee: più di quante l'interfaccia riesca a mostrarne.
+///
+/// Senza un limite, migliaia di branch abbandonati lascerebbero una linea ciascuno in ogni riga.
+const DRAWN_LANES: usize = 64;
 
 /// Collegamento di un commit verso un antenato.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,19 +66,9 @@ pub struct Lanes {
     has_trunk: bool,
     rows: Vec<LaneRow>,
     edges: Vec<Edge>,
-    open: Vec<Option<OpenLane>>,
-    /// Riga in cui ogni colore è stato assegnato l'ultima volta.
-    last_uses: [usize; BRANCH_COLORS as usize],
+    open: OpenLanes,
     /// Quante righe hanno bisogno di 1, 2, 3… corsie.
     widths: Vec<usize>,
-}
-
-/// Linea che scende in attesa di incontrare il suo commit.
-#[derive(Debug, Clone, Copy)]
-struct OpenLane {
-    target: Position,
-    color: u8,
-    style: EdgeStyle,
 }
 
 impl Lanes {
@@ -86,16 +78,14 @@ impl Lanes {
             has_trunk,
             rows: Vec::new(),
             edges: Vec::new(),
-            open: Vec::new(),
-            last_uses: [0; BRANCH_COLORS as usize],
+            open: OpenLanes::default(),
             widths: Vec::new(),
         }
     }
 
     pub fn push(&mut self, commit: LaneCommit<'_>) {
-        let waiting = self.lanes_waiting_for(commit.position);
-        let (lane, color) = self.place(&commit, &waiting);
-        self.finish_lines(&waiting, lane);
+        let (lane, color) = self.place(&commit);
+        self.finish_lines(commit.position, lane);
         let first_edge = self.edges.len();
         self.continue_lines();
         self.start_lines(&commit, lane, color);
@@ -129,74 +119,55 @@ impl Lanes {
         fitting.map_or(1, |index| index + 1)
     }
 
-    fn lanes_waiting_for(&self, position: Position) -> Vec<usize> {
-        let lanes = self.open.iter().enumerate();
-        lanes
-            .filter(|(_, lane)| lane.is_some_and(|lane| lane.target == position))
-            .map(|(index, _)| index)
-            .collect()
-    }
-
     /// Corsia e colore del commit: quelli della prima linea che lo aspettava, o nuovi.
-    fn place(&mut self, commit: &LaneCommit<'_>, waiting: &[usize]) -> (usize, u8) {
+    fn place(&mut self, commit: &LaneCommit<'_>) -> (usize, u8) {
         if commit.is_trunk {
             return (0, TRUNK_COLOR);
         }
-        let own = waiting
-            .iter()
-            .copied()
-            .find(|lane| self.is_free_for_branches(*lane));
-        match own.and_then(|lane| self.open[lane].map(|line| (lane, line.color))) {
-            Some(place) => place,
-            None => (self.free_lane(), self.new_color()),
-        }
+        self.line_towards(commit.position, self.first_free())
+            .unwrap_or_else(|| self.new_place())
     }
 
-    fn is_free_for_branches(&self, lane: usize) -> bool {
-        lane > 0 || !self.has_trunk
+    /// La prima corsia può essere riservata al branch corrente.
+    fn first_free(&self) -> usize {
+        usize::from(self.has_trunk)
     }
 
-    fn free_lane(&self) -> usize {
-        let first = usize::from(self.has_trunk);
-        let closed = self.open.iter().skip(first).position(Option::is_none);
-        closed.map_or(self.open.len().max(first), |index| first + index)
+    /// Corsia libera e colore per una linea nuova.
+    fn new_place(&mut self) -> (usize, u8) {
+        (
+            self.open.free_from(self.first_free()),
+            self.open.new_color(),
+        )
     }
 
-    /// Un colore che nessuna linea aperta sta usando; se sono tutti usati, quello assegnato da più
-    /// tempo.
-    fn new_color(&mut self) -> u8 {
-        let is_used = |color: u8| self.open.iter().flatten().any(|lane| lane.color == color);
-        let color = (1..=BRANCH_COLORS)
-            .min_by_key(|color| (is_used(*color), self.last_uses[usize::from(*color - 1)]))
-            .unwrap_or(1);
-        self.last_uses[usize::from(color - 1)] = self.rows.len() + 1;
-        color
+    /// Prima linea che aspetta un commit, fra le corsie a partire da `first`.
+    fn line_towards(&self, target: Position, first: usize) -> Option<(usize, u8)> {
+        let mut waiting = self.open.towards(target).iter().copied();
+        let lane = waiting.find(|lane| *lane >= first)?;
+        Some((lane, self.open.get(lane)?.color))
     }
 
     /// Porta al commit le linee che lo aspettavano e libera le loro corsie.
-    fn finish_lines(&mut self, waiting: &[usize], lane: usize) {
+    fn finish_lines(&mut self, position: Position, lane: usize) {
+        let waiting = self.open.towards(position);
         if let Some(previous) = self.rows.last() {
             for edge in &mut self.edges[previous.edges.clone()] {
-                if waiting.iter().any(|index| number(*index) == edge.to) {
+                if waiting.binary_search(&(edge.to as usize)).is_ok() {
                     edge.to = number(lane);
                 }
             }
         }
-        for index in waiting {
-            self.open[*index] = None;
-        }
+        self.open.close(position);
     }
 
     /// Prosegue le linee che passano accanto al commit.
     fn continue_lines(&mut self) {
-        let lanes = self.open.iter().enumerate();
-        let passing = lanes.filter_map(|(index, lane)| {
-            lane.map(|lane| Edge {
-                from: number(index),
-                to: number(index),
-                color: lane.color,
-                style: lane.style,
-            })
+        let passing = self.open.first(DRAWN_LANES).map(|(index, lane)| Edge {
+            from: number(index),
+            to: number(index),
+            color: lane.color,
+            style: lane.style,
         });
         self.edges.extend(passing);
     }
@@ -212,56 +183,34 @@ impl Lanes {
             };
             // Il primo genitore continua la linea del commit. Gli altri si uniscono a una linea
             // che va già lì, oppure ne aprono una.
-            let (to, color) = if order == 0 {
-                self.open_lane(
-                    lane,
-                    OpenLane {
-                        target,
-                        color,
-                        style,
-                    },
-                )
-            } else if let Some(existing) = self.line_towards(target) {
-                existing
-            } else {
-                let color = self.new_color();
-                self.open_lane(
-                    self.free_lane(),
-                    OpenLane {
-                        target,
-                        color,
-                        style,
-                    },
-                )
-            };
-            self.edges.push(Edge {
-                from: number(lane),
-                to: number(to),
-                color,
-                style,
+            let joined = (order > 0).then(|| self.line_towards(target, 0)).flatten();
+            let (to, color) = joined.unwrap_or_else(|| {
+                let (to, color) = if order == 0 {
+                    (lane, color)
+                } else {
+                    self.new_place()
+                };
+                let opened = OpenLane {
+                    target,
+                    color,
+                    style,
+                };
+                self.open.open(to, opened);
+                (to, color)
             });
+            if lane < DRAWN_LANES || to < DRAWN_LANES {
+                self.edges.push(Edge {
+                    from: number(lane),
+                    to: number(to),
+                    color,
+                    style,
+                });
+            }
         }
-    }
-
-    fn open_lane(&mut self, index: usize, lane: OpenLane) -> (usize, u8) {
-        if self.open.len() <= index {
-            self.open.resize(index + 1, None);
-        }
-        self.open[index] = Some(lane);
-        (index, lane.color)
-    }
-
-    fn line_towards(&self, target: Position) -> Option<(usize, u8)> {
-        let mut lanes = self.open.iter().enumerate();
-        lanes.find_map(|(index, lane)| {
-            lane.filter(|lane| lane.target == target)
-                .map(|lane| (index, lane.color))
-        })
     }
 
     fn count_width(&mut self, lane: usize) {
-        let last_open = self.open.iter().rposition(Option::is_some);
-        let width = 1 + last_open.unwrap_or(0).max(lane);
+        let width = self.open.width().max(lane + 1);
         if self.widths.len() < width {
             self.widths.resize(width, 0);
         }

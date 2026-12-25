@@ -292,6 +292,27 @@ async fn distances_compare_each_branch_with_the_one_it_follows() {
     );
 }
 
+/// Un innesto può rendere un commit antenato di sé stesso. Chi segue i genitori senza accorgersene
+/// non finisce mai, e blocca anche gli altri repository.
+#[tokio::test]
+async fn commits_that_descend_from_themselves_are_all_shown() {
+    let test = repository_with_a_merge();
+    let root = test.git(&["rev-list", "--max-parents=0", "main"]);
+    let head = test.git(&["rev-parse", "main"]);
+    test.write(".git/info/grafts", &format!("{root} {head}\n"));
+
+    let opened = Opened::new(&test).await;
+
+    let mut subjects = opened.subjects(json!({})).await;
+    subjects.sort();
+    assert_eq!(
+        subjects,
+        ["Join", "Latest", "Main work", "Side work", "Start"]
+    );
+    let isolated = json!({ "isolated": "refs/heads/side" });
+    assert_eq!(opened.subjects(isolated).await.len(), 5);
+}
+
 #[tokio::test]
 async fn failed_reading_is_repeated_only_when_asked() {
     let test = repository_with_a_merge();

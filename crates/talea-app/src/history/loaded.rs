@@ -31,7 +31,7 @@ enum Stage {
     #[default]
     NotStarted,
     /// Prima lettura: le righe si aggiungono nell'ordine di arrivo.
-    Appearing(Appearing),
+    Appearing(Box<Appearing>),
     /// Arrivano i commit nuovi: di solito pochi, quindi chi chiede le righe aspetta la fine.
     Updating,
     Complete,
@@ -113,7 +113,7 @@ impl Loaded {
         self.stage = if is_first {
             self.revision += 1;
             self.views.clear();
-            Stage::Appearing(Appearing::new(&self.store, &references))
+            Stage::Appearing(Box::new(Appearing::new(&self.store, &references)))
         } else {
             Stage::Updating
         };
@@ -165,7 +165,8 @@ impl Loaded {
         view: &HistoryView,
         needed: usize,
     ) -> Result<(&CommitStore, &Lanes), NotYet> {
-        if let Stage::Appearing(Appearing { lanes, .. }) = &self.stage {
+        if let Stage::Appearing(appearing) = &self.stage {
+            let lanes = &appearing.lanes;
             let is_enough = *view == HistoryView::default() && lanes.rows().len() >= needed;
             return is_enough
                 .then_some((&self.store, lanes))
