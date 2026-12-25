@@ -24,13 +24,21 @@ target/release/talea serve
 `talea serve` avvia il servizio su `https://localhost:7420` e apre il browser con un link di
 accesso monouso. `talea open` ne crea un altro quando serve.
 
+Dal browser si possono aprire solo i repository dentro la cartella personale e quella da cui parte
+il comando. Per ammetterne altre si usa `--root`, anche più volte:
+
+```bash
+target/release/talea serve --root D:\Projects
+```
+
 Il certificato è generato sul PC e vale solo per `localhost`. Per togliere l'avviso del browser:
 
 ```bash
 target/release/talea cert trust
 ```
 
-Per la finestra desktop: `npm run desktop`.
+La finestra desktop si avvia in sviluppo con `npm run desktop` e si compila con
+`npm run build:desktop`. Lì le cartelle si scelgono con il selettore del sistema, senza limiti.
 
 ## Sviluppo
 

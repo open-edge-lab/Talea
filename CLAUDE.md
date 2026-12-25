@@ -100,6 +100,9 @@ Le dipendenze vanno in una sola direzione: `core` ← `git` ← `app` ← `serve
 - `npm run desktop` — finestra desktop in sviluppo
 - `npm run build` — eseguibile `talea` con la UI incorporata; `npm run build:desktop` per la finestra
 
+Con `npm run dev` l'interfaccia sta su `http://localhost:5420`: per accedere si apre quell'indirizzo
+con il frammento `#code=…` stampato da `talea open --print`.
+
 Cargo blocca la cartella `target/`: due comandi `cargo` insieme si aspettano a vicenda, mentre test
 della UI ed e2e possono girare in parallelo a quelli Rust. Le prove usano il Chromium di Playwright
 (`npx playwright install chromium`): Edge resta appeso alla chiusura.
