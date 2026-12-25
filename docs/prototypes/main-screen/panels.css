@@ -1,0 +1,365 @@
+/* Riferimenti a sinistra, dettaglio a destra, differenze al centro. */
+
+.references,
+.details {
+  min-width: 0;
+  overflow: hidden auto;
+  background: var(--panel);
+}
+
+.references {
+  border-right: 1px solid var(--line);
+}
+
+.details {
+  border-left: 1px solid var(--line);
+}
+
+.references .find {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 8px 10px;
+  background: var(--panel);
+}
+
+.references .find input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.references summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+.references summary .count {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.references summary .icon {
+  transition: rotate 0.12s;
+}
+
+.references details[open] > summary .icon.small {
+  rotate: 90deg;
+}
+
+.references details {
+  padding-bottom: 4px;
+}
+
+.references .folder summary {
+  height: 26px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.reference {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 27px;
+  padding: 0 10px 0 calc(12px + var(--depth) * 14px);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.reference:hover,
+.reference:focus-within {
+  background: var(--selected);
+}
+
+.reference .open {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.reference .icon {
+  color: var(--muted);
+}
+
+/* Stesso colore della linea nel grafo. */
+.reference > .icon[data-tone] {
+  color: var(--tone);
+  stroke-width: 1.8;
+}
+
+.reference.current {
+  font-weight: 700;
+}
+
+.reference.current > .icon {
+  color: var(--trunk);
+  stroke-width: 2;
+}
+
+.reference.hidden .open {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.reference .distance {
+  font-weight: 400;
+  font-size: 12.5px;
+}
+
+.reference .visibility {
+  display: none;
+  gap: 2px;
+}
+
+.reference:hover .visibility,
+.reference:focus-within .visibility,
+.reference .visibility:has([aria-pressed='true']) {
+  display: flex;
+}
+
+.reference:hover .distance,
+.reference:focus-within .distance {
+  display: none;
+}
+
+.visibility button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+
+.visibility button:hover {
+  background: var(--surface);
+}
+
+.visibility button[aria-pressed='true'] .icon {
+  color: var(--text);
+  stroke-width: 2;
+}
+
+.details > * {
+  padding: 0 16px;
+}
+
+.details h1 {
+  margin: 16px 0 8px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.details .body {
+  margin: 0 0 10px;
+  white-space: pre-line;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 14px 0 18px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.link {
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+
+.files-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding-block: 10px 6px;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.files-heading .total {
+  display: flex;
+  gap: 9px;
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 28px;
+  padding: 0 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.file:hover {
+  background: var(--selected);
+}
+
+.file[aria-current='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.file .state {
+  flex: none;
+  width: 12px;
+  font-weight: 700;
+}
+
+.file .path {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.file .folder {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.added {
+  color: var(--added);
+}
+
+.removed {
+  color: var(--removed);
+}
+
+.changed {
+  color: var(--changed);
+}
+
+.difference {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  outline: 0;
+}
+
+.difference header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.difference header .path {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.difference header .choice {
+  margin-left: auto;
+}
+
+.code {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 24px;
+  font: 13px/21px 'Talea Mono', ui-monospace, monospace;
+  tab-size: 2;
+}
+
+.code .section {
+  padding: 6px 16px;
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.code .line {
+  display: grid;
+  grid-template-columns: 48px 48px 22px minmax(max-content, 1fr);
+  white-space: pre;
+}
+
+.code.side .line {
+  grid-template-columns: 48px 22px minmax(0, 1fr) 48px 22px minmax(0, 1fr);
+}
+
+.code.side .line > * {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code .number {
+  padding-right: 10px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+
+.code .plus {
+  background: color-mix(in oklab, var(--added) 15%, transparent);
+}
+
+.code .minus {
+  background: color-mix(in oklab, var(--removed) 15%, transparent);
+}
+
+.code .plus em,
+.code .minus em {
+  font-style: normal;
+  border-radius: 2px;
+}
+
+.code .plus em {
+  background: color-mix(in oklab, var(--added) 34%, transparent);
+}
+
+.code .minus em {
+  background: color-mix(in oklab, var(--removed) 34%, transparent);
+}
+
+.code .keyword {
+  color: light-dark(#5a45b8, #b7a6ff);
+}
+
+.code .string {
+  color: light-dark(#7a5400, #e0bb6a);
+}
+
+.code .comment {
+  color: var(--muted);
+}
+
+.code .blank {
+  background: color-mix(in oklab, var(--line) 40%, transparent);
+}

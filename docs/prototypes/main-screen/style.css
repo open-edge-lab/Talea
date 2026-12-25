@@ -1,0 +1,304 @@
+/*
+ * Colori: il verde indica solo il branch su cui si lavora. Le corsie usano cinque tinte scelte in
+ * modo che due qualsiasi restino distinguibili, anche con un deficit visivo dei colori.
+ */
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#f8fbfb, #1e2729);
+  --panel: light-dark(#ecf1f2, #172022);
+  --field: light-dark(#ffffff, #293437);
+  --hover: light-dark(#ecf1f2, #253033);
+  --selected: light-dark(#d6e3e4, #2f3f43);
+  --line: light-dark(#d3dbdc, #343f42);
+  --text: light-dark(#1e282b, #e7eced);
+  --muted: light-dark(#546063, #a0acae);
+  --trunk: light-dark(#157e3c, #73d885);
+  --on-trunk: light-dark(#f7fef8, #102515);
+  --lane-0: light-dark(#009bb6, #00b5d0);
+  --lane-1: light-dark(#846be0, #9b82fd);
+  --lane-2: light-dark(#aa8e14, #946e00);
+  --lane-3: light-dark(#99206e, #af4d86);
+  --lane-4: light-dark(#005f99, #0077c0);
+  --added: light-dark(#146d34, #7cd591);
+  --removed: light-dark(#b02a2d, #f68482);
+  --changed: light-dark(#865901, #e1b75c);
+  --references: 244px;
+  --details: 364px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 13.5px/1.45 'Talea Text', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon.small {
+  width: 12px;
+  height: 12px;
+}
+
+.solid {
+  fill: currentColor;
+  stroke: none;
+}
+
+.mono {
+  font-family: 'Talea Mono', ui-monospace, monospace;
+  font-size: 0.93em;
+}
+
+.app {
+  height: 100vh;
+  display: grid;
+  grid-template: 48px minmax(0, 1fr) 28px / var(--references) 0 minmax(0, 1fr) 0 var(--details);
+}
+
+.app.without-references {
+  --references: 0px;
+}
+
+.toolbar,
+.footer {
+  grid-column: 1 / -1;
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+}
+
+.toolbar {
+  gap: 6px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.footer {
+  gap: 20px;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.keys:first-of-type {
+  margin-left: auto;
+}
+
+kbd {
+  font: inherit;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.tool,
+.picker {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.tool:hover,
+.picker:hover {
+  background: var(--selected);
+}
+
+.picker strong {
+  font-weight: 650;
+}
+
+.current-branch {
+  min-width: 0;
+}
+
+.current-branch .icon {
+  color: var(--trunk);
+}
+
+.distance {
+  color: var(--muted);
+}
+
+.commands {
+  display: flex;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 400px;
+  height: 32px;
+  margin-left: auto;
+  padding-left: 10px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.search:focus-within {
+  border-color: var(--muted);
+}
+
+.search input[type='search'] {
+  flex: 1;
+  min-width: 60px;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+
+.search .tool {
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+
+.search .tool.active {
+  font-weight: 650;
+}
+
+.filters {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 300px;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgb(10 20 22 / 0.28);
+}
+
+.filters label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.filters select,
+.filters input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.handle {
+  position: relative;
+  z-index: 5;
+  cursor: col-resize;
+}
+
+.handle::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.handle:hover::after,
+.handle.dragging::after {
+  content: '';
+  position: absolute;
+  inset: 0 -1px;
+  background: var(--muted);
+}
+
+.center {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.toast {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: 48px;
+  translate: -50% 0;
+  padding: 9px 16px;
+  color: var(--surface);
+  background: var(--text);
+  border-radius: 5px;
+}
+
+@media (max-width: 1240px) {
+  .commands span {
+    display: none;
+  }
+}
+
+@media (max-width: 1040px) {
+  .keys {
+    display: none;
+  }
+
+  .app {
+    --details: 320px;
+    --references: 208px;
+  }
+}
+
+@media (max-width: 860px) {
+  .app {
+    --references: 0px;
+  }
+}
