@@ -55,8 +55,10 @@ pub struct Missing {
 }
 
 impl Loaded {
+    /// Vero anche dopo una lettura fallita: si riprova quando si rileggono i riferimenti, non a ogni
+    /// domanda.
     pub fn is_started(&self) -> bool {
-        !matches!(self.stage, Stage::NotStarted | Stage::Failed(_))
+        !matches!(self.stage, Stage::NotStarted)
     }
 
     /// Fallimento dell'ultima lettura, se non è riuscita.

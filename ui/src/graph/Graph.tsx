@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef } from 'react';
 import { FailureNotice } from '../components/FailureNotice';
 import { useNow } from '../components/use-now';
 import { rowsIn, useVisibleRows } from '../components/use-visible-rows';
+import { isReading } from '../history/history-store';
 import { useMessages } from '../i18n/language';
 import { useActions, useHistoryState, useWorkspace, useWorkspaceState } from '../workspace/context';
 import type { Selection } from '../workspace/workspace-state';
@@ -96,7 +97,7 @@ export function Graph(props: {
       tabIndex={0}
       aria-label={messages.graph.title}
       aria-activedescendant={selected === null ? undefined : graphRowId(selected)}
-      aria-busy={history.isComplete === false}
+      aria-busy={isReading(history)}
       onKeyDown={onKeyDown}
       className="graph"
       style={{ '--graph-width': `${geometry.width}px` }}

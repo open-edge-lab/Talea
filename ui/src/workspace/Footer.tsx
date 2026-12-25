@@ -1,3 +1,4 @@
+import { isReading } from '../history/history-store';
 import { useMessages } from '../i18n/language';
 import { useHistoryState, useWorkspace } from './context';
 
@@ -6,10 +7,10 @@ export function Footer() {
   const { footer, number } = useMessages();
   const { repository } = useWorkspace();
   const rowCount = useHistoryState((state) => state.rowCount);
-  const isComplete = useHistoryState((state) => state.isComplete);
+  const isStillReading = useHistoryState(isReading);
   const { layout } = repository;
   const folder = layout.kind === 'bare' ? layout.gitDir : layout.workTree;
-  const describe = isComplete === true ? footer.commits : footer.reading;
+  const describe = isStillReading === true ? footer.reading : footer.commits;
   return (
     <footer className="flex items-center gap-5 overflow-hidden border-t border-line bg-panel px-3.5 text-xs whitespace-nowrap text-muted">
       <span className="min-w-0 truncate" title={folder}>

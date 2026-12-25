@@ -1,6 +1,7 @@
 //! Prove sulla storia di repository veri.
 
 use serde_json::{Value, json};
+use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
 use talea_testkit::TestRepository;
 
@@ -289,6 +290,31 @@ async fn distances_compare_each_branch_with_the_one_it_follows() {
         distances,
         json!([{ "branch": "work", "ahead": 1, "behind": 2 }])
     );
+}
+
+#[tokio::test]
+async fn failed_reading_is_repeated_only_when_asked() {
+    let test = repository_with_a_merge();
+    let root = test.git(&["rev-list", "--max-parents=0", "main"]);
+    let object = test
+        .work_tree()
+        .join(".git/objects")
+        .join(&root[..2])
+        .join(&root[2..]);
+    let aside = test.parent().join("aside");
+    std::fs::rename(&object, &aside).unwrap();
+    let opened = Opened::new(&test).await;
+    let rows = async || {
+        let input = json!({ "repository": opened.id, "from": 0, "count": 100 });
+        let answer = opened.app.call("history.rows", input).await;
+        answer.map_err(|error| error.code)
+    };
+
+    assert_eq!(rows().await.unwrap_err(), ErrorCode::GitCommandFailed);
+    std::fs::rename(&aside, &object).unwrap();
+    assert_eq!(rows().await.unwrap_err(), ErrorCode::GitCommandFailed);
+    opened.call("refs.list", json!({})).await;
+    assert_eq!(subjects(&rows().await.unwrap()).len(), 5);
 }
 
 #[tokio::test]

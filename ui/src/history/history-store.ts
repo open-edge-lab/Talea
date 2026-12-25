@@ -105,7 +105,11 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
     const isCurrent = isWanted;
     const { view } = state.getState();
     const result = await transport.call('history.rows', { repository, view, from: 0, count: 0 });
-    if (isCurrent() === false || result.ok === false) {
+    if (isCurrent() === false) {
+      return;
+    }
+    if (result.ok === false) {
+      state.setState({ failure: result.failure });
       return;
     }
     const { rowCount, isComplete, headRow, revision } = result.value;
@@ -144,7 +148,8 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
 
   async function reload(): Promise<void> {
     const { view } = state.getState();
-    const anchor = rowAt(state.getState(), visible.first);
+    const { first } = visible;
+    const anchor = rowAt(state.getState(), first);
     if (anchor !== null) {
       const isCurrent = isWanted;
       const input = { repository, view, commit: anchor.id };
@@ -153,7 +158,8 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
         return;
       }
       const row = place.ok === true ? place.value.row : null;
-      pendingShift = row === null ? 0 : row - Math.max(0, visible.first);
+      pendingShift = row === null ? 0 : row - Math.max(0, first);
+      // Nel frattempo si può aver continuato a scorrere: si parte da dove si è adesso.
       visible = { first: visible.first + pendingShift, last: visible.last + pendingShift };
     }
     restart(view);
@@ -181,6 +187,11 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
 
 function pageOf(row: number): number {
   return Math.floor(Math.max(0, row) / PAGE_ROWS);
+}
+
+/** Vero finché possono comparire altre righe. */
+export function isReading({ isComplete, failure }: HistoryState): boolean {
+  return isComplete === false && failure === null;
 }
 
 /** Riga già ricevuta, o `null` se sta ancora arrivando. */

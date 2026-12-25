@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HistoryRow } from '../generated/api';
 import { historyRow, startEngine } from '../test-engine';
-import { createHistoryStore, rowAt } from './history-store';
+import { createHistoryStore, isReading, rowAt } from './history-store';
 
 /** Righe il cui commit ha per nome la propria posizione iniziale; quelle aggiunte sopra ne hanno una negativa. */
 function numbered(from: number, count: number): readonly HistoryRow[] {
@@ -37,7 +37,7 @@ function startHistory(total: number) {
     revision: history.revision,
     row: Number(commit) + history.added,
   }));
-  return { history, store: createHistoryStore(engine.transport, 'repository') };
+  return { engine, history, store: createHistoryStore(engine.transport, 'repository') };
 }
 
 describe('history store', () => {
@@ -78,6 +78,19 @@ describe('history store', () => {
     expect(rowAt(store.state.getState(), 600)).not.toBeNull();
   });
 
+  it('stops waiting when the reading fails halfway', async () => {
+    const { history, store, engine } = startHistory(120);
+    history.isComplete = false;
+    store.need(0, 40);
+    await vi.waitFor(() => expect(store.state.getState().rowCount).toBe(120));
+    expect(isReading(store.state.getState())).toBe(true);
+
+    engine.answer('history.rows', () => Promise.reject(new Error('git stopped')));
+    await vi.waitFor(() => expect(store.state.getState().failure).not.toBeNull());
+    expect(isReading(store.state.getState())).toBe(false);
+    expect(rowAt(store.state.getState(), 0)?.subject).toBe('Commit 0');
+  });
+
   it('ignores answers to a view that was left', async () => {
     const { store } = startHistory(1000);
     store.need(0, 40);
@@ -96,10 +109,17 @@ describe('history store', () => {
     await vi.waitFor(() => expect(store.state.getState().shift).toEqual({ rows: 250 }));
     expect(rowAt(store.state.getState(), 550)?.subject).toBe('Commit 300');
 
+    // Chi scorre durante la rilettura resta dove è arrivato.
+    Object.assign(history, { revision: 3, added: 260, total: 1260 });
+    const reloaded = store.reload();
+    store.need(560, 600);
+    await reloaded;
+    await vi.waitFor(() => expect(store.state.getState().shift).toEqual({ rows: 10 }));
+
     // Una vista diversa ricomincia da capo: non c'è nulla da tenere fermo.
     const { shift } = store.state.getState();
     store.show({ isolated: 'refs/heads/main' });
-    await vi.waitFor(() => expect(store.state.getState().revision).toBe(2));
+    await vi.waitFor(() => expect(store.state.getState().revision).toBe(3));
     expect(store.state.getState().shift).toBe(shift);
   });
 });

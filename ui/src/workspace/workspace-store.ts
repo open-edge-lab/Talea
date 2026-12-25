@@ -87,7 +87,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     }
     state.setState({ references });
     if (references.kind === 'ready') {
-      // La prima lettura della storia la chiede il grafo, quando sa quante righe mostra.
+      // All'apertura le prime righe sono già state chieste.
       if (previous.kind !== 'loading') {
         await history.reload();
         void placement.placeAgain({ isRevealed: false });
