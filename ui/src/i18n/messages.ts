@@ -71,6 +71,8 @@ export interface Messages {
     readonly period: string;
     readonly anyPeriod: string;
     readonly lastDays: (days: number) => string;
+    readonly path: string;
+    readonly searching: string;
     readonly matches: (count: number) => string;
     readonly previous: string;
     readonly next: string;
@@ -110,6 +112,8 @@ export interface Messages {
   readonly difference: {
     readonly title: string;
     readonly back: string;
+    readonly fileHistory: string;
+    readonly fileHistoryHint: string;
     readonly display: string;
     readonly unified: string;
     readonly sideBySide: string;

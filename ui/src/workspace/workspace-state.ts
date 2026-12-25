@@ -36,9 +36,11 @@ export interface SearchCriteria {
   readonly author: string | null;
   /** Restano i commit degli ultimi giorni indicati. */
   readonly days: number | null;
+  /** File o cartella che i commit devono cambiare. Vuoto se non conta. */
+  readonly path: string;
 }
 
-export const NO_CRITERIA: SearchCriteria = { text: '', author: null, days: null };
+export const NO_CRITERIA: SearchCriteria = { text: '', author: null, days: null, path: '' };
 
 export interface WorkspaceState {
   /** Assente per un repository senza cartella di lavoro. */

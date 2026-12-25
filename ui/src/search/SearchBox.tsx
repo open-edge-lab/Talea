@@ -12,7 +12,7 @@ export function SearchBox(props: { readonly input: RefObject<HTMLInputElement | 
   const { search: messages } = useMessages();
   const actions = useActions();
   const criteria = useWorkspaceState((state) => state.criteria);
-  const hasFilters = criteria.author !== null || criteria.days !== null;
+  const hasFilters = criteria.author !== null || criteria.days !== null || criteria.path !== '';
   return (
     <search className="ml-auto flex h-8 min-w-0 flex-[0_1_400px] items-center rounded-[5px] border border-line bg-field pl-2.5 focus-within:border-muted">
       <Icon name="search" />
@@ -91,6 +91,17 @@ function Filters() {
             </option>
           ))}
         </select>
+      </label>
+      <label className="grid gap-1 text-muted">
+        {messages.path}
+        <input
+          value={criteria.path}
+          onChange={({ target }) => actions.search({ ...criteria, path: target.value })}
+          placeholder="src/main.rs"
+          autoComplete="off"
+          spellCheck={false}
+          className="field text-text"
+        />
       </label>
     </>
   );

@@ -5,7 +5,12 @@ import { createContentsReader } from './contents';
 import { CHANGE_GROUPS, filesOfGroup, type ListedFile } from './files';
 import type { Placement } from './placement';
 import type { ViewActions } from './view-actions';
-import { viewOf, type WorkspaceParts, type WorkspaceState } from './workspace-state';
+import {
+  type Selection,
+  viewOf,
+  type WorkspaceParts,
+  type WorkspaceState,
+} from './workspace-state';
 
 /** Azioni su ciò che è scelto: un commit, le modifiche locali, un file. */
 export interface SelectionActions {
@@ -16,7 +21,7 @@ export interface SelectionActions {
   /** Passa al risultato della ricerca successivo o precedente. */
   readonly goToMatch: (direction: 1 | -1) => Promise<void>;
   readonly openFile: (file: ListedFile) => void;
-  readonly openFirstFile: () => void;
+  readonly openFirstFile: () => Promise<void>;
   readonly closeFile: () => void;
 }
 
@@ -28,6 +33,7 @@ export function createSelectionActions(
   const { transport, repository, state, history } = parts;
   const readContents = createContentsReader(parts);
   const selections = createLatest();
+  let reading: Promise<void> = Promise.resolve();
 
   /** Sceglie un commit che sta nella riga indicata e la porta in vista. */
   function select(id: CommitId, row: number | null): void {
@@ -38,7 +44,7 @@ export function createSelectionActions(
       reveals: reveals + 1,
       openFile: null,
     });
-    void readContents(id);
+    reading = readContents(id);
   }
 
   async function goTo(commit: CommitId): Promise<void> {
@@ -101,14 +107,29 @@ export function createSelectionActions(
     goTo,
     goToMatch,
     openFile: (openFile) => state.setState({ openFile }),
-    openFirstFile: () => {
-      const [first] = shownFiles(state.getState());
-      if (first !== undefined) {
-        state.setState({ openFile: first });
+    openFirstFile: async () => {
+      // Chi preme Invio subito dopo una freccia arriva prima dei file: si aspettano.
+      const { selection } = state.getState();
+      await reading;
+      if (isSameSubject(state.getState().selection, selection) === false) {
+        return;
+      }
+      const files = shownFiles(state.getState());
+      // Guardando la storia di un file, il primo da aprire è quello.
+      const { path } = state.getState().criteria;
+      const openFile = files.find((file) => file.path === path) ?? files[0];
+      if (openFile !== undefined) {
+        state.setState({ openFile });
       }
     },
     closeFile: () => state.setState({ openFile: null }),
   };
+}
+
+function isSameSubject(one: Selection, other: Selection): boolean {
+  return one.kind === 'commit' && other.kind === 'commit'
+    ? one.id === other.id
+    : one.kind === other.kind;
 }
 
 /** File elencati nel pannello di dettaglio, dall'alto. */

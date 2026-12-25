@@ -1,5 +1,6 @@
 import { Choice } from '../components/Choice';
 import { Icon } from '../components/Icon';
+import { ShortenedName } from '../components/ShortenedName';
 import { useMessages } from '../i18n/language';
 import { useActions, useWorkspaceState } from '../workspace/context';
 
@@ -32,13 +33,23 @@ function Results() {
   const { search: messages } = useMessages();
   const actions = useActions();
   const matches = useWorkspaceState((state) => state.matches);
+  const path = useWorkspaceState((state) => state.query?.path ?? '');
   const isOnlyMatches = useWorkspaceState((state) => state.isOnlyMatches);
   const count = matches?.length ?? 0;
   return (
     <>
       <span role="status" className="min-w-36">
-        {matches !== null && messages.matches(count)}
+        {matches === null ? (
+          <span className="appear-late text-muted">{messages.searching}</span>
+        ) : (
+          messages.matches(count)
+        )}
       </span>
+      {path !== '' && (
+        <span className="mr-2 flex max-w-80 min-w-0 text-muted" title={path}>
+          <ShortenedName name={path} />
+        </span>
+      )}
       <span className="flex">
         <Step label={messages.previous} icon="up" isDisabled={count === 0} direction={-1} />
         <Step label={messages.next} icon="down" isDisabled={count === 0} direction={1} />

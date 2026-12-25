@@ -74,7 +74,7 @@ export function Graph(props: {
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter') {
-      actions.openFirstFile();
+      void actions.openFirstFile();
       return;
     }
     const page = Math.max(1, Math.floor((viewport.current?.clientHeight ?? 0) / ROW_HEIGHT) - 2);

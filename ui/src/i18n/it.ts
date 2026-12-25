@@ -76,6 +76,8 @@ export const it: Messages = {
     period: 'Periodo',
     anyPeriod: 'Da sempre',
     lastDays: (days) => (days === 365 ? 'Ultimo anno' : `Ultimi ${days} giorni`),
+    path: 'File o cartella',
+    searching: 'Ricerca in corso…',
     matches: (count) =>
       count === 0
         ? 'Nessun commit trovato'
@@ -137,6 +139,8 @@ export const it: Messages = {
   difference: {
     title: 'Differenze',
     back: 'Torna al grafo',
+    fileHistory: 'Storia del file',
+    fileHistoryHint: 'Mostra solo i commit che hanno cambiato questo file',
     display: 'Come mostrare le differenze',
     unified: 'Unificato',
     sideBySide: 'Affiancato',

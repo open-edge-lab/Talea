@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Repository } from '../generated/api';
 import { cleanStatus, commitId, startEngine, workTree } from '../test-engine';
+import { NO_CRITERIA } from './workspace-state';
 import { createWorkspaceStore } from './workspace-store';
 
 async function openWorkspace(repository: Repository = workTree('/work/talea')) {
@@ -27,7 +28,7 @@ describe('workspace', () => {
     workspace.engine.answer('repo.status', () => ({ ...cleanStatus, untracked: ['new.txt'] }));
     await workspace.refresh();
     expect(workspace.state.getState().selection).toEqual({ kind: 'changes' });
-    workspace.openFirstFile();
+    await workspace.openFirstFile();
     expect(workspace.state.getState().openFile).toMatchObject({ path: 'new.txt' });
   });
 
@@ -97,7 +98,7 @@ describe('workspace', () => {
   it('moves between the results of a search', async () => {
     const workspace = await openWorkspace();
     await workspace.refresh();
-    workspace.search({ text: 'commit', author: null, days: null });
+    workspace.search({ ...NO_CRITERIA, text: 'commit' });
     await vi.waitFor(() => expect(workspace.state.getState().matches).toEqual([0, 1]));
     workspace.history.need(0, 10);
     await workspace.goToMatch(1);
@@ -108,6 +109,22 @@ describe('workspace', () => {
     workspace.setOnlyMatches(true);
     workspace.clearSearch();
     expect(workspace.state.getState()).toMatchObject({ query: null, isOnlyMatches: false });
+  });
+
+  it('shows only the commits that changed a file and opens that file', async () => {
+    const workspace = await openWorkspace();
+    await workspace.refresh();
+    workspace.engine.answer('commit.files', () => [
+      { path: 'a.txt', change: { kind: 'modified' } },
+      { path: 'src/main.rs', change: { kind: 'modified' } },
+    ]);
+    workspace.showFileHistory('src/main.rs');
+    const { input } = workspace.engine.calls.findLast(({ name }) => name === 'history.rows') ?? {};
+    expect(input).toMatchObject({ view: { only: { path: 'src/main.rs', text: '' } } });
+
+    await workspace.goTo(commitId('b'));
+    await workspace.openFirstFile();
+    expect(workspace.state.getState().openFile).toMatchObject({ path: 'src/main.rs' });
   });
 
   it('reads only the commit it stops on while passing over many', async () => {

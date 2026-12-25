@@ -77,3 +77,15 @@ test('finds commits and shows only the results', async ({ openInterface }) => {
   await page.getByRole('button', { name: 'Azzera ricerca' }).click();
   await expect(commitRow(page, 'Commit 300')).toBeVisible();
 });
+
+test('shows the history of a single file', async ({ openInterface }) => {
+  const page = await openInterface(repository);
+  await openRepository(page, repository.path);
+  await commitRow(page, /Side work/).click();
+  await detailsOf(page).getByRole('button', { name: 'side.txt' }).click();
+  await page.getByRole('button', { name: 'Storia del file' }).click();
+
+  await expect(page.getByText('1 commit trovato')).toBeVisible();
+  await expect(historyOf(page).getByRole('option')).toHaveCount(1);
+  await expect(commitRow(page, /Side work/)).toHaveAttribute('aria-selected', 'true');
+});

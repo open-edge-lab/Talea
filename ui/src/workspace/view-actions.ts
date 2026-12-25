@@ -19,6 +19,8 @@ export interface ViewActions {
   readonly isolate: (branch: string | null) => void;
   readonly search: (criteria: SearchCriteria) => void;
   readonly clearSearch: () => void;
+  /** Mostra solo i commit che hanno cambiato un file. */
+  readonly showFileHistory: (path: string) => void;
   readonly setOnlyMatches: (isOnlyMatches: boolean) => void;
 }
 
@@ -62,15 +64,23 @@ export function createViewActions(parts: WorkspaceParts, placement: Placement): 
       state.setState({ criteria: NO_CRITERIA });
       applyCriteria();
     },
+    showFileHistory: (path) => {
+      clearTimeout(typing);
+      const criteria = { ...NO_CRITERIA, path };
+      state.setState({ criteria, isOnlyMatches: true, openFile: null });
+      applyCriteria();
+    },
     setOnlyMatches: (isOnlyMatches) => changeView({ isOnlyMatches }),
   };
 }
 
-function queryOf({ text, author, days }: SearchCriteria, now: number): HistoryQuery | null {
-  const words = text.trim();
-  if (words === '' && author === null && days === null) {
+function queryOf(criteria: SearchCriteria, now: number): HistoryQuery | null {
+  const { author, days } = criteria;
+  const text = criteria.text.trim();
+  const path = criteria.path.trim() === '' ? null : criteria.path.trim();
+  if (text === '' && author === null && days === null && path === null) {
     return null;
   }
   const since = days === null ? null : Math.floor(now) - days * DAY_SECONDS;
-  return { text: words, author, since };
+  return { text, author, since, path };
 }

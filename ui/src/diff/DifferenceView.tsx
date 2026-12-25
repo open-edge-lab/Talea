@@ -53,6 +53,15 @@ export function DifferenceView(props: { readonly file: ListedFile }) {
             value={layout}
             onChange={setLayout}
           />
+          <button
+            type="button"
+            className="tool"
+            title={messages.fileHistoryHint}
+            onClick={() => actions.showFileHistory(file.path)}
+          >
+            <Icon name="history" />
+            {messages.fileHistory}
+          </button>
           <button type="button" className="tool" onClick={actions.closeFile}>
             <Icon name="close" />
             {messages.back}

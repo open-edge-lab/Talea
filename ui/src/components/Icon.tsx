@@ -61,6 +61,12 @@ const SHAPES = {
       <path d="M6.2 3.2v9.6" />
     </>
   ),
+  history: (
+    <>
+      <circle cx="8" cy="8" r="5.6" />
+      <path d="M8 4.8V8l2.2 1.4" />
+    </>
+  ),
   refresh: <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.6v2.8h-2.8" />,
 } satisfies Readonly<Record<string, ReactNode>>;
 

@@ -25,6 +25,7 @@ export function createContentsReader({ transport, repository, state }: Workspace
     state.setState({ contents: { kind: 'ready', value: contents } });
   }
 
+  /** Termina quando il contenuto è noto; i conteggi delle righe seguono per conto loro. */
   return async function read(commit: CommitId): Promise<void> {
     const isCurrent = reads.start();
     const known = remembered.get(commit);
@@ -53,7 +54,7 @@ export function createContentsReader({ transport, repository, state }: Workspace
       }
       show(commit, contents.value);
     }
-    await readLineCounts(commit, isCurrent);
+    void readLineCounts(commit, isCurrent);
   };
 
   async function readContents(commit: CommitId): Promise<Loadable<CommitContents>> {
