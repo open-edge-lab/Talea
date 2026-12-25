@@ -41,12 +41,47 @@ export type ChangeKind =
   | { readonly from: string; readonly kind: 'renamed' }
   | { readonly from: string; readonly kind: 'copied' };
 
+export interface ChangedLines {
+  readonly added: number;
+  readonly removed: number;
+}
+
+export interface CommitDetails {
+  readonly author: Signature;
+  /**
+   * Testo dopo la prima riga. Spesso è vuoto.
+   */
+  readonly body: string;
+  /**
+   * Chi lo ha registrato: di solito l'autore, un altro dopo un rebase o un merge dal sito.
+   */
+  readonly committer: Signature;
+  readonly id: CommitId;
+  readonly parents: ReadonlyArray<CommitId>;
+  readonly subject: string;
+}
+
+export interface CommitFilesInput {
+  readonly commit: CommitId;
+  readonly repository: RepositoryId;
+}
+
 /**
  * Identificatore completo di un commit: 40 cifre esadecimali con SHA-1, 64 con SHA-256.
  *
  * In memoria è binario, perché di una storia lunga se ne tengono molti; fuori da qui è testo.
  */
 export type CommitId = string;
+
+export interface CommitLineCountsInput {
+  readonly commit: CommitId;
+  readonly repository: RepositoryId;
+}
+
+export interface CommitShowInput {
+  readonly commit: CommitId;
+  readonly repository: RepositoryId;
+}
 
 /**
  * Che cosa hanno fatto al file le due parti: "nostra" è quella corrente, "loro" quella in arrivo.
@@ -66,6 +101,63 @@ export type ConflictKind =
 export interface ConflictedFile {
   readonly conflict: ConflictKind;
   readonly path: string;
+}
+
+export interface DiffCommitInput {
+  readonly commit: CommitId;
+  /**
+   * Percorso relativo alla radice, come compare nell'elenco dei file.
+   */
+  readonly path: string;
+  /**
+   * Nome precedente, se il file è stato rinominato.
+   */
+  readonly previousPath?: string | null;
+  readonly repository: RepositoryId;
+}
+
+export interface DiffConflictedInput {
+  /**
+   * Percorso relativo alla radice, come compare nell'elenco dei file.
+   */
+  readonly path: string;
+  readonly repository: RepositoryId;
+}
+
+export interface DiffStagedInput {
+  /**
+   * Percorso relativo alla radice, come compare nell'elenco dei file.
+   */
+  readonly path: string;
+  /**
+   * Nome precedente, se il file è stato rinominato.
+   */
+  readonly previousPath?: string | null;
+  readonly repository: RepositoryId;
+}
+
+export interface DiffUnstagedInput {
+  /**
+   * Percorso relativo alla radice, come compare nell'elenco dei file.
+   */
+  readonly path: string;
+  readonly repository: RepositoryId;
+}
+
+export interface DiffUntrackedInput {
+  /**
+   * Percorso relativo alla radice, come compare nell'elenco dei file.
+   */
+  readonly path: string;
+  readonly repository: RepositoryId;
+}
+
+export interface DifferencePart {
+  readonly kind: PartKind;
+  /**
+   * Righe senza il carattere di fine riga. Con le righe di Windows resta il `\r` finale.
+   */
+  readonly lines: ReadonlyArray<string>;
 }
 
 /**
@@ -116,6 +208,12 @@ export interface FileChange {
    */
   readonly path: string;
 }
+
+export type FileDifference =
+  | { readonly kind: 'text'; readonly newEndsWithNewline: boolean; readonly oldEndsWithNewline: boolean; readonly parts: ReadonlyArray<DifferencePart> }
+  | { readonly kind: 'binary' }
+  | { readonly kind: 'too_large' }
+  | { readonly kind: 'same_content' };
 
 /**
  * Un git assente non impedisce a Talea di avviarsi: l'interfaccia spiega come rimediare.
@@ -265,6 +363,17 @@ export interface HistoryView {
 }
 
 /**
+ * Righe cambiate in un file.
+ */
+export interface LineCount {
+  /**
+   * Assente per i file binari, in cui non esistono righe.
+   */
+  readonly lines: ChangedLines | null;
+  readonly path: string;
+}
+
+/**
  * Cartella di lavoro dello stesso repository.
  */
 export interface LinkedWorkTree {
@@ -285,6 +394,11 @@ export interface LocalBranch {
    */
   readonly upstream: string | null;
 }
+
+export type PartKind =
+  | 'same'
+  | 'removed'
+  | 'added';
 
 /**
  * Tutto ciò che in un repository dà un nome a un commit.
@@ -363,6 +477,18 @@ export type RowKind =
   | 'stash';
 
 /**
+ * Chi e quando.
+ */
+export interface Signature {
+  /**
+   * Secondi dal 1970.
+   */
+  readonly at: number;
+  readonly email: string;
+  readonly name: string;
+}
+
+/**
  * Modifiche messe da parte.
  */
 export interface Stash {
@@ -412,6 +538,14 @@ export interface WorkTreeStatus {
 /** Input e output di ogni operazione, per nome. */
 export interface Operations {
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
+  readonly 'commit.files': { readonly input: CommitFilesInput; readonly output: ReadonlyArray<FileChange> };
+  readonly 'commit.line_counts': { readonly input: CommitLineCountsInput; readonly output: ReadonlyArray<LineCount> };
+  readonly 'commit.show': { readonly input: CommitShowInput; readonly output: CommitDetails };
+  readonly 'diff.commit': { readonly input: DiffCommitInput; readonly output: FileDifference };
+  readonly 'diff.conflicted': { readonly input: DiffConflictedInput; readonly output: FileDifference };
+  readonly 'diff.staged': { readonly input: DiffStagedInput; readonly output: FileDifference };
+  readonly 'diff.unstaged': { readonly input: DiffUnstagedInput; readonly output: FileDifference };
+  readonly 'diff.untracked': { readonly input: DiffUntrackedInput; readonly output: FileDifference };
   readonly 'history.authors': { readonly input: HistoryAuthorsInput; readonly output: ReadonlyArray<string> };
   readonly 'history.find': { readonly input: HistoryFindInput; readonly output: HistoryMatches };
   readonly 'history.locate': { readonly input: HistoryLocateInput; readonly output: HistoryPlace };
@@ -464,6 +598,22 @@ export function isChangeKind(value: unknown): value is ChangeKind {
     value.kind === 'copied'));
 }
 
+export function isChangedLines(value: unknown): value is ChangedLines {
+  return isRecord(value) &&
+    typeof value.added === 'number' &&
+    typeof value.removed === 'number';
+}
+
+export function isCommitDetails(value: unknown): value is CommitDetails {
+  return isRecord(value) &&
+    isSignature(value.author) &&
+    typeof value.body === 'string' &&
+    isSignature(value.committer) &&
+    isCommitId(value.id) &&
+    Array.isArray(value.parents) && value.parents.every((item: unknown) => isCommitId(item)) &&
+    typeof value.subject === 'string';
+}
+
 export function isCommitId(value: unknown): value is CommitId {
   return typeof value === 'string';
 }
@@ -482,6 +632,12 @@ export function isConflictedFile(value: unknown): value is ConflictedFile {
   return isRecord(value) &&
     isConflictKind(value.conflict) &&
     typeof value.path === 'string';
+}
+
+export function isDifferencePart(value: unknown): value is DifferencePart {
+  return isRecord(value) &&
+    isPartKind(value.kind) &&
+    Array.isArray(value.lines) && value.lines.every((item: unknown) => typeof item === 'string');
 }
 
 export function isEdge(value: unknown): value is Edge {
@@ -521,6 +677,20 @@ export function isFileChange(value: unknown): value is FileChange {
   return isRecord(value) &&
     isChangeKind(value.change) &&
     typeof value.path === 'string';
+}
+
+export function isFileDifference(value: unknown): value is FileDifference {
+  return ((isRecord(value) &&
+    value.kind === 'text' &&
+    typeof value.newEndsWithNewline === 'boolean' &&
+    typeof value.oldEndsWithNewline === 'boolean' &&
+    Array.isArray(value.parts) && value.parts.every((item: unknown) => isDifferencePart(item))) ||
+    (isRecord(value) &&
+    value.kind === 'binary') ||
+    (isRecord(value) &&
+    value.kind === 'too_large') ||
+    (isRecord(value) &&
+    value.kind === 'same_content'));
 }
 
 export function isGitInfo(value: unknown): value is GitInfo {
@@ -583,6 +753,13 @@ export function isHistoryRows(value: unknown): value is HistoryRows {
     Array.isArray(value.rows) && value.rows.every((item: unknown) => isHistoryRow(item));
 }
 
+export function isLineCount(value: unknown): value is LineCount {
+  return isRecord(value) &&
+    ((isChangedLines(value.lines)) ||
+    (value.lines === null)) &&
+    typeof value.path === 'string';
+}
+
 export function isLinkedWorkTree(value: unknown): value is LinkedWorkTree {
   return isRecord(value) &&
     ((typeof value.branch === 'string') ||
@@ -599,6 +776,12 @@ export function isLocalBranch(value: unknown): value is LocalBranch {
     typeof value.name === 'string' &&
     ((typeof value.upstream === 'string') ||
     (value.upstream === null));
+}
+
+export function isPartKind(value: unknown): value is PartKind {
+  return ((value === 'same') ||
+    (value === 'removed') ||
+    (value === 'added'));
 }
 
 export function isReferences(value: unknown): value is References {
@@ -650,6 +833,13 @@ export function isRowKind(value: unknown): value is RowKind {
     (value === 'stash'));
 }
 
+export function isSignature(value: unknown): value is Signature {
+  return isRecord(value) &&
+    typeof value.at === 'number' &&
+    typeof value.email === 'string' &&
+    typeof value.name === 'string';
+}
+
 export function isStash(value: unknown): value is Stash {
   return isRecord(value) &&
     isCommitId(value.base) &&
@@ -692,6 +882,14 @@ export const outputGuards: {
   readonly [N in keyof Operations]: (value: unknown) => value is Operations[N]['output'];
 } = {
   'app.info': isAppInfo,
+  'commit.files': (value): value is ReadonlyArray<FileChange> => Array.isArray(value) && value.every((item: unknown) => isFileChange(item)),
+  'commit.line_counts': (value): value is ReadonlyArray<LineCount> => Array.isArray(value) && value.every((item: unknown) => isLineCount(item)),
+  'commit.show': isCommitDetails,
+  'diff.commit': isFileDifference,
+  'diff.conflicted': isFileDifference,
+  'diff.staged': isFileDifference,
+  'diff.unstaged': isFileDifference,
+  'diff.untracked': isFileDifference,
   'history.authors': (value): value is ReadonlyArray<string> => Array.isArray(value) && value.every((item: unknown) => typeof item === 'string'),
   'history.find': isHistoryMatches,
   'history.locate': isHistoryPlace,

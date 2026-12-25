@@ -1,8 +1,10 @@
 //! Prove con il git installato su repository temporanei.
 
 // Anche le funzioni di appoggio fanno parte del test: se falliscono deve fallire.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::panic, clippy::unwrap_used)]
 
+mod commits;
+mod differences;
 mod discovery;
 mod history;
 mod inherited_environment;

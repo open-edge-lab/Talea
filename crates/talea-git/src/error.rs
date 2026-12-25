@@ -40,6 +40,8 @@ pub enum GitError {
     },
     #[error("{} does not exist", directory.display())]
     MissingDirectory { directory: PathBuf },
+    #[error("{} is not a file of the repository", file.display())]
+    MissingFile { file: PathBuf },
     #[error("no git repository in {}", directory.display())]
     NotARepository { directory: PathBuf },
     #[error("{} belongs to another user and git does not trust it", directory.display())]
@@ -69,7 +71,7 @@ impl GitError {
             Self::Communication(_) | Self::Failed { .. } => ErrorCode::GitCommandFailed,
             Self::TimedOut { .. } => ErrorCode::GitTimedOut,
             Self::OutputTooLarge { .. } | Self::InvalidOutput { .. } => ErrorCode::GitOutputInvalid,
-            Self::MissingDirectory { .. } => ErrorCode::PathNotFound,
+            Self::MissingDirectory { .. } | Self::MissingFile { .. } => ErrorCode::PathNotFound,
             Self::NotARepository { .. } => ErrorCode::RepositoryNotFound,
             Self::NotTrusted { .. } => ErrorCode::RepositoryNotTrusted,
             Self::WithoutWorkTree { .. } => ErrorCode::RepositoryWithoutWorkTree,

@@ -206,9 +206,43 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
+        self.read_content_up_to(READ_LIMITS.stdout_bytes, repository, command, arguments)
+            .await
+    }
+
+    /// Come [`Self::read_content`], ma rinuncia se l'output supera `largest_bytes`.
+    pub(crate) async fn read_content_up_to<I>(
+        &self,
+        largest_bytes: u64,
+        repository: &RepositoryLayout,
+        command: &'static str,
+        arguments: I,
+    ) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
         let overrides = disable_filters(self, repository).await?;
         let mut invocation = Invocation::inside(repository, command, arguments);
         invocation.variables.extend(override_variables(&overrides));
+        invocation.limits.stdout_bytes = largest_bytes;
+        self.read_all(invocation).await
+    }
+
+    /// Come [`Self::read`], ma rinuncia se l'output supera `largest_bytes`.
+    pub(crate) async fn read_up_to<I>(
+        &self,
+        largest_bytes: u64,
+        repository: &RepositoryLayout,
+        command: &'static str,
+        arguments: I,
+    ) -> Result<Vec<u8>, GitError>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        let mut invocation = Invocation::inside(repository, command, arguments);
+        invocation.limits.stdout_bytes = largest_bytes;
         self.read_all(invocation).await
     }
 

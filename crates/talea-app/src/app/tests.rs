@@ -41,6 +41,36 @@ async fn opened_repository_can_be_read_by_its_id() {
 }
 
 #[tokio::test]
+async fn commit_and_its_files_can_be_read() {
+    let test = TestRepository::with_commit();
+    test.write("README.md", "first\nsecond\n");
+    test.commit("Second commit");
+    test.write("README.md", "first\nsecond\nthird\n");
+    let app = app();
+    let repository = open(&app, test.work_tree()).await.unwrap()["id"].clone();
+    let commit = test.git(&["rev-parse", "HEAD"]);
+    let read = async |operation: &str, input: Value| {
+        let mut input = input;
+        input["repository"] = repository.clone();
+        app.call(operation, input).await.unwrap()
+    };
+
+    let details = read("commit.show", json!({ "commit": commit })).await;
+    assert_eq!(details["subject"], "Second commit");
+    let files = read("commit.files", json!({ "commit": commit })).await;
+    assert_eq!(files[0]["path"], "README.md");
+    let counts = read("commit.line_counts", json!({ "commit": commit })).await;
+    assert_eq!(counts[0]["lines"], json!({ "added": 1, "removed": 0 }));
+    let file = json!({ "commit": commit, "path": "README.md" });
+    let difference = read("diff.commit", file).await;
+    assert_eq!(difference["parts"][1]["lines"], json!(["second"]));
+    let difference = read("diff.unstaged", json!({ "path": "README.md" })).await;
+    assert_eq!(difference["parts"][1]["lines"], json!(["third"]));
+    let difference = read("diff.staged", json!({ "path": "README.md" })).await;
+    assert_eq!(difference["kind"], "same_content");
+}
+
+#[tokio::test]
 async fn bare_repository_opens_but_has_no_status() {
     let test = TestRepository::with_commit();
     let bare = test.parent().join("copy.git");

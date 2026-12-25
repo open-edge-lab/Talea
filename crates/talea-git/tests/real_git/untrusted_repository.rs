@@ -5,8 +5,12 @@ use std::fs::File;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use talea_core::CommitId;
-use talea_git::{discover_repository, read_history, read_references};
+use talea_core::{CommitId, FileDifference};
+use talea_git::{
+    ComparedFile, discover_repository, read_commit, read_commit_difference, read_commit_files,
+    read_commit_line_counts, read_history, read_references, read_staged_difference,
+    read_unstaged_difference,
+};
 use talea_testkit::TestRepository;
 
 use super::{installed_git, status_of, write_hook};
@@ -232,6 +236,49 @@ async fn assert_download_is_harmless(trap: &Trap, remote: &[(&str, &str)]) {
     );
 
     trap.test.git_expecting_failure(&["status", "--porcelain"]);
+    assert!(trap.marker.exists(), "the trap itself does not work");
+}
+
+/// Un tipo di file può avere un programma per convertirlo in testo e uno per confrontarlo.
+#[tokio::test]
+async fn difference_programs_are_not_started() {
+    let trap = Trap::new();
+    trap.test.write(".gitattributes", "*.md diff=evil\n");
+    trap.test.commit("Attributes");
+    trap.test.write("README.md", "second\n");
+    trap.test.commit("Change");
+    trap.test.write("README.md", "staged\n");
+    trap.test.git(&["add", "README.md"]);
+    trap.test.write("README.md", "unstaged\n");
+    let program = trap.command("cat");
+    for setting in ["diff.evil.textconv", "diff.evil.command", "diff.external"] {
+        trap.test.git(&["config", setting, &program]);
+    }
+
+    let git = installed_git().await;
+    let repository = discover_repository(&git, trap.test.work_tree())
+        .await
+        .unwrap();
+    let head = CommitId::parse(&trap.test.git(&["rev-parse", "HEAD"])).unwrap();
+    let file = ComparedFile {
+        path: "README.md",
+        previous_path: None,
+    };
+    read_commit(&git, &repository, head).await.unwrap();
+    read_commit_files(&git, &repository, head).await.unwrap();
+    read_commit_line_counts(&git, &repository, head)
+        .await
+        .unwrap();
+    for difference in [
+        read_commit_difference(&git, &repository, head, file).await,
+        read_staged_difference(&git, &repository, file).await,
+        read_unstaged_difference(&git, &repository, file.path).await,
+    ] {
+        assert!(matches!(difference, Ok(FileDifference::Text { .. })));
+    }
+    assert!(!trap.marker.exists(), "reading started a program");
+
+    trap.test.git(&["log", "-1", "--patch"]);
     assert!(trap.marker.exists(), "the trap itself does not work");
 }
 
