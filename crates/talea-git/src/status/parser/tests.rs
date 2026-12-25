@@ -29,7 +29,7 @@ fn branch_with_upstream_and_stash_is_read_from_headers() {
     .unwrap();
 
     assert!(
-        matches!(&status.head, Head::Branch { name, commit } if name == "main" && commit.as_str() == COMMIT)
+        matches!(&status.head, Head::Branch { name, commit } if name == "main" && commit.to_string() == COMMIT)
     );
     assert_eq!(
         status.upstream,

@@ -28,6 +28,8 @@ export type ChangeKind =
 
 /**
  * Identificatore completo di un commit: 40 cifre esadecimali con SHA-1, 64 con SHA-256.
+ *
+ * In memoria è binario, perché di una storia lunga se ne tengono molti; fuori da qui è testo.
  */
 export type CommitId = string;
 

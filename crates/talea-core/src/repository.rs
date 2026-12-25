@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::commit_id::CommitId;
+
 /// Identificatore di un repository aperto. Per le interfacce è un valore opaco.
 ///
 /// Deriva dal percorso, quindi resta uguale dopo un riavvio del servizio.
@@ -92,25 +94,6 @@ impl RepositoryLayout {
     }
 }
 
-/// Identificatore completo di un commit: 40 cifre esadecimali con SHA-1, 64 con SHA-256.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, JsonSchema)]
-pub struct CommitId(String);
-
-impl CommitId {
-    /// Accetta solo un identificatore completo e scritto come lo scrive git.
-    pub fn parse(value: &str) -> Option<Self> {
-        let has_valid_length = matches!(value.len(), 40 | 64);
-        let is_lowercase_hex = value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-        (has_valid_length && is_lowercase_hex).then(|| Self(value.to_owned()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
 /// Punto in cui si trova la cartella di lavoro.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -127,7 +110,7 @@ pub enum Head {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{CommitId, Repository, RepositoryLayout};
+    use super::{Repository, RepositoryLayout};
 
     fn work_tree(root: &str) -> RepositoryLayout {
         RepositoryLayout::WorkTree {
@@ -168,23 +151,5 @@ mod tests {
             }),
             None
         );
-    }
-
-    #[test]
-    fn commit_id_accepts_only_full_lowercase_hashes() {
-        assert!(CommitId::parse(&"a1".repeat(20)).is_some());
-        assert!(CommitId::parse(&"0f".repeat(32)).is_some());
-        for invalid in [
-            "",
-            "abc123",
-            &"A1".repeat(20),
-            &"g1".repeat(20),
-            "(initial)",
-        ] {
-            assert!(
-                CommitId::parse(invalid).is_none(),
-                "{invalid} must be rejected"
-            );
-        }
     }
 }

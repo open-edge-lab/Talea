@@ -93,7 +93,7 @@ async fn detached_head_and_stash_are_reported() {
 
     let status = status_of(test.work_tree()).await.unwrap();
 
-    assert!(matches!(&status.head, Head::Detached { commit: found } if found.as_str() == commit));
+    assert!(matches!(&status.head, Head::Detached { commit: found } if found.to_string() == commit));
     assert_eq!(status.stash_count, 1);
 }
 
