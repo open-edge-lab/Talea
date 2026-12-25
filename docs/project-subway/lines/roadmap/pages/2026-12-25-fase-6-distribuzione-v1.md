@@ -23,6 +23,7 @@ Trasforma il progetto in un prodotto installabile da altri.
 ## Acceptance criteria
 
 - [ ] Installazione pulita su Windows, macOS e Linux
+- [ ] Le licenze di terzi accompagnano l'app: lo richiedono il carattere (OFL) e le librerie
 
 ## Notes / open questions
 
