@@ -16,7 +16,7 @@ const TAG: &str = "refs/tags/";
 const STASH: &str = "refs/stash";
 
 const LIST: &str = "for-each-ref";
-const LIST_FORMAT: &str = "--format=%(refname)%00%(objecttype)%00%(objectname)%00%(*objecttype)%00%(*objectname)%00%(upstream)%00%(symref)";
+const LIST_FORMAT: &str = "--format=%(refname)%00%(objecttype)%00%(objectname)%00%(*objecttype)%00%(*objectname)%00%(upstream)%00%(symref)%00%(HEAD)";
 
 pub async fn read_references(
     git: &Git,
@@ -27,75 +27,96 @@ pub async fn read_references(
         LIST,
         [LIST_FORMAT, LOCAL, REMOTE, TAG, STASH].map(|argument| argument.trim_end_matches('/')),
     );
-    let (list, head, work_trees) = tokio::try_join!(
-        list,
-        read_head_name(git, repository),
-        read_work_trees(git, repository),
-    )?;
-    let mut references = References {
-        head: Head::Unborn {
-            name: String::new(),
-        },
-        branches: Vec::new(),
-        remote_branches: Vec::new(),
-        tags: Vec::new(),
-        stashes: Vec::new(),
-        work_trees,
-    };
+    let (list, work_trees) = tokio::try_join!(list, read_work_trees(git, repository))?;
+    let mut references = Listed::default();
     let mut has_stash = false;
     for line in String::from_utf8_lossy(&list).lines() {
         has_stash |= line.starts_with(STASH);
-        add_reference(&mut references, line)?;
+        references.add(line)?;
     }
-    if has_stash {
-        references.stashes = read_stashes(git, repository).await?;
-    }
-    references.head = match head {
-        Some(name) => locate_head(name, &references.branches),
-        None => Head::Detached {
-            commit: read_detached_commit(git, repository).await?,
-        },
+    let stashes = if has_stash {
+        read_stashes(git, repository).await?
+    } else {
+        Vec::new()
     };
-    Ok(references)
+    let head = match references.head {
+        Some(head) => head,
+        // Nessun branch dell'elenco è quello corrente: o deve ancora nascere, o non c'è.
+        None => read_unlisted_head(git, repository).await?,
+    };
+    Ok(References {
+        head,
+        branches: references.branches,
+        remote_branches: references.remote_branches,
+        tags: references.tags,
+        stashes,
+        work_trees,
+    })
 }
 
-/// Aggiunge un riferimento all'elenco a cui appartiene. Quelli che non portano a un commit, come il
-/// tag di un file, non hanno posto nella storia.
-fn add_reference(references: &mut References, line: &str) -> Result<(), GitError> {
-    let fields: Vec<_> = line.split('\0').collect();
-    let [name, kind, object, peeled_kind, peeled, upstream, symbolic] = fields.as_slice() else {
-        return Err(unexpected(LIST, line));
-    };
-    let commit = match (*kind, *peeled_kind) {
-        ("commit", _) => object,
-        ("tag", "commit") => peeled,
-        _ => return Ok(()),
-    };
-    let commit = parse_commit(LIST, commit)?;
-    if let Some(name) = name.strip_prefix(LOCAL) {
-        references.branches.push(LocalBranch {
-            name: name.to_owned(),
-            commit,
-            upstream: short_name(upstream),
-        });
-    } else if let Some(name) = name.strip_prefix(TAG) {
-        references.tags.push(Tag {
-            name: name.to_owned(),
-            commit,
-        });
-    } else if let Some((remote, name)) = name
-        .strip_prefix(REMOTE)
-        .and_then(|name| name.split_once('/'))
-        // `origin/HEAD` è solo un altro nome del branch principale.
-        .filter(|_| symbolic.is_empty())
-    {
-        references.remote_branches.push(RemoteBranch {
-            remote: remote.to_owned(),
-            name: name.to_owned(),
-            commit,
-        });
+/// Riferimenti ricavati dall'elenco di git.
+#[derive(Debug, Default)]
+struct Listed {
+    /// Manca se il branch corrente non è fra quelli elencati.
+    head: Option<Head>,
+    branches: Vec<LocalBranch>,
+    remote_branches: Vec<RemoteBranch>,
+    tags: Vec<Tag>,
+}
+
+impl Listed {
+    /// Aggiunge un riferimento all'elenco a cui appartiene. Quelli che non portano a un commit, come il
+    /// tag di un file, non hanno posto nella storia.
+    fn add(&mut self, line: &str) -> Result<(), GitError> {
+        let fields: Vec<_> = line.split('\0').collect();
+        let [
+            name,
+            kind,
+            object,
+            peeled_kind,
+            peeled,
+            upstream,
+            symbolic,
+            current,
+        ] = fields.as_slice()
+        else {
+            return Err(unexpected(LIST, line));
+        };
+        let commit = match (*kind, *peeled_kind) {
+            ("commit", _) => object,
+            ("tag", "commit") => peeled,
+            _ => return Ok(()),
+        };
+        let commit = parse_commit(LIST, commit)?;
+        if let Some(name) = name.strip_prefix(LOCAL) {
+            if *current == "*" {
+                let name = name.to_owned();
+                self.head = Some(Head::Branch { name, commit });
+            }
+            self.branches.push(LocalBranch {
+                name: name.to_owned(),
+                commit,
+                upstream: short_name(upstream),
+            });
+        } else if let Some(name) = name.strip_prefix(TAG) {
+            self.tags.push(Tag {
+                name: name.to_owned(),
+                commit,
+            });
+        } else if let Some((remote, name)) = name
+            .strip_prefix(REMOTE)
+            .and_then(|name| name.split_once('/'))
+            // `origin/HEAD` è solo un altro nome del branch principale.
+            .filter(|_| symbolic.is_empty())
+        {
+            self.remote_branches.push(RemoteBranch {
+                remote: remote.to_owned(),
+                name: name.to_owned(),
+                commit,
+            });
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 /// `refs/remotes/origin/main` diventa `origin/main`, `refs/heads/main` diventa `main`.
@@ -106,33 +127,23 @@ fn short_name(reference: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn locate_head(name: String, branches: &[LocalBranch]) -> Head {
-    match branches.iter().find(|branch| branch.name == name) {
-        Some(branch) => Head::Branch {
-            name,
-            commit: branch.commit,
-        },
-        None => Head::Unborn { name },
-    }
-}
-
-/// Branch corrente, o niente se la cartella di lavoro è su un commit senza branch.
-async fn read_head_name(
-    git: &Git,
-    repository: &RepositoryLayout,
-) -> Result<Option<String>, GitError> {
-    match git
+/// Dove si trova la cartella di lavoro quando non è su un branch che ha già dei commit.
+async fn read_unlisted_head(git: &Git, repository: &RepositoryLayout) -> Result<Head, GitError> {
+    let name = git
         .read(repository, "symbolic-ref", ["--quiet", "HEAD"])
-        .await
-    {
+        .await;
+    match name {
         Ok(output) => {
             let name = String::from_utf8_lossy(&output).trim_end().to_owned();
-            Ok(Some(short_name(&name).unwrap_or(name)))
+            let name = short_name(&name).unwrap_or(name);
+            Ok(Head::Unborn { name })
         }
         // Con `--quiet` è la risposta prevista quando HEAD non è un branch.
         Err(GitError::Failed {
             exit_code: Some(1), ..
-        }) => Ok(None),
+        }) => Ok(Head::Detached {
+            commit: read_detached_commit(git, repository).await?,
+        }),
         Err(error) => Err(error),
     }
 }
