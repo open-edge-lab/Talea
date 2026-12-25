@@ -85,6 +85,14 @@ impl RepositoryLayout {
         }
     }
 
+    /// Cartella con i file di lavoro. Un repository `bare` non ne ha.
+    pub fn work_tree(&self) -> Option<&Path> {
+        match self {
+            Self::Bare { .. } => None,
+            Self::WorkTree { work_tree, .. } => Some(work_tree),
+        }
+    }
+
     /// Cartella condivisa: due cartelle di lavoro collegate hanno lo stesso valore.
     pub fn common_dir(&self) -> &Path {
         match self {

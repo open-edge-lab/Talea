@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
-use talea_core::{AppError, ErrorCode, OperationError, RequestId, Risk};
+use talea_core::{AppError, ErrorCode, OperationError, RepositoryId, RequestId, Risk};
 use talea_git::SearchEnvironment;
 use tokio::task::{JoinError, JoinHandle};
 use tokio_util::task::AbortOnDropHandle;
@@ -17,6 +17,7 @@ use crate::folder_access::FolderAccess;
 use crate::operation::{Operation, OperationVisitor};
 use crate::operations;
 use crate::state::AppState;
+use crate::watch::RepositoryWatch;
 
 /// Punto di ingresso di tutte le interfacce.
 #[derive(Debug)]
@@ -58,6 +59,19 @@ impl App {
             Err(error) => tracing::warn!(elapsed_ms, %error, "operation failed"),
         });
         result.map_err(|error| error.for_request(request_id))
+    }
+
+    /// Comincia a osservare un repository aperto.
+    pub async fn watch(&self, id: &RepositoryId) -> Result<RepositoryWatch, AppError> {
+        let watch = async {
+            let repository = self.state.repository(id).await?;
+            repository.watch().watch(repository.layout()).await
+        };
+        watch.await.map_err(|error| {
+            let error = error.for_request(self.next_request_id());
+            tracing::warn!(request_id = %error.request_id, ?error, "repository not watched");
+            error
+        })
     }
 
     /// Identificatore per una richiesta che un'interfaccia rifiuta prima di eseguirla.

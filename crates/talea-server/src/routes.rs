@@ -1,5 +1,7 @@
 //! Indirizzi del servizio.
 
+mod watch;
+
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
@@ -44,6 +46,10 @@ impl ServiceState {
         &self.0.app
     }
 
+    fn sessions(&self) -> &Sessions {
+        &self.0.sessions
+    }
+
     fn refuse(&self, code: ErrorCode, detail: impl Into<String>) -> ErrorResponse {
         OperationError::new(code, detail)
             .for_request(self.app().next_request_id())
@@ -56,6 +62,7 @@ pub fn router(state: ServiceState) -> Router {
     // L'unica eccezione è dichiarata qui: la richiesta con cui l'accesso si ottiene.
     let signed_in = Router::new()
         .route("/api/operations/{name}", post(call_operation))
+        .route("/api/watch", post(watch::watch_repository))
         .route("/api/{*unknown}", any(unknown_address))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -132,19 +139,20 @@ async fn unknown_address(State(state): State<ServiceState>) -> ErrorResponse {
 
 async fn require_session(
     State(state): State<ServiceState>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Result<Response, ErrorResponse> {
-    let is_signed_in = bearer_token(request.headers())
-        .is_some_and(|token| state.0.sessions.accept(token, Instant::now()));
-    if is_signed_in {
-        Ok(next.run(request).await)
-    } else {
-        Err(state.refuse(
+    let session = bearer_token(request.headers())
+        .and_then(|token| state.sessions().accept(token, Instant::now()));
+    let Some(session) = session else {
+        return Err(state.refuse(
             ErrorCode::SessionRequired,
             "a valid session token is required",
-        ))
-    }
+        ));
+    };
+    // Chi risponde a lungo deve poter controllare che l'accesso valga ancora.
+    request.extensions_mut().insert(session);
+    Ok(next.run(request).await)
 }
 
 fn bearer_token(headers: &HeaderMap) -> Option<&str> {

@@ -202,6 +202,7 @@ export type ErrorCode =
   | 'repository_not_trusted'
   | 'repository_outside_allowed_roots'
   | 'repository_without_work_tree'
+  | 'repository_not_watchable'
   | 'operation_unknown'
   | 'operation_input_invalid'
   | 'session_required'
@@ -473,6 +474,20 @@ export interface Repository {
 }
 
 /**
+ * Ciò che può essere cambiato dall'ultimo avviso.
+ */
+export interface RepositoryChange {
+  /**
+   * File di lavoro o area di stage.
+   */
+  readonly files: boolean;
+  /**
+   * Branch, tag, stash, worktree o commit corrente.
+   */
+  readonly references: boolean;
+}
+
+/**
  * Identificatore di un repository aperto. Per le interfacce è un valore opaco.
  *
  * Deriva dal percorso, quindi resta uguale dopo un riavvio del servizio.
@@ -692,6 +707,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'repository_not_trusted') ||
     (value === 'repository_outside_allowed_roots') ||
     (value === 'repository_without_work_tree') ||
+    (value === 'repository_not_watchable') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||
     (value === 'session_required') ||
@@ -833,6 +849,12 @@ export function isRepository(value: unknown): value is Repository {
     isRepositoryId(value.id) &&
     isRepositoryLayout(value.layout) &&
     typeof value.name === 'string';
+}
+
+export function isRepositoryChange(value: unknown): value is RepositoryChange {
+  return isRecord(value) &&
+    typeof value.files === 'boolean' &&
+    typeof value.references === 'boolean';
 }
 
 export function isRepositoryId(value: unknown): value is RepositoryId {

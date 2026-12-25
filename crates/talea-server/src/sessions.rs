@@ -25,14 +25,21 @@ impl Sessions {
     }
 
     /// Riconosce un token e ne prolunga la validità.
-    pub fn accept(&self, token: &str, now: Instant) -> bool {
-        match self.lock().get_mut(&Fingerprint::of(token)) {
-            Some(last_use) if is_active(*last_use, now) => {
-                *last_use = now;
-                true
-            }
-            _ => false,
+    pub fn accept(&self, token: &str, now: Instant) -> Option<Fingerprint> {
+        let session = Fingerprint::of(token);
+        let mut sessions = self.lock();
+        let last_use = sessions.get_mut(&session)?;
+        if !is_active(*last_use, now) {
+            return None;
         }
+        *last_use = now;
+        Some(session)
+    }
+
+    /// Dice se una sessione vale ancora, senza prolungarla.
+    pub fn is_active(&self, session: &Fingerprint, now: Instant) -> bool {
+        let last_use = self.lock().get(session).copied();
+        last_use.is_some_and(|last_use| is_active(last_use, now))
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<Fingerprint, Instant>> {
@@ -57,9 +64,9 @@ mod tests {
         let now = Instant::now();
         let token = sessions.start(now).unwrap();
 
-        assert!(sessions.accept(token.reveal(), now));
-        assert!(!sessions.accept("invented", now));
-        assert!(!sessions.accept("", now));
+        assert!(sessions.accept(token.reveal(), now).is_some());
+        assert!(sessions.accept("invented", now).is_none());
+        assert!(sessions.accept("", now).is_none());
     }
 
     #[test]
@@ -67,10 +74,22 @@ mod tests {
         let sessions = Sessions::default();
         let start = Instant::now();
         let token = sessions.start(start).unwrap();
-        let almost = start + IDLE_LIMIT / 2;
+        let accept = |now| sessions.accept(token.reveal(), now);
 
-        assert!(sessions.accept(token.reveal(), almost));
-        assert!(sessions.accept(token.reveal(), start + IDLE_LIMIT));
-        assert!(!sessions.accept(token.reveal(), start + IDLE_LIMIT * 2));
+        assert!(accept(start + IDLE_LIMIT / 2).is_some());
+        assert!(accept(start + IDLE_LIMIT).is_some());
+        assert!(accept(start + IDLE_LIMIT * 2).is_none());
+    }
+
+    /// Una scheda in ascolto non deve tenere valido l'accesso per sempre.
+    #[test]
+    fn checking_a_session_does_not_extend_it() {
+        let sessions = Sessions::default();
+        let start = Instant::now();
+        let token = sessions.start(start).unwrap();
+        let session = sessions.accept(token.reveal(), start).unwrap();
+
+        assert!(sessions.is_active(&session, start + IDLE_LIMIT / 2));
+        assert!(!sessions.is_active(&session, start + IDLE_LIMIT));
     }
 }

@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Everything the interface may ask for: Talea operations and the folder picker",
+  "description": "Everything the interface may ask for: Talea operations, changes of the repository on screen and the folder picker",
   "windows": ["main"],
-  "permissions": ["allow-call-operation", "dialog:allow-open"]
+  "permissions": [
+    "allow-call-operation",
+    "allow-watch-repository",
+    "allow-unwatch-repository",
+    "dialog:allow-open"
+  ]
 }

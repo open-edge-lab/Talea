@@ -14,6 +14,7 @@ talea-core.workspace = true
 talea-git.workspace = true
 directories.workspace = true
 dunce.workspace = true
+notify.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

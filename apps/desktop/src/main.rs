@@ -3,6 +3,8 @@
 // In versione definitiva Windows non deve aprire anche una console.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod watching;
+
 use std::error::Error;
 
 use serde_json::Value;
@@ -25,12 +27,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             SearchEnvironment::from_process(),
             FolderAccess::Everywhere,
         ))
-        .invoke_handler(tauri::generate_handler![call_operation])
+        .manage(watching::CurrentWatch::default())
+        .invoke_handler(tauri::generate_handler![
+            call_operation,
+            watching::watch_repository,
+            watching::unwatch_repository
+        ])
         .run(tauri::generate_context!())?;
     Ok(())
 }
 
-/// Unico punto di passaggio fra interfaccia e motore.
+/// Unico punto di passaggio per le operazioni del motore.
 #[tauri::command]
 async fn call_operation(
     app: State<'_, App>,

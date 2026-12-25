@@ -178,6 +178,8 @@ export const en: Messages = {
     repository_outside_allowed_roots:
       'The folder is outside the allowed ones. Restart talea serve and add it with --root.',
     repository_without_work_tree: 'This repository has no working folder.',
+    repository_not_watchable:
+      'Changes in this folder cannot be noticed automatically: use Refresh.',
     operation_unknown: 'This feature is not available in the current version.',
     operation_input_invalid: 'The request is not valid.',
     session_required: 'Your session has expired.',

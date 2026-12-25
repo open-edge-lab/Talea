@@ -179,6 +179,8 @@ export const it: Messages = {
     repository_outside_allowed_roots:
       'La cartella è fuori da quelle permesse. Riavvia talea serve indicandola con --root.',
     repository_without_work_tree: 'Questo repository non ha una cartella di lavoro.',
+    repository_not_watchable:
+      'Non è possibile accorgersi da soli delle novità in questa cartella: usa Aggiorna.',
     operation_unknown: 'Questa funzione non è disponibile nella versione in uso.',
     operation_input_invalid: 'La richiesta non è valida.',
     session_required: 'L’accesso è scaduto.',

@@ -22,6 +22,7 @@ pub enum ErrorCode {
     RepositoryNotTrusted,
     RepositoryOutsideAllowedRoots,
     RepositoryWithoutWorkTree,
+    RepositoryNotWatchable,
     OperationUnknown,
     OperationInputInvalid,
     SessionRequired,

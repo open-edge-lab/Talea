@@ -8,12 +8,14 @@ use talea_core::{ErrorCode, OperationError, Repository, RepositoryId, Repository
 
 use crate::history::History;
 use crate::repo_queue::RepositoryQueue;
+use crate::watch::WatchSlot;
 
 #[derive(Debug)]
 pub struct OpenRepository {
     repository: Repository,
     queue: RepositoryQueue,
     history: Arc<History>,
+    watch: WatchSlot,
 }
 
 impl OpenRepository {
@@ -27,6 +29,10 @@ impl OpenRepository {
 
     pub fn history(&self) -> &Arc<History> {
         &self.history
+    }
+
+    pub fn watch(&self) -> &WatchSlot {
+        &self.watch
     }
 }
 
@@ -58,6 +64,7 @@ impl OpenRepositories {
             repository,
             queue,
             history: Arc::default(),
+            watch: WatchSlot::default(),
         };
         inner.by_id.insert(id, Arc::new(opened));
     }

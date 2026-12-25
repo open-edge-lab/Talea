@@ -1,8 +1,10 @@
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode, header};
+use axum::response::Response;
+use futures_util::StreamExt;
 use serde_json::{Value, json};
 use talea_app::{App, FolderAccess};
 use talea_git::SearchEnvironment;
@@ -47,6 +49,10 @@ impl TestService {
     }
 
     async fn post(&self, path: &str, token: Option<&str>, body: Value) -> (StatusCode, Value) {
+        self.send(Self::request(path, token, &body)).await
+    }
+
+    fn request(path: &str, token: Option<&str>, body: &Value) -> Request<Body> {
         let mut request = Request::builder()
             .method(Method::POST)
             .uri(path)
@@ -55,12 +61,15 @@ impl TestService {
         if let Some(token) = token {
             request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
-        self.send(request.body(Body::from(body.to_string())).unwrap())
-            .await
+        request.body(Body::from(body.to_string())).unwrap()
+    }
+
+    async fn answer(&self, request: Request<Body>) -> Response {
+        self.router.clone().oneshot(request).await.unwrap()
     }
 
     async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
-        let response = self.router.clone().oneshot(request).await.unwrap();
+        let response = self.answer(request).await;
         let status = response.status();
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
@@ -91,6 +100,7 @@ async fn nothing_under_api_answers_without_a_session() {
     for path in [
         "/api/operations/app.info",
         "/api/operations/unknown",
+        "/api/watch",
         "/api/anything/else",
     ] {
         for token in [None, Some("invented"), Some("")] {
@@ -99,6 +109,33 @@ async fn nothing_under_api_answers_without_a_session() {
             assert_eq!(error["code"], "session_required");
         }
     }
+}
+
+#[tokio::test]
+async fn changes_of_a_repository_are_streamed_to_the_browser() {
+    let service = TestService::new();
+    let token = service.sign_in().await;
+    let test = TestRepository::with_commit();
+    let watch = |repository: &Value| {
+        let body = json!({ "repository": repository });
+        service.answer(TestService::request("/api/watch", Some(&token), &body))
+    };
+    let closed = watch(&json!("/not/open")).await;
+    assert_eq!(closed.status(), StatusCode::NOT_FOUND);
+
+    let path = json!({ "path": test.work_tree() });
+    let open = service.post("/api/operations/repo.open", Some(&token), path);
+    let (_, repository) = open.await;
+    let response = watch(&repository["id"]).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    test.write("new.txt", "content");
+
+    let mut lines = response.into_body().into_data_stream();
+    let line = tokio::time::timeout(Duration::from_secs(10), lines.next()).await;
+    let line = line.expect("a change should be reported").unwrap().unwrap();
+    assert_eq!(line.last(), Some(&b'\n'));
+    let change: Value = serde_json::from_slice(&line).unwrap();
+    assert_eq!(change, json!({ "references": false, "files": true }));
 }
 
 #[tokio::test]

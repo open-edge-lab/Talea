@@ -130,11 +130,11 @@ pub async fn read_untracked_file(
     repository: &RepositoryLayout,
     path: &str,
 ) -> Result<FileDifference, GitError> {
-    let RepositoryLayout::WorkTree { work_tree, .. } = repository else {
-        return Err(GitError::WithoutWorkTree {
+    let work_tree = repository
+        .work_tree()
+        .ok_or_else(|| GitError::WithoutWorkTree {
             directory: repository.root().to_owned(),
-        });
-    };
+        })?;
     let relative = Path::new(path);
     let stays_inside = relative
         .components()

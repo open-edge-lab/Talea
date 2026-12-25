@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use schemars::generate::{SchemaGenerator, SchemaSettings};
 use schemars::{JsonSchema, Schema};
 use serde_json::Value;
-use talea_app::{Operation, OperationVisitor, operations};
+use talea_app::{Operation, OperationVisitor, RepositoryChange, operations};
 use talea_core::AppError;
 
 pub use shape::GenerationError;
@@ -60,7 +60,9 @@ pub fn generate() -> Result<String, GenerationError> {
             .into_generator(),
         operations: Vec::new(),
     };
+    // Arrivano all'interfaccia senza essere la risposta di un'operazione.
     schemas.received.subschema_for::<AppError>();
+    schemas.received.subschema_for::<RepositoryChange>();
     operations::visit_all(&mut schemas);
 
     let received = read_definitions(&mut schemas.received)?;
