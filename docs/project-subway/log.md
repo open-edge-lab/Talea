@@ -35,3 +35,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-25] roadmap/ingest | Fase 5 — MCP
 ## [2026-12-25] roadmap/ingest | Fase 6 — Distribuzione v1
 ## [2026-12-25] decisions/ingest | 0008 — Leggere un repository non avvia mai i suoi programmi
+## [2026-12-25] features/ingest | Stato di un repository su desktop e browser
+## [2026-12-25] decisions/update | 0008 — Leggere un repository non avvia mai i suoi programmi
+## [2026-12-25] roadmap/update | Fase 0 — Fondamenta

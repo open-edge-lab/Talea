@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [architettura, permessi, atomicita]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-0-fondamenta, roadmap/2026-12-25-fase-5-mcp] }
+links: { related: [roadmap/2026-12-25-fase-0-fondamenta, roadmap/2026-12-25-fase-5-mcp], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
 ---
 
 # 0003 — Ogni funzione è un'operazione con un livello di rischio

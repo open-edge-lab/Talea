@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, autenticazione]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-0-fondamenta, decisions/0004-servizio-solo-locale-in-https] }
+links: { related: [roadmap/2026-12-25-fase-0-fondamenta, decisions/0004-servizio-solo-locale-in-https], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
 ---
 
 # 0005 — Accesso con link monouso, senza cookie

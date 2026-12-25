@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [architettura, rust, tauri]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-0-fondamenta, roadmap/2026-12-25-dopo-la-v1] }
+links: { related: [roadmap/2026-12-25-fase-0-fondamenta, roadmap/2026-12-25-dopo-la-v1], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
 ---
 
 # 0001 — Un solo motore in Rust con più interfacce

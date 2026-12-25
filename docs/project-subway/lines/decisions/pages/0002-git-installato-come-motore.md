@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [git, prestazioni, windows]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-0-fondamenta, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0008-lettura-sicura-dei-repository-non-fidati] }
+links: { related: [roadmap/2026-12-25-fase-0-fondamenta, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0008-lettura-sicura-dei-repository-non-fidati], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
 ---
 
 # 0002 — Il `git` installato come motore

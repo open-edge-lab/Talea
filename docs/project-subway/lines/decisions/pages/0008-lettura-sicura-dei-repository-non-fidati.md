@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, git]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-1-lettura, decisions/0002-git-installato-come-motore] }
+links: { related: [roadmap/2026-12-25-fase-1-lettura, decisions/0002-git-installato-come-motore], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
 ---
 
 # 0008 — Leggere un repository non avvia mai i suoi programmi
