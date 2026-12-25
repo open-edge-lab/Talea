@@ -1,1 +1,18 @@
+//! Le operazioni di Talea e tutto ciò che serve a eseguirle, qualunque sia l'interfaccia.
 
+mod app;
+mod folder_access;
+mod folders;
+mod logging;
+mod open_repositories;
+mod operation;
+pub mod operations;
+mod repo_queue;
+mod state;
+
+pub use app::App;
+pub use folder_access::FolderAccess;
+pub use folders::{AppFolders, FoldersError};
+pub use logging::{LogGuard, LoggingError, start_logging};
+pub use operation::{Operation, OperationVisitor};
+pub use state::AppState;

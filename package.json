@@ -18,7 +18,7 @@
     "desktop": "tauri dev --config apps/desktop/tauri.conf.json",
     "dev": "concurrently -k -n service,ui \"cargo run -p talea-cli -- serve --no-open\" \"npm run dev -w ui\"",
     "format": "cargo fmt --all && biome check --write",
-    "generate": "cargo run -q -p talea-app --example export_types",
+    "generate": "cargo run -q -p talea-typescript",
     "test": "concurrently --group -n rust,ui \"npm:test:rust\" \"npm:test:ui\"",
     "test:desktop": "playwright test -c e2e/desktop.config.ts",
     "test:e2e": "playwright test -c e2e/web.config.ts",
