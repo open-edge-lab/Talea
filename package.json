@@ -20,7 +20,7 @@
     "dev": "concurrently -k -n service,ui \"cargo run -p talea-cli -- serve --no-open\" \"npm run dev -w ui\"",
     "format": "cargo fmt --all && biome check --write",
     "generate": "cargo run -q -p talea-typescript",
-    "measure": "node --disable-warning=ExperimentalWarning scripts/measure.ts",
+    "measure": "node --disable-warning=ExperimentalWarning scripts/measure/main.ts",
     "pretest:desktop": "tauri build --debug --no-bundle",
     "pretest:e2e": "npm run build:ui && cargo build -p talea-cli",
     "test": "concurrently --group -n rust,ui \"npm:test:rust\" \"npm:test:ui\"",
