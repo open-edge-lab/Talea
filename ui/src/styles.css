@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/* Colori provvisori: la grafica definitiva nasce con il prototipo della Fase 1. */
+:root {
+  color-scheme: dark light;
+  --surface: light-dark(#fbfcfb, #111715);
+  --field: light-dark(#ffffff, #18201d);
+  --line: light-dark(#d9e0dc, #2b3733);
+  --text: light-dark(#17211d, #e6ede9);
+  --muted: light-dark(#5b6b64, #93a39c);
+  --accent: light-dark(#1b7a4f, #7ee0a8);
+  --on-accent: light-dark(#ffffff, #0d1f17);
+  --danger: light-dark(#b3261e, #f28b82);
+  --warning: light-dark(#8a5a00, #f0c066);
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-text;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
+
+@layer components {
+  .button {
+    @apply cursor-pointer rounded-md border border-line bg-field px-3 py-2 text-sm disabled:cursor-default disabled:opacity-60;
+  }
+
+  .button-primary {
+    @apply border-transparent bg-accent text-on-accent;
+  }
+}
