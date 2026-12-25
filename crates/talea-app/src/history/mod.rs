@@ -31,6 +31,8 @@ pub struct History {
     /// Cambia a ogni gruppo di commit letti, per svegliare chi li aspetta.
     progress: watch::Sender<()>,
     reading: Mutex<Option<AbortOnDropHandle<()>>>,
+    /// I riferimenti si leggono una volta per volta: all'apertura li chiedono in più insieme.
+    refreshing: tokio::sync::Mutex<()>,
     /// Un percorso si cerca una volta sola, anche se lo chiedono in più insieme.
     path_search: tokio::sync::Mutex<()>,
 }
@@ -44,8 +46,27 @@ pub struct HistorySource {
 }
 
 impl History {
+    /// Avvia la prima lettura, se non ci ha già pensato qualcun altro.
+    async fn start(self: &Arc<Self>, source: &HistorySource) -> Result<(), OperationError> {
+        if !self.is_started() {
+            let _turn = self.refreshing.lock().await;
+            if !self.is_started() {
+                self.follow_references(source.clone()).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Rilegge i riferimenti e, se portano a commit nuovi, ne avvia la lettura senza aspettarla.
     pub async fn refresh(
+        self: &Arc<Self>,
+        source: HistorySource,
+    ) -> Result<Arc<References>, OperationError> {
+        let _turn = self.refreshing.lock().await;
+        self.follow_references(source).await
+    }
+
+    async fn follow_references(
         self: &Arc<Self>,
         source: HistorySource,
     ) -> Result<Arc<References>, OperationError> {
@@ -79,7 +100,7 @@ impl History {
         self.progress.send_replace(());
     }
 
-    pub fn is_started(&self) -> bool {
+    fn is_started(&self) -> bool {
         lock(&self.loaded).is_started()
     }
 
@@ -121,11 +142,20 @@ impl History {
 /// Storia di un repository aperto, con ciò che serve per completarla.
 #[derive(Debug)]
 pub(crate) struct HistoryReader {
-    pub history: Arc<History>,
-    pub source: HistorySource,
+    history: Arc<History>,
+    source: HistorySource,
 }
 
 impl HistoryReader {
+    /// Avvia la lettura della storia, se è la prima volta.
+    pub async fn start(
+        history: Arc<History>,
+        source: HistorySource,
+    ) -> Result<Self, OperationError> {
+        history.start(&source).await?;
+        Ok(Self { history, source })
+    }
+
     /// Risponde appena la storia letta finora basta, cioè quando `answer` riesce.
     pub async fn answer<T: Send + 'static>(
         &self,

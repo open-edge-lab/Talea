@@ -86,11 +86,7 @@ impl AppState {
     pub(crate) async fn history(&self, id: &RepositoryId) -> Result<HistoryReader, OperationError> {
         let repository = self.repository(id).await?;
         let source = self.history_source(&repository).await?;
-        let history = Arc::clone(repository.history());
-        if !history.is_started() {
-            history.refresh(source.clone()).await?;
-        }
-        Ok(HistoryReader { history, source })
+        HistoryReader::start(Arc::clone(repository.history()), source).await
     }
 
     pub(crate) async fn history_source(
