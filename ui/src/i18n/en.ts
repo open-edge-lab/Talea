@@ -163,6 +163,8 @@ export const en: Messages = {
     expand: (lines) =>
       lines === 1 ? 'Show 1 unchanged line' : `Show ${integers.format(lines)} unchanged lines`,
     noFinalNewline: 'No newline at the end of the file',
+    hiddenCharacter:
+      'Invisible character that changes the reading order: it can hide what the code really does.',
   },
   footer: {
     reading: (commits) => `Reading the history: ${commits} commits`,

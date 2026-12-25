@@ -31,7 +31,15 @@ export function buildTree<T>(
   }
   const nested = [...folders].map(([name, children]): TreeNode<T> => {
     const path = `${parent}${name}/`;
-    return { kind: 'folder', name, path, children: buildTree(children, path) };
+    return joinOnlyFolder({ kind: 'folder', name, path, children: buildTree(children, path) });
   });
   return [...leaves, ...nested];
+}
+
+/** Una cartella che ne contiene soltanto un'altra sta sulla stessa riga: `team/ui`. */
+function joinOnlyFolder<T>(folder: Extract<TreeNode<T>, { kind: 'folder' }>): TreeNode<T> {
+  const [only, ...others] = folder.children;
+  return only?.kind === 'folder' && others.length === 0
+    ? { ...only, name: `${folder.name}/${only.name}` }
+    : folder;
 }

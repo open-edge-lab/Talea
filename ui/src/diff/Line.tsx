@@ -2,7 +2,7 @@ import { Icon } from '../components/Icon';
 import { useMessages } from '../i18n/language';
 import type { DifferenceLayout } from './DifferenceView';
 import type { LineRow, Side } from './line-rows';
-import { piecesOf, type Token } from './pieces';
+import { hasHidden, piecesOf, type Token } from './pieces';
 import type { SideTokens } from './use-tokens';
 import type { Range } from './words';
 
@@ -107,11 +107,14 @@ function Text(props: {
   if (line.length > LONGEST_LINE) {
     return `${line.slice(0, LONGEST_LINE)}…`;
   }
-  if (tokens.length === 0 && changes.length === 0) {
+  if (tokens.length === 0 && changes.length === 0 && hasHidden(line) === false) {
     return line;
   }
-  return piecesOf(line, tokens, changes).map(({ text: piece, name, isChanged }, index) =>
-    name === null && isChanged === false ? (
+  return piecesOf(line, tokens, changes).map(({ text: piece, name, isChanged, isHidden }, index) =>
+    isHidden === true ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: i pezzi di una riga non cambiano posto
+      <HiddenCharacter key={index} character={piece} />
+    ) : name === null && isChanged === false ? (
       piece
     ) : (
       <span
@@ -123,6 +126,17 @@ function Text(props: {
         {piece}
       </span>
     ),
+  );
+}
+
+/** Al posto di un carattere invisibile, il suo codice. */
+function HiddenCharacter(props: { readonly character: string }) {
+  const { difference } = useMessages();
+  const code = props.character.charCodeAt(0).toString(16).toUpperCase();
+  return (
+    <span title={difference.hiddenCharacter} className="code-hidden">
+      U+{code}
+    </span>
   );
 }
 

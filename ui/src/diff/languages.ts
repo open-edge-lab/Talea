@@ -41,7 +41,7 @@ const BY_EXTENSION: Readonly<Record<string, Load>> = {
   hpp: cpp,
   ino: cpp,
   // Porta con sé parti di un editor: pesa più degli altri, ma arriva solo con un file C#.
-  cs: async () => (await import('@replit/codemirror-lang-csharp')).parser,
+  cs: async () => (await import('@replit/codemirror-lang-csharp')).csharpLanguage.parser,
   java: async () => (await import('@lezer/java')).parser,
   rs: async () => (await import('@lezer/rust')).parser,
   go: async () => (await import('@lezer/go')).parser,

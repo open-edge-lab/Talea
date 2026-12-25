@@ -83,6 +83,10 @@
     @apply text-muted;
   }
 
+  .code-hidden {
+    @apply bg-changed text-surface mx-0.5 rounded-xs px-1 text-[11px];
+  }
+
   .code-heading {
     @apply font-bold;
   }

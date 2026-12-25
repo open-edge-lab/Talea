@@ -17,4 +17,13 @@ describe('reference tree', () => {
       { 'fix/': ['one'] },
     ]);
   });
+
+  it('keeps on one row the folders that contain only another folder', () => {
+    const [folder] = buildTree([{ path: ['team', 'ui', 'colors', 'dark'], value: 1 }], '');
+    expect(folder).toMatchObject({
+      kind: 'folder',
+      name: 'team/ui/colors',
+      path: 'team/ui/colors/',
+    });
+  });
 });

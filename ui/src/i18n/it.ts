@@ -163,6 +163,8 @@ export const it: Messages = {
     expand: (lines) =>
       lines === 1 ? 'Mostra 1 riga uguale' : `Mostra ${integers.format(lines)} righe uguali`,
     noFinalNewline: 'Manca l’a capo alla fine del file',
+    hiddenCharacter:
+      'Carattere invisibile che cambia l’ordine di lettura: può nascondere ciò che il codice fa davvero.',
   },
   footer: {
     reading: (commits) => `Lettura della storia: ${commits} commit`,

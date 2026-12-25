@@ -134,6 +134,7 @@ export interface Messages {
     readonly sameContent: string;
     readonly expand: (lines: number) => string;
     readonly noFinalNewline: string;
+    readonly hiddenCharacter: string;
   };
   readonly footer: {
     readonly reading: (commits: string) => string;

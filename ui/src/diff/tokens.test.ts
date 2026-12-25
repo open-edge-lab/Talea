@@ -22,20 +22,49 @@ describe('syntax colors', () => {
     const tokens = [{ from: 0, to: 5, name: 'code-keyword' }];
     const pieces = piecesOf('const value', tokens, [{ from: 3, to: 8 }]);
     expect(pieces).toEqual([
-      { text: 'con', name: 'code-keyword', isChanged: false },
-      { text: 'st', name: 'code-keyword', isChanged: true },
-      { text: ' va', name: null, isChanged: true },
-      { text: 'lue', name: null, isChanged: false },
+      { text: 'con', name: 'code-keyword', isChanged: false, isHidden: false },
+      { text: 'st', name: 'code-keyword', isChanged: true, isHidden: false },
+      { text: ' va', name: null, isChanged: true, isHidden: false },
+      { text: 'lue', name: null, isChanged: false, isHidden: false },
+    ]);
+  });
+
+  it('isolates invisible characters that reverse the text', () => {
+    const pieces = piecesOf('if (a\u202e) {', [], []);
+    expect(pieces.map(({ text, isHidden }) => (isHidden === true ? '!' : text))).toEqual([
+      'if (a',
+      '!',
+      ') {',
     ]);
   });
 
   it('knows a language by the extension of the file', async () => {
     expect(languageOf('src/main.unknown')).toBeNull();
     expect(languageOf('src/constructor')).toBeNull();
-    for (const path of ['src/App.tsx', 'Program.CS', 'a/b.c/main.rs']) {
-      const load = languageOf(path);
-      expect(load, path).not.toBeNull();
-      expect((await load?.())?.parse('x').length, path).toBe(1);
+    expect(languageOf('src/App.TSX')).not.toBeNull();
+  });
+
+  it.each([
+    ['a.js', 'const a = 1; // text'],
+    ['a.tsx', 'const a: number = <b>1</b>;'],
+    ['a.json', '{ "a": 1 }'],
+    ['a.css', '/* text */ a { color: red }'],
+    ['a.html', '<!-- text --><p>x</p>'],
+    ['a.xml', '<!-- text --><p a="1" />'],
+    ['a.yml', 'a: 1 # text'],
+    ['a.md', '# Title'],
+    ['a.cpp', 'int main() { return 0; }'],
+    ['a.cs', 'public class A { }'],
+    ['a.java', 'public class A { }'],
+    ['a.rs', 'fn main() { let a = 1; }'],
+    ['a.go', 'package main // text'],
+    ['a.py', 'def a(): # text'],
+    ['a.php', '<?php echo "text";'],
+  ])('colors %s', async (path, code) => {
+    const parser = await languageOf(path)?.();
+    if (parser === undefined) {
+      throw new Error(`no language for ${path}`);
     }
+    expect(tokenize([code], parser)[0]).not.toEqual([]);
   });
 });
