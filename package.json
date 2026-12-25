@@ -1,0 +1,36 @@
+{
+  "name": "talea",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "ui"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build:ui && cargo build --release -p talea-cli",
+    "build:ui": "npm run build -w ui",
+    "check": "concurrently --group -n rust,ui \"npm:check:rust\" \"npm:check:ui\"",
+    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings",
+    "check:ui": "npm run typecheck -w ui && biome ci --error-on-warnings",
+    "desktop": "tauri dev --config apps/desktop/tauri.conf.json",
+    "dev": "concurrently -k -n service,ui \"cargo run -p talea-cli -- serve --no-open\" \"npm run dev -w ui\"",
+    "format": "cargo fmt --all && biome check --write",
+    "generate": "cargo run -q -p talea-app --example export_types",
+    "test": "concurrently --group -n rust,ui \"npm:test:rust\" \"npm:test:ui\"",
+    "test:desktop": "playwright test -c e2e/desktop.config.ts",
+    "test:e2e": "playwright test -c e2e/web.config.ts",
+    "test:rust": "cargo test",
+    "test:ui": "npm run test -w ui"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2"
+  }
+}

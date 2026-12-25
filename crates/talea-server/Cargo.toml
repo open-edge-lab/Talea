@@ -1,0 +1,33 @@
+[package]
+name = "talea-server"
+description = "Local HTTPS service that exposes Talea to the browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+talea-app.workspace = true
+talea-core.workspace = true
+axum.workspace = true
+axum-server.workspace = true
+data-encoding.workspace = true
+getrandom.workspace = true
+mime_guess.workspace = true
+rcgen.workspace = true
+rust-embed.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tower.workspace = true

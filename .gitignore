@@ -1,0 +1,19 @@
+# Build
+/target/
+/ui/dist/
+/apps/desktop/gen/schemas/
+
+# Node
+node_modules/
+
+# Test
+/e2e/.artifacts/
+/test-results/
+/playwright-report/
+
+# Locale
+*.log
+.env
+.env.*
+!.env.example
+.playwright-mcp/

@@ -1,0 +1,36 @@
+# Project Subway — Log
+
+Append-only global timeline across all lines. Newest at the bottom.
+
+Each entry uses the parseable prefix:
+
+```
+## [YYYY-MM-DD] <line>/<op> | <title>
+```
+
+Where `<line>` is one of: `lessons`, `reports`, `features`, `roadmap`,
+`decisions`, `glossary`.
+
+Where `<op>` is one of: `ingest`, `update`, `supersede`, `archive`, `migrate`,
+`transition`, `register`.
+
+The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
+(https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
+
+---
+
+## [2026-12-25] decisions/ingest | 0001 — Un solo motore in Rust con più interfacce
+## [2026-12-25] decisions/ingest | 0002 — Il `git` installato come motore
+## [2026-12-25] decisions/ingest | 0003 — Ogni funzione è un'operazione con un livello di rischio
+## [2026-12-25] decisions/ingest | 0004 — Servizio solo locale, in HTTPS di default
+## [2026-12-25] decisions/ingest | 0005 — Accesso con link monouso, senza cookie
+## [2026-12-25] decisions/ingest | 0006 — Server MCP via stdio con livelli di accesso
+## [2026-12-25] decisions/ingest | 0007 — Il prodotto si chiama Talea
+## [2026-12-25] roadmap/ingest | Dopo la v1
+## [2026-12-25] roadmap/ingest | Fase 0 — Fondamenta
+## [2026-12-25] roadmap/ingest | Fase 1 — Lettura
+## [2026-12-25] roadmap/ingest | Fase 2 — Modifiche locali
+## [2026-12-25] roadmap/ingest | Fase 3 — Remoti
+## [2026-12-25] roadmap/ingest | Fase 4 — Conflitti
+## [2026-12-25] roadmap/ingest | Fase 5 — MCP
+## [2026-12-25] roadmap/ingest | Fase 6 — Distribuzione v1

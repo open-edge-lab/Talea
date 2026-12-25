@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/desktop"]
+# La finestra desktop si compila solo quando serve: `cargo test` resta veloce.
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[workspace.dependencies]
+talea-core = { path = "crates/talea-core" }
+talea-git = { path = "crates/talea-git" }
+talea-app = { path = "crates/talea-app" }
+talea-server = { path = "crates/talea-server" }
+
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "tokio"] }
+axum-server = { version = "0.9.2", features = ["tls-rustls-no-provider"] }
+clap = { version = "4.6.10", features = ["derive"] }
+data-encoding = "2"
+directories = "6.0.0"
+getrandom = "0.4"
+mime_guess = "2"
+open = "5"
+process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "creation-flags", "job-object", "kill-on-drop", "process-group"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["pem", "ring"] }
+rust-embed = "8.14.0"
+rustls = { version = "0.23.49", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = { version = "2.13.1", features = [] }
+tauri-build = "2"
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-single-instance = "2.5.5"
+thiserror = "2.0.24"
+time = "0.3"
+tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = "0.7.20"
+tower = "0.5"
+tracing = "0.1.45"
+tracing-appender = "0.2.6"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
+ts-rs = "12.0.1"
+
+proptest = "1.12.0"
+tempfile = "3.27.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+# Gli errori sono descritti dal loro tipo: ripeterli nella doc di ogni funzione non aggiunge nulla.
+missing_errors_doc = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

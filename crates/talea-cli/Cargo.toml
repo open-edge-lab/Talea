@@ -1,0 +1,23 @@
+[package]
+name = "talea-cli"
+description = "The talea command: local service and certificate management"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "talea"
+path = "src/main.rs"
+
+[dependencies]
+talea-app.workspace = true
+talea-core.workspace = true
+talea-server.workspace = true
+clap.workspace = true
+open.workspace = true
+tokio.workspace = true
+tracing.workspace = true

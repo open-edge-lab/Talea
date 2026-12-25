@@ -1,0 +1,4 @@
+# Nei test un `unwrap` che fallisce è un test rosso: è il comportamento voluto.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

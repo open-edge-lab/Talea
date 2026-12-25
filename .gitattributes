@@ -1,0 +1,12 @@
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.ico binary
+*.icns binary
+*.png binary
+
+Cargo.lock -diff
+package-lock.json -diff
+ui/src/generated/** linguist-generated=true
