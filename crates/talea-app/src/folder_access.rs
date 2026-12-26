@@ -43,7 +43,16 @@ impl FolderAccess {
         else {
             return Err(path_not_found(&folder, "it is not the name of a folder"));
         };
-        Ok(self.resolve(parent.to_owned()).await?.join(name))
+        let folder = self.resolve(parent.to_owned()).await?.join(name);
+        // Se c'è già può essere un collegamento, che porta fuori dalle cartelle ammesse.
+        let is_link = folder
+            .symlink_metadata()
+            .is_ok_and(|found| found.is_symlink());
+        if is_link {
+            self.resolve(folder).await
+        } else {
+            Ok(folder)
+        }
     }
 
     /// Come [`Self::resolve`], per tutte le cartelle di un repository.
@@ -198,6 +207,19 @@ mod tests {
         let error = access.resolve(allowed.join("link")).await.unwrap_err();
 
         assert_eq!(error.code, ErrorCode::RepositoryOutsideAllowedRoots);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn new_folder_that_is_already_a_link_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let allowed = folder.path().join("allowed");
+        std::fs::create_dir(&allowed).unwrap();
+        std::os::unix::fs::symlink(folder.path(), allowed.join("link")).unwrap();
+        let access = FolderAccess::within(vec![allowed.clone()]).await.unwrap();
+        let error = access.resolve_new(allowed.join("link")).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::RepositoryOutsideAllowedRoots);
+        assert!(access.resolve_new(allowed.join("new")).await.is_ok());
     }
 
     #[tokio::test]
