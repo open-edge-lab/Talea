@@ -1,5 +1,6 @@
 //! Cartelle in cui è permesso aprire un repository.
 
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use talea_core::{ErrorCode, OperationError, RepositoryLayout};
@@ -53,6 +54,17 @@ impl FolderAccess {
         } else {
             Ok(folder)
         }
+    }
+
+    /// Controlla che una cartella da eliminare sia ammessa. Può essere già stata cancellata a mano: allora
+    /// conta solo il suo percorso.
+    pub(crate) async fn check_removal(&self, folder: &Path) -> Result<(), OperationError> {
+        self.require(folder)?;
+        let found = folder.symlink_metadata();
+        if found.is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+            return Ok(());
+        }
+        self.resolve(folder.to_owned()).await.map(drop)
     }
 
     /// Come [`Self::resolve`], per tutte le cartelle di un repository.

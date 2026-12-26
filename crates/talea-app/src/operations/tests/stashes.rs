@@ -139,6 +139,15 @@ async fn a_branch_is_opened_in_another_folder_and_closed_again() {
     bench.call("undo.last", json!({})).await;
     assert!(folder.join("README.md").exists());
 
+    // Cancellata a mano resta nell'elenco, finché non la si toglie anche da lì.
+    std::fs::remove_dir_all(&folder).unwrap();
+    let folders = || bench.test.git(&["worktree", "list"]).lines().count();
+    assert_eq!(folders(), 2);
+    bench
+        .call("worktree.remove", json!({ "folder": folder }))
+        .await;
+    assert_eq!(folders(), 1);
+
     // La cartella aperta e quella principale non si eliminano da qui.
     let own = json!({ "folder": bench.test.work_tree() });
     let refused = bench.try_call("worktree.remove", own).await;

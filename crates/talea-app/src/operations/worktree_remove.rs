@@ -26,7 +26,7 @@ impl Operation for WorktreeRemoveInput {
 
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
         // Solo un controllo: git la conosce con il nome che ha nell'elenco.
-        state.folder_access().resolve(self.folder.clone()).await?;
+        state.folder_access().check_removal(&self.folder).await?;
         let turn = state.change(&self.repository).await?;
         remove_linked_folder(&turn, &self.folder).await
     }
