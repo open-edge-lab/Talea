@@ -14,10 +14,54 @@ pub struct Bench {
     pub test: TestRepository,
 }
 
+/// `topic` cambia la prima riga di `shared.txt` e aggiunge `topic.txt`. Si comincia da `main`.
+pub fn with_topic() -> TestRepository {
+    let test = TestRepository::with_commit();
+    test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nh\n");
+    test.commit("Second");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.write("shared.txt", "TOPIC\nb\nc\nd\ne\nf\ng\nh\n");
+    test.write("topic.txt", "topic\n");
+    test.commit("Topic");
+    test.git(&["switch", "--quiet", "main"]);
+    test
+}
+
+/// Come [`with_topic`], ma anche `main` è andato avanti, senza toccare gli stessi file.
+pub fn with_two_stories() -> TestRepository {
+    let test = with_topic();
+    test.write("main.txt", "main\n");
+    test.commit("Main");
+    test
+}
+
+/// Come [`with_topic`], ma anche `main` ha cambiato la prima riga di `shared.txt`.
+pub fn with_conflict() -> TestRepository {
+    let test = with_topic();
+    test.write("shared.txt", "MAIN\nb\nc\nd\ne\nf\ng\nh\n");
+    test.commit("Main");
+    test
+}
+
+/// Richiesta di unire `topic`.
+pub fn merge_topic(local_changes: &str) -> Value {
+    json!({ "branch": { "kind": "local", "name": "topic" }, "localChanges": local_changes })
+}
+
+/// Scelta di una versione per `shared.txt`.
+pub fn side(side: &str) -> Value {
+    json!({ "path": "shared.txt", "side": side })
+}
+
+/// Risposta di un'operazione riuscita.
+pub fn done(is_work_stashed: bool) -> Value {
+    json!({ "kind": "done", "isWorkStashed": is_work_stashed })
+}
+
 impl Bench {
     pub async fn new(test: TestRepository) -> Self {
         let trash = test.parent().join("trash");
-        std::fs::create_dir(&trash).unwrap();
+        std::fs::create_dir_all(&trash).unwrap();
         let parts = AppParts::of_this_computer(FolderAccess::Everywhere, Settings::forgetful());
         let app = App::new(AppParts {
             search: SearchEnvironment {
@@ -66,20 +110,66 @@ impl Bench {
 
     /// Tutto ciò che un ritorno indietro deve rimettere com'era: branch, stage e byte dei file.
     pub fn picture(&self) -> Vec<String> {
-        let git = |arguments: &[&str]| self.test.git(arguments);
-        let mut picture = vec![
-            git(&["for-each-ref"]),
-            git(&["ls-files", "--stage"]),
-            std::fs::read_to_string(self.test.work_tree().join(".git/HEAD")).unwrap(),
+        let git = |arguments: &'static [&'static str]| move || self.test.git(arguments);
+        let [references, stage, unknown] = std::thread::scope(|scope| {
+            let started = [
+                scope.spawn(git(&["for-each-ref"])),
+                scope.spawn(git(&["ls-files", "-z", "--stage"])),
+                scope.spawn(git(&["ls-files", "-z", "--others"])),
+            ];
+            started.map(|git| git.join().unwrap())
+        });
+        let folder = self.test.work_tree().join(".git");
+        let head = std::fs::read_to_string(folder.join("HEAD")).unwrap();
+        let mut picture = vec![references, head];
+        // Un'operazione finita non lascia nulla in sospeso.
+        let left = [
+            "MERGE_HEAD",
+            "MERGE_MSG",
+            "CHERRY_PICK_HEAD",
+            "REVERT_HEAD",
+            "rebase-merge",
+            "talea-waiting-stash",
         ];
-        let known = git(&["ls-files", "-z"]);
-        let unknown = git(&["ls-files", "-z", "--others"]);
-        for name in known.split('\0').chain(unknown.split('\0')) {
-            if !name.is_empty() {
-                picture.push(format!("{name}: {:?}", self.test.read(name)));
-            }
+        let left = left.iter().filter(|name| folder.join(name).exists());
+        picture.extend(left.map(|name| format!("in progress: {name}")));
+        let entries = stage.split_terminator('\0');
+        picture.extend(entries.clone().map(|entry| entry.replace('\t', " ")));
+        let known = entries.filter_map(|entry| Some(entry.split_once('\t')?.1));
+        for name in known.chain(unknown.split_terminator('\0')) {
+            let content = self.test.read(name);
+            let content = content.map(|bytes| bytes.escape_ascii().to_string());
+            picture.push(format!("{name}: {content:?}"));
         }
         picture
+    }
+
+    /// Va avanti con un'operazione e torna indietro: tutto deve essere identico a prima.
+    pub async fn there_and_back(&self, operation: &str, input: Value) -> Value {
+        let before = self.picture();
+        let outcome = self.call(operation, input).await;
+        let after = self.picture();
+        assert_ne!(after, before, "{operation} changed nothing");
+        self.call("undo.last", json!({})).await;
+        assert_eq!(self.picture(), before, "{operation} was not undone");
+        outcome
+    }
+
+    /// L'operazione viene rifiutata e non lascia tracce.
+    pub async fn refused(&self, operation: &str, input: Value) -> ErrorCode {
+        let before = self.picture();
+        let refused = self.try_call(operation, input).await;
+        assert_eq!(self.picture(), before, "{operation} left something behind");
+        refused.expect_err(operation)
+    }
+
+    pub async fn status(&self) -> Value {
+        self.call("repo.status", json!({})).await
+    }
+
+    /// Come se Talea fosse stata chiusa e riaperta.
+    pub async fn restarted(self) -> Self {
+        Self::new(self.test).await
     }
 
     pub async fn next_undo(&self) -> Value {

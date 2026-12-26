@@ -5,6 +5,7 @@ import { useMessages } from '../i18n/language';
 import type { Messages } from '../i18n/messages';
 import { useChanges, useChangesState } from '../workspace/context';
 import type { Notice } from './changes-state';
+import { HookRefusal } from './HookRefusal';
 
 const SHORT_MS = 2600;
 /** Un avviso da leggere con calma, o che propone di tornare indietro. */
@@ -19,17 +20,21 @@ export function NoticeBar() {
   const notice = useChangesState((state) => state.notice);
 
   useEffect(() => {
-    if (notice === null || notice.kind === 'failed') {
+    if (notice === null || notice.kind === 'failed' || notice.kind === 'refused') {
       return;
     }
     const timer = setTimeout(changes.closeNotice, SHORT.has(notice.kind) ? SHORT_MS : LONG_MS);
     return () => clearTimeout(timer);
   }, [notice, changes]);
 
-  if (notice?.kind === 'failed') {
+  if (notice?.kind === 'failed' || notice?.kind === 'refused') {
     return (
       <div className="toast toast-failure">
-        <FailureNotice failure={notice.failure} />
+        {notice.kind === 'failed' ? (
+          <FailureNotice failure={notice.failure} />
+        ) : (
+          <HookRefusal output={notice.output} />
+        )}
         <button
           type="button"
           title={notices.close}
@@ -57,7 +62,7 @@ export function NoticeBar() {
 }
 
 function textOf(
-  notice: Exclude<Notice, { kind: 'failed' }>,
+  notice: Exclude<Notice, { kind: 'failed' | 'refused' }>,
   { changing: { notices } }: Messages,
 ): string {
   switch (notice.kind) {
@@ -71,6 +76,8 @@ function textOf(
       return notices.blocked(notice.files);
     case 'conflicts':
       return notices.conflicts;
+    case 'unchanged':
+      return notices.unchanged;
     case 'interrupted':
       return notices.interrupted;
   }

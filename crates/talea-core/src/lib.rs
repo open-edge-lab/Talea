@@ -29,10 +29,13 @@ pub use difference::{DifferencePart, FileDifference, PartKind};
 pub use error::{AppError, ErrorCode, OperationError, RequestId};
 pub use paused::PausedOperation;
 pub use program::Program;
-pub use reference_name::{InvalidReferenceName, ReferenceName};
+pub use reference_name::{AnyBranch, InvalidReferenceName, ReferenceName};
 pub use references::{LinkedWorkTree, LocalBranch, References, RemoteBranch, Stash, Tag};
 pub use repository::{Head, Repository, RepositoryId, RepositoryLayout};
 pub use repository_path::{ChosenFiles, NoFileChosen, PathOutsideRepository, RepositoryPath};
 pub use risk::Risk;
 pub use selection::{ChosenLines, DifferenceVersion, PatchLine, Selection};
-pub use status::{ChangeKind, ConflictKind, ConflictedFile, FileChange, Upstream, WorkTreeStatus};
+pub use status::{
+    ChangeKind, ConflictKind, ConflictSide, ConflictedFile, FileChange, Resolution,
+    ResolvedConflict, Upstream, WorkTreeStatus,
+};

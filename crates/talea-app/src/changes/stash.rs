@@ -94,21 +94,21 @@ async fn apply(
         None => None,
     };
     let work = apply_stash(git, layout, stash);
-    let outcome = match attempt(turn, &status, &stash.to_string(), work).await {
-        Ok(Rewrite::Done) => ChangeOutcome::DONE,
-        Ok(Rewrite::Conflicts) => ChangeOutcome::Conflicts,
-        Ok(Rewrite::Blocked { files }) => {
-            // Può aver già rimesso una parte dei file.
+    let applied = match attempt(turn, &status, &[], work).await {
+        Ok(Rewrite::Done) => Ok(ChangeOutcome::DONE),
+        Ok(Rewrite::Conflicts) => Ok(ChangeOutcome::Conflicts),
+        Ok(Rewrite::Blocked { files }) => Err(Ok(ChangeOutcome::Blocked { files })),
+        Ok(_) => Err(Ok(ChangeOutcome::Unchanged)),
+        Err(error) => Err(Err(error)),
+    };
+    let outcome = match applied {
+        Ok(outcome) => outcome,
+        Err(refusal) => {
+            // Git può aver già rimesso una parte dei file.
             if let Some(before) = before {
                 before.put_back(turn).await;
             }
-            return Ok((ChangeOutcome::Blocked { files }, Vec::new()));
-        }
-        Err(error) => {
-            if let Some(before) = before {
-                before.put_back(turn).await;
-            }
-            return Err(error);
+            return refusal.map(|outcome| (outcome, Vec::new()));
         }
     };
     let actions = match before {

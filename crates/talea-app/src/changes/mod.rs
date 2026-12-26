@@ -3,27 +3,38 @@
 mod attempt;
 mod branches;
 mod commit;
+mod conflicts;
 mod discard;
 mod discard_lines;
 mod local_work;
+mod merging;
 mod moving;
 mod parking;
+mod paused;
+mod replaying;
+mod resetting;
 mod stash;
 mod tags;
 mod trash;
 mod turn;
 mod work_trees;
 
+pub use self::attempt::attempt;
 pub use self::branches::{
     BranchDeletion, StartOfBranch, create_branch, delete_branch, delete_merged_branch, detach_head,
     rename_branch, switch_branch, track_branch,
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
+pub use self::conflicts::{choose_version, reopen_for_editing, resolve_as_edited};
 pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;
-pub use self::local_work::changed_files;
+pub use self::local_work::{LocalWork, Scope, changed_files, choose};
+pub use self::merging::{fast_forward_to, merge_branch};
 pub use self::moving::ChangeOutcome;
-pub use self::parking::{LocalChanges, clear_local_changes};
+pub use self::parking::{LocalChanges, WaitingChanges, clear_local_changes};
+pub use self::paused::{abandon_paused, continue_paused, skip_paused};
+pub use self::replaying::{pick_commit, rebase_onto};
+pub use self::resetting::{reset_to, reset_to_and_discard};
 pub use self::stash::{apply_kept_stash, drop_kept_stash, pop_kept_stash, stash_everything};
 pub use self::tags::{create_new_tag, delete_known_tag};
 pub use self::trash::TrashCan;

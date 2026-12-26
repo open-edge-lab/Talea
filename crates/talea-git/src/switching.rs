@@ -24,6 +24,11 @@ pub enum Destination<'a> {
         name: &'a ReferenceName,
         upstream: &'a str,
     },
+    /// Branch da portare su un altro commit. È quello corrente, o uno che nessuna cartella ha aperto.
+    Moved {
+        name: &'a ReferenceName,
+        commit: CommitId,
+    },
     /// Commit, senza branch.
     Commit(CommitId),
 }
@@ -31,9 +36,10 @@ pub enum Destination<'a> {
 impl fmt::Display for Destination<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Branch(name) | Self::NewBranch { name, .. } | Self::Tracking { name, .. } => {
-                name.fmt(formatter)
-            }
+            Self::Branch(name)
+            | Self::NewBranch { name, .. }
+            | Self::Tracking { name, .. }
+            | Self::Moved { name, .. } => name.fmt(formatter),
             Self::Commit(commit) => commit.fmt(formatter),
         }
     }
@@ -58,6 +64,13 @@ pub async fn switch(
             name.to_string(),
             upstream.to_owned(),
         ],
+        // Conserva le modifiche locali, anche in stage, e si rifiuta se sono d'intralcio.
+        Destination::Moved { name, commit } => vec![
+            "--no-track".to_owned(),
+            "--force-create".to_owned(),
+            name.to_string(),
+            commit.to_string(),
+        ],
         Destination::Commit(commit) => vec!["--detach".to_owned(), commit.to_string()],
     };
     // Senza, git sovrascriverebbe in silenzio i file ignorati, come quelli con le password.
@@ -72,6 +85,21 @@ pub async fn switch(
         return Err(GitError::NameTaken { name });
     }
     Rewrite::read(answer, COMMAND)
+}
+
+/// Riporta il branch corrente su un commit e svuota lo stage. I file di lavoro restano come sono.
+pub async fn reset_branch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    commit: CommitId,
+) -> Result<(), GitError> {
+    let arguments = [
+        "--quiet".to_owned(),
+        "--mixed".to_owned(),
+        commit.to_string(),
+    ];
+    let change = git.change(repository, "reset", arguments);
+    change.run().await.map(drop)
 }
 
 /// Rimette la testa dov'era, senza toccare stage e file.

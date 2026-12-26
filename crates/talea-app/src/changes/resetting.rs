@@ -1,0 +1,101 @@
+//! Ritorno del branch corrente a un altro commit.
+
+use talea_core::{CommitId, Head, OperationError, ReferenceName};
+use talea_git::{
+    Arrival, Destination, Rewrite, SavedStage, find_overwritten, picture_stage, read_head,
+    read_status, reset_branch, save_stage, switch,
+};
+
+use super::ChangeTurn;
+use super::attempt::{attempt, refuse_if_paused};
+use super::discard::Discard;
+use super::moving::{complete, still_in_the_way};
+use crate::undo::{Inverse, UndoLabel, UndoStep};
+
+/// Riporta il branch a un commit. I file restano come sono: ciò che stava nei commit successivi torna fra
+/// le modifiche locali.
+pub async fn reset_to(turn: &ChangeTurn, commit: CommitId) -> Result<(), OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let before = read_status(git.reader(), layout).await?;
+    refuse_if_paused(&before)?;
+    let stage = match before.head.commit() {
+        Some(commit) if before.staged.is_empty() => SavedStage::of_commit(commit),
+        _ => save_stage(git, layout).await?,
+    };
+    reset_branch(git, layout, commit).await?;
+    let actions = vec![
+        Inverse::MoveHead {
+            from: read_head(git.reader(), layout).await?,
+            to: before.head.commit(),
+        },
+        Inverse::RestoreStage {
+            before: stage,
+            after: picture_stage(git, layout).await?,
+        },
+    ];
+    let label = UndoLabel::Reset { to: short(commit) };
+    turn.journal().record(UndoStep::new(label, actions));
+    Ok(())
+}
+
+/// Riporta il branch a un commit e rinuncia alle modifiche locali. Restano solo i file nuovi che non sono
+/// mai stati in stage, come fa git.
+pub async fn reset_to_and_discard(
+    turn: &ChangeTurn,
+    commit: CommitId,
+) -> Result<(), OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let before = read_status(git.reader(), layout).await?;
+    refuse_if_paused(&before)?;
+    let discard = Discard::of_tracked(turn, &before).await?;
+    let arrivals = [Arrival::Whole {
+        commit: commit.to_string(),
+    }];
+    // Prima di scartare: se un file nuovo è d'intralcio non deve cambiare nulla.
+    let in_the_way = find_overwritten(git.reader(), layout, &arrivals).await?;
+    let is_staying = |name: &String| discard.as_ref().is_none_or(|it| !it.includes(name));
+    let in_the_way: Vec<_> = in_the_way.into_iter().filter(is_staying).collect();
+    if !in_the_way.is_empty() {
+        return Err(still_in_the_way(&in_the_way));
+    }
+    if let Some(discard) = &discard {
+        discard.run().await?;
+    }
+    let clean = read_status(git.reader(), layout).await?;
+    let name = match &before.head {
+        Head::Branch { name, .. } => ReferenceName::parse(name.as_str()),
+        _ => None,
+    };
+    let destination = match &name {
+        Some(name) => Destination::Moved { name, commit },
+        None => Destination::Commit(commit),
+    };
+    let moved = attempt(turn, &clean, &arrivals, switch(git, layout, destination)).await;
+    let refusal = match moved {
+        Ok(Rewrite::Done) => None,
+        Ok(Rewrite::Blocked { files }) => Some(still_in_the_way(&files)),
+        Ok(_) => Some(still_in_the_way(&[])),
+        Err(error) => Some(error),
+    };
+    if let Some(refusal) = refusal {
+        if let Some(discard) = &discard {
+            discard.put_back().await;
+        }
+        return Err(refusal);
+    }
+    let mut actions = vec![Inverse::GoBack {
+        from: read_head(git.reader(), layout).await?,
+        to: before.head.clone(),
+    }];
+    if let Some(discard) = discard {
+        actions.extend(discard.way_back().await?);
+    }
+    let label = UndoLabel::Reset { to: short(commit) };
+    complete(turn, label, actions, None).await.map(drop)
+}
+
+fn short(commit: CommitId) -> String {
+    let mut name = commit.to_string();
+    name.truncate(7);
+    name
+}

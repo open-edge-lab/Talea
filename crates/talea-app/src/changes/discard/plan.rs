@@ -40,10 +40,14 @@ impl<'a> DiscardPlan<'a> {
 
     /// Ritorno di tutto all'ultimo commit.
     pub fn of_everything(status: &'a WorkTreeStatus) -> Self {
-        let mut plan = Self {
-            new: names(&status.untracked),
-            ..Self::default()
-        };
+        let mut plan = Self::of_tracked(status);
+        plan.new.extend(names(&status.untracked));
+        plan
+    }
+
+    /// Ritorno all'ultimo commit di tutto ciò che git conosce.
+    pub fn of_tracked(status: &'a WorkTreeStatus) -> Self {
+        let mut plan = Self::default();
         for change in status.staged.iter().chain(&status.unstaged) {
             plan.add(change);
         }
@@ -112,6 +116,7 @@ mod tests {
             unstaged: list(unstaged),
             untracked: vec!["untracked".to_owned()],
             conflicted: Vec::new(),
+            resolved: Vec::new(),
         }
     }
 

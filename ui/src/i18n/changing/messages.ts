@@ -50,6 +50,8 @@ export interface ChangingMessages {
     readonly workStashed: string;
     readonly blocked: (files: readonly string[]) => string;
     readonly conflicts: string;
+    /** Non c'era nulla da fare. */
+    readonly unchanged: string;
     readonly close: string;
   };
   readonly menus: {

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{OperationError, ReferenceName, RepositoryId, Risk};
+use talea_core::{AnyBranch, OperationError, RepositoryId, Risk};
 use talea_git::Destination;
 
 use crate::changes::add_linked_folder;
@@ -17,21 +17,8 @@ pub struct WorktreeAddInput {
     pub repository: RepositoryId,
     /// Percorso completo della cartella da creare. Quella che la contiene deve esistere.
     pub folder: PathBuf,
-    pub branch: WorktreeBranch,
-}
-
-/// Branch da aprire nella nuova cartella.
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum WorktreeBranch {
-    Local {
-        name: ReferenceName,
-    },
-    /// Branch di un remoto: ne nasce uno locale che lo segue.
-    Remote {
-        remote: ReferenceName,
-        name: ReferenceName,
-    },
+    /// Branch da aprire. Da quello di un remoto ne nasce uno locale che lo segue.
+    pub branch: AnyBranch,
 }
 
 impl Operation for WorktreeAddInput {
@@ -43,15 +30,14 @@ impl Operation for WorktreeAddInput {
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
         let folder = state.folder_access().resolve_new(self.folder).await?;
         let turn = state.change(&self.repository).await?;
-        match &self.branch {
-            WorktreeBranch::Local { name } => {
-                add_linked_folder(&turn, &folder, Destination::Branch(name)).await
-            }
-            WorktreeBranch::Remote { remote, name } => {
-                let upstream = format!("refs/remotes/{remote}/{name}");
-                let upstream = &upstream;
-                add_linked_folder(&turn, &folder, Destination::Tracking { name, upstream }).await
-            }
-        }
+        let upstream = self.branch.full_name();
+        let destination = match &self.branch {
+            AnyBranch::Local { name } => Destination::Branch(name),
+            AnyBranch::Remote { name, .. } => Destination::Tracking {
+                name,
+                upstream: &upstream,
+            },
+        };
+        add_linked_folder(&turn, &folder, destination).await
     }
 }

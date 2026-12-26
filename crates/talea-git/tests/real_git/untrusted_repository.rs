@@ -1,6 +1,7 @@
 //! Un repository scaricato da altri può chiedere a git di avviare programmi: leggerlo non deve
 //! eseguirne nessuno.
 
+mod before_changes;
 mod downloads;
 mod filters;
 #[cfg(windows)]

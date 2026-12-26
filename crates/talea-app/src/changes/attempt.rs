@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
-    GitError, SavedStage, files_in_commit, move_head, point_head, read_head, read_status,
-    remove_files, restore_from_stage, restore_stage, save_stage,
+    Arrival, Rewrite, SavedStage, find_overwritten, forget_leftovers, forget_paused, move_head,
+    point_head, read_head, read_status, remove_files, restore_from_stage, restore_stage,
+    save_stage,
 };
 
 use super::ChangeTurn;
@@ -22,36 +23,38 @@ pub fn refuse_if_paused(status: &WorkTreeStatus) -> Result<(), OperationError> {
     ))
 }
 
-/// Esegue un comando e, se fallisce dopo aver già riscritto qualcosa, rimette tutto com'era.
+/// Esegue un comando e, se non riesce dopo aver già riscritto qualcosa, rimette tutto com'era.
 ///
-/// Succede per esempio su Windows, quando un altro programma tiene aperto uno dei file. `target` è il
-/// commit da cui arrivano i file nuovi, `before` la cartella prima di cominciare.
-pub async fn attempt<T>(
+/// Succede per esempio su Windows, quando un altro programma tiene aperto uno dei file. `before` è la
+/// cartella prima di cominciare. Chi chiama ha già controllato con `find_overwritten` che i file in
+/// arrivo non ne sovrascrivano altri: quelli che si trovano dopo li ha quindi scritti il comando.
+pub async fn attempt<E>(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,
-    target: &str,
-    work: impl Future<Output = Result<T, GitError>>,
-) -> Result<T, OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
+    arrivals: &[Arrival],
+    work: impl Future<Output = Result<Rewrite, E>>,
+) -> Result<Rewrite, OperationError>
+where
+    OperationError: From<E>,
+{
     let stage = match before.head.commit() {
         // Di solito non c'è nulla in stage, e allora coincide con l'ultimo commit.
         Some(commit) if before.staged.is_empty() => SavedStage::of_commit(commit),
-        _ => save_stage(git, layout).await?,
+        _ => save_stage(turn.git(), turn.layout()).await?,
     };
-    let error = match work.await {
-        Ok(value) => return Ok(value),
-        Err(error) => error,
-    };
-    if let Err(problem) = repair(turn, before, target, stage).await {
+    let outcome = work.await.map_err(OperationError::from);
+    if !matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
+        && let Err(problem) = repair(turn, before, arrivals, stage).await
+    {
         tracing::error!(%problem, "a failed change could not be repaired");
     }
-    Err(error.into())
+    outcome
 }
 
 async fn repair(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,
-    target: &str,
+    arrivals: &[Arrival],
     stage: SavedStage,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
@@ -59,6 +62,10 @@ async fn repair(
     if now == *before {
         // Il rifiuto è arrivato prima di toccare qualcosa: succede quasi sempre.
         return Ok(());
+    }
+    let left_paused = now.paused.filter(|_| before.paused.is_none());
+    if let Some(paused) = &left_paused {
+        forget_paused(git, layout, paused).await?;
     }
     let head = read_head(git.reader(), layout).await?;
     match (&head, &before.head) {
@@ -71,6 +78,9 @@ async fn repair(
         _ => {}
     }
     restore_stage(git, layout, stage).await?;
+    if before.paused.is_none() {
+        forget_leftovers(git, layout).await?;
+    }
     // Ora ogni differenza dipende dai file: quelle che prima non c'erano le ha lasciate il comando.
     let now = read_status(git.reader(), layout).await?;
     let known: BTreeSet<_> = before.unstaged.iter().map(|file| &file.path).collect();
@@ -79,14 +89,9 @@ async fn repair(
     if let Some(changed) = choose(changed.map(String::as_str))? {
         restore_from_stage(git, layout, &changed).await?;
     }
-    let known: BTreeSet<_> = before.untracked.iter().collect();
-    let new = now.untracked.iter().filter(|path| !known.contains(path));
-    if let Some(new) = choose(new.map(String::as_str))? {
-        // Solo quelli che ha scritto git: un altro programma potrebbe averne creato uno in questo istante.
-        let written = files_in_commit(git.reader(), layout, target, &new).await?;
-        if let Some(written) = choose(written.iter().map(String::as_str))? {
-            remove_files(layout, &written)?;
-        }
+    let written = find_overwritten(git.reader(), layout, arrivals).await?;
+    if let Some(written) = choose(written.iter().map(String::as_str))? {
+        remove_files(layout, &written)?;
     }
     Ok(())
 }

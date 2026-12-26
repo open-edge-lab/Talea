@@ -13,6 +13,39 @@ use thiserror::Error;
 #[serde(try_from = "String", into = "String")]
 pub struct ReferenceName(String);
 
+/// Branch locale, o di un remoto.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum AnyBranch {
+    Local {
+        name: ReferenceName,
+    },
+    Remote {
+        remote: ReferenceName,
+        name: ReferenceName,
+    },
+}
+
+impl AnyBranch {
+    /// Nome completo, che non si può confondere con quello di un tag.
+    pub fn full_name(&self) -> String {
+        match self {
+            Self::Local { name } => format!("refs/heads/{name}"),
+            Self::Remote { remote, name } => format!("refs/remotes/{remote}/{name}"),
+        }
+    }
+}
+
+/// Come lo scrive git: `topic`, `origin/topic`.
+impl fmt::Display for AnyBranch {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Local { name } => name.fmt(formatter),
+            Self::Remote { remote, name } => write!(formatter, "{remote}/{name}"),
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 #[error("git does not accept this name for a branch or a tag")]
 pub struct InvalidReferenceName;

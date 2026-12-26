@@ -58,8 +58,8 @@ pub async fn commit_changes(
     };
     let interruption = turn.repository().interruptible();
     let answer = match &new {
-        NewCommit::Next { .. } => create_commit(git, layout, &message, &interruption.0).await,
-        NewCommit::Amended => amend_commit(git, layout, &message, &interruption.0).await,
+        NewCommit::Next { .. } => create_commit(git, layout, &message, &interruption.token).await,
+        NewCommit::Amended => amend_commit(git, layout, &message, &interruption.token).await,
     };
     drop(interruption);
     let after = read_head(git.reader(), layout).await?;
@@ -125,13 +125,19 @@ async fn put_back(turn: &ChangeTurn, files: &ChosenFiles) {
 
 /// Commit in corso, che l'utente può fermare. Finisce quando questo valore viene abbandonato.
 #[derive(Debug)]
-struct Interruptible<'a>(CancellationToken, &'a OpenRepository);
+pub struct Interruptible<'a> {
+    pub token: CancellationToken,
+    repository: &'a OpenRepository,
+}
 
 impl OpenRepository {
-    fn interruptible(&self) -> Interruptible<'_> {
+    pub(super) fn interruptible(&self) -> Interruptible<'_> {
         let token = CancellationToken::new();
         self.set_interruption(Some(token.clone()));
-        Interruptible(token, self)
+        Interruptible {
+            token,
+            repository: self,
+        }
     }
 
     fn set_interruption(&self, token: Option<CancellationToken>) {
@@ -154,6 +160,6 @@ impl OpenRepository {
 
 impl Drop for Interruptible<'_> {
     fn drop(&mut self) {
-        self.1.set_interruption(None);
+        self.repository.set_interruption(None);
     }
 }

@@ -2,6 +2,13 @@
 // Nasce dalle operazioni in crates/talea-app/src/operations.
 
 /**
+ * Branch locale, o di un remoto.
+ */
+export type AnyBranch =
+  | { readonly kind: 'local'; readonly name: ReferenceName }
+  | { readonly kind: 'remote'; readonly name: ReferenceName; readonly remote: ReferenceName };
+
+/**
  * Errore consegnato a un'interfaccia: sempre riconducibile a una richiesta nei log.
  */
 export interface AppError {
@@ -78,6 +85,16 @@ export interface BranchRenameInput {
   readonly repository: RepositoryId;
 }
 
+export interface BranchResetHardInput {
+  readonly commit: CommitId;
+  readonly repository: RepositoryId;
+}
+
+export interface BranchResetInput {
+  readonly commit: CommitId;
+  readonly repository: RepositoryId;
+}
+
 export interface BranchSwitchInput {
   /**
    * Che cosa fare se delle modifiche locali sono d'intralcio.
@@ -113,8 +130,11 @@ export type ChangeKind =
  */
 export type ChangeOutcome =
   | { readonly isWorkStashed: boolean; readonly kind: 'done' }
+  | { readonly kind: 'unchanged' }
   | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' }
-  | { readonly kind: 'conflicts' };
+  | { readonly kind: 'conflicts' }
+  | { readonly kind: 'paused' }
+  | { readonly kind: 'refused'; readonly output: string };
 
 export interface ChangedLines {
   readonly added: number;
@@ -144,6 +164,15 @@ export interface ChosenLines {
 
 export interface CommitAmendInput {
   readonly message: CommitMessage;
+  readonly repository: RepositoryId;
+}
+
+export interface CommitCherryPickInput {
+  readonly commit: CommitId;
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
   readonly repository: RepositoryId;
 }
 
@@ -206,9 +235,24 @@ export type CommitOutcome =
   | { readonly kind: 'refused'; readonly output: string }
   | { readonly kind: 'nothing_staged' };
 
+export interface CommitRevertInput {
+  readonly commit: CommitId;
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  readonly repository: RepositoryId;
+}
+
 export interface CommitShowInput {
   readonly commit: CommitId;
   readonly repository: RepositoryId;
+}
+
+export interface ConflictChooseInput {
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+  readonly side: ConflictSide;
 }
 
 /**
@@ -222,6 +266,23 @@ export type ConflictKind =
   | 'added_by_them'
   | 'deleted_by_us'
   | 'deleted_by_them';
+
+export interface ConflictReopenInput {
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+}
+
+export interface ConflictResolveInput {
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Una delle due parti di un conflitto: "nostra" è quella corrente, "loro" quella in arrivo.
+ */
+export type ConflictSide =
+  | 'ours'
+  | 'theirs';
 
 /**
  * File con un conflitto ancora da risolvere.
@@ -363,9 +424,15 @@ export type ErrorCode =
   | 'folder_not_empty'
   | 'work_tree_has_changes'
   | 'operation_paused'
+  | 'nothing_paused'
+  | 'conflicts_left'
+  | 'conflict_markers_left'
+  | 'cannot_fast_forward'
+  | 'no_commits'
   | 'nothing_to_undo'
   | 'nothing_to_stash'
   | 'undo_not_possible'
+  | 'undo_blocked'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -463,6 +530,14 @@ export interface HistoryPlace {
    * Assente se la vista non mostra il commit.
    */
   readonly row: number | null;
+}
+
+export interface HistoryPublishedInput {
+  readonly repository: RepositoryId;
+  /**
+   * Commit da cui non si toccherebbe più nulla, o branch su cui si sposterebbero gli altri.
+   */
+  readonly since: Since;
 }
 
 /**
@@ -639,10 +714,36 @@ export type LocalChanges =
   | 'keep'
   | 'put_aside';
 
+export interface MergeFastForwardInput {
+  readonly branch: AnyBranch;
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  readonly repository: RepositoryId;
+}
+
+export interface MergeStartInput {
+  readonly branch: AnyBranch;
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  readonly repository: RepositoryId;
+}
+
 export type PartKind =
   | 'same'
   | 'removed'
   | 'added';
+
+export interface PausedAbortInput {
+  readonly repository: RepositoryId;
+}
+
+export interface PausedContinueInput {
+  readonly repository: RepositoryId;
+}
 
 /**
  * Operazione che aspetta l'utente, di solito per dei conflitti da risolvere.
@@ -655,6 +756,10 @@ export type PausedOperation =
   | { readonly commit: CommitId | null; readonly kind: 'cherry_pick' }
   | { readonly commit: CommitId | null; readonly kind: 'revert' }
   | { readonly kind: 'apply_patches' };
+
+export interface PausedSkipInput {
+  readonly repository: RepositoryId;
+}
 
 /**
  * Programma che può partire mentre git lavora su un repository.
@@ -688,6 +793,15 @@ export interface ProgramUse {
    * Vero se uno dei file indicati passa da un filtro.
    */
   readonly usesFilters: boolean;
+}
+
+export interface RebaseStartInput {
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  readonly onto: AnyBranch;
+  readonly repository: RepositoryId;
 }
 
 /**
@@ -841,6 +955,22 @@ export type RepositoryPath = string;
  */
 export type RequestId = string;
 
+/**
+ * Come è stato risolto un conflitto.
+ */
+export type Resolution =
+  | 'theirs'
+  | 'ours'
+  | 'edited';
+
+/**
+ * Conflitto già risolto.
+ */
+export interface ResolvedConflict {
+  readonly path: string;
+  readonly resolution: Resolution;
+}
+
 export type RowKind =
   | 'commit'
   | 'merge'
@@ -857,6 +987,13 @@ export interface Signature {
   readonly email: string;
   readonly name: string;
 }
+
+/**
+ * Da dove cominciare a contare.
+ */
+export type Since =
+  | { readonly commit: CommitId; readonly kind: 'commit' }
+  | { readonly branch: AnyBranch; readonly kind: 'branch' };
 
 export interface StageFilesInput {
   /**
@@ -963,7 +1100,15 @@ export type UndoLabel =
   | { readonly kind: 'stash_popped' }
   | { readonly kind: 'stash_dropped' }
   | { readonly folder: string; readonly kind: 'work_tree_added' }
-  | { readonly folder: string; readonly kind: 'work_tree_removed' };
+  | { readonly folder: string; readonly kind: 'work_tree_removed' }
+  | { readonly from: string; readonly kind: 'merged' }
+  | { readonly kind: 'fast_forwarded'; readonly to: string }
+  | { readonly kind: 'rebased'; readonly onto: string }
+  | { readonly kind: 'cherry_picked'; readonly subject: string }
+  | { readonly kind: 'reverted'; readonly subject: string }
+  | { readonly kind: 'reset'; readonly to: string }
+  | { readonly kind: 'conflict_resolved'; readonly path: string }
+  | { readonly kind: 'conflict_reopened'; readonly path: string };
 
 export interface UndoLastInput {
   readonly repository: RepositoryId;
@@ -1026,6 +1171,10 @@ export interface WorkTreeStatus {
    * Merge, rebase o altro che aspetta l'utente.
    */
   readonly paused: PausedOperation | null;
+  /**
+   * Conflitti già risolti, finché l'operazione che li ha creati è in pausa o ne restano altri.
+   */
+  readonly resolved: ReadonlyArray<ResolvedConflict>;
   readonly staged: ReadonlyArray<FileChange>;
   readonly stashCount: number;
   readonly unstaged: ReadonlyArray<FileChange>;
@@ -1037,20 +1186,16 @@ export interface WorkTreeStatus {
 }
 
 export interface WorktreeAddInput {
-  readonly branch: WorktreeBranch;
+  /**
+   * Branch da aprire. Da quello di un remoto ne nasce uno locale che lo segue.
+   */
+  readonly branch: AnyBranch;
   /**
    * Percorso completo della cartella da creare. Quella che la contiene deve esistere.
    */
   readonly folder: string;
   readonly repository: RepositoryId;
 }
-
-/**
- * Branch da aprire nella nuova cartella.
- */
-export type WorktreeBranch =
-  | { readonly kind: 'local'; readonly name: ReferenceName }
-  | { readonly kind: 'remote'; readonly name: ReferenceName; readonly remote: ReferenceName };
 
 export interface WorktreeRemoveInput {
   /**
@@ -1067,14 +1212,21 @@ export interface Operations {
   readonly 'branch.delete': { readonly input: BranchDeleteInput; readonly output: BranchDeletion };
   readonly 'branch.delete_unmerged': { readonly input: BranchDeleteUnmergedInput; readonly output: null };
   readonly 'branch.rename': { readonly input: BranchRenameInput; readonly output: null };
+  readonly 'branch.reset': { readonly input: BranchResetInput; readonly output: null };
+  readonly 'branch.reset_hard': { readonly input: BranchResetHardInput; readonly output: null };
   readonly 'branch.switch': { readonly input: BranchSwitchInput; readonly output: ChangeOutcome };
   readonly 'branch.track': { readonly input: BranchTrackInput; readonly output: ChangeOutcome };
   readonly 'commit.amend': { readonly input: CommitAmendInput; readonly output: CommitOutcome };
+  readonly 'commit.cherry_pick': { readonly input: CommitCherryPickInput; readonly output: ChangeOutcome };
   readonly 'commit.create': { readonly input: CommitCreateInput; readonly output: CommitOutcome };
   readonly 'commit.files': { readonly input: CommitFilesInput; readonly output: ReadonlyArray<FileChange> };
   readonly 'commit.interrupt': { readonly input: CommitInterruptInput; readonly output: null };
   readonly 'commit.line_counts': { readonly input: CommitLineCountsInput; readonly output: ReadonlyArray<LineCount> };
+  readonly 'commit.revert': { readonly input: CommitRevertInput; readonly output: ChangeOutcome };
   readonly 'commit.show': { readonly input: CommitShowInput; readonly output: CommitDetails };
+  readonly 'conflict.choose': { readonly input: ConflictChooseInput; readonly output: null };
+  readonly 'conflict.reopen': { readonly input: ConflictReopenInput; readonly output: null };
+  readonly 'conflict.resolve': { readonly input: ConflictResolveInput; readonly output: null };
   readonly 'diff.commit': { readonly input: DiffCommitInput; readonly output: FileDifference };
   readonly 'diff.conflicted': { readonly input: DiffConflictedInput; readonly output: FileDifference };
   readonly 'diff.staged': { readonly input: DiffStagedInput; readonly output: FileDifference };
@@ -1088,9 +1240,16 @@ export interface Operations {
   readonly 'history.colors': { readonly input: HistoryColorsInput; readonly output: ReadonlyArray<BranchColor> };
   readonly 'history.find': { readonly input: HistoryFindInput; readonly output: HistoryMatches };
   readonly 'history.locate': { readonly input: HistoryLocateInput; readonly output: HistoryPlace };
+  readonly 'history.published': { readonly input: HistoryPublishedInput; readonly output: number };
   readonly 'history.rows': { readonly input: HistoryRowsInput; readonly output: HistoryRows };
   readonly 'identity.read': { readonly input: IdentityReadInput; readonly output: KnownIdentity };
   readonly 'identity.save': { readonly input: IdentitySaveInput; readonly output: null };
+  readonly 'merge.fast_forward': { readonly input: MergeFastForwardInput; readonly output: ChangeOutcome };
+  readonly 'merge.start': { readonly input: MergeStartInput; readonly output: ChangeOutcome };
+  readonly 'paused.abort': { readonly input: PausedAbortInput; readonly output: null };
+  readonly 'paused.continue': { readonly input: PausedContinueInput; readonly output: ChangeOutcome };
+  readonly 'paused.skip': { readonly input: PausedSkipInput; readonly output: ChangeOutcome };
+  readonly 'rebase.start': { readonly input: RebaseStartInput; readonly output: ChangeOutcome };
   readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
@@ -1178,10 +1337,17 @@ export function isChangeOutcome(value: unknown): value is ChangeOutcome {
     typeof value.isWorkStashed === 'boolean' &&
     value.kind === 'done') ||
     (isRecord(value) &&
+    value.kind === 'unchanged') ||
+    (isRecord(value) &&
     Array.isArray(value.files) && value.files.every((item: unknown) => typeof item === 'string') &&
     value.kind === 'blocked') ||
     (isRecord(value) &&
-    value.kind === 'conflicts'));
+    value.kind === 'conflicts') ||
+    (isRecord(value) &&
+    value.kind === 'paused') ||
+    (isRecord(value) &&
+    value.kind === 'refused' &&
+    typeof value.output === 'string'));
 }
 
 export function isChangedLines(value: unknown): value is ChangedLines {
@@ -1287,9 +1453,15 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'folder_not_empty') ||
     (value === 'work_tree_has_changes') ||
     (value === 'operation_paused') ||
+    (value === 'nothing_paused') ||
+    (value === 'conflicts_left') ||
+    (value === 'conflict_markers_left') ||
+    (value === 'cannot_fast_forward') ||
+    (value === 'no_commits') ||
     (value === 'nothing_to_undo') ||
     (value === 'nothing_to_stash') ||
     (value === 'undo_not_possible') ||
+    (value === 'undo_blocked') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||
@@ -1521,6 +1693,18 @@ export function isRequestId(value: unknown): value is RequestId {
   return typeof value === 'string';
 }
 
+export function isResolution(value: unknown): value is Resolution {
+  return ((((value === 'theirs'))) ||
+    (value === 'ours') ||
+    (value === 'edited'));
+}
+
+export function isResolvedConflict(value: unknown): value is ResolvedConflict {
+  return isRecord(value) &&
+    typeof value.path === 'string' &&
+    isResolution(value.resolution);
+}
+
 export function isRowKind(value: unknown): value is RowKind {
   return ((value === 'commit') ||
     (value === 'merge') ||
@@ -1593,7 +1777,31 @@ export function isUndoLabel(value: unknown): value is UndoLabel {
     value.kind === 'work_tree_added') ||
     (isRecord(value) &&
     typeof value.folder === 'string' &&
-    value.kind === 'work_tree_removed'));
+    value.kind === 'work_tree_removed') ||
+    (isRecord(value) &&
+    typeof value.from === 'string' &&
+    value.kind === 'merged') ||
+    (isRecord(value) &&
+    value.kind === 'fast_forwarded' &&
+    typeof value.to === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'rebased' &&
+    typeof value.onto === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'cherry_picked' &&
+    typeof value.subject === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'reverted' &&
+    typeof value.subject === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'reset' &&
+    typeof value.to === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'conflict_resolved' &&
+    typeof value.path === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'conflict_reopened' &&
+    typeof value.path === 'string'));
 }
 
 export function isUndone(value: unknown): value is Undone {
@@ -1620,6 +1828,7 @@ export function isWorkTreeStatus(value: unknown): value is WorkTreeStatus {
     isHead(value.head) &&
     ((isPausedOperation(value.paused)) ||
     (value.paused === null)) &&
+    Array.isArray(value.resolved) && value.resolved.every((item: unknown) => isResolvedConflict(item)) &&
     Array.isArray(value.staged) && value.staged.every((item: unknown) => isFileChange(item)) &&
     typeof value.stashCount === 'number' &&
     Array.isArray(value.unstaged) && value.unstaged.every((item: unknown) => isFileChange(item)) &&
@@ -1637,14 +1846,21 @@ export const outputGuards: {
   'branch.delete': isBranchDeletion,
   'branch.delete_unmerged': (value): value is null => value === null,
   'branch.rename': (value): value is null => value === null,
+  'branch.reset': (value): value is null => value === null,
+  'branch.reset_hard': (value): value is null => value === null,
   'branch.switch': isChangeOutcome,
   'branch.track': isChangeOutcome,
   'commit.amend': isCommitOutcome,
+  'commit.cherry_pick': isChangeOutcome,
   'commit.create': isCommitOutcome,
   'commit.files': (value): value is ReadonlyArray<FileChange> => Array.isArray(value) && value.every((item: unknown) => isFileChange(item)),
   'commit.interrupt': (value): value is null => value === null,
   'commit.line_counts': (value): value is ReadonlyArray<LineCount> => Array.isArray(value) && value.every((item: unknown) => isLineCount(item)),
+  'commit.revert': isChangeOutcome,
   'commit.show': isCommitDetails,
+  'conflict.choose': (value): value is null => value === null,
+  'conflict.reopen': (value): value is null => value === null,
+  'conflict.resolve': (value): value is null => value === null,
   'diff.commit': isFileDifference,
   'diff.conflicted': isFileDifference,
   'diff.staged': isFileDifference,
@@ -1658,9 +1874,16 @@ export const outputGuards: {
   'history.colors': (value): value is ReadonlyArray<BranchColor> => Array.isArray(value) && value.every((item: unknown) => isBranchColor(item)),
   'history.find': isHistoryMatches,
   'history.locate': isHistoryPlace,
+  'history.published': (value): value is number => typeof value === 'number',
   'history.rows': isHistoryRows,
   'identity.read': isKnownIdentity,
   'identity.save': (value): value is null => value === null,
+  'merge.fast_forward': isChangeOutcome,
+  'merge.start': isChangeOutcome,
+  'paused.abort': (value): value is null => value === null,
+  'paused.continue': isChangeOutcome,
+  'paused.skip': isChangeOutcome,
+  'rebase.start': isChangeOutcome,
   'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
   'refs.known': isReferences,
   'refs.list': isReferences,

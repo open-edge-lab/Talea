@@ -7,6 +7,7 @@ import type { Messages } from '../i18n/messages';
 import { useChanges, useChangesState } from '../workspace/context';
 import { filesOfList } from '../workspace/files';
 import { namesOfAll } from './file-actions';
+import { HookRefusal } from './HookRefusal';
 
 /** Lunghezza oltre la quale molti programmi, e git stesso, troncano il titolo. */
 const LONGEST_SUBJECT = 72;
@@ -150,15 +151,6 @@ function Outcome() {
         </p>
       );
     case 'refused':
-      return (
-        <div role="alert" className="notice notice-error">
-          <p>{outcome.output === '' ? messages.refusedInSilence : messages.refused}</p>
-          {outcome.output !== '' && (
-            <pre className="mt-2 max-h-60 overflow-auto font-mono text-xs whitespace-pre-wrap">
-              {outcome.output}
-            </pre>
-          )}
-        </div>
-      );
+      return <HookRefusal output={outcome.output} />;
   }
 }

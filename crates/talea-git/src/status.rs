@@ -4,6 +4,7 @@ mod parser;
 
 use talea_core::{RepositoryLayout, WorkTreeStatus};
 
+use crate::conflicts::read_resolved;
 use crate::error::GitError;
 use crate::paused::read_paused;
 use crate::runner::Git;
@@ -40,5 +41,8 @@ pub async fn read_status(
         reason: reason.to_string(),
     })?;
     status.paused = read_paused(git, repository).await?;
+    if status.paused.is_some() || !status.conflicted.is_empty() {
+        status.resolved = read_resolved(git, repository).await?;
+    }
     Ok(status)
 }

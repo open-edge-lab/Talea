@@ -49,6 +49,7 @@ export const changingIt: ChangingMessages = {
     blocked: (files) =>
       `Non è cambiato nulla, perché si perderebbero le modifiche locali a ${files.join(', ')}. Registrale in un commit o mettile da parte, poi riprova.`,
     conflicts: 'Alcuni file hanno due versioni: scegli quale tenere.',
+    unchanged: 'Non è cambiato nulla: il branch contiene già queste modifiche',
     close: 'Chiudi',
   },
   menus: {

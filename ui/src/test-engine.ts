@@ -34,6 +34,7 @@ export const cleanStatus: WorkTreeStatus = {
   unstaged: [],
   untracked: [],
   conflicted: [],
+  resolved: [],
 };
 
 export const appInfo: AppInfo = {
@@ -175,6 +176,20 @@ const ANSWERS: Answers = {
   'stash.apply': () => DONE,
   'stash.pop': () => DONE,
   'stash.drop': () => null,
+  'merge.start': () => DONE,
+  'merge.fast_forward': () => DONE,
+  'rebase.start': () => DONE,
+  'commit.cherry_pick': () => DONE,
+  'commit.revert': () => DONE,
+  'branch.reset': () => null,
+  'branch.reset_hard': () => null,
+  'paused.continue': () => DONE,
+  'paused.skip': () => DONE,
+  'paused.abort': () => null,
+  'conflict.choose': () => null,
+  'conflict.resolve': () => null,
+  'conflict.reopen': () => null,
+  'history.published': () => 0,
   'worktree.add': () => null,
   'worktree.remove': () => null,
   'undo.last': () => ({ change: { kind: 'commit', subject: 'New' }, message: 'New' }),

@@ -233,7 +233,16 @@ export const it: Messages = {
     work_tree_has_changes: 'La cartella contiene modifiche che non sono in nessun commit.',
     operation_paused: 'C’è un’operazione in pausa: completala o abbandonala prima di continuare.',
     nothing_to_undo: 'Non c’è nulla da annullare.',
+    nothing_paused: 'Non c’è nessuna operazione in pausa.',
+    conflicts_left: 'Restano dei file in conflitto: scegli prima una versione per ognuno.',
+    conflict_markers_left:
+      'Nel file ci sono ancora i segni con cui Git mostra le due versioni (<<<<<<< e >>>>>>>). Toglili e riprova.',
+    cannot_fast_forward:
+      'I due branch sono andati avanti ognuno per conto suo: serve un’unione o un rebase.',
+    no_commits: 'Il branch corrente non ha ancora commit.',
     nothing_to_stash: 'Non ci sono modifiche da mettere da parte.',
+    undo_blocked:
+      'Per tornare indietro si perderebbero delle modifiche locali. Registrale in un commit o mettile da parte, poi riprova.',
     undo_not_possible:
       'Non posso annullare: dopo quella modifica il repository è cambiato, e rischierei di perdere lavoro.',
     settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',

@@ -36,6 +36,22 @@ export function nameOfChange(change: UndoLabel): string {
       return `cartella ${change.folder}`;
     case 'work_tree_removed':
       return `eliminazione della cartella ${change.folder}`;
+    case 'merged':
+      return `unione di ${change.from}`;
+    case 'fast_forwarded':
+      return `avanzamento a ${change.to}`;
+    case 'rebased':
+      return `rebase su ${change.onto}`;
+    case 'cherry_picked':
+      return `copia di «${change.subject}»`;
+    case 'reverted':
+      return `commit contrario di «${change.subject}»`;
+    case 'reset':
+      return `ritorno a ${change.to}`;
+    case 'conflict_resolved':
+      return `scelta per ${change.path}`;
+    case 'conflict_reopened':
+      return `ripensamento su ${change.path}`;
   }
 }
 
@@ -71,5 +87,21 @@ export function describeDone(change: UndoLabel): string {
       return 'Branch aperto in un’altra cartella';
     case 'work_tree_removed':
       return 'Cartella eliminata';
+    case 'merged':
+      return `${change.from} unito`;
+    case 'fast_forwarded':
+      return `Il branch ora arriva dove si trova ${change.to}`;
+    case 'rebased':
+      return `Il branch ora parte da ${change.onto}`;
+    case 'cherry_picked':
+      return 'Commit copiato';
+    case 'reverted':
+      return 'Creato un commit che toglie quelle modifiche';
+    case 'reset':
+      return `Il branch è tornato a ${change.to}`;
+    case 'conflict_resolved':
+      return `Conflitto risolto in ${change.path}`;
+    case 'conflict_reopened':
+      return `Di nuovo in conflitto: ${change.path}`;
   }
 }

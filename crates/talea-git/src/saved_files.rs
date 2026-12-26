@@ -59,6 +59,13 @@ impl SavedFiles {
         Self::read_all(git, repository, paths, purpose).await
     }
 
+    /// Vero se ogni file è come in uno dei due momenti: per esempio dopo un ritorno indietro che si è
+    /// fermato a metà, e che si può ripetere.
+    pub fn is_between(&self, one: &Self, other: &Self) -> bool {
+        let mut files = self.0.iter();
+        files.all(|file| one.0.contains(file) || other.0.contains(file))
+    }
+
     async fn read_all(
         git: &ChangingGit,
         repository: &RepositoryLayout,

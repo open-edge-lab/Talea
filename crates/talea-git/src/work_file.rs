@@ -69,6 +69,17 @@ pub fn remove(path: &Path) -> io::Result<()> {
     })
 }
 
+/// Toglie le cartelle rimaste vuote dopo aver tolto un file, come fa git, che non le conosce.
+pub fn remove_empty_folders(root: &Path, file: &Path) {
+    let folders = file.ancestors().skip(1);
+    for folder in folders.take_while(|folder| *folder != root && folder.starts_with(root)) {
+        // Una cartella con ancora qualcosa dentro non si elimina, e nemmeno quelle che la contengono.
+        if std::fs::remove_dir(folder).is_err() {
+            break;
+        }
+    }
+}
+
 fn is_link(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|found| found.is_symlink())

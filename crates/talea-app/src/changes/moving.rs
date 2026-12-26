@@ -1,13 +1,16 @@
 //! Operazioni che portano la cartella di lavoro su un altro commit.
 
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{Head, OperationError};
-use talea_git::{GitError, Rewrite, read_head, read_status};
+use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
+use talea_git::{Arrival, GitError, Rewrite, find_overwritten, read_head, read_status};
 
 use super::ChangeTurn;
 use super::attempt::{attempt, refuse_if_paused};
-use super::parking::{LocalChanges, Parked, still_in_the_way};
+use super::local_work::changed_files;
+use super::parking::{LocalChanges, Parked};
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Com'è andata un'operazione che riscrive dei file di lavoro.
@@ -23,10 +26,16 @@ pub enum ChangeOutcome {
         /// conflitto.
         is_work_stashed: bool,
     },
+    /// Non c'era nulla da fare: il branch contiene già tutto.
+    Unchanged,
     /// Non è cambiato nulla: queste modifiche locali andrebbero perse.
     Blocked { files: Vec<String> },
     /// Alcuni file hanno due versioni fra cui scegliere.
     Conflicts,
+    /// Si è fermata senza conflitti, per esempio su un commit da modificare.
+    Paused,
+    /// Un hook non ha permesso il commit, di solito spiegando perché.
+    Refused { output: String },
 }
 
 impl ChangeOutcome {
@@ -37,10 +46,9 @@ impl ChangeOutcome {
 
 /// Spostamento da eseguire.
 #[derive(Debug, Clone)]
-pub struct Relocation<'a> {
+pub struct Relocation {
     pub label: UndoLabel,
-    /// Commit da cui arrivano i file, o un riferimento che ci porta.
-    pub target: &'a str,
+    pub arrivals: Vec<Arrival>,
     pub local_changes: LocalChanges,
 }
 
@@ -49,54 +57,129 @@ pub struct Relocation<'a> {
 /// Riesce, non cambia nulla, oppure si ferma sui conflitti.
 pub async fn relocate(
     turn: &ChangeTurn,
-    relocation: Relocation<'_>,
+    relocation: Relocation,
     work: impl Future<Output = Result<Rewrite, GitError>>,
-    back: impl FnOnce(Head, Head) -> Vec<Inverse>,
+    back: impl AsyncFnOnce(Head, Head) -> Result<Vec<Inverse>, OperationError>,
 ) -> Result<ChangeOutcome, OperationError> {
     let Relocation {
         label,
-        target,
+        arrivals,
         local_changes,
     } = relocation;
     let (git, layout) = (turn.git(), turn.layout());
-    let mut before = read_status(git.reader(), layout).await?;
+    let (before, in_the_way) = tokio::join!(
+        read_status(git.reader(), layout),
+        find_overwritten(git.reader(), layout, &arrivals),
+    );
+    let mut before = before?;
     refuse_if_paused(&before)?;
+    let is_reversible = before.head.commit().is_some();
+    // Senza commit non c'è nulla da confrontare: si può solo passare a un altro branch, e di quello che
+    // si perderebbe si accorge git.
+    let mut in_the_way = if is_reversible {
+        in_the_way?
+    } else {
+        Vec::new()
+    };
+    refuse_ignored(&in_the_way, &before)?;
     let parked = match local_changes {
         LocalChanges::Keep => None,
         LocalChanges::PutAside => Parked::put_aside(turn, &before).await?,
     };
     if parked.is_some() {
         before = read_status(git.reader(), layout).await?;
+        in_the_way.clear();
     }
-    let refusal = match attempt(turn, &before, target, work).await {
-        Ok(Rewrite::Done) => None,
-        Ok(Rewrite::Conflicts) => return Ok(ChangeOutcome::Conflicts),
-        Ok(Rewrite::Blocked { files }) => Some(Ok(files)),
-        Err(error) => Some(Err(error)),
+    let outcome = if in_the_way.is_empty() {
+        attempt(turn, &before, &arrivals, work).await
+    } else {
+        Ok(Rewrite::Blocked { files: in_the_way })
     };
-    if let Some(refusal) = refusal {
-        let is_put_aside = parked.is_some();
+    let after = match outcome {
+        Ok(Rewrite::Done) => read_head(git.reader(), layout).await?,
+        Ok(Rewrite::Conflicts) => {
+            if let Some(parked) = parked {
+                parked.wait(turn);
+            }
+            return Ok(ChangeOutcome::Conflicts);
+        }
+        _ => before.head.clone(),
+    };
+    if after == before.head {
+        let was_put_aside = parked.is_some();
         if let Some(parked) = parked {
             parked.give_back(turn).await;
         }
-        let files = refusal?;
-        return if is_put_aside {
-            Err(still_in_the_way(&files))
-        } else {
-            Ok(ChangeOutcome::Blocked { files })
+        return match outcome? {
+            Rewrite::Blocked { files } if was_put_aside => Err(still_in_the_way(&files)),
+            Rewrite::Blocked { files } => Ok(ChangeOutcome::Blocked {
+                files: or_every_change(files, &before),
+            }),
+            Rewrite::Refused { output } => Ok(ChangeOutcome::Refused { output }),
+            Rewrite::Done | Rewrite::Nothing | Rewrite::Conflicts => Ok(ChangeOutcome::Unchanged),
         };
     }
-    let after = read_head(git.reader(), layout).await?;
-    let is_reversible = before.head.commit().is_some();
-    let mut actions = back(after, before.head);
+    let actions = back(after, before.head).await?;
+    if !is_reversible {
+        return Ok(ChangeOutcome::DONE);
+    }
+    complete(turn, label, actions, parked).await
+}
+
+/// Rimette a posto le modifiche messe da parte e rende annullabile l'operazione.
+pub async fn complete(
+    turn: &ChangeTurn,
+    label: UndoLabel,
+    mut actions: Vec<Inverse>,
+    parked: Option<Parked>,
+) -> Result<ChangeOutcome, OperationError> {
     let mut is_work_stashed = false;
     if let Some(parked) = parked {
         let restored = parked.restore(turn, actions).await?;
         actions = restored.actions;
         is_work_stashed = restored.is_work_stashed;
     }
-    if is_reversible {
-        turn.journal().record(UndoStep::new(label, actions));
-    }
+    turn.journal().record(UndoStep::new(label, actions));
     Ok(ChangeOutcome::Done { is_work_stashed })
+}
+
+/// I file ignorati non si possono mettere da parte: `git stash` li lascia dove sono. Se sono d'intralcio
+/// decide l'utente dove spostarli.
+fn refuse_ignored(in_the_way: &[String], status: &WorkTreeStatus) -> Result<(), OperationError> {
+    let known = changed_files(status);
+    let ignored = in_the_way.iter().filter(|name| !is_among(name, &known));
+    let ignored: Vec<_> = ignored.cloned().collect();
+    if ignored.is_empty() {
+        Ok(())
+    } else {
+        Err(still_in_the_way(&ignored))
+    }
+}
+
+/// Vero se `name` è fra i file indicati, o se al suo posto c'è una cartella che ne contiene.
+fn is_among(name: &str, known: &BTreeSet<&str>) -> bool {
+    let is_inside = |file: &&str, folder: &str| {
+        let rest = file.strip_prefix(folder);
+        rest.is_some_and(|rest| rest.starts_with('/'))
+    };
+    known.contains(name)
+        || known.iter().any(|file| is_inside(file, name))
+        || known.iter().any(|file| is_inside(&name, file))
+}
+
+/// Con delle modifiche in stage git può rifiutarsi senza dire quali file sono d'intralcio: in quel caso
+/// lo sono tutti.
+fn or_every_change(files: Vec<String>, status: &WorkTreeStatus) -> Vec<String> {
+    if !files.is_empty() {
+        return files;
+    }
+    let changes = status.staged.iter().chain(&status.unstaged);
+    let names: BTreeSet<_> = changes.map(|file| &file.path).collect();
+    names.into_iter().cloned().collect()
+}
+
+/// File d'intralcio che Talea non può mettere da parte.
+pub fn still_in_the_way(files: &[String]) -> OperationError {
+    let detail = format!("these files would be overwritten: {}", files.join(", "));
+    OperationError::new(ErrorCode::FilesInTheWay, detail)
 }

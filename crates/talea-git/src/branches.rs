@@ -61,7 +61,6 @@ pub async fn count_only_in_branch(
     repository: &RepositoryLayout,
     name: &ReferenceName,
 ) -> Result<u64, GitError> {
-    const COMMAND: &str = "rev-list";
     let branch = format!("refs/heads/{name}");
     let arguments = [
         "--count",
@@ -73,7 +72,31 @@ pub async fn count_only_in_branch(
         "--all",
         "--",
     ];
-    let arguments = arguments.map(str::to_owned);
+    count_commits(git, repository, arguments.map(str::to_owned).into()).await
+}
+
+/// Quanti commit del branch corrente, fra quelli che non sono in `since`, si trovano già in un remoto.
+pub async fn count_published(
+    git: &Git,
+    repository: &RepositoryLayout,
+    since: &str,
+) -> Result<u64, GitError> {
+    let count = async |options: &[&str]| {
+        let arguments = ["--count", "HEAD", "--not", since];
+        let arguments = arguments.iter().chain(options).chain(&["--"]);
+        let arguments: Vec<_> = arguments.map(|argument| (*argument).to_owned()).collect();
+        count_commits(git, repository, arguments).await
+    };
+    let (all, mine) = tokio::join!(count(&[]), count(&["--remotes"]));
+    Ok(all?.saturating_sub(mine?))
+}
+
+async fn count_commits(
+    git: &Git,
+    repository: &RepositoryLayout,
+    arguments: Vec<String>,
+) -> Result<u64, GitError> {
+    const COMMAND: &str = "rev-list";
     let output = git.reading(repository, COMMAND, arguments).output().await?;
     let output = String::from_utf8_lossy(&output);
     output

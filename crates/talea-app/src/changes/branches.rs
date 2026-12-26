@@ -3,7 +3,10 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{CommitId, ErrorCode, OperationError, ReferenceName};
-use talea_git::{Destination, NamedReference, count_only_in_branch, read_branch_settings, switch};
+use talea_git::{
+    Arrival, Destination, GitError, NamedReference, count_only_in_branch, read_branch_settings,
+    switch,
+};
 
 use super::ChangeTurn;
 use super::moving::{ChangeOutcome, Relocation, relocate};
@@ -94,19 +97,33 @@ async fn go(
     label: UndoLabel,
     local_changes: LocalChanges,
 ) -> Result<ChangeOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
     let (target, created) = match destination {
         Destination::Branch(name) => (NamedReference::branch(name), None),
         Destination::NewBranch { name, start } => (start.to_string(), Some(name)),
         Destination::Tracking { name, upstream } => (upstream.to_owned(), Some(name)),
-        Destination::Commit(commit) => (commit.to_string(), None),
+        Destination::Moved { commit, .. } | Destination::Commit(commit) => {
+            (commit.to_string(), None)
+        }
     };
+    let exists = async |name: &ReferenceName| {
+        let branch = NamedReference::branch(name);
+        let found = NamedReference::read(git.reader(), layout, branch).await;
+        found.map(|found| found.exists())
+    };
+    if let Some(name) = created
+        && exists(name).await?
+    {
+        let name = name.to_string();
+        return Err(GitError::NameTaken { name }.into());
+    }
     let relocation = Relocation {
         label,
-        target: &target,
+        arrivals: vec![Arrival::Whole { commit: target }],
         local_changes,
     };
-    let work = switch(turn.git(), turn.layout(), destination);
-    relocate(turn, relocation, work, |after, before| {
+    let work = switch(git, layout, destination);
+    let outcome = relocate(turn, relocation, work, async |after, before| {
         let created = created.zip(after.commit()).map(|(name, commit)| {
             // Va eliminato dopo averlo lasciato.
             Inverse::DeleteBranch {
@@ -114,13 +131,21 @@ async fn go(
                 created: NamedReference::at(NamedReference::branch(name), commit),
             }
         });
-        let back = Inverse::SwitchBack {
+        let back = Inverse::GoBack {
             from: after,
             to: before,
         };
-        [back].into_iter().chain(created).collect()
+        Ok([back].into_iter().chain(created).collect())
     })
-    .await
+    .await;
+    if outcome.is_err()
+        && let Some(name) = created
+        && exists(name).await?
+    {
+        // Git lo crea anche se poi non riesce a sostituire un file: prima non c'era.
+        talea_git::delete_branch(git, layout, name).await?;
+    }
+    outcome
 }
 
 pub async fn rename_branch(

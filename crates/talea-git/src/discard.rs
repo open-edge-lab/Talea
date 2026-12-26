@@ -5,7 +5,7 @@ use talea_core::{ChosenFiles, CommitId, DifferenceVersion, RepositoryLayout, Rep
 use crate::difference::version_of;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::ChangingGit;
 use crate::work_file::{self, WorkFile};
 
 /// Contenuto dello stage in un certo momento, conservato fra gli oggetti di git.
@@ -63,22 +63,8 @@ pub async fn restore_from_stage(
     change.on_files(files.names()).run().await.map(drop)
 }
 
-/// Fra i file indicati, quelli che un commit contiene. `commit` può essere anche il nome completo di un
-/// riferimento.
-pub async fn files_in_commit(
-    git: &Git,
-    repository: &RepositoryLayout,
-    commit: &str,
-    files: &ChosenFiles,
-) -> Result<Vec<String>, GitError> {
-    let options = ["-r", "--name-only", "-z", commit, "--"];
-    let arguments = options.into_iter().chain(files.names());
-    let reading = git.reading(repository, "ls-tree", arguments);
-    let output = String::from_utf8_lossy(&reading.output().await?).into_owned();
-    Ok(output.split_terminator('\0').map(str::to_owned).collect())
-}
-
-/// Toglie dei file di lavoro. Quelli che non ci sono già più vanno bene così.
+/// Toglie dei file di lavoro, e le cartelle che restano vuote. Quelli che non ci sono già più vanno bene
+/// così.
 pub fn remove_files(repository: &RepositoryLayout, files: &ChosenFiles) -> Result<(), GitError> {
     for path in files.iter() {
         if matches!(
@@ -87,6 +73,7 @@ pub fn remove_files(repository: &RepositoryLayout, files: &ChosenFiles) -> Resul
         ) {
             let file = repository.root().join(path.as_str());
             work_file::remove(&file).map_err(|error| GitError::file(&file, error))?;
+            work_file::remove_empty_folders(repository.root(), &file);
         }
     }
     Ok(())

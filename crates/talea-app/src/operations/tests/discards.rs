@@ -64,13 +64,13 @@ async fn everything_is_discarded_and_the_stage_comes_back_too() {
     bench.call("undo.last", json!({})).await;
     let after = bench.picture();
     // Un nome solo annunciato (`add -N`) torna come file nuovo: git non sa conservarlo.
-    let is_announced = |line: &str| line.ends_with("\tannounced.txt");
+    let is_announced = |line: &str| line.ends_with(" announced.txt");
     let without = |picture: Vec<String>| -> Vec<String> {
         let lines = picture.iter().map(|part| {
             let lines = part.lines().filter(|line| !is_announced(line));
             lines.collect::<Vec<_>>().join("\n")
         });
-        let mut lines: Vec<_> = lines.collect();
+        let mut lines: Vec<_> = lines.filter(|line| !line.is_empty()).collect();
         lines.sort();
         lines
     };

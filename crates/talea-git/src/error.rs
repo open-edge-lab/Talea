@@ -46,6 +46,8 @@ pub enum GitError {
     LinesNotSelectable { path: String },
     #[error("{name} already exists, or another name does not leave room for it")]
     NameTaken { name: String },
+    #[error("some files are still in conflict")]
+    ConflictsLeft,
     /// È quello di un'altra cartella di lavoro.
     #[error("the branch {name} is checked out in a work tree")]
     BranchInUse { name: String },
@@ -112,6 +114,7 @@ impl GitError {
             Self::LinesNotSelectable { .. } => ErrorCode::LinesNotSelectable,
             Self::File { .. } => ErrorCode::FileNotWritable,
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
+            Self::ConflictsLeft => ErrorCode::ConflictsLeft,
             Self::NameTaken { .. } => ErrorCode::NameTaken,
             Self::FolderNotEmpty { .. } => ErrorCode::FolderNotEmpty,
             Self::WorkTreeHasChanges { .. } => ErrorCode::WorkTreeHasChanges,
@@ -126,10 +129,11 @@ impl GitError {
     }
 }
 
-/// Vero se git si è fermato perché il sistema non gli ha lasciato sostituire un file di lavoro.
+/// Vero se il sistema non ha lasciato a git sostituire o eliminare un file di lavoro.
 pub(crate) fn is_about_a_file(stderr: &str) -> bool {
     let reasons = [
-        "unable to unlink old",
+        // Se deve solo eliminarlo git avvisa e prosegue, e il file resta come se fosse nuovo.
+        "unable to unlink",
         "unable to create file",
         "unable to write file",
     ];

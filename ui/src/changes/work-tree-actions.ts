@@ -1,4 +1,4 @@
-import type { WorktreeBranch } from '../generated/api';
+import type { AnyBranch } from '../generated/api';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import type { Changing } from './changing';
 
@@ -7,7 +7,7 @@ const REFERENCES = { references: true, files: false };
 /** Azioni sulle altre cartelle di lavoro dello stesso repository. */
 export interface WorkTreeActions {
   /** Chiede dove, poi apre un branch in una cartella nuova. `onDone` riceve il suo percorso. */
-  readonly addWorkTree: (branch: WorktreeBranch, onDone: (folder: string) => void) => Promise<void>;
+  readonly addWorkTree: (branch: AnyBranch, onDone: (folder: string) => void) => Promise<void>;
   /** Chiede conferma, poi elimina la cartella se non contiene modifiche. */
   readonly removeWorkTree: (folder: string) => Promise<void>;
 }

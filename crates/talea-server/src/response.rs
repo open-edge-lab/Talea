@@ -61,6 +61,12 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::FolderNotEmpty
         | ErrorCode::WorkTreeHasChanges
         | ErrorCode::OperationPaused
+        | ErrorCode::NothingPaused
+        | ErrorCode::ConflictsLeft
+        | ErrorCode::ConflictMarkersLeft
+        | ErrorCode::CannotFastForward
+        | ErrorCode::NoCommits
+        | ErrorCode::UndoBlocked
         | ErrorCode::NothingToUndo
         | ErrorCode::NothingToStash
         | ErrorCode::UndoNotPossible

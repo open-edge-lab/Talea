@@ -53,4 +53,39 @@ pub enum UndoLabel {
     WorkTreeRemoved {
         folder: String,
     },
+    Merged {
+        /// Branch unito in quello corrente.
+        from: String,
+    },
+    FastForwarded {
+        to: String,
+    },
+    Rebased {
+        onto: String,
+    },
+    CherryPicked {
+        subject: String,
+    },
+    Reverted {
+        subject: String,
+    },
+    Reset {
+        to: String,
+    },
+    ConflictResolved {
+        path: String,
+    },
+    ConflictReopened {
+        path: String,
+    },
+}
+
+impl UndoLabel {
+    /// Vero per le scelte sui conflitti, che hanno senso solo finché l'operazione è in pausa.
+    pub fn is_about_a_conflict(&self) -> bool {
+        matches!(
+            self,
+            Self::ConflictResolved { .. } | Self::ConflictReopened { .. }
+        )
+    }
 }

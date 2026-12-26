@@ -1,7 +1,7 @@
 //! Stato della cartella di lavoro.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::paused::PausedOperation;
 use crate::repository::Head;
@@ -23,6 +23,8 @@ pub struct WorkTreeStatus {
     pub unstaged: Vec<FileChange>,
     pub untracked: Vec<String>,
     pub conflicted: Vec<ConflictedFile>,
+    /// Conflitti già risolti, finché l'operazione che li ha creati è in pausa o ne restano altri.
+    pub resolved: Vec<ResolvedConflict>,
 }
 
 /// Branch remoto seguito da quello corrente.
@@ -68,6 +70,32 @@ pub enum ChangeKind {
 pub struct ConflictedFile {
     pub path: String,
     pub conflict: ConflictKind,
+}
+
+/// Conflitto già risolto.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ResolvedConflict {
+    pub path: String,
+    pub resolution: Resolution,
+}
+
+/// Come è stato risolto un conflitto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Resolution {
+    /// Con la versione di una delle due parti, per intero.
+    Ours,
+    Theirs,
+    /// A mano.
+    Edited,
+}
+
+/// Una delle due parti di un conflitto: "nostra" è quella corrente, "loro" quella in arrivo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictSide {
+    Ours,
+    Theirs,
 }
 
 /// Che cosa hanno fatto al file le due parti: "nostra" è quella corrente, "loro" quella in arrivo.

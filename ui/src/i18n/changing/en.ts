@@ -49,6 +49,7 @@ export const changingEn: ChangingMessages = {
     blocked: (files) =>
       `Nothing changed, because local changes to ${files.join(', ')} would be lost. Commit them or put them aside, then try again.`,
     conflicts: 'Some files have two versions: choose which one to keep.',
+    unchanged: 'Nothing changed: the branch already contains these changes',
     close: 'Close',
   },
   menus: {

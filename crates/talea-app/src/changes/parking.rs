@@ -1,12 +1,18 @@
 //! Modifiche locali d'intralcio: si mettono da parte in uno stash e si rimettono a posto alla fine.
+//!
+//! Se l'operazione si ferma sui conflitti aspettano che finisca. Quale stash le contiene è scritto fra i
+//! dati di git: così tornano anche se nel frattempo Talea è stata chiusa.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{ChosenFiles, CommitId, ErrorCode, OperationError, WorkTreeStatus};
+use talea_core::{ChosenFiles, CommitId, Head, OperationError, RepositoryLayout, WorkTreeStatus};
 use talea_git::{
-    Rewrite, apply_stash, drop_stash, push_stash, read_status, remove_files, restore_last_commit,
+    Rewrite, apply_stash, drop_stash, push_stash, read_references, read_status, remove_files,
+    restore_last_commit, stash_files,
 };
 
 use super::ChangeTurn;
@@ -15,6 +21,9 @@ use crate::undo::Inverse;
 
 /// Come compare nell'elenco degli stash, se le modifiche ci restano.
 const MESSAGE: &str = "Talea: local changes put aside";
+
+/// File fra i dati di git con lo stash che aspetta la fine dell'operazione in pausa.
+const WAITING: &str = "talea-waiting-stash";
 
 /// Che cosa fare delle modifiche locali.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -30,7 +39,20 @@ pub enum LocalChanges {
 #[derive(Debug)]
 pub struct Parked {
     stash: CommitId,
-    work: LocalWork,
+    /// Copia esatta, per tornare indietro. Manca se le ha messe da parte un altro processo.
+    work: Option<LocalWork>,
+}
+
+/// Copia esatta delle modifiche che aspettano la fine di un'operazione in pausa.
+#[derive(Debug, Default)]
+pub struct WaitingChanges(Mutex<Option<Parked>>);
+
+impl WaitingChanges {
+    fn replace(&self, parked: Option<Parked>) -> Option<Parked> {
+        // Dentro c'è un solo valore, sempre valido.
+        let mut current = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *current, parked)
+    }
 }
 
 impl Parked {
@@ -44,7 +66,10 @@ impl Parked {
         };
         let work = LocalWork::keep(turn, files, Scope::FilesAndStage).await?;
         match push_stash(turn.git(), turn.layout(), Some(MESSAGE)).await {
-            Ok(stash) => Ok(stash.map(|stash| Self { stash, work })),
+            Ok(stash) => Ok(stash.map(|stash| Self {
+                stash,
+                work: Some(work),
+            })),
             Err(error) => {
                 work.put_back(turn).await;
                 Err(error.into())
@@ -52,9 +77,54 @@ impl Parked {
         }
     }
 
-    /// L'operazione non è riuscita: le modifiche tornano identiche, senza passare dallo stash.
+    /// L'operazione si è fermata: le modifiche torneranno quando finisce.
+    pub fn wait(self, turn: &ChangeTurn) {
+        let place = waiting_place(turn.layout());
+        if let Err(error) = std::fs::write(&place, format!("{}\n", self.stash)) {
+            // Restano comunque nell'elenco degli stash.
+            tracing::warn!(%error, "the waiting stash was not written down");
+        }
+        turn.repository().waiting().replace(Some(self));
+    }
+
+    /// Modifiche che aspettavano la fine dell'operazione partita da `start`.
+    pub async fn take_waiting(
+        turn: &ChangeTurn,
+        start: &Head,
+    ) -> Result<Option<Self>, OperationError> {
+        let known = turn.repository().waiting().replace(None);
+        let place = waiting_place(turn.layout());
+        let Ok(written) = std::fs::read_to_string(&place) else {
+            return Ok(None);
+        };
+        let stash = CommitId::parse(written.trim_end());
+        // Se l'operazione è stata conclusa altrove lo stash può non esserci più, o partire da un altro
+        // commit: allora non riguarda questa.
+        let references = read_references(turn.git().reader(), turn.layout()).await?;
+        let mut stashes = references.stashes.into_iter();
+        let is_waiting =
+            stashes.any(|known| Some(known.commit) == stash && Some(known.base) == start.commit());
+        if let Err(error) = std::fs::remove_file(&place) {
+            tracing::warn!(%error, "the note about a waiting stash was not removed");
+        }
+        let work = known
+            .filter(|known| Some(known.stash) == stash)
+            .and_then(|known| known.work);
+        Ok(stash
+            .filter(|_| is_waiting)
+            .map(|stash| Self { stash, work }))
+    }
+
+    /// L'operazione non è riuscita: le modifiche tornano com'erano.
     pub async fn give_back(self, turn: &ChangeTurn) {
-        self.work.put_back(turn).await;
+        let Some(work) = &self.work else {
+            if let Err(error) = self.restore(turn, Vec::new()).await {
+                tracing::error!(%error, "the local changes are still in a stash");
+            }
+            return;
+        };
+        // Identiche, senza passare dallo stash.
+        work.put_back(turn).await;
         if let Err(error) = drop_stash(turn.git(), turn.layout(), self.stash).await {
             tracing::warn!(%error, "the local changes are back, but also in a stash");
         }
@@ -71,24 +141,34 @@ impl Parked {
     ) -> Result<Restored, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let Self { stash, work } = self;
-        let files = work.files().clone();
+        let names = stash_files(git.reader(), layout, stash).await?;
+        let files = choose(names.iter().map(String::as_str))?;
+        let files = work.as_ref().map(|work| work.files().clone()).or(files);
         let is_back = match apply_stash(git, layout, stash).await {
             Ok(Rewrite::Done) => true,
-            Ok(Rewrite::Blocked { .. } | Rewrite::Conflicts) => false,
+            Ok(_) => false,
             Err(error) => {
                 tracing::warn!(%error, "the local changes stay in a stash");
                 false
             }
         };
-        let mut actions = Vec::new();
         if is_back {
             drop_stash(git, layout, stash).await?;
-            // Tornando indietro la cartella deve essere pulita, come quando l'operazione è partita.
-            actions.push(Inverse::ClearLocalChanges {
-                files: files.clone(),
+        } else if let Some(files) = &files {
+            clear_local_changes(turn, files).await?;
+        }
+        let is_work_stashed = !is_back;
+        let (Some(files), Some(work)) = (files, work) else {
+            // Senza la copia esatta si annulla solo l'operazione: le modifiche restano dove sono.
+            return Ok(Restored {
+                actions: back,
+                is_work_stashed,
             });
-        } else {
-            clear_local_changes(turn, &files).await?;
+        };
+        let mut actions = Vec::new();
+        if is_back {
+            // Tornando indietro la cartella deve essere pulita, come quando l'operazione è partita.
+            actions.push(Inverse::ClearLocalChanges { files });
         }
         actions.extend(back);
         actions.extend(work.way_back(turn).await?);
@@ -97,9 +177,13 @@ impl Parked {
         }
         Ok(Restored {
             actions,
-            is_work_stashed: !is_back,
+            is_work_stashed,
         })
     }
+}
+
+fn waiting_place(layout: &RepositoryLayout) -> PathBuf {
+    layout.git_dir().join(WAITING)
 }
 
 /// Com'è andato il ritorno delle modifiche.
@@ -126,10 +210,4 @@ pub async fn clear_local_changes(
         remove_files(layout, &new)?;
     }
     Ok(())
-}
-
-/// File d'intralcio anche senza le modifiche locali: di solito sono ignorati, e git non li mette da parte.
-pub fn still_in_the_way(files: &[String]) -> OperationError {
-    let detail = format!("these files would be overwritten: {}", files.join(", "));
-    OperationError::new(ErrorCode::FilesInTheWay, detail)
 }

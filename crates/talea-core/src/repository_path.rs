@@ -85,6 +85,12 @@ impl TryFrom<Vec<RepositoryPath>> for ChosenFiles {
     }
 }
 
+impl From<RepositoryPath> for ChosenFiles {
+    fn from(file: RepositoryPath) -> Self {
+        Self(vec![file])
+    }
+}
+
 impl From<ChosenFiles> for Vec<RepositoryPath> {
     fn from(files: ChosenFiles) -> Self {
         files.0

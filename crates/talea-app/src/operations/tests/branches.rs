@@ -4,35 +4,7 @@ use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::Bench;
-
-/// `topic` cambia `shared.txt` e aggiunge `topic.txt`.
-fn with_topic() -> TestRepository {
-    let test = TestRepository::with_commit();
-    test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nh\n");
-    test.commit("Second");
-    test.git(&["switch", "--quiet", "--create", "topic"]);
-    test.write("shared.txt", "TOPIC\nb\nc\nd\ne\nf\ng\nh\n");
-    test.write("topic.txt", "topic\n");
-    test.commit("Topic");
-    test.git(&["switch", "--quiet", "main"]);
-    test
-}
-
-fn done(is_work_stashed: bool) -> Value {
-    json!({ "kind": "done", "isWorkStashed": is_work_stashed })
-}
-
-/// Va avanti con un'operazione e torna indietro: tutto deve essere identico a prima.
-async fn there_and_back(bench: &Bench, operation: &str, input: Value) -> Value {
-    let before = bench.picture();
-    let outcome = bench.call(operation, input).await;
-    let after = bench.picture();
-    assert_ne!(after, before, "{operation} changed nothing");
-    bench.call("undo.last", json!({})).await;
-    assert_eq!(bench.picture(), before, "{operation} was not undone");
-    outcome
-}
+use super::bench::{Bench, done, with_topic};
 
 #[tokio::test]
 async fn switching_keeps_local_changes_that_are_not_in_the_way() {
@@ -42,7 +14,7 @@ async fn switching_keeps_local_changes_that_are_not_in_the_way() {
     test.git(&["add", "staged.txt"]);
     let bench = Bench::new(test).await;
     let input = json!({ "name": "topic", "localChanges": "keep" });
-    let outcome = there_and_back(&bench, "branch.switch", input.clone()).await;
+    let outcome = bench.there_and_back("branch.switch", input.clone()).await;
     assert_eq!(outcome, done(false));
 
     bench.call("branch.switch", input).await;
@@ -109,18 +81,11 @@ async fn ignored_files_are_never_overwritten() {
     test.write("topic.txt", "secret\n");
     test.write("README.md", "mine\n");
     let bench = Bench::new(test).await;
-    let before = bench.picture();
-
-    let input = json!({ "name": "topic", "localChanges": "keep" });
-    let blocked = bench.call("branch.switch", input).await;
-    assert_eq!(
-        blocked,
-        json!({ "kind": "blocked", "files": ["topic.txt"] })
-    );
-    let input = json!({ "name": "topic", "localChanges": "put_aside" });
-    let refused = bench.try_call("branch.switch", input).await;
-    assert_eq!(refused, Err(ErrorCode::FilesInTheWay));
-    assert_eq!(bench.picture(), before);
+    for local_changes in ["keep", "put_aside"] {
+        let input = json!({ "name": "topic", "localChanges": local_changes });
+        let refused = bench.refused("branch.switch", input).await;
+        assert_eq!(refused, ErrorCode::FilesInTheWay, "{local_changes}");
+    }
     assert_eq!(bench.test.read("topic.txt").unwrap(), b"secret\n");
 }
 
@@ -137,20 +102,26 @@ async fn branches_are_created_renamed_and_deleted_reversibly() {
     let known = settings();
 
     let create = |switch: Value| json!({ "name": "new/one", "start": topic, "switch": switch });
-    there_and_back(&bench, "branch.create", create(Value::Null)).await;
-    there_and_back(&bench, "branch.create", create(json!("keep"))).await;
+    bench
+        .there_and_back("branch.create", create(Value::Null))
+        .await;
+    bench
+        .there_and_back("branch.create", create(json!("keep")))
+        .await;
     let track = json!({ "remote": "origin", "name": "far", "localChanges": "keep" });
-    there_and_back(&bench, "branch.track", track).await;
+    bench.there_and_back("branch.track", track).await;
     let detach = json!({ "commit": topic, "localChanges": "keep" });
-    there_and_back(&bench, "head.detach", detach).await;
+    bench.there_and_back("head.detach", detach).await;
     let rename = json!({ "name": "topic", "newName": "renamed" });
-    there_and_back(&bench, "branch.rename", rename).await;
+    bench.there_and_back("branch.rename", rename).await;
     let delete = json!({ "name": "topic" });
-    there_and_back(&bench, "branch.delete_unmerged", delete.clone()).await;
+    bench
+        .there_and_back("branch.delete_unmerged", delete.clone())
+        .await;
     assert_eq!(settings(), known);
 
     // Il commit di `topic` si trova anche nel branch remoto: eliminandolo non si perde nulla.
-    let deleted = there_and_back(&bench, "branch.delete", delete.clone()).await;
+    let deleted = bench.there_and_back("branch.delete", delete.clone()).await;
     assert_eq!(deleted, json!({ "kind": "deleted" }));
     bench
         .test
@@ -192,11 +163,13 @@ async fn tags_are_created_and_deleted_reversibly() {
     let commit = bench.test.git(&["rev-parse", "HEAD"]);
     for message in [Value::Null, json!("Però\n\n# 1")] {
         let input = json!({ "name": "v1", "commit": commit, "message": message });
-        there_and_back(&bench, "tag.create", input.clone()).await;
+        bench.there_and_back("tag.create", input.clone()).await;
         bench.call("tag.create", input.clone()).await;
         let refused = bench.try_call("tag.create", input).await;
         assert_eq!(refused, Err(ErrorCode::NameTaken));
-        there_and_back(&bench, "tag.delete", json!({ "name": "v1" })).await;
+        bench
+            .there_and_back("tag.delete", json!({ "name": "v1" }))
+            .await;
         bench.call("tag.delete", json!({ "name": "v1" })).await;
     }
 }

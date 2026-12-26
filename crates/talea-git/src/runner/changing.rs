@@ -128,6 +128,13 @@ impl Change<'_> {
         self
     }
 
+    /// Come descrivere il cambiamento nella storia dei movimenti del branch (`git reflog`).
+    pub(crate) fn recorded_as(mut self, action: String) -> Self {
+        self.variables
+            .push(("GIT_REFLOG_ACTION".into(), action.into()));
+        self
+    }
+
     /// Permette di fermare il comando. Solo per quelli che, fermati a metà, non lasciano tracce.
     pub(crate) fn interruptible(mut self, interruption: &CancellationToken) -> Self {
         self.interruption = interruption.clone();
@@ -218,6 +225,8 @@ impl Answer {
     pub(crate) fn into_author_failure(self, command: &str) -> GitError {
         if self.stderr.contains("tell me who you are") || self.stderr.contains("empty ident name") {
             GitError::IdentityUnknown
+        } else if self.stderr.contains("unmerged files") {
+            GitError::ConflictsLeft
         } else if self.stderr.contains("failed to sign") || self.stderr.contains("unable to sign") {
             GitError::SigningFailed {
                 reason: self.stderr,

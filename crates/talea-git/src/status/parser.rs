@@ -57,6 +57,7 @@ pub(super) fn parse(output: &[u8]) -> Result<WorkTreeStatus, StatusParseError> {
         unstaged: files.unstaged,
         untracked: files.untracked,
         conflicted: files.conflicted,
+        resolved: Vec::new(),
     })
 }
 

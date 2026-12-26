@@ -1,0 +1,108 @@
+//! Commit che si riapplicano altrove: rebase, copia di un commit e commit contrario.
+
+use talea_core::{AnyBranch, CommitId, Head, OperationError, References};
+use talea_git::{Arrival, NamedReference, Pick, pick, read_commit, read_references, rebase};
+
+use super::ChangeTurn;
+use super::merging::find;
+use super::moving::{ChangeOutcome, Relocation, relocate};
+use super::parking::LocalChanges;
+use crate::undo::{Inverse, UndoLabel};
+
+/// Fa partire il branch corrente da un altro, riapplicandovi sopra i propri commit.
+pub async fn rebase_onto(
+    turn: &ChangeTurn,
+    branch: &AnyBranch,
+    local_changes: LocalChanges,
+) -> Result<ChangeOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let onto = find(turn, branch).await?;
+    let known = read_references(git.reader(), layout).await?;
+    let relocation = Relocation {
+        label: UndoLabel::Rebased {
+            onto: branch.to_string(),
+        },
+        arrivals: vec![
+            Arrival::Whole {
+                commit: onto.to_string(),
+            },
+            Arrival::Replay {
+                onto: onto.to_string(),
+            },
+        ],
+        local_changes,
+    };
+    let work = rebase(git, layout, onto);
+    relocate(turn, relocation, work, async |from, to| {
+        let moved = other_branches_moved(turn, &known, &from).await?;
+        let back = Inverse::GoBack { from, to };
+        Ok([back].into_iter().chain(moved).collect())
+    })
+    .await
+}
+
+/// Come riportare indietro gli altri branch spostati da un rebase: succede se l'utente ha chiesto a git
+/// di aggiornarli insieme a quello corrente (`rebase.updateRefs`).
+pub async fn other_branches_moved(
+    turn: &ChangeTurn,
+    before: &References,
+    current: &Head,
+) -> Result<Vec<Inverse>, OperationError> {
+    let after = read_references(turn.git().reader(), turn.layout()).await?;
+    let is_current =
+        |name: &str| matches!(current, Head::Branch { name: known, .. } if known == name);
+    let moved = before.branches.iter().filter_map(|known| {
+        let mut now = after.branches.iter().filter(|now| now.name == known.name);
+        let now = now.next()?;
+        let is_moved = now.commit != known.commit && !is_current(&known.name);
+        let name = format!("refs/heads/{}", known.name);
+        is_moved.then(|| Inverse::SetReference {
+            before: NamedReference::at(name.clone(), known.commit),
+            after: NamedReference::at(name, now.commit),
+        })
+    });
+    Ok(moved.collect())
+}
+
+/// Applica al branch corrente le modifiche di un commit, o quelle contrarie.
+pub async fn pick_commit(
+    turn: &ChangeTurn,
+    commit: CommitId,
+    kind: Pick,
+    local_changes: LocalChanges,
+) -> Result<ChangeOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let details = read_commit(git.reader(), layout, commit).await?;
+    let parent = details.parents.first().map(ToString::to_string);
+    let commit_name = commit.to_string();
+    let arrivals = match (kind, parent) {
+        (Pick::Copy, Some(from)) => vec![Arrival::Change {
+            from,
+            to: commit_name,
+        }],
+        (Pick::Copy, None) => vec![Arrival::Whole {
+            commit: commit_name,
+        }],
+        (Pick::Opposite, Some(to)) => vec![Arrival::Change {
+            from: commit_name,
+            to,
+        }],
+        // Il contrario del primo commit toglie dei file e basta.
+        (Pick::Opposite, None) => Vec::new(),
+    };
+    let subject = details.subject;
+    let relocation = Relocation {
+        label: match kind {
+            Pick::Copy => UndoLabel::CherryPicked { subject },
+            Pick::Opposite => UndoLabel::Reverted { subject },
+        },
+        arrivals,
+        local_changes,
+    };
+    let is_merge = details.parents.len() > 1;
+    let work = pick(git, layout, commit, is_merge, kind);
+    relocate(turn, relocation, work, async |from, to| {
+        Ok(vec![Inverse::GoBack { from, to }])
+    })
+    .await
+}

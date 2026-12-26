@@ -25,6 +25,10 @@ export type Notice =
   /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
   | { readonly kind: 'blocked'; readonly files: readonly string[] }
   | { readonly kind: 'conflicts' }
+  /** Non c'era nulla da fare. */
+  | { readonly kind: 'unchanged' }
+  /** Un hook non ha permesso un commit. Ciò che ha scritto di solito spiega perché. */
+  | { readonly kind: 'refused'; readonly output: string }
   | { readonly kind: 'interrupted' }
   | { readonly kind: 'failed'; readonly failure: Failure };
 

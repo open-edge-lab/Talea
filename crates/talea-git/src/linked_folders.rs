@@ -20,7 +20,7 @@ pub async fn add_work_tree(
     destination: Destination<'_>,
 ) -> Result<(), GitError> {
     let (options, start) = match destination {
-        Destination::Branch(name) => (vec![], name.to_string()),
+        Destination::Branch(name) | Destination::Moved { name, .. } => (vec![], name.to_string()),
         Destination::Commit(commit) => (vec!["--detach"], commit.to_string()),
         Destination::NewBranch { name, start } => {
             (vec!["--no-track", "-b", name.as_str()], start.to_string())

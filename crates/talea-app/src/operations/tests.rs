@@ -2,9 +2,13 @@
 
 mod bench;
 mod branches;
+mod choices;
 mod commits;
 mod discards;
 mod lines;
+mod merges;
+mod paused;
+mod replays;
 mod stashes;
 
 use serde_json::{Value, json};

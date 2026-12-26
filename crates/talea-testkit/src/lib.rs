@@ -3,10 +3,12 @@
 // Crate usato solo dai test: un'operazione di preparazione che fallisce deve fermarli subito.
 #![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
 
+use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use tempfile::TempDir;
@@ -20,6 +22,35 @@ const GLOBAL_CONFIG: &str = "[user]
 [commit]
 \tgpgsign = false
 ";
+
+struct InstalledGit {
+    program: PathBuf,
+    path: OsString,
+}
+
+/// Su Windows il `git` che si trova nel PATH di solito è un avviatore, che raddoppia il tempo di ogni
+/// comando: le prove ne eseguono migliaia, e chiamano direttamente quello vero.
+fn installed_git() -> &'static InstalledGit {
+    static GIT: OnceLock<InstalledGit> = OnceLock::new();
+    GIT.get_or_init(|| {
+        let path = env::var_os("PATH").unwrap_or_default();
+        let found = Command::new("git").arg("--exec-path").output();
+        let found = found.expect("git must be installed").stdout;
+        let commands = PathBuf::from(String::from_utf8_lossy(&found).trim_end());
+        let platform = commands.ancestors().nth(2).unwrap_or(&commands);
+        let program = platform.join("bin").join("git.exe");
+        if !program.is_file() {
+            let program = PathBuf::from("git");
+            return InstalledGit { program, path };
+        }
+        // L'avviatore prepara anche il PATH, dove git cerca `sh` per gli hook.
+        let tools = platform.with_file_name("usr").join("bin");
+        let folders = [platform.join("bin"), tools].into_iter();
+        let path = env::join_paths(folders.chain(env::split_paths(&path)));
+        let path = path.expect("folders without separators");
+        InstalledGit { program, path }
+    })
+}
 
 /// Repository in una cartella temporanea, eliminata alla fine del test.
 #[derive(Debug)]
@@ -178,9 +209,11 @@ impl TestRepository {
     }
 
     fn command(&self, arguments: &[&str]) -> Command {
-        let mut command = Command::new("git");
+        let InstalledGit { program, path } = installed_git();
+        let mut command = Command::new(program);
         command
             .current_dir(&self.work_tree)
+            .env("PATH", path)
             .envs(self.variables())
             .args(arguments);
         command

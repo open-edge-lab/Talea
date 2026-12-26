@@ -234,7 +234,16 @@ export const en: Messages = {
     work_tree_has_changes: 'The folder contains changes that are not in any commit.',
     operation_paused: 'An operation is paused: complete it or abandon it before going on.',
     nothing_to_undo: 'There is nothing to undo.',
+    nothing_paused: 'There is no paused operation.',
+    conflicts_left: 'Some files are still in conflict: choose a version for each of them first.',
+    conflict_markers_left:
+      'The file still contains the marks Git uses to show both versions (<<<<<<< and >>>>>>>). Remove them and try again.',
+    cannot_fast_forward:
+      'The two branches have moved on separately: a merge or a rebase is needed.',
+    no_commits: 'The current branch has no commits yet.',
     nothing_to_stash: 'There are no changes to put aside.',
+    undo_blocked:
+      'Going back would lose local changes. Commit them or put them aside, then try again.',
     undo_not_possible:
       'This cannot be undone: the repository has changed since then, and work could be lost.',
     settings_not_saved: 'Talea could not save its settings.',

@@ -2,6 +2,7 @@
 
 use crate::error::GitError;
 use crate::runner::Answer;
+use crate::text::without_terminal_codes;
 
 /// Com'è andata una richiesta che riscrive dei file di lavoro.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,10 +14,23 @@ pub enum Rewrite {
     },
     /// Alcuni file hanno due versioni fra cui scegliere.
     Conflicts,
+    /// Il branch contiene già tutto.
+    Nothing,
+    /// Un hook non ha permesso il commit. Ciò che ha scritto di solito spiega perché.
+    Refused {
+        output: String,
+    },
 }
 
-/// Come comincia l'elenco dei file d'intralcio, qualunque sia il comando.
-const IN_THE_WAY: &str = "would be overwritten by";
+/// Come comincia l'elenco dei file d'intralcio, qualunque sia il comando. L'ultima frase riguarda una
+/// cartella che dovrebbe lasciare il posto a un file, e contiene file che git non conosce.
+const IN_THE_WAY: &[&str] = &[
+    "would be overwritten by",
+    "would lose untracked files in them",
+];
+
+/// Un rebase non parte se ci sono modifiche, neppure ai file che non toccherebbe, e non dice quali.
+const NOT_CLEAN: &str = "cannot rebase: ";
 
 impl Rewrite {
     /// Il codice di uscita da solo non basta: per lo stesso rifiuto cambia da una versione all'altra, e
@@ -28,15 +42,49 @@ impl Rewrite {
         if answer.exit_code == Some(0) {
             return Ok(Self::Done);
         }
-        if answer.stderr.contains(IN_THE_WAY) {
+        if is_about_the_way(&answer.stderr) || answer.stderr.contains(NOT_CLEAN) {
             let files = files_in_the_way(&answer.stderr);
             return Ok(Self::Blocked { files });
         }
-        if String::from_utf8_lossy(&answer.stdout).contains("CONFLICT ") {
+        if answer.has_conflicts() {
             return Ok(Self::Conflicts);
         }
-        Err(answer.into_failure(command))
+        if answer.has_nothing_to_commit() {
+            return Ok(Self::Nothing);
+        }
+        Err(answer.into_author_failure(command))
     }
+}
+
+impl Answer {
+    /// Vero se delle modifiche sono in conflitto.
+    pub(crate) fn has_conflicts(&self) -> bool {
+        self.exit_code != Some(0) && self.says("CONFLICT ")
+    }
+
+    /// Vero se il commit che si voleva creare sarebbe vuoto.
+    pub(crate) fn has_nothing_to_commit(&self) -> bool {
+        let is_refused = self.exit_code == Some(1);
+        is_refused
+            && (self.says("nothing to commit")
+                || self.says("nothing added")
+                || self.says("no changes added")
+                || self.stderr.contains("is now empty"))
+    }
+
+    fn says(&self, text: &str) -> bool {
+        String::from_utf8_lossy(&self.stdout).contains(text)
+    }
+
+    /// Un hook ha scritto perché non va bene.
+    pub(crate) fn into_refusal(self) -> Rewrite {
+        let output = without_terminal_codes(&self.stderr);
+        Rewrite::Refused { output }
+    }
+}
+
+fn is_about_the_way(line: &str) -> bool {
+    IN_THE_WAY.iter().any(|reason| line.contains(reason))
 }
 
 /// Un nome per riga, rientrato.
@@ -51,7 +99,7 @@ fn files_in_the_way(stderr: &str) -> Vec<String> {
             let name = name.split_once("' ").map_or(name, |(name, _)| name);
             files.push(name.to_owned());
         } else {
-            is_list = line.contains(IN_THE_WAY);
+            is_list = is_about_the_way(line);
         }
     }
     files

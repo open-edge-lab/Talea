@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use talea_core::{ErrorCode, OperationError};
+use talea_git::remove_empty_folders;
 
 #[derive(Debug, Clone)]
 pub enum TrashCan {
@@ -58,15 +59,4 @@ fn system() -> trash::TrashContext {
     let mut context = trash::TrashContext::default();
     context.set_delete_method(DeleteMethod::NsFileManager);
     context
-}
-
-/// Come fa git, che non conosce le cartelle vuote.
-fn remove_empty_folders(root: &Path, file: &Path) {
-    let folders = file.ancestors().skip(1);
-    for folder in folders.take_while(|folder| *folder != root && folder.starts_with(root)) {
-        // Una cartella con ancora qualcosa dentro non si elimina, e nemmeno quelle che la contengono.
-        if std::fs::remove_dir(folder).is_err() {
-            break;
-        }
-    }
 }

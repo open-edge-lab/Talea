@@ -53,5 +53,17 @@ export async function finish(
       await settle(result, EVERYTHING);
       changes.setState({ notice: { kind: 'conflicts' } });
       return false;
+    case 'unchanged':
+      await settle(result, EVERYTHING);
+      changes.setState({ notice: { kind: 'unchanged' } });
+      return true;
+    case 'paused':
+      // Che cosa manca lo dice la striscia dell'operazione in pausa.
+      await settle(result, EVERYTHING);
+      return false;
+    case 'refused':
+      await settle(result, EVERYTHING);
+      changes.setState({ notice: { kind: 'refused', output: outcome.output } });
+      return false;
   }
 }

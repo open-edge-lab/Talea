@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use talea_core::{CommitId, PausedOperation, RepositoryLayout};
+use talea_core::{CommitId, Head, PausedOperation, RepositoryLayout};
 use tokio::io::AsyncReadExt;
 
 use crate::error::GitError;
@@ -39,6 +39,43 @@ pub async fn read_paused(
         Some("revert") => Some(PausedOperation::Revert { commit: None }),
         _ => None,
     })
+}
+
+/// Dove si era prima dell'operazione in pausa, se git lo ricorda. `head` è dove ci si trova ora.
+pub async fn read_start(
+    repository: &RepositoryLayout,
+    paused: &PausedOperation,
+    head: &Head,
+) -> Option<Head> {
+    let folder = repository.git_dir();
+    match paused {
+        // Il branch si sposta solo alla fine.
+        PausedOperation::Merge { .. } => Some(head.clone()),
+        PausedOperation::Rebase { branch, .. } => {
+            let mut start = None;
+            for place in ["rebase-merge/orig-head", "rebase-apply/orig-head"] {
+                start = start.or(read_commit(folder, place).await);
+            }
+            let commit = start?;
+            Some(match branch.clone() {
+                Some(name) => Head::Branch { name, commit },
+                None => Head::Detached { commit },
+            })
+        }
+        PausedOperation::CherryPick { .. } | PausedOperation::Revert { .. } => {
+            // C'è solo se i commit da applicare erano più di uno.
+            let start = read_commit(folder, "sequencer/head").await;
+            Some(match (start, head) {
+                (Some(commit), Head::Branch { name, .. }) => Head::Branch {
+                    name: name.clone(),
+                    commit,
+                },
+                (Some(commit), _) => Head::Detached { commit },
+                (None, head) => head.clone(),
+            })
+        }
+        PausedOperation::ApplyPatches => None,
+    }
 }
 
 async fn read_rebase(folder: &Path) -> Option<PausedOperation> {

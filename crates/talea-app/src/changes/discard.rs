@@ -4,7 +4,7 @@ mod plan;
 
 use std::path::PathBuf;
 
-use talea_core::{ChosenFiles, ErrorCode, OperationError};
+use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
     find_obstructed, read_status, restore_from_stage, restore_last_commit, unstage_files,
 };
@@ -13,7 +13,7 @@ use self::plan::DiscardPlan;
 use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
 use super::local_work::{LocalWork, Scope, choose, parse_all};
-use crate::undo::{UndoLabel, UndoStep};
+use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Oltre questa dimensione i file nuovi restano solo nel cestino: copiarli rallenterebbe tutto e
 /// occuperebbe spazio fra i dati di git.
@@ -48,17 +48,12 @@ pub async fn discard_everything(turn: &ChangeTurn) -> Result<(), OperationError>
     refuse_if_paused(&status)?;
     let plan = DiscardPlan::of_everything(&status);
     let discard = Discard::prepare(turn, &plan, Scope::FilesAndStage).await?;
-    let work = async {
-        discard.move_to_trash().await?;
-        restore_last_commit(git, layout).await?;
-        Ok(())
-    };
-    let done = work.await;
+    let done = discard.run().await;
     discard.finish(done).await
 }
 
 /// Scarto pronto a partire, con le copie per tornare indietro.
-struct Discard<'a> {
+pub struct Discard<'a> {
     turn: &'a ChangeTurn,
     /// Quanti file riguarda.
     count: usize,
@@ -69,6 +64,53 @@ struct Discard<'a> {
 }
 
 impl<'a> Discard<'a> {
+    /// Scarto di tutto ciò che git conosce: restano i file nuovi mai messi in stage. Niente se non c'è
+    /// nulla da scartare.
+    pub async fn of_tracked(
+        turn: &'a ChangeTurn,
+        status: &WorkTreeStatus,
+    ) -> Result<Option<Self>, OperationError> {
+        let plan = DiscardPlan::of_tracked(status);
+        if plan.files().is_empty() {
+            return Ok(None);
+        }
+        let discard = Self::prepare(turn, &plan, Scope::FilesAndStage).await?;
+        Ok(Some(discard))
+    }
+
+    /// Vero se il file sta per finire nel cestino, e lascerà libero il suo posto.
+    pub fn includes(&self, name: &str) -> bool {
+        self.new.contains(&self.turn.layout().root().join(name))
+    }
+
+    /// Scarta tutto. Se non riesce rimette tutto com'era.
+    pub async fn run(&self) -> Result<(), OperationError> {
+        let work = async {
+            self.move_to_trash().await?;
+            restore_last_commit(self.turn.git(), self.turn.layout()).await?;
+            Ok(())
+        };
+        let done = work.await;
+        if done.is_err() {
+            self.put_back().await;
+        }
+        done
+    }
+
+    pub async fn put_back(&self) {
+        if let Some(before) = &self.before {
+            before.put_back(self.turn).await;
+        }
+    }
+
+    /// Come rimettere ciò che è stato scartato. Niente se i file nuovi erano troppo grandi.
+    pub async fn way_back(self) -> Result<Vec<Inverse>, OperationError> {
+        match self.before {
+            Some(before) => before.way_back(self.turn).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
     async fn prepare(
         turn: &'a ChangeTurn,
         plan: &DiscardPlan<'_>,

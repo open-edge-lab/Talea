@@ -36,6 +36,22 @@ export function nameOfChange(change: UndoLabel): string {
       return `folder ${change.folder}`;
     case 'work_tree_removed':
       return `deletion of folder ${change.folder}`;
+    case 'merged':
+      return `merge of ${change.from}`;
+    case 'fast_forwarded':
+      return `fast-forward to ${change.to}`;
+    case 'rebased':
+      return `rebase onto ${change.onto}`;
+    case 'cherry_picked':
+      return `copy of “${change.subject}”`;
+    case 'reverted':
+      return `opposite of “${change.subject}”`;
+    case 'reset':
+      return `return to ${change.to}`;
+    case 'conflict_resolved':
+      return `choice for ${change.path}`;
+    case 'conflict_reopened':
+      return `second thoughts on ${change.path}`;
   }
 }
 
@@ -71,5 +87,21 @@ export function describeDone(change: UndoLabel): string {
       return 'Branch opened in another folder';
     case 'work_tree_removed':
       return 'Folder deleted';
+    case 'merged':
+      return `${change.from} merged`;
+    case 'fast_forwarded':
+      return `The branch now reaches ${change.to}`;
+    case 'rebased':
+      return `The branch now starts from ${change.onto}`;
+    case 'cherry_picked':
+      return 'Commit copied';
+    case 'reverted':
+      return 'Created a commit that removes those changes';
+    case 'reset':
+      return `The branch is back at ${change.to}`;
+    case 'conflict_resolved':
+      return `Conflict resolved in ${change.path}`;
+    case 'conflict_reopened':
+      return `In conflict again: ${change.path}`;
   }
 }
