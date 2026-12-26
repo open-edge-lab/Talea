@@ -50,6 +50,9 @@ condivide in parte con le altre app: è il limite superiore, non quanto si rispa
 All'apertura i processi di `git` partono uno dopo l'altro. Insieme si rallentano a vicenda: con lo stato
 dei file letto nello stesso momento, le prime righe arrivavano in 324 ms.
 
+Questi tempi seguono quelli di `git`: le prime righe costano circa cinque chiamate. Con il PC più
+occupato sono arrivate in 333 ms, a 65 ms per chiamata, e in 630 ms, a 134 ms per chiamata.
+
 ## Fase 0 — 25 dicembre 2026
 
 Windows 11, 8 thread, 16 GB di RAM, Git 2.37.2. Repository: `xllama.cpp`, 13.600 commit e 5.259 file

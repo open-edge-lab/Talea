@@ -27,8 +27,8 @@ sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
 ## Perché un altro client Git
 
 - **Leggero.** Il motore è scritto in Rust e la finestra usa il componente web del sistema, invece di
-  portarsi dietro un browser. Una storia di 13.600 commit mostra le prime righe in 245 ms, e il servizio
-  locale occupa 14 MB di memoria ([come è stato misurato](docs/measurements.md)).
+  portarsi dietro un browser. Una storia di 13.600 commit mostra le prime righe in circa un quarto di
+  secondo, e il servizio locale occupa 14 MB di memoria ([come è stato misurato](docs/measurements.md)).
 - **La stessa app in due posti.** La finestra sul desktop, oppure una pagina che Talea offre in HTTPS solo
   al tuo computer.
 - **Il tuo Git.** Talea usa il `git` che hai installato, quindi va d'accordo con il terminale.

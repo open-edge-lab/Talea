@@ -28,8 +28,8 @@ commits come next. If you would like to help, [you are welcome](#contributing).
 ## Why another Git client
 
 - **Light.** The engine is written in Rust and the window uses the web view of your system instead of
-  shipping a browser. A history of 13,600 commits shows its first rows in 245 ms, and the local service
-  uses 14 MB of memory ([how it was measured](docs/measurements.md)).
+  shipping a browser. A history of 13,600 commits shows its first rows in about a quarter of a second, and
+  the local service uses 14 MB of memory ([how it was measured](docs/measurements.md)).
 - **The same app in two places.** Use the desktop window, or a page that Talea serves over HTTPS to your
   computer only.
 - **Your own Git.** Talea runs the `git` you have installed, so it agrees with your terminal.
