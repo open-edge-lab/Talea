@@ -62,6 +62,7 @@ impl Bench {
     pub async fn new(test: TestRepository) -> Self {
         let trash = test.parent().join("trash");
         std::fs::create_dir_all(&trash).unwrap();
+        let programs = test.parent().join("programs");
         let parts = AppParts::of_this_computer(FolderAccess::Everywhere, Settings::forgetful());
         let app = App::new(AppParts {
             search: SearchEnvironment {
@@ -71,7 +72,8 @@ impl Bench {
             trash: TrashCan::Folder(trash),
             // Nessuno di quelli del PC: una prova non deve aprire finestre.
             editors: EditorEnvironment {
-                program_folders: vec![test.parent().join("programs")],
+                path: programs.clone().into(),
+                program_folders: vec![programs],
                 ..EditorEnvironment::default()
             },
             ..parts

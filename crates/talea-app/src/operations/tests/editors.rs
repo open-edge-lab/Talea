@@ -54,7 +54,6 @@ async fn only_the_editor_of_the_user_is_started() {
 }
 
 /// Si sceglie solo fra quelli trovati sul PC.
-#[cfg(any(windows, target_os = "macos"))]
 #[tokio::test]
 async fn an_editor_is_chosen_among_those_installed() {
     let bench = Bench::new(with_conflict()).await;
@@ -62,8 +61,10 @@ async fn an_editor_is_chosen_among_those_installed() {
     assert_eq!(list().await, Ok(json!([])));
     let place = if cfg!(windows) {
         "programs/Zed/Zed.exe"
-    } else {
+    } else if cfg!(target_os = "macos") {
         "programs/Zed.app"
+    } else {
+        "programs/zed"
     };
     let place = bench.test.parent().join(place);
     std::fs::create_dir_all(place.parent().unwrap()).unwrap();
