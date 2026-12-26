@@ -3,8 +3,9 @@ import { type ChangesState, INITIAL_CHANGES } from './changes-state';
 import { type ChangingParts, createChanging } from './changing';
 import { type CommitActions, createCommitActions } from './commit-actions';
 import { createFileActions, type FileActions } from './file-actions';
+import { createLineActions, type LineActions } from './line-actions';
 
-export interface ChangesActions extends FileActions, CommitActions {
+export interface ChangesActions extends FileActions, LineActions, CommitActions {
   /** Rilegge che cosa si può annullare. */
   readonly readUndo: () => Promise<void>;
   readonly closeNotice: () => void;
@@ -24,6 +25,7 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
     state,
     actions: {
       ...createFileActions(parts, changing),
+      ...createLineActions(parts, changing),
       ...createCommitActions(parts, changing),
       readUndo: async () => {
         const undo = await transport.call('undo.next', { repository: repository.id });

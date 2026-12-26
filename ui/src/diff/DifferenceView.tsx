@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Choice } from '../components/Choice';
 import { FailureNotice } from '../components/FailureNotice';
 import { Icon } from '../components/Icon';
@@ -7,9 +7,13 @@ import type { FileDifference } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useLoaded } from '../state/use-loaded';
 import { usePreference } from '../state/use-preference';
-import { useActions, useWorkspace, useWorkspaceState } from '../workspace/context';
+import { useActions, useChanges, useWorkspace, useWorkspaceState } from '../workspace/context';
 import type { ListedFile } from '../workspace/files';
+import { blocksOf } from './blocks';
+import { ChoiceBar } from './ChoiceBar';
 import { Code } from './Code';
+import { keysOf, type LineKey, toChosenLines } from './choice';
+import { type Choosing, ChoosingContext, createChoosing } from './choosing';
 import { readDifference } from './read-difference';
 
 const LAYOUTS = ['unified', 'side_by_side'] as const;
@@ -74,23 +78,21 @@ export function DifferenceView(props: { readonly file: ListedFile }) {
           <FailureNotice failure={value.failure} />
         </div>
       )}
-      {value.kind === 'ready' && (
-        <Content difference={value.value} path={file.path} layout={layout} />
-      )}
+      {value.kind === 'ready' && <Content difference={value.value} file={file} layout={layout} />}
     </section>
   );
 }
 
 function Content(props: {
   readonly difference: FileDifference;
-  readonly path: string;
+  readonly file: ListedFile;
   readonly layout: DifferenceLayout;
 }) {
   const { difference: messages } = useMessages();
-  const { difference, path, layout } = props;
+  const { difference, file, layout } = props;
   switch (difference.kind) {
     case 'text':
-      return <Code key={path} difference={difference} path={path} layout={layout} />;
+      return <Lines difference={difference} file={file} layout={layout} />;
     case 'binary':
       return <p className="p-4 text-muted">{messages.binary}</p>;
     case 'too_large':
@@ -98,6 +100,53 @@ function Content(props: {
     case 'same_content':
       return <p className="p-4 text-muted">{messages.sameContent}</p>;
   }
+}
+
+/** Righe del file; nelle modifiche locali se ne possono scegliere alcune. */
+function Lines(props: {
+  readonly difference: Extract<FileDifference, { kind: 'text' }>;
+  readonly file: ListedFile;
+  readonly layout: DifferenceLayout;
+}) {
+  const { difference, file, layout } = props;
+  const { parts, version } = difference;
+  const blocks = useMemo(() => blocksOf(parts), [parts]);
+  const choosing = useChoosing(
+    useMemo(() => blocks.flatMap(keysOf), [blocks]),
+    file,
+    version,
+  );
+  const { path } = file;
+  return (
+    <ChoosingContext value={choosing}>
+      <Code key={path} difference={difference} blocks={blocks} path={path} layout={layout} />
+      {choosing !== null && <ChoiceBar file={file} choosing={choosing} />}
+    </ChoosingContext>
+  );
+}
+
+/** Scelta di righe, che riparte da zero quando la differenza cambia. */
+function useChoosing(
+  all: readonly LineKey[],
+  file: ListedFile,
+  version: string | null,
+): Choosing | null {
+  const changes = useChanges();
+  return useMemo(() => {
+    if (version === null) {
+      return null;
+    }
+    const choiceOf = (keys: readonly LineKey[]) => ({ file, lines: toChosenLines(keys), version });
+    return createChoosing(
+      all,
+      file.source.kind === 'staged'
+        ? { move: (keys) => void changes.unstageLines(choiceOf(keys)), discard: null }
+        : {
+            move: (keys) => void changes.stageLines(choiceOf(keys)),
+            discard: (keys) => void changes.discardLines(choiceOf(keys)),
+          },
+    );
+  }, [all, file, version, changes]);
 }
 
 /** Ciò che un commit ha cambiato non varia più; i file di lavoro si rileggono a ogni novità. */

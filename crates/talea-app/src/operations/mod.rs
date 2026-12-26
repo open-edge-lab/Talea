@@ -14,6 +14,7 @@ mod diff_unstaged;
 mod diff_untracked;
 mod discard_all;
 mod discard_files;
+mod discard_lines;
 mod history_authors;
 mod history_colors;
 mod history_find;
@@ -32,9 +33,11 @@ mod repo_recent;
 mod repo_status;
 mod repo_trust;
 mod stage_files;
+mod stage_lines;
 mod undo_last;
 mod undo_next;
 mod unstage_files;
+mod unstage_lines;
 
 pub use app_info::{AppInfo, AppInfoInput, GitInfo};
 pub use commit_amend::CommitAmendInput;
@@ -50,6 +53,7 @@ pub use diff_unstaged::DiffUnstagedInput;
 pub use diff_untracked::DiffUntrackedInput;
 pub use discard_all::DiscardAllInput;
 pub use discard_files::DiscardFilesInput;
+pub use discard_lines::DiscardLinesInput;
 pub use history_authors::HistoryAuthorsInput;
 pub use history_colors::{BranchColor, HistoryColorsInput};
 pub use history_find::{HistoryFindInput, HistoryMatches};
@@ -68,9 +72,11 @@ pub use repo_recent::RepoRecentInput;
 pub use repo_status::RepoStatusInput;
 pub use repo_trust::RepoTrustInput;
 pub use stage_files::StageFilesInput;
+pub use stage_lines::StageLinesInput;
 pub use undo_last::{UndoLastInput, Undone};
 pub use undo_next::UndoNextInput;
 pub use unstage_files::UnstageFilesInput;
+pub use unstage_lines::UnstageLinesInput;
 
 use crate::operation::OperationVisitor;
 
@@ -90,6 +96,7 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<DiffUntrackedInput>();
     visitor.visit::<DiscardAllInput>();
     visitor.visit::<DiscardFilesInput>();
+    visitor.visit::<DiscardLinesInput>();
     visitor.visit::<HistoryAuthorsInput>();
     visitor.visit::<HistoryColorsInput>();
     visitor.visit::<HistoryFindInput>();
@@ -108,9 +115,11 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<RepoStatusInput>();
     visitor.visit::<RepoTrustInput>();
     visitor.visit::<StageFilesInput>();
+    visitor.visit::<StageLinesInput>();
     visitor.visit::<UndoLastInput>();
     visitor.visit::<UndoNextInput>();
     visitor.visit::<UnstageFilesInput>();
+    visitor.visit::<UnstageLinesInput>();
 }
 
 #[cfg(test)]

@@ -27,6 +27,27 @@ export function DiscardQuestion(props: {
   );
 }
 
+export function DiscardLinesQuestion(props: {
+  readonly question: Asked<'discard_lines'>;
+  readonly close: OpenQuestion['close'];
+}) {
+  const { lines, confirm } = props.question;
+  const { discardLines, recoverable } = useMessages().changing.questions;
+  return (
+    <QuestionForm
+      title={discardLines.title(lines)}
+      yes={discardLines.yes}
+      no={discardLines.no}
+      isDangerous
+      onConfirm={confirm}
+      onClose={props.close}
+    >
+      <p>{discardLines.explanation}</p>
+      <p className="text-muted">{recoverable}</p>
+    </QuestionForm>
+  );
+}
+
 export function DiscardAllQuestion(props: {
   readonly question: Asked<'discard_all'>;
   readonly close: OpenQuestion['close'];

@@ -58,6 +58,49 @@
     }
   }
 
+  .code-block {
+    @apply relative;
+  }
+
+  /* Seguono lo scorrimento finché la modifica è in vista, senza occupare una riga. */
+  .code-block-commands {
+    @apply sticky top-0.5 right-3 z-1 float-right flex h-0 gap-1.5 font-sans opacity-0;
+
+    .button {
+      @apply h-6.5 px-2.5;
+    }
+  }
+
+  .code-block:is(:hover, :focus-within) .code-block-commands {
+    @apply opacity-100;
+  }
+
+  /* Con delle righe scelte vale la barra in basso. */
+  .code[data-choosing="true"] .code-block-commands {
+    @apply hidden;
+  }
+
+  .code-choosable {
+    @apply cursor-pointer -outline-offset-2;
+
+    &:hover .code-number {
+      @apply text-text;
+    }
+
+    &[aria-checked="true"] {
+      background: color-mix(in oklab, var(--change) 32%, transparent);
+      box-shadow: inset 4px 0 var(--text);
+
+      .code-number {
+        @apply text-text font-bold;
+      }
+    }
+  }
+
+  .choice-bar {
+    @apply border-line bg-panel flex min-h-11 shrink-0 items-center gap-2 border-t pr-3 pl-4;
+  }
+
   .code-half[data-change="none"] {
     background: color-mix(in oklab, var(--line) 40%, transparent);
   }

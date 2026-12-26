@@ -15,6 +15,7 @@ pub mod references;
 pub mod repository;
 pub mod repository_path;
 pub mod risk;
+pub mod selection;
 pub mod status;
 
 pub use authoring::{
@@ -31,4 +32,5 @@ pub use references::{LinkedWorkTree, LocalBranch, References, RemoteBranch, Stas
 pub use repository::{Head, Repository, RepositoryId, RepositoryLayout};
 pub use repository_path::{ChosenFiles, NoFileChosen, PathOutsideRepository, RepositoryPath};
 pub use risk::Risk;
+pub use selection::{ChosenLines, DifferenceVersion, PatchLine, Selection};
 pub use status::{ChangeKind, ConflictKind, ConflictedFile, FileChange, Upstream, WorkTreeStatus};

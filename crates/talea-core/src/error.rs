@@ -27,6 +27,7 @@ pub enum ErrorCode {
     FilesChanged,
     FileNotWritable,
     FileObstructed,
+    LinesNotSelectable,
     ProgramsNotTrusted,
     ProgramsChanged,
     ChangeInterrupted,

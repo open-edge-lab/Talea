@@ -92,7 +92,7 @@ function details(id: string): CommitDetails {
   };
 }
 
-const difference: FileDifference = {
+const difference: Extract<FileDifference, { kind: 'text' }> = {
   kind: 'text',
   parts: [
     { kind: 'removed', lines: ['old line'] },
@@ -100,6 +100,7 @@ const difference: FileDifference = {
   ],
   oldEndsWithNewline: true,
   newEndsWithNewline: true,
+  version: 'v1',
 };
 
 type Answers = {
@@ -142,14 +143,17 @@ const ANSWERS: Answers = {
   'commit.show': ({ commit }) => details(commit),
   'commit.files': () => [{ path: 'src/main.rs', change: { kind: 'modified' } }],
   'commit.line_counts': () => [{ path: 'src/main.rs', lines: { added: 1, removed: 1 } }],
-  'diff.commit': () => difference,
+  'diff.commit': () => ({ ...difference, version: null }),
   'diff.staged': () => difference,
   'diff.unstaged': () => difference,
-  'diff.conflicted': () => difference,
+  'diff.conflicted': () => ({ ...difference, version: null }),
   'diff.untracked': () => difference,
   'stage.files': () => null,
   'unstage.files': () => null,
+  'stage.lines': () => null,
+  'unstage.lines': () => null,
   'discard.files': () => null,
+  'discard.lines': () => null,
   'discard.all': () => null,
   'commit.create': () => ({ kind: 'created', commit: commitId('c') }),
   'commit.amend': () => ({ kind: 'created', commit: commitId('c') }),

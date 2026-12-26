@@ -41,6 +41,9 @@ pub enum GitError {
     IdentityUnknown,
     #[error("the commit could not be signed: {reason}")]
     SigningFailed { reason: String },
+    /// Git confronta il file dopo averlo convertito, o non è fatto di righe.
+    #[error("the lines of {path} cannot be chosen one by one")]
+    LinesNotSelectable { path: String },
     /// La richiesta si basava su qualcosa che nel frattempo è cambiato.
     #[error("the files are no longer as they were shown: {reason}")]
     Outdated { reason: String },
@@ -97,6 +100,7 @@ impl GitError {
             Self::Interrupted { .. } => ErrorCode::ChangeInterrupted,
             Self::Busy { .. } => ErrorCode::RepositoryBusy,
             Self::Outdated { .. } => ErrorCode::FilesChanged,
+            Self::LinesNotSelectable { .. } => ErrorCode::LinesNotSelectable,
             Self::File { .. } => ErrorCode::FileNotWritable,
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
             Self::SigningFailed { .. } => ErrorCode::SigningFailed,

@@ -3,6 +3,7 @@
 mod bench;
 mod commits;
 mod discards;
+mod lines;
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;

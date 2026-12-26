@@ -221,6 +221,8 @@ export const en: Messages = {
       'A file could not be changed. It may be open in another program, or you may not have permission to write it.',
     file_obstructed:
       'A folder is in the place of a file to restore, or the other way round. Move it or delete it, then try again.',
+    lines_not_selectable:
+      'The lines of this file cannot be chosen one by one, because Git converts it or it has no lines. Use the whole file.',
     identity_unknown: 'Creating a commit needs your name and email.',
     signing_failed:
       'The commit was not signed, so it was not created. Check signing in your Git configuration.',

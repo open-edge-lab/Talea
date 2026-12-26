@@ -47,6 +47,28 @@ test('stages, commits, undoes and discards', async ({ openInterface }) => {
   expect(errors).toEqual([]);
 });
 
+test('stages and discards single lines', async ({ openInterface }) => {
+  repository.write('README.md', 'zero\nfirst\nlast\n');
+  const page = await openInterface(repository);
+  const errors = collectErrors(page);
+  await openRepository(page, repository.path);
+  await detailsOf(page).getByRole('button', { name: 'README.md' }).first().click();
+  const difference = page.getByRole('region', { name: 'Differenze' });
+
+  await difference.getByRole('checkbox', { name: /last$/ }).click();
+  await difference.getByRole('button', { name: 'Metti in stage', exact: true }).last().click();
+  await expect(difference.getByRole('checkbox')).toHaveCount(1);
+  expect(repository.read(['show', ':README.md'])).toBe('first\nlast');
+
+  // Il blocco rimasto si scarta con i suoi comandi, senza sceglierne le righe.
+  await difference.getByRole('checkbox', { name: /zero$/ }).hover();
+  await difference.getByRole('button', { name: 'Scarta', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Scarta' }).click();
+  await expect(page.getByText('Modifiche scartate')).toBeVisible();
+  expect(repository.read(['status', '--porcelain', 'README.md'])).toBe('M  README.md');
+  expect(errors).toEqual([]);
+});
+
 test('runs the hooks of a repository only after asking', async ({ openInterface }) => {
   repository.hook('pre-commit', "printf '\\033[31mtoo short\\033[0m\\n'; exit 1");
   const page = await openInterface(repository);

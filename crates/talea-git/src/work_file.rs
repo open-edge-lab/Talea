@@ -90,6 +90,21 @@ pub fn link(target: &Path, path: &Path) -> io::Result<()> {
     }
 }
 
+/// Un file temporaneo lo può leggere solo l'utente: quello definitivo deve essere come lo creerebbe git.
+#[cfg(unix)]
+pub fn set_permissions(file: &std::fs::File, is_executable: bool) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if is_executable { 0o755 } else { 0o644 };
+    file.set_permissions(std::fs::Permissions::from_mode(mode))
+}
+
+/// Su Windows non c'è nulla da impostare: la firma è quella che serve altrove.
+#[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps)]
+pub fn set_permissions(_: &std::fs::File, _: bool) -> io::Result<()> {
+    Ok(())
+}
+
 #[cfg(unix)]
 fn is_executable(found: &std::fs::Metadata) -> bool {
     std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o100 != 0

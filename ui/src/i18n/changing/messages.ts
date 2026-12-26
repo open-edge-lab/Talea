@@ -18,6 +18,14 @@ export interface ChangingMessages {
     readonly nothingStaged: string;
     readonly everythingStaged: string;
   };
+  readonly lines: {
+    readonly hint: string;
+    readonly chosen: (count: number) => string;
+    readonly clear: string;
+    readonly discard: string;
+    readonly stageFile: string;
+    readonly unstageFile: string;
+  };
   readonly commit: {
     readonly subject: string;
     readonly subjectHint: string;
@@ -52,6 +60,10 @@ export interface ChangingMessages {
       readonly changed: string;
       readonly added: string;
       readonly mixed: string;
+    };
+    readonly discardLines: Answers & {
+      readonly title: (lines: number) => string;
+      readonly explanation: string;
     };
     readonly discardAll: Answers & {
       readonly title: string;

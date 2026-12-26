@@ -1,6 +1,6 @@
 import { useMessages } from '../i18n/language';
 import { useChangesState } from '../workspace/context';
-import { DiscardAllQuestion, DiscardQuestion } from './DiscardQuestion';
+import { DiscardAllQuestion, DiscardLinesQuestion, DiscardQuestion } from './DiscardQuestion';
 import { IdentityQuestion } from './IdentityQuestion';
 import { QuestionForm } from './QuestionForm';
 import type { OpenQuestion, Question } from './question';
@@ -18,6 +18,8 @@ function Asked(props: { readonly open: OpenQuestion }) {
   switch (question.kind) {
     case 'discard':
       return <DiscardQuestion question={question} close={close} />;
+    case 'discard_lines':
+      return <DiscardLinesQuestion question={question} close={close} />;
     case 'discard_all':
       return <DiscardAllQuestion question={question} close={close} />;
     case 'trust':

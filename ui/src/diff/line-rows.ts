@@ -1,4 +1,4 @@
-import type { Block, Section } from './blocks';
+import type { ChangedBlock, Section } from './blocks';
 import { createWordComparison, type Range } from './words';
 
 /** Riga di un file, con la posizione che ha in quel file a partire da 1. */
@@ -18,7 +18,12 @@ export type LineRow =
       readonly text: string;
     }
   /** Una riga tolta, una aggiunta o le due affiancate. */
-  | { readonly kind: 'changed'; readonly removed: Side | null; readonly added: Side | null }
+  | {
+      readonly kind: 'changed';
+      readonly block: ChangedBlock;
+      readonly removed: Side | null;
+      readonly added: Side | null;
+    }
   | { readonly kind: 'fold'; readonly key: number; readonly lines: number };
 
 /** Righe della pagina: con `isPaired` quelle tolte stanno accanto a quelle che le sostituiscono. */
@@ -42,22 +47,20 @@ export function rowsOf(sections: readonly Section[], isPaired: boolean): readonl
     if (isPaired === true) {
       return Array.from({ length: Math.max(removed.length, added.length) }, (_, index) => ({
         kind: 'changed',
+        block,
         removed: removed[index] ?? null,
         added: added[index] ?? null,
       }));
     }
     return [
-      ...removed.map((side) => ({ kind: 'changed', removed: side, added: null }) as const),
-      ...added.map((side) => ({ kind: 'changed', removed: null, added: side }) as const),
+      ...removed.map((side) => ({ kind: 'changed', block, removed: side, added: null }) as const),
+      ...added.map((side) => ({ kind: 'changed', block, removed: null, added: side }) as const),
     ];
   });
 }
 
 /** Confronta parola per parola ogni riga tolta con quella che ha preso il suo posto. */
-function sidesOf(
-  block: Extract<Block, { kind: 'changed' }>,
-  compare: ReturnType<typeof createWordComparison>,
-) {
+function sidesOf(block: ChangedBlock, compare: ReturnType<typeof createWordComparison>) {
   const words = block.removed.map((text, index) => {
     const other = block.added[index];
     return other === undefined ? null : compare(text, other);

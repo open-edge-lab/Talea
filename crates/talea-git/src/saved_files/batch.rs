@@ -7,6 +7,7 @@ use tempfile::NamedTempFile;
 
 use crate::error::GitError;
 use crate::object_id::ObjectId;
+use crate::work_file::set_permissions;
 
 /// Per ogni oggetto git scrive una riga con identificatore, tipo e dimensione, poi il contenuto e un a
 /// capo.
@@ -124,29 +125,13 @@ impl BatchWriter {
         }
         if let State::Content { file, .. } = std::mem::replace(&mut self.state, State::Newline) {
             let expected = &self.expected[self.done];
-            set_permissions(&file, expected.is_executable)
+            set_permissions(file.as_file(), expected.is_executable)
                 .and_then(|()| file.persist(&expected.file).map_err(|error| error.error))
                 .map_err(|error| GitError::file(&expected.file, error))?;
             self.done += 1;
         }
         Ok(())
     }
-}
-
-/// Un file temporaneo lo può leggere solo l'utente: quello definitivo torna come lo creerebbe git.
-#[cfg(unix)]
-fn set_permissions(file: &NamedTempFile, is_executable: bool) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = if is_executable { 0o755 } else { 0o644 };
-    let permissions = std::fs::Permissions::from_mode(mode);
-    file.as_file().set_permissions(permissions)
-}
-
-/// Su Windows non c'è nulla da impostare: la firma è quella che serve altrove.
-#[cfg(not(unix))]
-#[expect(clippy::unnecessary_wraps)]
-fn set_permissions(_: &NamedTempFile, _: bool) -> std::io::Result<()> {
-    Ok(())
 }
 
 fn unexpected(reason: &str) -> GitError {

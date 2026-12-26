@@ -64,6 +64,20 @@ export interface ChangedLines {
  */
 export type ChosenFiles = ReadonlyArray<RepositoryPath>;
 
+/**
+ * Righe cambiate scelte dall'utente. I numeri partono da 1.
+ */
+export interface ChosenLines {
+  /**
+   * Fra quelle aggiunte, con il numero che hanno nella versione nuova.
+   */
+  readonly added: ReadonlyArray<number>;
+  /**
+   * Fra quelle tolte, con il numero che hanno nella versione di prima.
+   */
+  readonly removed: ReadonlyArray<number>;
+}
+
 export interface CommitAmendInput {
   readonly message: CommitMessage;
   readonly repository: RepositoryId;
@@ -210,6 +224,11 @@ export interface DifferencePart {
   readonly lines: ReadonlyArray<string>;
 }
 
+/**
+ * Riconosce la differenza che l'utente aveva davanti quando ha scelto le righe.
+ */
+export type DifferenceVersion = string;
+
 export interface DiscardAllInput {
   readonly repository: RepositoryId;
 }
@@ -220,6 +239,16 @@ export interface DiscardFilesInput {
    */
   readonly files: ChosenFiles;
   readonly repository: RepositoryId;
+}
+
+export interface DiscardLinesInput {
+  readonly lines: ChosenLines;
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+  /**
+   * Differenza in cui sono state scelte.
+   */
+  readonly version: DifferenceVersion;
 }
 
 /**
@@ -258,6 +287,7 @@ export type ErrorCode =
   | 'files_changed'
   | 'file_not_writable'
   | 'file_obstructed'
+  | 'lines_not_selectable'
   | 'programs_not_trusted'
   | 'programs_changed'
   | 'change_interrupted'
@@ -286,7 +316,7 @@ export interface FileChange {
 }
 
 export type FileDifference =
-  | { readonly kind: 'text'; readonly newEndsWithNewline: boolean; readonly oldEndsWithNewline: boolean; readonly parts: ReadonlyArray<DifferencePart> }
+  | { readonly kind: 'text'; readonly newEndsWithNewline: boolean; readonly oldEndsWithNewline: boolean; readonly parts: ReadonlyArray<DifferencePart>; readonly version: DifferenceVersion | null }
   | { readonly kind: 'binary' }
   | { readonly kind: 'too_large' }
   | { readonly kind: 'same_content' };
@@ -743,6 +773,16 @@ export interface StageFilesInput {
   readonly repository: RepositoryId;
 }
 
+export interface StageLinesInput {
+  readonly lines: ChosenLines;
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+  /**
+   * Differenza in cui sono state scelte.
+   */
+  readonly version: DifferenceVersion;
+}
+
 /**
  * Modifiche messe da parte.
  */
@@ -770,7 +810,8 @@ export interface Tag {
 export type UndoLabel =
   | { readonly kind: 'commit'; readonly subject: string }
   | { readonly kind: 'amend'; readonly subject: string }
-  | { readonly files: number; readonly kind: 'discard' };
+  | { readonly files: number; readonly kind: 'discard' }
+  | { readonly kind: 'discard_lines'; readonly lines: number };
 
 export interface UndoLastInput {
   readonly repository: RepositoryId;
@@ -797,6 +838,20 @@ export interface UnstageFilesInput {
    */
   readonly files: ChosenFiles;
   readonly repository: RepositoryId;
+}
+
+export interface UnstageLinesInput {
+  readonly lines: ChosenLines;
+  readonly path: RepositoryPath;
+  /**
+   * Nome di prima, se è stato rinominato.
+   */
+  readonly previousPath?: RepositoryPath | null;
+  readonly repository: RepositoryId;
+  /**
+   * Differenza in cui sono state scelte.
+   */
+  readonly version: DifferenceVersion;
 }
 
 /**
@@ -845,6 +900,7 @@ export interface Operations {
   readonly 'diff.untracked': { readonly input: DiffUntrackedInput; readonly output: FileDifference };
   readonly 'discard.all': { readonly input: DiscardAllInput; readonly output: null };
   readonly 'discard.files': { readonly input: DiscardFilesInput; readonly output: null };
+  readonly 'discard.lines': { readonly input: DiscardLinesInput; readonly output: null };
   readonly 'history.authors': { readonly input: HistoryAuthorsInput; readonly output: ReadonlyArray<string> };
   readonly 'history.colors': { readonly input: HistoryColorsInput; readonly output: ReadonlyArray<BranchColor> };
   readonly 'history.find': { readonly input: HistoryFindInput; readonly output: HistoryMatches };
@@ -863,9 +919,11 @@ export interface Operations {
   readonly 'repo.status': { readonly input: RepoStatusInput; readonly output: WorkTreeStatus };
   readonly 'repo.trust': { readonly input: RepoTrustInput; readonly output: null };
   readonly 'stage.files': { readonly input: StageFilesInput; readonly output: null };
+  readonly 'stage.lines': { readonly input: StageLinesInput; readonly output: null };
   readonly 'undo.last': { readonly input: UndoLastInput; readonly output: Undone };
   readonly 'undo.next': { readonly input: UndoNextInput; readonly output: UndoLabel | null };
   readonly 'unstage.files': { readonly input: UnstageFilesInput; readonly output: null };
+  readonly 'unstage.lines': { readonly input: UnstageLinesInput; readonly output: null };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -973,6 +1031,10 @@ export function isDifferencePart(value: unknown): value is DifferencePart {
     Array.isArray(value.lines) && value.lines.every((item: unknown) => typeof item === 'string');
 }
 
+export function isDifferenceVersion(value: unknown): value is DifferenceVersion {
+  return typeof value === 'string';
+}
+
 export function isEdge(value: unknown): value is Edge {
   return isRecord(value) &&
     typeof value.color === 'number' &&
@@ -1003,6 +1065,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'files_changed') ||
     (value === 'file_not_writable') ||
     (value === 'file_obstructed') ||
+    (value === 'lines_not_selectable') ||
     (value === 'programs_not_trusted') ||
     (value === 'programs_changed') ||
     (value === 'change_interrupted') ||
@@ -1031,7 +1094,9 @@ export function isFileDifference(value: unknown): value is FileDifference {
     value.kind === 'text' &&
     typeof value.newEndsWithNewline === 'boolean' &&
     typeof value.oldEndsWithNewline === 'boolean' &&
-    Array.isArray(value.parts) && value.parts.every((item: unknown) => isDifferencePart(item))) ||
+    Array.isArray(value.parts) && value.parts.every((item: unknown) => isDifferencePart(item)) &&
+    ((isDifferenceVersion(value.version)) ||
+    (value.version === null))) ||
     (isRecord(value) &&
     value.kind === 'binary') ||
     (isRecord(value) &&
@@ -1276,7 +1341,10 @@ export function isUndoLabel(value: unknown): value is UndoLabel {
     typeof value.subject === 'string') ||
     (isRecord(value) &&
     typeof value.files === 'number' &&
-    value.kind === 'discard'));
+    value.kind === 'discard') ||
+    (isRecord(value) &&
+    value.kind === 'discard_lines' &&
+    typeof value.lines === 'number'));
 }
 
 export function isUndone(value: unknown): value is Undone {
@@ -1329,6 +1397,7 @@ export const outputGuards: {
   'diff.untracked': isFileDifference,
   'discard.all': (value): value is null => value === null,
   'discard.files': (value): value is null => value === null,
+  'discard.lines': (value): value is null => value === null,
   'history.authors': (value): value is ReadonlyArray<string> => Array.isArray(value) && value.every((item: unknown) => typeof item === 'string'),
   'history.colors': (value): value is ReadonlyArray<BranchColor> => Array.isArray(value) && value.every((item: unknown) => isBranchColor(item)),
   'history.find': isHistoryMatches,
@@ -1347,8 +1416,10 @@ export const outputGuards: {
   'repo.status': isWorkTreeStatus,
   'repo.trust': (value): value is null => value === null,
   'stage.files': (value): value is null => value === null,
+  'stage.lines': (value): value is null => value === null,
   'undo.last': isUndone,
   'undo.next': (value): value is UndoLabel | null => ((isUndoLabel(value)) ||
     (value === null)),
   'unstage.files': (value): value is null => value === null,
+  'unstage.lines': (value): value is null => value === null,
 };

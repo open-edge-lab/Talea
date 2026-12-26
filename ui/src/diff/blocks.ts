@@ -18,7 +18,7 @@ export type Block =
       readonly added: readonly string[];
     };
 
-type ChangedBlock = Extract<Block, { kind: 'changed' }>;
+export type ChangedBlock = Extract<Block, { kind: 'changed' }>;
 
 /** Numera le righe e accoppia ogni gruppo di righe tolte con quelle aggiunte al loro posto. */
 export function blocksOf(parts: readonly DifferencePart[]): readonly Block[] {

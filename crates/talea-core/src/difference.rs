@@ -3,6 +3,8 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::selection::DifferenceVersion;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(
     tag = "kind",
@@ -16,6 +18,8 @@ pub enum FileDifference {
         /// Falso se l'ultima riga di prima non andava a capo.
         old_ends_with_newline: bool,
         new_ends_with_newline: bool,
+        /// Da indicare per agire su alcune righe. Manca quando non si può, per esempio in un commit.
+        version: Option<DifferenceVersion>,
     },
     Binary,
     /// Più grande di quanto valga la pena mostrare.
@@ -41,7 +45,7 @@ pub enum PartKind {
 
 impl FileDifference {
     /// Differenza di un file che prima non c'era.
-    pub fn of_new_file(content: &[u8]) -> Self {
+    pub fn of_new_file(content: &[u8], version: Option<DifferenceVersion>) -> Self {
         if content.is_empty() {
             return Self::SameContent;
         }
@@ -58,6 +62,7 @@ impl FileDifference {
             }],
             old_ends_with_newline: true,
             new_ends_with_newline: ends_with_newline,
+            version,
         }
     }
 }
@@ -83,7 +88,7 @@ mod tests {
                 parts,
                 new_ends_with_newline,
                 ..
-            } = FileDifference::of_new_file(content.as_bytes())
+            } = FileDifference::of_new_file(content.as_bytes(), None)
             else {
                 panic!("{content:?} is text");
             };
@@ -95,10 +100,10 @@ mod tests {
 
     #[test]
     fn files_without_lines_are_recognised() {
-        let binary = FileDifference::of_new_file(b"\x89PNG\0\x01");
+        let binary = FileDifference::of_new_file(b"\x89PNG\0\x01", None);
         assert_eq!(binary, FileDifference::Binary);
         assert_eq!(
-            FileDifference::of_new_file(b""),
+            FileDifference::of_new_file(b"", None),
             FileDifference::SameContent
         );
     }

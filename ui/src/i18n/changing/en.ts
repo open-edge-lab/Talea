@@ -12,6 +12,8 @@ function nameOf(change: UndoLabel): string {
       return change.files === 1
         ? 'changes discarded in one file'
         : `changes discarded in ${change.files} files`;
+    case 'discard_lines':
+      return change.lines === 1 ? 'discarded line' : `${change.lines} discarded lines`;
   }
 }
 
@@ -22,6 +24,7 @@ function describeDone(change: UndoLabel): string {
     case 'amend':
       return 'Last commit changed';
     case 'discard':
+    case 'discard_lines':
       return 'Changes discarded';
   }
 }
@@ -36,6 +39,14 @@ export const changingEn: ChangingMessages = {
     discardAll: 'Discard all',
     nothingStaged: 'Nothing staged: the commit would take everything.',
     everythingStaged: 'Everything is staged.',
+  },
+  lines: {
+    hint: 'Click a line to choose it, with Shift to choose several',
+    chosen: (count) => (count === 1 ? '1 line chosen' : `${count} lines chosen`),
+    clear: 'Clear choice',
+    discard: 'Discard',
+    stageFile: 'Stage the file',
+    unstageFile: 'Unstage the file',
   },
   commit: {
     subject: 'Commit title',
@@ -72,6 +83,12 @@ export const changingEn: ChangingMessages = {
       added: 'It has never been in a commit, so it will go to the trash.',
       mixed:
         'The content goes back to the previous one. Files never committed will go to the trash.',
+      yes: 'Discard',
+      no: 'Keep them',
+    },
+    discardLines: {
+      title: (lines) => (lines === 1 ? 'Discard this line?' : `Discard these ${lines} lines?`),
+      explanation: 'They go back to what is staged or, if there is nothing, to the last commit.',
       yes: 'Discard',
       no: 'Keep them',
     },

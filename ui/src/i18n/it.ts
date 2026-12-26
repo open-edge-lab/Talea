@@ -220,6 +220,8 @@ export const it: Messages = {
       'Non riesco a modificare un file. Forse è aperto in un altro programma, oppure non hai il permesso di scriverlo.',
     file_obstructed:
       'Al posto di un file da ripristinare c’è una cartella, o viceversa. Spostala o eliminala, poi riprova.',
+    lines_not_selectable:
+      'Di questo file non si possono scegliere le singole righe, perché Git lo converte o non è fatto di righe. Usa il file intero.',
     identity_unknown: 'Per creare un commit servono il tuo nome e la tua email.',
     signing_failed:
       'Il commit non è stato firmato, quindi non è stato creato. Controlla la firma nella configurazione di Git.',

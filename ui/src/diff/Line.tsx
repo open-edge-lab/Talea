@@ -1,6 +1,8 @@
 import { Icon } from '../components/Icon';
 import { HiddenCharacter, hasHidden } from '../components/Revealed';
 import { useMessages } from '../i18n/language';
+import { ChangedLine } from './ChangedLine';
+import { addedKey, removedKey } from './choice';
 import { type LineColors, type SideColors, tokensOf } from './colors';
 import type { DifferenceLayout } from './DifferenceView';
 import type { LineRow, Side } from './line-rows';
@@ -45,18 +47,29 @@ export function Line(props: {
   if (layout === 'side_by_side') {
     return (
       <div className="code-line">
-        <Half side={removed} colors={colors.before} kind="removed" />
-        <Half side={added} colors={colors.after} kind="added" />
+        <Half side={removed} colors={colors.before} sign="−" />
+        <Half side={added} colors={colors.after} sign="+" />
       </div>
     );
   }
+  // In questa vista di ogni riga c'è un lato solo.
   return (
-    <div className="code-line" data-change={removed === null ? 'added' : 'removed'}>
-      <LineNumber value={removed?.number ?? null} />
-      <LineNumber value={added?.number ?? null} />
-      {removed !== null && <Signed side={removed} colors={colors.before} sign="−" />}
-      {added !== null && <Signed side={added} colors={colors.after} sign="+" />}
-    </div>
+    <>
+      {removed !== null && (
+        <ChangedLine line={removedKey(removed.number)} className="code-line">
+          <LineNumber value={removed.number} />
+          <LineNumber value={null} />
+          <Signed side={removed} colors={colors.before} sign="−" />
+        </ChangedLine>
+      )}
+      {added !== null && (
+        <ChangedLine line={addedKey(added.number)} className="code-line">
+          <LineNumber value={null} />
+          <LineNumber value={added.number} />
+          <Signed side={added} colors={colors.after} sign="+" />
+        </ChangedLine>
+      )}
+    </>
   );
 }
 
@@ -64,25 +77,24 @@ export function Line(props: {
 function Half(props: {
   readonly side: Side | null;
   readonly colors: LineColors;
-  readonly kind: 'removed' | 'added';
+  readonly sign: Sign;
 }) {
-  const { side, colors, kind } = props;
+  const { side, colors, sign } = props;
   if (side === null) {
     return <span className="code-half col-span-3" data-change="none" />;
   }
+  const line = sign === '+' ? addedKey(side.number) : removedKey(side.number);
   return (
-    <span className="code-half col-span-3 grid grid-cols-subgrid" data-change={kind}>
+    <ChangedLine line={line} className="code-half col-span-3 grid grid-cols-subgrid">
       <LineNumber value={side.number} />
-      <Signed side={side} colors={colors} sign={kind === 'removed' ? '−' : '+'} />
-    </span>
+      <Signed side={side} colors={colors} sign={sign} />
+    </ChangedLine>
   );
 }
 
-function Signed(props: {
-  readonly side: Side;
-  readonly colors: LineColors;
-  readonly sign: '−' | '+';
-}) {
+type Sign = '−' | '+';
+
+function Signed(props: { readonly side: Side; readonly colors: LineColors; readonly sign: Sign }) {
   const { side, colors, sign } = props;
   const tokens = tokensOf(colors, side.number - 1);
   return (

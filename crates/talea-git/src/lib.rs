@@ -29,8 +29,9 @@ mod work_trees;
 
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use difference::{
-    ComparedFile, read_commit_difference, read_conflicted_difference, read_staged_difference,
-    read_unstaged_difference, read_untracked_file,
+    ComparedFile, LineChoice, LineDiscard, read_commit_difference, read_conflicted_difference,
+    read_line_discard, read_staged_difference, read_unstaged_difference, read_untracked_file,
+    stage_lines, unstage_lines, write_work_file,
 };
 pub use discard::{
     SavedStage, find_obstructed, restore_from_stage, restore_last_commit, restore_stage, save_stage,

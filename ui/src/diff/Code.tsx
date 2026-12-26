@@ -1,7 +1,12 @@
-import { memo, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from 'zustand';
+import { createStore } from 'zustand/vanilla';
 import type { FileDifference } from '../generated/api';
 import { useMessages } from '../i18n/language';
-import { blocksOf, foldSame } from './blocks';
+import { ChangedRows } from './BlockCommands';
+import { type Block, type ChangedBlock, foldSame } from './blocks';
+import { keysOf } from './choice';
+import { ChoosingContext } from './choosing';
 import type { SideColors } from './colors';
 import type { DifferenceLayout } from './DifferenceView';
 import { Line } from './Line';
@@ -17,16 +22,16 @@ const LINE_HEIGHT = 21;
 /** Righe di un file, con quelle uguali e lontane dalle modifiche nascoste a richiesta. */
 export function Code(props: {
   readonly difference: Extract<FileDifference, { kind: 'text' }>;
+  readonly blocks: readonly Block[];
   readonly path: string;
   readonly layout: DifferenceLayout;
 }) {
-  const { difference, path, layout } = props;
+  const { difference, blocks, path, layout } = props;
   const { parts, oldEndsWithNewline, newEndsWithNewline } = difference;
   const { difference: messages } = useMessages();
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const viewport = useRef<HTMLDivElement>(null);
   const colors = useColors(parts, path);
-  const blocks = useMemo(() => blocksOf(parts), [parts]);
   const chunks = useMemo(() => {
     const rows = rowsOf(foldSame(blocks, expanded), layout === 'side_by_side');
     return Array.from({ length: Math.ceil(rows.length / CHUNK_ROWS) }, (_, index) =>
@@ -38,8 +43,9 @@ export function Code(props: {
     () => (key: number) => setExpanded((previous) => new Set(previous).add(key)),
     [],
   );
+  const isChoosing = useIsChoosing();
   return (
-    <div ref={viewport} className="code" data-layout={layout}>
+    <div ref={viewport} className="code" data-layout={layout} data-choosing={isChoosing}>
       <div className="code-content">
         {chunks.map((rows, index) => (
           <Chunk
@@ -59,6 +65,14 @@ export function Code(props: {
       </div>
     </div>
   );
+}
+
+const NOTHING_CHOSEN = createStore(() => ({ chosen: new Set() }));
+
+/** Vero se ci sono righe scelte: allora i comandi dei blocchi lasciano il posto alla barra in basso. */
+function useIsChoosing(): boolean {
+  const choosing = useContext(ChoosingContext);
+  return useStore(choosing?.state ?? NOTHING_CHOSEN, ({ chosen }) => chosen.size > 0);
 }
 
 const Chunk = memo(function Chunk(props: {
@@ -81,19 +95,50 @@ const Chunk = memo(function Chunk(props: {
       style={isDrawn === true ? { containIntrinsicSize: `auto ${height}px` } : { height }}
     >
       {isDrawn === true &&
-        rows.map((row, index) => (
-          <Line
-            // biome-ignore lint/suspicious/noArrayIndexKey: le righe di un gruppo non cambiano posto
-            key={index}
-            row={row}
-            colors={colors}
-            layout={layout}
-            onExpand={onExpand}
-          />
-        ))}
+        groupByBlock(rows).map(({ block, rows: together }, group) => {
+          const lines = together.map((row, index) => (
+            <Line
+              // biome-ignore lint/suspicious/noArrayIndexKey: le righe di un gruppo non cambiano posto
+              key={index}
+              row={row}
+              colors={colors}
+              layout={layout}
+              onExpand={onExpand}
+            />
+          ));
+          return block === null ? (
+            lines
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: le modifiche di un gruppo non cambiano posto
+            <ChangedRows key={group} lines={keysOf(block)}>
+              {lines}
+            </ChangedRows>
+          );
+        })}
     </div>
   );
 });
+
+interface RowGroup {
+  /** Manca per le righe uguali. */
+  readonly block: ChangedBlock | null;
+  readonly rows: LineRow[];
+}
+
+/** Riunisce le righe della stessa modifica. */
+function groupByBlock(rows: readonly LineRow[]): readonly RowGroup[] {
+  const groups: RowGroup[] = [];
+  for (const row of rows) {
+    const block = row.kind === 'changed' ? row.block : null;
+    const last = groups.at(-1);
+    if (last !== undefined && last.block === block) {
+      last.rows.push(row);
+    } else {
+      groups.push({ block, rows: [row] });
+    }
+  }
+  return groups;
+}
 
 /** Vero mentre l'elemento è nello schermo o poco oltre. */
 function useIsNear(

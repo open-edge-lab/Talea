@@ -14,4 +14,5 @@ pub enum UndoLabel {
     Commit { subject: String },
     Amend { subject: String },
     Discard { files: usize },
+    DiscardLines { lines: usize },
 }

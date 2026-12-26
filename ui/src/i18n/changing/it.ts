@@ -14,6 +14,8 @@ function nameOf(change: UndoLabel): string {
       return change.files === 1
         ? 'modifiche scartate in un file'
         : `modifiche scartate in ${change.files} file`;
+    case 'discard_lines':
+      return change.lines === 1 ? 'riga scartata' : `${change.lines} righe scartate`;
   }
 }
 
@@ -24,6 +26,7 @@ function describeDone(change: UndoLabel): string {
     case 'amend':
       return 'Ultimo commit modificato';
     case 'discard':
+    case 'discard_lines':
       return 'Modifiche scartate';
   }
 }
@@ -38,6 +41,14 @@ export const changingIt: ChangingMessages = {
     discardAll: 'Scarta tutto',
     nothingStaged: 'Niente in stage: il commit prenderebbe tutto.',
     everythingStaged: 'Tutto è in stage.',
+  },
+  lines: {
+    hint: 'Fai clic su una riga per sceglierla, con Maiusc per sceglierne più di una',
+    chosen: (count) => (count === 1 ? '1 riga scelta' : `${count} righe scelte`),
+    clear: 'Togli la scelta',
+    discard: 'Scarta',
+    stageFile: 'Metti il file in stage',
+    unstageFile: 'Togli il file dallo stage',
   },
   commit: {
     subject: 'Titolo del commit',
@@ -76,6 +87,12 @@ export const changingIt: ChangingMessages = {
       added: 'Non è mai entrato in un commit, quindi finirà nel cestino.',
       mixed:
         'Il contenuto torna quello di prima. I file mai entrati in un commit finiranno nel cestino.',
+      yes: 'Scarta',
+      no: 'Tienile',
+    },
+    discardLines: {
+      title: (lines) => (lines === 1 ? 'Scartare questa riga?' : `Scartare queste ${lines} righe?`),
+      explanation: 'Tornano com’erano in stage o, se non ci sono, nell’ultimo commit.',
       yes: 'Scarta',
       no: 'Tienile',
     },

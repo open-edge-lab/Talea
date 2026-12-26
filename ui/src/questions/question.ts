@@ -14,6 +14,7 @@ export type Question =
       readonly files: readonly ListedFile[];
       readonly confirm: Confirm;
     }
+  | { readonly kind: 'discard_lines'; readonly lines: number; readonly confirm: Confirm }
   | { readonly kind: 'discard_all'; readonly files: number; readonly confirm: Confirm }
   | {
       readonly kind: 'trust';

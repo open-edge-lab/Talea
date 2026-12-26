@@ -52,6 +52,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::FilesChanged
         | ErrorCode::FileNotWritable
         | ErrorCode::FileObstructed
+        | ErrorCode::LinesNotSelectable
         | ErrorCode::IdentityUnknown
         | ErrorCode::SigningFailed
         | ErrorCode::OperationPaused
