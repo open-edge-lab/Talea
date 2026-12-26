@@ -13,8 +13,12 @@ export const it: Messages = {
   },
   git: {
     version: (version) => `Git ${version}`,
-    unsafeClone: (version) =>
-      `Git ${version} ha una vulnerabilità critica nel clone di repository malevoli. Aggiornalo almeno alla versione 2.45.1.`,
+    danger: {
+      opening: (version) =>
+        `Con Git ${version} può bastare aprire un repository preparato da altri per eseguire codice scelto da chi lo ha preparato. Aggiorna Git prima di aprire repository di cui non ti fidi.`,
+      cloning: (version) =>
+        `Git ${version} ha una vulnerabilità critica nel clone di repository malevoli. Aggiornalo almeno alla versione 2.45.1.`,
+    },
   },
   open: {
     label: 'Cartella del repository',

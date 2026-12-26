@@ -21,8 +21,9 @@ per cercare.
 
 ## Requisiti
 
-- Git 2.37 o successivo. Conviene tenerlo aggiornato: le versioni precedenti alla 2.45.1 hanno una
-  vulnerabilità critica nel clone di repository malevoli.
+- Git 2.37 o successivo. Conviene tenerlo aggiornato. Con le versioni precedenti alla 2.37.5, 2.38.3 e
+  2.39.1 può bastare aprire un repository preparato da altri per eseguire codice scelto da chi lo ha
+  preparato. Quelle precedenti alla 2.45.1 hanno una vulnerabilità critica nel clone.
 - Per compilare: Rust stabile e Node.js 22. Su Windows servono i build tools di Visual Studio e
   WebView2, già presente in Windows 11.
 

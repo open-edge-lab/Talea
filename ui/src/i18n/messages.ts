@@ -1,4 +1,4 @@
-import type { ChangeKind, ConflictKind, ErrorCode } from '../generated/api';
+import type { ChangeKind, ConflictKind, ErrorCode, GitDanger } from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { Dates } from './dates';
 
@@ -13,7 +13,7 @@ export interface Messages {
   };
   readonly git: {
     readonly version: (version: string) => string;
-    readonly unsafeClone: (version: string) => string;
+    readonly danger: Readonly<Record<GitDanger, (version: string) => string>>;
   };
   readonly open: {
     readonly label: string;

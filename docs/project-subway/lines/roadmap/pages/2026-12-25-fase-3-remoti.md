@@ -34,6 +34,10 @@ Collega Talea ai servizi su cui stanno i repository.
 Prima di iniziare servono due app OAuth registrate dall'utente, una su GitHub e una su GitLab. Dal
 5 gennaio 2027 le nuove app OAuth di GitHub avranno solo token a scadenza.
 
+Prima di offrire il clone va aggiornato l'elenco delle versioni di Git sicure per farlo: a luglio 2025
+sono state corrette altre vulnerabilità (CVE-2025-48384, 48385 e 48386), dalla 2.43.7 alla 2.50.1
+secondo il ramo.
+
 Immagini profilo:
 
 - Le scarica il motore, non la pagina: la CSP ammette solo immagini del servizio stesso.

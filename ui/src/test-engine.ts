@@ -37,7 +37,7 @@ export const cleanStatus: WorkTreeStatus = {
 export const appInfo: AppInfo = {
   name: 'Talea',
   version: '0.1.0',
-  git: { kind: 'available', version: '2.56.1', hasUnsafeClone: false },
+  git: { kind: 'available', version: '2.56.1', danger: null },
 };
 
 export function workTree(path: string): Repository {

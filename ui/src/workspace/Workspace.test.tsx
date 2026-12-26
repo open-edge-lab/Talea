@@ -149,11 +149,11 @@ describe('Workspace', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('non risponde');
   });
 
-  it('warns about a git version that is unsafe when cloning', async () => {
+  it('warns about a git version with a known danger', async () => {
     const engine = startEngine();
-    const git = { kind: 'available', version: '2.37.2', hasUnsafeClone: true } as const;
+    const git = { kind: 'available', version: '2.37.2', danger: 'opening' } as const;
     engine.answer('app.info', () => ({ ...appInfo, git }));
     show(engine);
-    expect(await screen.findByText(/vulnerabilità critica/)).toBeDefined();
+    expect(await screen.findByText(/^Con Git 2.37.2 può bastare aprire/)).toBeDefined();
   });
 });

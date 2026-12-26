@@ -70,8 +70,8 @@ function GitNotice(props: { readonly info: AppInfo }) {
     );
   }
   return (
-    git.hasUnsafeClone === true && (
-      <p className="notice notice-warning">{messages.git.unsafeClone(git.version)}</p>
+    git.danger !== null && (
+      <p className="notice notice-warning">{messages.git.danger[git.danger](git.version)}</p>
     )
   );
 }

@@ -13,7 +13,14 @@ impl GitVersion {
     /// Prima versione con tutte le opzioni usate da Talea.
     pub const MINIMUM: Self = Self::new(2, 37, 0);
 
-    /// Prima versione senza CVE-2024-32002 in ogni ramo mantenuto, dal più recente.
+    /// Prima versione senza CVE-2022-23521 in ogni ramo corretto, dal più recente.
+    const FIRST_SAFE_READING: [Self; 3] = [
+        Self::new(2, 39, 1),
+        Self::new(2, 38, 3),
+        Self::new(2, 37, 5),
+    ];
+
+    /// Prima versione senza CVE-2024-32002 in ogni ramo corretto, dal più recente.
     const FIRST_SAFE_CLONE: [Self; 7] = [
         Self::new(2, 45, 1),
         Self::new(2, 44, 1),
@@ -52,15 +59,23 @@ impl GitVersion {
         })
     }
 
+    /// Vero se aprire un repository malevolo può eseguire codice: basta un file `.gitattributes`
+    /// preparato apposta (CVE-2022-23521).
+    pub fn has_unsafe_reading(self) -> bool {
+        self.comes_before(&Self::FIRST_SAFE_READING)
+    }
+
     /// Vero se clonare un repository malevolo può eseguire codice (CVE-2024-32002).
     pub fn has_unsafe_clone(self) -> bool {
-        let same_branch = Self::FIRST_SAFE_CLONE
-            .iter()
-            .find(|safe| (safe.major, safe.minor) == (self.major, self.minor));
-        match same_branch {
-            Some(first_safe) => self < *first_safe,
-            None => self < Self::FIRST_SAFE_CLONE[0],
-        }
+        self.comes_before(&Self::FIRST_SAFE_CLONE)
+    }
+
+    /// Confronta con la prima versione corretta dello stesso ramo, o con la più recente se il ramo
+    /// non è fra quelli corretti.
+    fn comes_before(self, corrected: &[Self]) -> bool {
+        let mut branches = corrected.iter();
+        let same = branches.find(|safe| (safe.major, safe.minor) == (self.major, self.minor));
+        same.or(corrected.first()).is_some_and(|safe| self < *safe)
     }
 }
 
@@ -102,6 +117,24 @@ mod tests {
     fn other_programs_are_not_mistaken_for_git() {
         for output in ["", "git", "hub version 2.14.2", "git version unknown"] {
             assert_eq!(GitVersion::parse(output), None, "{output}");
+        }
+    }
+
+    #[test]
+    fn unsafe_reading_follows_the_fix_of_each_branch() {
+        for unsafe_version in [(2, 37, 2), (2, 38, 2), (2, 39, 0)] {
+            let (major, minor, patch) = unsafe_version;
+            assert!(
+                GitVersion::new(major, minor, patch).has_unsafe_reading(),
+                "{unsafe_version:?}"
+            );
+        }
+        for safe_version in [(2, 37, 5), (2, 38, 3), (2, 39, 1), (2, 40, 0), (3, 0, 0)] {
+            let (major, minor, patch) = safe_version;
+            assert!(
+                !GitVersion::new(major, minor, patch).has_unsafe_reading(),
+                "{safe_version:?}"
+            );
         }
     }
 

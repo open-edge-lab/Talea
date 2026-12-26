@@ -3,6 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use talea_core::{ErrorCode, OperationError, Risk, product};
+use talea_git::GitVersion;
 
 use crate::operation::Operation;
 use crate::state::AppState;
@@ -28,13 +29,33 @@ pub struct AppInfo {
 pub enum GitInfo {
     Available {
         version: String,
-        /// Vero se clonare un repository malevolo può eseguire codice.
-        has_unsafe_clone: bool,
+        /// Pericolo noto di questa versione, già corretto in quelle successive.
+        danger: Option<GitDanger>,
     },
     Unavailable {
         code: ErrorCode,
         detail: String,
     },
+}
+
+/// Che cosa basta fare con un repository malevolo perché possa eseguire codice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GitDanger {
+    Opening,
+    Cloning,
+}
+
+impl GitDanger {
+    fn of(version: GitVersion) -> Option<Self> {
+        if version.has_unsafe_reading() {
+            Some(Self::Opening)
+        } else if version.has_unsafe_clone() {
+            Some(Self::Cloning)
+        } else {
+            None
+        }
+    }
 }
 
 impl Operation for AppInfoInput {
@@ -47,7 +68,7 @@ impl Operation for AppInfoInput {
         let git = match state.git().await {
             Ok(git) => GitInfo::Available {
                 version: git.version().to_string(),
-                has_unsafe_clone: git.version().has_unsafe_clone(),
+                danger: GitDanger::of(git.version()),
             },
             Err(OperationError { code, detail }) => GitInfo::Unavailable { code, detail },
         };

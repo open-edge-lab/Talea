@@ -261,10 +261,17 @@ export interface FilterUse {
 }
 
 /**
+ * Che cosa basta fare con un repository malevolo perché possa eseguire codice.
+ */
+export type GitDanger =
+  | 'opening'
+  | 'cloning';
+
+/**
  * Un git assente non impedisce a Talea di avviarsi: l'interfaccia spiega come rimediare.
  */
 export type GitInfo =
-  | { readonly hasUnsafeClone: boolean; readonly kind: 'available'; readonly version: string }
+  | { readonly danger: GitDanger | null; readonly kind: 'available'; readonly version: string }
   | { readonly code: ErrorCode; readonly detail: string; readonly kind: 'unavailable' };
 
 /**
@@ -843,9 +850,15 @@ export function isFilterUse(value: unknown): value is FilterUse {
     typeof value.isTrusted === 'boolean';
 }
 
+export function isGitDanger(value: unknown): value is GitDanger {
+  return ((value === 'opening') ||
+    (value === 'cloning'));
+}
+
 export function isGitInfo(value: unknown): value is GitInfo {
   return ((isRecord(value) &&
-    typeof value.hasUnsafeClone === 'boolean' &&
+    ((isGitDanger(value.danger)) ||
+    (value.danger === null)) &&
     value.kind === 'available' &&
     typeof value.version === 'string') ||
     (isRecord(value) &&
