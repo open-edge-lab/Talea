@@ -21,7 +21,8 @@ editor non serve, e il suo nucleo pesa 79 KB compressi contro gli 8 del solo col
   richieste.
 - L'interfaccia aggiunge le parole cambiate e i colori del linguaggio, con gli analizzatori Lezer
   scaricati uno per linguaggio, solo quando servono.
-- Il testo compare subito, i colori seguono.
+- Il testo compare subito, i colori seguono. Li calcola un altro thread, che dopo cinque secondi
+  rinuncia: un file di 40 KB preparato apposta bloccava la pagina per dieci secondi.
 - CodeMirror passa alla Fase 4, per risolvere i conflitti.
 
 ## Alternatives considered

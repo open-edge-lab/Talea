@@ -29,6 +29,10 @@ In lettura Talea:
 - vieta i download automatici con `GIT_NO_LAZY_FETCH` e ammettendo un solo protocollo, dal nome
   casuale;
 - confronta dei submodule solo il commit registrato, senza entrarci;
+- legge i commit come se non esistesse una cartella di lavoro, quindi non cerca mai sul disco i nomi
+  che contengono. Su Windows un nome può essere `\\server\cartella`: bastava sfogliare un repository
+  clonato per contattare quel server;
+- accetta dall'interfaccia solo percorsi interni al repository, garantiti dal tipo `RepositoryPath`;
 - indica a `git` le cartelle verificate all'apertura (`GIT_DIR`, `GIT_COMMON_DIR`,
   `GIT_WORK_TREE`), così non può finire su altri dati se `.git` viene sostituito.
 
@@ -37,9 +41,11 @@ In lettura Talea:
 L'utente può dichiarare fidato un repository. Da quel momento, confrontando i file di lavoro, `git`
 trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fsmonitor`, download.
 
-- La domanda compare solo quando dei file modificati dipendono davvero da un filtro.
-- La fiducia vale per la cartella creata in quel momento: un altro repository messo allo stesso posto
-  non la eredita.
+- La domanda compare solo quando dei file modificati dipendono davvero da un filtro, e mostra i
+  comandi scelti dal repository.
+- La fiducia vale per quella cartella di lavoro, per quel repository e per quei comandi. Se il
+  repository li cambia, Talea torna a chiedere. Non la ereditano né un altro repository messo allo
+  stesso posto, né un'altra cartella che si serve degli stessi dati di git.
 - `repo.trust` è una decisione dell'utente e non va mai offerta a un LLM (decisione 0006).
 
 ## Alternatives considered
@@ -51,6 +57,9 @@ trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fs
 - **`GIT_ALLOW_PROTOCOL` con un nome fisso, o vuoto**: il repository può definire un protocollo che
   si chiama così e farlo eseguire da un alias. La prima versione usava `none`: il problema è stato
   trovato dalla revisione di sicurezza e riprodotto.
+- **Leggere i commit con il solo `--bare`**: la configurazione del repository prevale, e `git`
+  continua a cercare i `.gitattributes` sul disco. Servono insieme `core.bare=true` e nessuna cartella
+  di lavoro.
 - **`git -c filter.<nome>.clean=`**: aggirabile con un nome che contiene `=`. Le impostazioni
   passano quindi da `GIT_CONFIG_KEY_<n>` e `GIT_CONFIG_VALUE_<n>`.
 
@@ -59,6 +68,10 @@ trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fs
 - Nei repository che usano filtri (Git LFS, git-crypt) un file toccato ma identico può risultare
   modificato, finché l'utente non dichiara fidato il repository.
 - Nei cloni parziali una lettura che richiede oggetti mancanti fallisce invece di scaricarli.
+- Nelle differenze di un commit `.gitattributes` conta solo da Git 2.41, che sa leggerlo dal commit.
+- **Limite noto su Windows.** Un archivio che contiene già `.git` può ancora far contattare un server
+  di rete appena lo si apre, per esempio con `include.path`: succede anche con `git status` dal
+  terminale. I cloni non hanno questo problema, perché quei dati li crea il `git` di chi clona.
 - I comandi che modificano (Fase 2) useranno invece il `PATH` completo, perché hook, firme e helper
   delle credenziali devono funzionare.
 - Ogni lettura dello stato costa un comando in più, circa 30 ms su Windows.

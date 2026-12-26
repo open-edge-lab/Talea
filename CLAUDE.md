@@ -44,6 +44,8 @@ il piano.**
 
 - `git` si avvia solo da `talea-git::runner`: argomenti come lista, `--end-of-options` e `--`
   prima dei valori che arrivano dall'utente, mai una shell.
+- Un percorso che arriva da un'interfaccia è un `RepositoryPath`. I nomi dentro un commit non si
+  cercano mai sul disco: chi legge un commit usa `Reading::of_commit`.
 - Leggere un repository non deve mai avviare programmi scelti da lui (decisione 0008): un nuovo
   comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`. I filtri
   partono solo dopo `repo.trust`, attraverso `Git::running_filters`.
@@ -73,7 +75,8 @@ il piano.**
 | etichetta nel grafo ("cartellino") | `GraphLabel` |
 | differenza di un file, sue parti | `FileDifference`, `DifferencePart` |
 | novità sul disco, chi le segue | `RepositoryChange`, `RepositoryWatch` |
-| filtro (Git LFS), repository fidato | `filter`, `trusted` |
+| filtro (Git LFS) e comando che avvia, repository fidato | `filter`, `FilterCommand`, `trusted` |
+| percorso che resta dentro il repository | `RepositoryPath` |
 | repository recenti, preferenze | `RecentRepository`, `Settings` |
 | codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |
 | pull request / merge request | `changeRequest` |

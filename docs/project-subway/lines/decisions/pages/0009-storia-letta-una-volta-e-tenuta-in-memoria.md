@@ -42,6 +42,10 @@ verificare le firme (decisione 0008).
 ## Consequences
 
 - La memoria cresce con il numero di commit: i valori sono in `docs/measurements.md`.
+- Oltre la sessantaquattresima corsia le linee non si conservano: non si vedrebbero, e diecimila
+  branch abbandonati occupavano 800 MB.
+- Se la lettura fallisce a metà, le righe già arrivate restano e si riprova solo con Aggiorna o alla
+  prossima novità.
 - Il filtro per percorso chiede a `git` quali commit cambiano un file: circa un secondo la prima
   volta, poi la risposta si conserva finché i riferimenti non cambiano.
 - Oltre 600.000 commit l'elenco supera l'altezza massima di una pagina nei browser: servirà una barra
