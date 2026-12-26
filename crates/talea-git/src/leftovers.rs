@@ -6,15 +6,16 @@ use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
 use crate::object_id::ObjectId;
-use crate::paused::read;
 use crate::runner::{ChangingGit, Git};
+use crate::steps::{OF_REBASE, OF_SERIES, read_list};
 use crate::work_file::WorkFile;
 
 /// Commit che un'operazione in pausa stava applicando, o sta per riprovare.
 pub async fn read_incoming(git: &Git, repository: &RepositoryLayout) -> Option<CommitId> {
     let mut named = Vec::new();
-    for todo in ["rebase-merge/git-rebase-todo", "sequencer/todo"] {
-        let todo = read(repository.git_dir(), todo).await.unwrap_or_default();
+    for todo in [OF_REBASE, OF_SERIES] {
+        let todo = read_list(repository.git_dir(), todo).await;
+        let todo = todo.ok().flatten().unwrap_or_default();
         let picks = todo.lines().filter_map(|line| {
             let mut words = line.split_whitespace();
             let command = words.next()?;

@@ -42,7 +42,7 @@ pub async fn resume(
         PausedOperation::CherryPick { .. } | PausedOperation::Revert { .. }
     );
     let series = if is_picking {
-        Series::read(repository).await
+        Series::read(repository).await?
     } else {
         None
     };

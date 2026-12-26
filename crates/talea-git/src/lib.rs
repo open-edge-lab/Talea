@@ -40,6 +40,7 @@ mod stage;
 mod staged_file;
 mod stash;
 mod status;
+mod steps;
 mod switching;
 mod text;
 mod touched;

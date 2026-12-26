@@ -26,7 +26,8 @@ pub async fn read_paused(
         let from = message.as_deref().and_then(first_quoted);
         return Ok(Some(PausedOperation::Merge { from, commit }));
     }
-    let series = Series::read(repository).await;
+    // Un elenco che non si riesce a leggere ferma chi vuole continuare, non chi guarda lo stato.
+    let series = Series::read(repository).await.unwrap_or_default();
     let remaining = series.as_ref().map_or(0, Series::remaining);
     let commit = read_special(git, repository, "CHERRY_PICK_HEAD").await?;
     if commit.is_some() {

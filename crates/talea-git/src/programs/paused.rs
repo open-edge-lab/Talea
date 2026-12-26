@@ -3,6 +3,7 @@
 //! Di solito l'ha cominciata l'utente. Ma fra i dati di git ce ne può essere una preparata da chi ha creato
 //! l'archivio: basterebbe continuarla, o saltare un passo.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use talea_core::{Program, ProgramKind, RepositoryLayout};
@@ -10,6 +11,7 @@ use talea_core::{Program, ProgramKind, RepositoryLayout};
 use crate::error::GitError;
 use crate::paused::read;
 use crate::runner::Git;
+use crate::steps::{OF_REBASE, read_list};
 
 /// Modi di unire due storie che git conosce da sé. Per gli altri avvia `git merge-<nome>`.
 const KNOWN_STRATEGIES: &[&str] = &["octopus", "ort", "ours", "recursive", "resolve", "subtree"];
@@ -20,15 +22,11 @@ pub async fn read_paused_programs(
 ) -> Result<Vec<Program>, GitError> {
     let folder = repository.git_dir();
     let mut programs = Vec::new();
-    let steps = read(folder, "rebase-merge/git-rebase-todo").await;
-    for command in steps
-        .as_deref()
-        .unwrap_or_default()
-        .lines()
-        .filter_map(command_in)
-    {
-        programs.push(program("rebase", command.to_owned()));
-    }
+    let steps = read_list(folder, OF_REBASE).await?.unwrap_or_default();
+    // Di solito è lo stesso dopo ogni commit.
+    let commands: BTreeSet<_> = steps.lines().filter_map(command_in).collect();
+    let commands = commands.into_iter();
+    programs.extend(commands.map(|command| program("rebase", command.to_owned())));
     let strategy = read(folder, "rebase-merge/strategy").await;
     programs.extend(strategy.and_then(|name| unknown_strategy("rebase", &name)));
     let options = folder.join("sequencer/opts");

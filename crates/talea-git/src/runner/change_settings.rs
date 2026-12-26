@@ -21,6 +21,9 @@ pub const OPTIONS: &[&str] = &[
     "submodule.recurse=false",
     "-c",
     "status.submoduleSummary=false",
+    // Preparando un messaggio che nessuno leggerà, git mostrerebbe anche lo stato di quei repository.
+    "-c",
+    "commit.status=false",
     // Con un a capo aggiungerebbe un passo a un rebase: per esempio un comando da eseguire.
     "-c",
     "rebase.instructionFormat=",

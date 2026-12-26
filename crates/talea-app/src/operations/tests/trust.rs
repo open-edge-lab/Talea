@@ -85,11 +85,20 @@ async fn commands_of_a_planted_pause_are_shown() {
         );
     }
     let bench = Bench::new(test).await;
-    assert_eq!(bench.chosen().await, [("rebase".to_owned(), command)]);
+    let shown = ("rebase".to_owned(), command.clone());
+    assert_eq!(bench.chosen().await, [shown]);
     for operation in ["paused.continue", "paused.skip"] {
         bench.needs_trust(operation, json!({})).await;
     }
     trap.assert_quiet("rebase");
+
+    // Anche in fondo a un elenco lunghissimo, dove nessuno guarderebbe.
+    let padding = "# nothing to see here\n".repeat(20_000);
+    let steps = format!("{padding}exec {command}\n");
+    bench
+        .test
+        .write(".git/rebase-merge/git-rebase-todo", &steps);
+    assert_eq!(bench.chosen().await, [("rebase".to_owned(), command)]);
 
     // Una strategia che git non conosce si cerca anche fra gli alias.
     std::fs::remove_dir_all(rebase).unwrap();

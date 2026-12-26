@@ -7,6 +7,7 @@ mod downloads;
 mod filters;
 #[cfg(windows)]
 mod names;
+mod nested;
 #[cfg(windows)]
 mod windows_places;
 

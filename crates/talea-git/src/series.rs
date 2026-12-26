@@ -12,8 +12,7 @@ use crate::head::read_head;
 use crate::paused::read;
 use crate::replay::Pick;
 use crate::runner::Git;
-
-const TODO: &str = "sequencer/todo";
+use crate::steps::{OF_SERIES, read_list};
 
 /// Commit di una serie non ancora conclusi, compreso quello su cui si è fermata.
 #[derive(Debug)]
@@ -23,8 +22,12 @@ pub struct Series {
 }
 
 impl Series {
-    pub async fn read(repository: &RepositoryLayout) -> Option<Self> {
-        let todo = read(repository.git_dir(), TODO).await?;
+    pub async fn read(repository: &RepositoryLayout) -> Result<Option<Self>, GitError> {
+        let todo = read_list(repository.git_dir(), OF_SERIES).await?;
+        Ok(todo.as_deref().and_then(Self::parse))
+    }
+
+    fn parse(todo: &str) -> Option<Self> {
         let lines = todo.lines().map(str::trim);
         let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
         let lines: Vec<_> = lines.map(str::to_owned).collect();
@@ -67,7 +70,7 @@ impl Series {
             todo.push_str(line);
             todo.push('\n');
         }
-        let place = repository.git_dir().join(TODO);
+        let place = repository.git_dir().join(OF_SERIES);
         write_whole(&place, &todo).map_err(|error| GitError::file(&place, error))
     }
 }
