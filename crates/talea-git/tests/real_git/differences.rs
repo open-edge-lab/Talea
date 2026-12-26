@@ -2,7 +2,7 @@
 
 use talea_core::{CommitId, FileDifference, PartKind, RepositoryPath};
 use talea_git::{
-    ComparedFile, GitError, discover_repository, read_commit_difference,
+    ComparedFile, GitError, GitVersion, discover_repository, read_commit_difference,
     read_conflicted_difference, read_staged_difference, read_unstaged_difference,
     read_untracked_file,
 };
@@ -175,6 +175,22 @@ async fn content_that_cannot_be_shown_is_named() {
     assert_eq!(binary.unwrap(), FileDifference::Binary);
     let huge = read(&test, Compare::LastCommit("huge.txt")).await;
     assert_eq!(huge.unwrap(), FileDifference::TooLarge);
+}
+
+/// `-diff` nasconde il contenuto di un file generato. Per un commit vale ciò che c'è scritto nel commit
+/// stesso, ma solo dalla 2.41: prima quei file si vedono per intero.
+#[tokio::test]
+async fn generated_files_are_hidden_as_the_commit_says() {
+    let test = TestRepository::with_commit();
+    test.write(".gitattributes", "*.lock -diff\n");
+    test.write("all.lock", "generated\n");
+    test.commit("Generated file");
+    test.write(".gitattributes", "");
+
+    let difference = read(&test, Compare::LastCommit("all.lock")).await;
+
+    let is_recent = installed_git().await.version() >= GitVersion::new(2, 41, 0);
+    assert_eq!(difference.unwrap() == FileDifference::Binary, is_recent);
 }
 
 #[tokio::test]
