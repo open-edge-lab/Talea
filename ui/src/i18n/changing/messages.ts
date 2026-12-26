@@ -51,6 +51,8 @@ export interface ChangingMessages {
     readonly interrupted: string;
     /** Si aggiunge a ciò che è riuscito, se delle modifiche locali sono rimaste in uno stash. */
     readonly workStashed: string;
+    /** Si aggiunge se uno stash è tornato, tranne ciò che di un file era in stage. */
+    readonly stagedVersionStashed: string;
     /** Si aggiunge a ciò che è riuscito, se dei commit non sono più in nessun branch. */
     readonly strayCommits: (count: number) => string;
     readonly blocked: (files: readonly string[]) => string;

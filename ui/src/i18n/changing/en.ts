@@ -52,6 +52,8 @@ export const changingEn: ChangingMessages = {
     undone: (change) => `Undone: ${nameOfChange(change)}`,
     interrupted: 'Commit stopped: nothing changed',
     workStashed: 'The local changes could not be put back: you will find them in Stashes.',
+    stagedVersionStashed:
+      'A file had a different version staged, which cannot be staged again: it is still in the stash.',
     strayCommits: (count) =>
       count === 1
         ? 'One commit was left without a branch: press Undo to go back to it.'

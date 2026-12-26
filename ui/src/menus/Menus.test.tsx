@@ -157,6 +157,10 @@ describe('Menus', () => {
     await user.click((await menuOf(title)).getByRole('menuitem', { name: /^Riprendi/ }));
     expect(sent('stash.pop')).toMatchObject({ stash: commitId('d') });
     await screen.findByText('Modifiche riprese');
+    // Una versione che era in stage può non trovare più posto: allora lo stash non sparisce.
+    engine.answer('stash.pop', () => ({ ...DONE, isWorkStashed: true }));
+    await user.click((await menuOf(title)).getByRole('menuitem', { name: /^Riprendi/ }));
+    await screen.findByText(/^Modifiche riprese\. .*è ancora nello stash\.$/);
     await user.click((await menuOf(title)).getByRole('menuitem', { name: 'Elimina lo stash…' }));
     await user.click(await screen.findByRole('button', { name: 'Eliminale' }));
     expect(sent('stash.drop')).toMatchObject({ stash: commitId('d') });

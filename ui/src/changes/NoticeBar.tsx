@@ -75,8 +75,11 @@ function textOf(
       return notices.undone(notice.change);
     case 'done_with_remains': {
       const { change, isWorkStashed, strayCommits } = notice;
+      // Riprendendo uno stash le modifiche tornano: può non farlo una versione che era in stage.
+      const isStash = change.kind === 'stash_popped' || change.kind === 'stash_applied';
+      const stashed = isStash === true ? notices.stagedVersionStashed : notices.workStashed;
       const remains = [
-        ...(isWorkStashed === true ? [notices.workStashed] : []),
+        ...(isWorkStashed === true ? [stashed] : []),
         ...(strayCommits > 0 ? [notices.strayCommits(strayCommits)] : []),
       ];
       return `${notices.done(change)}. ${remains.join(' ')}`;
