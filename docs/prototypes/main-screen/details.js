@@ -96,6 +96,7 @@
     }
     return [...parts, text.slice(end)];
   };
+  Prototype.colored = colored;
 
   /** Parole comuni a due righe, nell'ordine: la sottosequenza più lunga. */
   const commonWords = (mine, other) => {

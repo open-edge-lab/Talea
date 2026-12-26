@@ -1,0 +1,418 @@
+/* Modifiche locali: elenchi, riquadro del commit, righe da scegliere, operazione in pausa. */
+
+.tool:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.tool:disabled:hover {
+  background: none;
+}
+
+.search input:disabled {
+  color: var(--muted);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  white-space: nowrap;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.button:hover {
+  border-color: var(--muted);
+}
+
+.button.small {
+  min-height: 26px;
+  padding: 0 10px;
+}
+
+.button.strong {
+  color: var(--surface);
+  background: var(--text);
+  border-color: var(--text);
+  font-weight: 600;
+}
+
+.button.danger {
+  color: var(--surface);
+  background: var(--removed);
+  border-color: var(--removed);
+  font-weight: 650;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+}
+
+.hint.inset {
+  margin-bottom: 14px;
+}
+
+.details.is-changes {
+  overflow: hidden;
+}
+
+.details.is-changes > * {
+  padding: 0;
+}
+
+.local-changes {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.changes-list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.changes-list > :not(.change, .conflict) {
+  padding-inline: 16px;
+}
+
+.changes-list .nothing {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.changes-list .files-heading {
+  margin-top: 6px;
+  white-space: nowrap;
+}
+
+.files-heading .total .link {
+  color: var(--muted);
+}
+
+.files-heading .total .link:hover {
+  color: var(--text);
+}
+
+.change {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding-right: 10px;
+}
+
+.change:hover,
+.change:focus-within,
+.change[aria-current='true'] {
+  background: var(--selected);
+}
+
+.change .file {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-right: 8px;
+}
+
+.change[aria-current='true'] .file {
+  font-weight: 600;
+}
+
+.counts {
+  display: flex;
+  gap: 8px;
+}
+
+.row-actions {
+  display: none;
+  gap: 2px;
+}
+
+.change:hover .row-actions,
+.change:focus-within .row-actions {
+  display: flex;
+}
+
+.change:hover .counts,
+.change:focus-within .counts {
+  display: none;
+}
+
+.row-action {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  border-radius: 4px;
+}
+
+.row-action:hover {
+  background: var(--surface);
+}
+
+/* Il commit finisce sul branch corrente: per questo il pulsante è verde come la sua linea. */
+.commit-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.subject-line {
+  position: relative;
+}
+
+.commit-box input:not([type]),
+.commit-box input[name='subject'],
+.commit-box textarea {
+  width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  resize: vertical;
+}
+
+.commit-box input[name='subject'] {
+  font-weight: 600;
+}
+
+.commit-box textarea {
+  display: block;
+  min-height: 62px;
+}
+
+.length {
+  position: absolute;
+  right: 8px;
+  bottom: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.length.changed {
+  color: var(--changed);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check input {
+  accent-color: var(--text);
+}
+
+.button.commit {
+  justify-content: space-between;
+  min-height: 38px;
+  color: var(--on-trunk);
+  background: var(--trunk);
+  border-color: var(--trunk);
+  font-weight: 650;
+}
+
+.commit-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 450;
+}
+
+.hook {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+}
+
+.details .actions {
+  margin-bottom: 14px;
+}
+
+/* Conflitti ------------------------------------------------------------------------------- */
+
+.paused {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 12px 6px 16px;
+  background: color-mix(in oklab, var(--changed) 18%, var(--panel));
+  border-bottom: 1px solid var(--line);
+}
+
+.paused .icon {
+  color: var(--changed);
+}
+
+.paused .spacer {
+  flex: 1;
+}
+
+.conflict {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.conflict .file {
+  height: 22px;
+  padding: 0;
+}
+
+.conflict .file:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+.conflict .hint {
+  padding-left: 25px;
+}
+
+.conflict .state .icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.versions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 25px;
+  white-space: nowrap;
+}
+
+.versions .choice {
+  min-width: 0;
+}
+
+.versions .choice button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Righe da scegliere ---------------------------------------------------------------------- */
+
+.difference header .side {
+  padding: 1px 8px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.header-commands {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.difference .block {
+  position: relative;
+}
+
+.block-commands {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  right: 12px;
+  float: right;
+  display: flex;
+  gap: 6px;
+  height: 0;
+  margin-right: 12px;
+  font-family: 'Talea Text', system-ui, sans-serif;
+  opacity: 0;
+}
+
+.block-commands .button {
+  margin-top: 2px;
+}
+
+/* Con delle righe scelte vale la barra in basso. */
+.is-choosing .block-commands {
+  display: none;
+}
+
+.block:hover .block-commands,
+.block:focus-within .block-commands {
+  opacity: 1;
+}
+
+.code .line[data-row] {
+  cursor: pointer;
+}
+
+.code .line[data-row]:hover .number {
+  color: var(--text);
+}
+
+.code .line[aria-checked='true'] {
+  box-shadow: inset 4px 0 var(--text);
+}
+
+.code .line[aria-checked='true'] .number {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.code .plus[aria-checked='true'] {
+  background: color-mix(in oklab, var(--added) 32%, transparent);
+}
+
+.code .minus[aria-checked='true'] {
+  background: color-mix(in oklab, var(--removed) 32%, transparent);
+}
+
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px 0 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.chosen-count {
+  margin-right: auto;
+  font-weight: 600;
+}
+
+@media (max-width: 1240px) {
+  .difference header .side,
+  .difference header .tool span {
+    display: none;
+  }
+}
+
+.label.drop-target,
+.reference.drop-target {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
