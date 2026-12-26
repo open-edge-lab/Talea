@@ -52,20 +52,20 @@ async fn names_in_a_commit_are_not_looked_up_on_the_disk() {
 async fn work_trees_on_another_computer_are_not_asked_for() {
     let test = TestRepository::with_commit();
     let head = test.git(&["rev-parse", "HEAD"]);
-    // Indirizzo riservato alla documentazione: nessuno risponde.
-    test.write(
-        ".git/worktrees/far/gitdir",
-        "/??/UNC/192.0.2.1/share/.git\n",
-    );
     test.write(".git/worktrees/far/commondir", "../..\n");
     test.write(".git/worktrees/far/HEAD", &format!("{head}\n"));
-
     let git = installed_git().await;
     let repository = discover_repository(&git, test.work_tree()).await.unwrap();
-    let reading = read_references(&git, &repository);
-    let answered = tokio::time::timeout(Duration::from_secs(5), reading).await;
 
-    let references = answered.expect("the other computer was contacted").unwrap();
-    assert_eq!(references.work_trees, []);
-    assert_eq!(references.branches.len(), 1);
+    // Indirizzo riservato alla documentazione: nessuno risponde. Windows lo raggiunge in più modi.
+    for start in ["//", "///", "/??/UNC/", "//?/UNC/"] {
+        let path = format!("{start}192.0.2.1/share/.git\n");
+        test.write(".git/worktrees/far/gitdir", &path);
+        let reading = read_references(&git, &repository);
+        let answered = tokio::time::timeout(Duration::from_secs(5), reading).await;
+
+        let references = answered.expect("the other computer was contacted").unwrap();
+        assert_eq!(references.work_trees, [], "{path}");
+        assert_eq!(references.branches.len(), 1);
+    }
 }

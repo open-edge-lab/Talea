@@ -1,6 +1,5 @@
 //! Cartelle di lavoro che condividono lo stesso repository.
 
-use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use talea_core::{CommitId, LinkedWorkTree, RepositoryLayout};
@@ -60,32 +59,32 @@ async fn linked_paths(common_dir: &Path) -> Vec<PathBuf> {
 
 /// Vero se per raggiungere `path` si potrebbe contattare un computer diverso da quello di `from`.
 ///
-/// Accade solo su Windows, con percorsi come `\\server\cartella`. I dischi di rete con una lettera li ha
-/// collegati l'utente. Una forma speciale che non si riconosce vale come un altro computer.
+/// Accade solo su Windows, con percorsi come `\\server\cartella`. Le forme sono molte e Rust non le legge
+/// tutte come Windows: due separatori all'inizio, o un `?` dopo il primo, vanno bene solo se si
+/// riconosce un disco o lo stesso server. I dischi di rete con una lettera li ha collegati l'utente.
 fn is_on_another_computer(path: &Path, from: &Path) -> bool {
-    let mut components = path.components();
-    match components.next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => false,
-            Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => {
-                !server_of(from).is_some_and(|known| known.eq_ignore_ascii_case(server))
+    let is_special = matches!(
+        path.as_os_str().as_encoded_bytes(),
+        [b'/' | b'\\', b'/' | b'\\' | b'?', ..]
+    );
+    if !cfg!(windows) || !is_special {
+        return false;
+    }
+    match prefix_of(path) {
+        Some(Prefix::VerbatimDisk(_)) => false,
+        Some(Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _)) => match prefix_of(from) {
+            Some(Prefix::UNC(known, _) | Prefix::VerbatimUNC(known, _)) => {
+                !known.eq_ignore_ascii_case(server)
             }
-            Prefix::DeviceNS(_) | Prefix::Verbatim(_) => true,
+            _ => true,
         },
-        // Windows legge `\??\UNC\server` come `\\?\UNC\server`, anche se sembra una cartella.
-        Some(Component::RootDir) if cfg!(windows) => {
-            components.next() == Some(Component::Normal("??".as_ref()))
-        }
-        _ => false,
+        _ => true,
     }
 }
 
-fn server_of(path: &Path) -> Option<&OsStr> {
+fn prefix_of(path: &Path) -> Option<Prefix<'_>> {
     match path.components().next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => Some(server),
-            _ => None,
-        },
+        Some(Component::Prefix(prefix)) => Some(prefix.kind()),
         _ => None,
     }
 }
@@ -143,6 +142,11 @@ mod tests {
         let far = [
             "//server/x/.git",
             r"\\server\x\.git",
+            r"\/server/x/.git",
+            "///server/x/.git",
+            "//server//x/.git",
+            r"\\server\\x",
+            "//server",
             r"\\?\UNC\server\x",
             "//?/UNC/server/x",
             r"\??\UNC\server\x",
@@ -153,15 +157,18 @@ mod tests {
         for path in far {
             assert!(elsewhere(path, r"C:\work"), "{path}");
         }
-        // L'ultimo è di una cartella creata da WSL.
-        for path in [
+        let near = [
             r"D:\other\.git",
             "D:/other/.git",
+            r"\\?\D:\other",
             "../x/.git",
+            // Creata da WSL.
             "/mnt/c/x/.git",
-        ] {
+        ];
+        for path in near {
             assert!(!elsewhere(path, r"C:\work"), "{path}");
         }
         assert!(!elsewhere("//Server/x/.git", r"\\server\share\work"));
+        assert!(elsewhere("//other/x/.git", r"\\server\share\work"));
     }
 }
