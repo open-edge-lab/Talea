@@ -1,7 +1,9 @@
-//! Nomi di file che, usati sul disco, porterebbero fuori dal repository.
+//! Nomi e percorsi che, usati sul disco, porterebbero fuori dal repository.
+
+use std::time::Duration;
 
 use talea_core::{ChangedLines, CommitId};
-use talea_git::{discover_repository, read_commit_files, read_commit_line_counts};
+use talea_git::{discover_repository, read_commit_files, read_commit_line_counts, read_references};
 use talea_testkit::TestRepository;
 
 use crate::installed_git;
@@ -42,4 +44,25 @@ async fn names_in_a_commit_are_not_looked_up_on_the_disk() {
     assert_eq!(counts[0].lines, Some(lines), "a file outside was read");
     let plain = test.git(&["diff-tree", "-r", "--numstat", &first, &last]);
     assert!(plain.starts_with("-\t-"), "the trap itself does not work");
+}
+
+/// Il percorso di una cartella di lavoro sta fra i dati di git: può indicare un altro computer, che
+/// `git worktree list` contatterebbe.
+#[tokio::test]
+async fn work_trees_on_another_computer_are_not_asked_for() {
+    let test = TestRepository::with_commit();
+    let head = test.git(&["rev-parse", "HEAD"]);
+    // Indirizzo riservato alla documentazione: nessuno risponde.
+    test.write(".git/worktrees/far/gitdir", "//192.0.2.1/share/.git\n");
+    test.write(".git/worktrees/far/commondir", "../..\n");
+    test.write(".git/worktrees/far/HEAD", &format!("{head}\n"));
+
+    let git = installed_git().await;
+    let repository = discover_repository(&git, test.work_tree()).await.unwrap();
+    let reading = read_references(&git, &repository);
+    let answered = tokio::time::timeout(Duration::from_secs(5), reading).await;
+
+    let references = answered.expect("the other computer was contacted").unwrap();
+    assert_eq!(references.work_trees, []);
+    assert_eq!(references.branches.len(), 1);
 }

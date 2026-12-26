@@ -1,11 +1,11 @@
 //! Programmi con cui git converte il contenuto dei file, come Git LFS.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Comando che può partire quando git confronta o scrive i file di un repository.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct FilterCommand {
     /// Impostazione che lo indica, per esempio `filter.lfs.process`.
     pub setting: String,

@@ -46,7 +46,8 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::PathNotFound
         | ErrorCode::RepositoryNotFound
         | ErrorCode::RepositoryNotOpen => StatusCode::NOT_FOUND,
-        ErrorCode::RepositoryNotTrusted
+        ErrorCode::FilterCommandsChanged
+        | ErrorCode::RepositoryNotTrusted
         | ErrorCode::RepositoryNotWatchable
         | ErrorCode::RepositoryWithoutWorkTree => StatusCode::CONFLICT,
         ErrorCode::GitCommandFailed | ErrorCode::GitOutputInvalid => StatusCode::BAD_GATEWAY,

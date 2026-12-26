@@ -6,7 +6,7 @@ import { useMessages } from '../i18n/language';
 import type { OpeningState } from '../state/repository-store';
 import type { Shell } from '../transport/session';
 import { useWorkspace } from './context';
-import { TrustButton } from './TrustButton';
+import { DistrustButton } from './TrustButton';
 import { useFilters } from './use-filters';
 
 /** Modo di aprire un altro repository. */
@@ -67,7 +67,7 @@ function TrustStatus() {
     filters?.isTrusted === true && (
       <div className="flex items-center justify-between gap-4">
         <p>{messages.trusted}</p>
-        <TrustButton isTrusted />
+        <DistrustButton />
       </div>
     )
   );

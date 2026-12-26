@@ -203,6 +203,7 @@ export type ErrorCode =
   | 'repository_outside_allowed_roots'
   | 'repository_without_work_tree'
   | 'repository_not_watchable'
+  | 'filter_commands_changed'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -551,6 +552,10 @@ export interface RepoStatusInput {
 }
 
 export interface RepoTrustInput {
+  /**
+   * Comandi mostrati all'utente, come li ha descritti `repo.filters`.
+   */
+  readonly commands: ReadonlyArray<FilterCommand>;
   readonly repository: RepositoryId;
 }
 
@@ -812,6 +817,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'repository_outside_allowed_roots') ||
     (value === 'repository_without_work_tree') ||
     (value === 'repository_not_watchable') ||
+    (value === 'filter_commands_changed') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||

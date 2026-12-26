@@ -32,7 +32,7 @@ export function FilterNotice(props: { readonly status: WorkTreeStatus }) {
           <Commands commands={chosen} />
         </>
       )}
-      <TrustButton isTrusted={false} />
+      <TrustButton commands={filters.commands} />
     </div>
   );
 }

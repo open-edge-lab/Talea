@@ -135,6 +135,9 @@ describe('Workspace', () => {
     expect(screen.queryByTitle('filter.lfs.clean')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mi fido di questo repository' }));
     expect(await screen.findByText(/Nessuna modifica/)).toBeDefined();
+    // Si conferma ciò che si è visto, non ciò che il repository contiene in quel momento.
+    const confirmed = engine.calls.find(({ name }) => name === 'repo.trust')?.input;
+    expect(confirmed).toMatchObject({ commands });
 
     await user.click(screen.getByRole('button', { name: 'talea' }));
     expect(await screen.findByRole('button', { name: 'Non fidarti più' })).toBeDefined();

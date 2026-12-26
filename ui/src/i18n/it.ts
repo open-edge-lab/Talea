@@ -206,6 +206,8 @@ export const it: Messages = {
     repository_without_work_tree: 'Questo repository non ha una cartella di lavoro.',
     repository_not_watchable:
       'Non è possibile accorgersi da soli delle novità in questa cartella: usa Aggiorna.',
+    filter_commands_changed:
+      'Nel frattempo il repository ha cambiato i suoi comandi. Rileggili qui sopra prima di decidere.',
     settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',
     operation_unknown: 'Questa funzione non è disponibile nella versione in uso.',
     operation_input_invalid: 'La richiesta non è valida.',

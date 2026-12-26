@@ -1,6 +1,7 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
 use serde_json::{Value, json};
+use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
 use talea_testkit::TestRepository;
 
@@ -101,9 +102,14 @@ async fn filters_run_only_in_a_trusted_repository() {
     });
     assert_eq!(asleep["commands"][0], command);
 
-    app.call("repo.trust", json!({ "repository": id }))
-        .await
-        .unwrap();
+    let trust = json!({ "repository": id, "commands": asleep["commands"] });
+    // Fra la domanda e la risposta il repository potrebbe aver scelto altro.
+    test.git(&["config", "filter.upper.clean", "tr a-z C-Z"]);
+    let refused = app.call("repo.trust", trust.clone()).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::FilterCommandsChanged);
+    test.git(&["config", "filter.upper.clean", "tr a-z A-Z"]);
+
+    app.call("repo.trust", trust).await.unwrap();
     assert_eq!(unstaged().await, 0);
     assert_eq!(filters().await["isTrusted"], true);
 

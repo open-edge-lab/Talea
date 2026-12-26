@@ -14,6 +14,7 @@ mod runner;
 mod status;
 mod text;
 mod version;
+mod work_trees;
 
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use difference::{

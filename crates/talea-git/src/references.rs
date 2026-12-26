@@ -1,15 +1,13 @@
-//! Lettura di branch, tag, modifiche messe da parte e cartelle di lavoro.
-
-use std::path::{Path, PathBuf};
+//! Lettura di branch, tag e modifiche messe da parte.
 
 use talea_core::{
-    CommitId, Head, LinkedWorkTree, LocalBranch, References, RemoteBranch, RepositoryLayout, Stash,
-    Tag,
+    CommitId, Head, LocalBranch, References, RemoteBranch, RepositoryLayout, Stash, Tag,
 };
 
 use crate::error::GitError;
 use crate::runner::Git;
 use crate::text::parse_time;
+use crate::work_trees::read_work_trees;
 
 const LOCAL: &str = "refs/heads/";
 const REMOTE: &str = "refs/remotes/";
@@ -182,56 +180,6 @@ async fn read_stashes(git: &Git, repository: &RepositoryLayout) -> Result<Vec<St
             })
         })
         .collect()
-}
-
-/// Cartelle di lavoro dello stesso repository. L'elenco è vuoto se quella aperta è l'unica.
-async fn read_work_trees(
-    git: &Git,
-    repository: &RepositoryLayout,
-) -> Result<Vec<LinkedWorkTree>, GitError> {
-    const COMMAND: &str = "worktree";
-    // Quasi sempre non ce ne sono altre, e allora non serve chiederlo a git.
-    let linked = repository.common_dir().join("worktrees");
-    if !tokio::fs::try_exists(linked).await.unwrap_or(true) {
-        return Ok(Vec::new());
-    }
-    let output = git
-        .reading(repository, COMMAND, ["list", "--porcelain", "-z"])
-        .output()
-        .await?;
-    let output = String::from_utf8_lossy(&output);
-    let current = same_form(repository.root()).await;
-    let mut work_trees = Vec::new();
-    // Ogni cartella è un gruppo di righe chiuse da uno zero; i gruppi sono separati da un altro.
-    for group in output.split("\0\0").filter(|group| !group.is_empty()) {
-        let value = |name: &str| {
-            let mut lines = group.split('\0');
-            lines.find_map(|line| line.strip_prefix(name))
-        };
-        let path = value("worktree ").ok_or_else(|| unexpected(COMMAND, group))?;
-        let path: PathBuf = Path::new(path).components().collect();
-        work_trees.push(LinkedWorkTree {
-            is_current: same_form(&path).await == current,
-            path,
-            branch: value("branch ").and_then(short_name),
-            // Un branch senza commit ha un identificatore di soli zeri.
-            commit: value("HEAD ")
-                .filter(|commit| commit.bytes().any(|byte| byte != b'0'))
-                .and_then(CommitId::parse),
-        });
-    }
-    if let [_only] = work_trees.as_slice() {
-        work_trees.clear();
-    }
-    Ok(work_trees)
-}
-
-/// Percorso confrontabile con un altro, anche se uno dei due passa da un collegamento.
-async fn same_form(path: &Path) -> PathBuf {
-    // Una cartella collegata può essere stata eliminata: allora vale il percorso com'è scritto.
-    tokio::fs::canonicalize(path)
-        .await
-        .unwrap_or_else(|_| path.to_owned())
 }
 
 fn parse_commit(command: &'static str, text: &str) -> Result<CommitId, GitError> {
