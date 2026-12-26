@@ -14,6 +14,10 @@ describe('dates', () => {
     expect(dates.short(at(2024, 1, 3, 9, 5), now)).toBe('3 feb 2024');
   });
 
+  it('knows a commit created after the time was last read', () => {
+    expect(dates.short(at(2026, 11, 25, 15, 31), now)).toBe('oggi 15:31');
+  });
+
   it('never calls a future commit today', () => {
     expect(dates.short(at(2026, 11, 25, 18, 0), now)).toBe('25 dic');
   });

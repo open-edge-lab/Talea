@@ -17,10 +17,9 @@ export function ChangesRow(props: {
   );
   const paused = status?.paused ?? null;
   const left = status?.conflicted.length ?? 0;
-  const text =
-    paused === null
-      ? messages.graph.changes(count ?? 0)
-      : `${words.title(paused)} ${words.left(left)}`;
+  const hadConflicts = left > 0 || (status?.resolved.length ?? 0) > 0;
+  const title = paused === null ? messages.graph.changes(count ?? 0) : words.title(paused);
+  const text = paused !== null && hadConflicts === true ? `${title} ${words.left(left)}` : title;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: la tastiera è gestita dall'elenco che la contiene
     <div

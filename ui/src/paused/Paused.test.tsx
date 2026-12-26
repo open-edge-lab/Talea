@@ -162,7 +162,9 @@ describe('Paused operations', () => {
       remaining,
     });
     const user = await open({ ...conflicts, conflicted: [], paused: copy(2) });
-    await screen.findByText('Copia di un commit in pausa, ne restano altri 2.');
+    // Nella striscia, e nella prima riga del grafo.
+    const title = 'Copia di un commit in pausa, ne restano altri 2.';
+    expect(await screen.findAllByText(title)).toHaveLength(2);
     await button('Salta questo commit');
     engine.answer('paused.continue', () => new Promise(() => {}));
     await user.click(await button('Completa la copia'));

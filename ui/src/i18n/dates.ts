@@ -1,4 +1,6 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** L'ora mostrata si aggiorna ogni minuto: un commit appena creato può essere più recente. */
+const NEAR_FUTURE_MS = 2 * 60 * 1000;
 const UNITS = [
   { unit: 'year', seconds: 365 * 24 * 3600 },
   { unit: 'month', seconds: 30 * 24 * 3600 },
@@ -29,10 +31,11 @@ export function createDates(
     short: (seconds, now) => {
       const date = new Date(seconds * 1000);
       const midnight = new Date(now).setHours(0, 0, 0, 0);
-      if (date.getTime() >= midnight && date <= now) {
+      const isPast = date.getTime() <= now.getTime() + NEAR_FUTURE_MS;
+      if (date.getTime() >= midnight && isPast === true) {
         return `${words.today} ${time.format(date)}`;
       }
-      if (date.getTime() >= midnight - DAY_MS && date <= now) {
+      if (date.getTime() >= midnight - DAY_MS && isPast === true) {
         return `${words.yesterday} ${time.format(date)}`;
       }
       const isThisYear = date.getFullYear() === now.getFullYear();

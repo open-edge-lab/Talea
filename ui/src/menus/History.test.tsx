@@ -199,7 +199,7 @@ describe('Actions on the history', () => {
       paused: { kind: 'merge', from: 'topic', commit: commitId('b') },
     }));
     const user = await open();
-    await screen.findByText('Unione in pausa.');
+    await screen.findAllByText('Unione in pausa.');
     const menu = await menuOf('topic');
     expect(menu.queryByRole('menuitem', item(/^(Passa|Unisci|Fai partire)/))).toBeNull();
     await user.keyboard('{Escape}');
