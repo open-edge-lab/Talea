@@ -9,6 +9,7 @@
 @import "./changes/changes.css";
 @import "./menus/menus.css";
 @import "./paused/paused.css";
+@import "./log/log.css";
 
 /*
  * Ardesia nel tema scuro, zinco nel chiaro: i materiali dei cartellini da vivaio.

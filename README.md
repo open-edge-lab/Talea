@@ -26,6 +26,7 @@ and pushing come next. If you would like to help, [you are welcome](#contributin
 - Merges, rebases, copies and reverts commits. If two versions of a file clash, you choose one or open your
   editor.
 - Undoes any of these with `Ctrl Z`, bringing back your files exactly as they were.
+- Shows the Git commands it runs, as it runs them, with their duration and outcome.
 - Stays up to date by itself: a commit made in the terminal shows up right away.
 - Opens repositories you do not trust without running the programs they configure, such as hooks and
   filters. Before the first change it lists them and asks.

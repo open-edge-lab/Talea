@@ -4,7 +4,17 @@
     grid-template:
       "toolbar toolbar toolbar" 48px
       "references center details" minmax(0, 1fr)
+      "references log details" var(--log)
       "footer footer footer" 28px / var(--references) minmax(0, 1fr) var(--details);
+
+    /* In una finestra stretta al centro resta poco: i comandi, che sono lunghi, prendono tutta la larghezza. */
+    @media (width <= 1040px) {
+      grid-template-areas:
+        "toolbar toolbar toolbar"
+        "references center details"
+        "log log log"
+        "footer footer footer";
+    }
 
     > header {
       grid-area: toolbar;
@@ -21,6 +31,10 @@
     > footer {
       grid-area: footer;
     }
+
+    > .log {
+      grid-area: log;
+    }
   }
 
   .workspace-center {
@@ -31,7 +45,7 @@
   /* Il bordo si afferra anche se è sottile: l'area sensibile è più larga di ciò che si vede. */
   .panel-handle {
     @apply relative z-5 m-0 h-full w-2 cursor-col-resize touch-none border-0 outline-none;
-    grid-row: 2;
+    grid-row: references;
 
     &[data-side="left"] {
       grid-column: 1;
@@ -44,9 +58,18 @@
       margin-left: -4px;
     }
 
+    &[data-side="bottom"] {
+      @apply -mt-1 h-2 w-full cursor-row-resize self-start;
+      grid-area: log;
+    }
+
     &::after {
       @apply absolute inset-y-0 left-[3px] w-0.5;
       content: "";
+    }
+
+    &[data-side="bottom"]::after {
+      @apply inset-x-0 inset-y-auto top-[3px] h-0.5 w-auto;
     }
 
     &:is(:hover, :active, :focus-visible)::after {

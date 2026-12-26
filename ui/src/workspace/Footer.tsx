@@ -1,10 +1,11 @@
+import { Icon } from '../components/Icon';
 import { isReading } from '../history/history-store';
 import { useMessages } from '../i18n/language';
 import { useHistoryState, useWorkspace } from './context';
 
-/** Dove si è, a che punto è la lettura e quali tasti si possono usare. */
-export function Footer() {
-  const { footer, number } = useMessages();
+/** Dove si è, a che punto è la lettura, quali tasti si possono usare e il log dei comandi. */
+export function Footer(props: { readonly isLogOpen: boolean; readonly onToggleLog: () => void }) {
+  const { footer, log, number } = useMessages();
   const { repository } = useWorkspace();
   const rowCount = useHistoryState((state) => state.rowCount);
   const isStillReading = useHistoryState(isReading);
@@ -23,6 +24,16 @@ export function Footer() {
         <Hint keys={['Esc']} text={footer.back} />
         <Hint keys={['/']} text={footer.search} />
       </span>
+      <button
+        type="button"
+        title={log.buttonHint}
+        aria-pressed={props.isLogOpen}
+        onClick={props.onToggleLog}
+        className="tool h-6 px-1.5 aria-pressed:bg-selected aria-pressed:text-text max-[1040px]:ml-auto"
+      >
+        <Icon name="terminal" />
+        {log.button}
+      </button>
     </footer>
   );
 }

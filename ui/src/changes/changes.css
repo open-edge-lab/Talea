@@ -25,7 +25,9 @@
   }
 
   .toast {
-    @apply bg-text text-surface fixed bottom-11 left-1/2 z-20 flex max-w-150 -translate-x-1/2 items-center gap-3.5 rounded-md px-3.5 py-2.25;
+    @apply bg-text text-surface fixed left-1/2 z-20 flex max-w-150 -translate-x-1/2 items-center gap-3.5 rounded-md px-3.5 py-2.25;
+    /* Sopra al log, se è aperto: la sua ultima riga è quella che si guarda. */
+    bottom: calc(44px + var(--log));
     box-shadow: 0 12px 32px rgb(10 20 22 / 0.28);
 
     > button {

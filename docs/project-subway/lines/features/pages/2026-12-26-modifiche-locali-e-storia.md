@@ -7,7 +7,7 @@ area: [backend, frontend]
 owner: Andrea
 tags: [git, commit, branch, merge, rebase, annulla]
 status: experimental
-links: { implements: [roadmap/2026-12-25-fase-2-modifiche-locali], decided_by: [decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository], related: [features/2026-12-25-storia-riferimenti-e-differenze] }
+links: { implements: [roadmap/2026-12-25-fase-2-modifiche-locali], decided_by: [decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository], related: [features/2026-12-25-storia-riferimenti-e-differenze, features/2026-12-27-log-dei-comandi] }
 ---
 
 # Modifiche locali, branch e storia

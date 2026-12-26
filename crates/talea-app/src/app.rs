@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use talea_core::{AppError, ErrorCode, OperationError, RepositoryId, RequestId, Risk};
+use talea_git::{Origin, on_behalf_of};
 use tokio::task::JoinError;
 use tokio_util::task::{AbortOnDropHandle, TaskTracker};
 use tracing::Instrument;
@@ -65,9 +66,13 @@ impl App {
         };
         let span = tracing::info_span!("operation", name = operation.name, %request_id);
         let started = Instant::now();
-        let result = operation
-            .start(Arc::clone(&self.state), input, &self.changes, span.clone())
-            .await;
+        let origin = Origin {
+            operation: operation.name,
+            request: request_id.clone(),
+        };
+        let work = (operation.run)(Arc::clone(&self.state), input);
+        let work = on_behalf_of(origin, work).instrument(span.clone());
+        let result = operation.start(work, &self.changes).await;
         let elapsed_ms = started.elapsed().as_millis();
         span.in_scope(|| match &result {
             Ok(_) => tracing::info!(elapsed_ms, "operation completed"),
@@ -110,16 +115,13 @@ struct RegisteredOperation {
 }
 
 impl RegisteredOperation {
-    /// Esegue l'operazione in un'attività propria: un errore di programmazione al suo interno
+    /// Esegue il lavoro dell'operazione in un'attività propria: un errore di programmazione al suo interno
     /// diventa un errore interno e non ferma Talea.
     async fn start(
         &self,
-        state: Arc<AppState>,
-        input: Value,
+        work: impl Future<Output = Outcome> + Send + 'static,
         changes: &TaskTracker,
-        span: tracing::Span,
     ) -> Outcome {
-        let work = (self.run)(state, input).instrument(span);
         let finished = match self.risk {
             // Se nessuno aspetta più la risposta, continuare a leggere è solo lavoro sprecato.
             Risk::Read => AbortOnDropHandle::new(tokio::spawn(work)).await,

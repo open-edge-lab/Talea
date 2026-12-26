@@ -183,6 +183,45 @@ export interface ChosenLines {
   readonly removed: ReadonlyArray<number>;
 }
 
+export interface CommandEnding {
+  /**
+   * Ciò che hanno risposto git e i programmi che ha avviato. Di una lettura, solo gli errori.
+   */
+  readonly answer: string;
+  readonly elapsedMs: number;
+  readonly outcome: CommandOutcome;
+}
+
+/**
+ * Ultimi comandi eseguiti da Talea, da quando è aperta.
+ */
+export interface CommandNews {
+  /**
+   * Dal più vecchio. Uno già noto sostituisce quello che si aveva.
+   */
+  readonly commands: ReadonlyArray<LoggedCommand>;
+  /**
+   * Da indicare la prossima volta.
+   */
+  readonly revision: number;
+}
+
+/**
+ * Com'è finito un comando.
+ */
+export type CommandOutcome =
+  | { readonly code: number | null; readonly kind: 'exited' }
+  | { readonly kind: 'stopped' }
+  | { readonly kind: 'not_started' };
+
+export interface CommandsReadInput {
+  /**
+   * Revisione a cui si era arrivati: ci sono solo i comandi cominciati o finiti dopo. Zero per averli tutti.
+   */
+  readonly after: number;
+  readonly repository: RepositoryId;
+}
+
 export interface CommitAmendInput {
   readonly message: CommitMessage;
   readonly repository: RepositoryId;
@@ -790,6 +829,49 @@ export type LocalChanges =
   | 'keep'
   | 'put_aside';
 
+/**
+ * Comando eseguito, o in corso.
+ */
+export interface LoggedCommand {
+  /**
+   * Ciò che segue `git`. Mancano le opzioni con cui Talea lo protegge; le password sono nascoste.
+   */
+  readonly arguments: ReadonlyArray<string>;
+  /**
+   * Manca finché è in corso.
+   */
+  readonly ending: CommandEnding | null;
+  readonly fileCount: number;
+  /**
+   * File a cui si limita, se li riceve a parte. Solo i primi.
+   */
+  readonly files: ReadonlyArray<string>;
+  /**
+   * Vero se riceve altri dati, che qui non compaiono.
+   */
+  readonly hasInput: boolean;
+  /**
+   * Numero progressivo: più è alto, più è recente.
+   */
+  readonly id: number;
+  /**
+   * Vero se può modificare il repository.
+   */
+  readonly isChange: boolean;
+  /**
+   * Operazione che lo ha chiesto. Manca se il lavoro continua in sottofondo.
+   */
+  readonly operation: string | null;
+  /**
+   * Richiesta di cui fa parte, con lo stesso nome che ha nei log su disco.
+   */
+  readonly request: RequestId | null;
+  /**
+   * Quando è cominciato, in millisecondi dal 1970.
+   */
+  readonly startedAt: number;
+}
+
 export interface MergeFastForwardInput {
   readonly branch: AnyBranch;
   /**
@@ -1346,6 +1428,7 @@ export interface Operations {
   readonly 'branch.reset_hard': { readonly input: BranchResetHardInput; readonly output: null };
   readonly 'branch.switch': { readonly input: BranchSwitchInput; readonly output: ChangeOutcome };
   readonly 'branch.track': { readonly input: BranchTrackInput; readonly output: ChangeOutcome };
+  readonly 'commands.read': { readonly input: CommandsReadInput; readonly output: CommandNews };
   readonly 'commit.amend': { readonly input: CommitAmendInput; readonly output: CommitOutcome };
   readonly 'commit.cherry_pick': { readonly input: CommitCherryPickInput; readonly output: ChangeOutcome };
   readonly 'commit.create': { readonly input: CommitCreateInput; readonly output: CommitOutcome };
@@ -1411,6 +1494,55 @@ export interface Operations {
   readonly 'worktree.add': { readonly input: WorktreeAddInput; readonly output: null };
   readonly 'worktree.remove': { readonly input: WorktreeRemoveInput; readonly output: null };
 }
+
+/** Operazioni che possono cambiare qualcosa. */
+export type ChangingOperation =
+  | 'branch.create'
+  | 'branch.delete'
+  | 'branch.delete_unmerged'
+  | 'branch.rename'
+  | 'branch.reset'
+  | 'branch.reset_hard'
+  | 'branch.switch'
+  | 'branch.track'
+  | 'commit.amend'
+  | 'commit.cherry_pick'
+  | 'commit.create'
+  | 'commit.interrupt'
+  | 'commit.revert'
+  | 'conflict.choose'
+  | 'conflict.open_editor'
+  | 'conflict.reopen'
+  | 'conflict.resolve'
+  | 'discard.all'
+  | 'discard.files'
+  | 'discard.lines'
+  | 'editor.choose'
+  | 'head.detach'
+  | 'identity.save'
+  | 'merge.fast_forward'
+  | 'merge.start'
+  | 'paused.abort'
+  | 'paused.continue'
+  | 'paused.skip'
+  | 'rebase.start'
+  | 'repo.distrust'
+  | 'repo.forget'
+  | 'repo.trust'
+  | 'stage.files'
+  | 'stage.lines'
+  | 'stash.apply'
+  | 'stash.drop'
+  | 'stash.pop'
+  | 'stash.push'
+  | 'tag.create'
+  | 'tag.delete'
+  | 'undo.last'
+  | 'unstage.files'
+  | 'unstage.lines'
+  | 'waiting.forget'
+  | 'worktree.add'
+  | 'worktree.remove';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -1508,6 +1640,30 @@ export function isChangedLines(value: unknown): value is ChangedLines {
   return isRecord(value) &&
     typeof value.added === 'number' &&
     typeof value.removed === 'number';
+}
+
+export function isCommandEnding(value: unknown): value is CommandEnding {
+  return isRecord(value) &&
+    typeof value.answer === 'string' &&
+    typeof value.elapsedMs === 'number' &&
+    isCommandOutcome(value.outcome);
+}
+
+export function isCommandNews(value: unknown): value is CommandNews {
+  return isRecord(value) &&
+    Array.isArray(value.commands) && value.commands.every((item: unknown) => isLoggedCommand(item)) &&
+    typeof value.revision === 'number';
+}
+
+export function isCommandOutcome(value: unknown): value is CommandOutcome {
+  return ((isRecord(value) &&
+    ((typeof value.code === 'number') ||
+    (value.code === null)) &&
+    value.kind === 'exited') ||
+    (isRecord(value) &&
+    value.kind === 'stopped') ||
+    (isRecord(value) &&
+    value.kind === 'not_started'));
 }
 
 export function isCommitDetails(value: unknown): value is CommitDetails {
@@ -1775,6 +1931,23 @@ export function isLocalBranch(value: unknown): value is LocalBranch {
     typeof value.name === 'string' &&
     ((typeof value.upstream === 'string') ||
     (value.upstream === null));
+}
+
+export function isLoggedCommand(value: unknown): value is LoggedCommand {
+  return isRecord(value) &&
+    Array.isArray(value.arguments) && value.arguments.every((item: unknown) => typeof item === 'string') &&
+    ((isCommandEnding(value.ending)) ||
+    (value.ending === null)) &&
+    typeof value.fileCount === 'number' &&
+    Array.isArray(value.files) && value.files.every((item: unknown) => typeof item === 'string') &&
+    typeof value.hasInput === 'boolean' &&
+    typeof value.id === 'number' &&
+    typeof value.isChange === 'boolean' &&
+    ((typeof value.operation === 'string') ||
+    (value.operation === null)) &&
+    ((isRequestId(value.request)) ||
+    (value.request === null)) &&
+    typeof value.startedAt === 'number';
 }
 
 export function isNextUndo(value: unknown): value is NextUndo {
@@ -2055,6 +2228,7 @@ export const outputGuards: {
   'branch.reset_hard': (value): value is null => value === null,
   'branch.switch': isChangeOutcome,
   'branch.track': isChangeOutcome,
+  'commands.read': isCommandNews,
   'commit.amend': isCommitOutcome,
   'commit.cherry_pick': isChangeOutcome,
   'commit.create': isCommitOutcome,

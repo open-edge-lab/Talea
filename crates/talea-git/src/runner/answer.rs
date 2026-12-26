@@ -11,6 +11,14 @@ pub(crate) struct Answer {
 }
 
 impl Answer {
+    /// Tutto ciò che hanno scritto git e i programmi che ha avviato.
+    pub(crate) fn everything_said(&self) -> String {
+        let stdout = String::from_utf8_lossy(&self.stdout);
+        let parts = [stdout.trim_end(), &self.stderr];
+        let parts = parts.into_iter().filter(|part| !part.is_empty());
+        parts.collect::<Vec<_>>().join("\n")
+    }
+
     /// Vero se un branch o un tag con quel nome esiste già, o se ne esiste uno che lo impedisce: `a` e
     /// `a/b` non possono stare insieme.
     pub(crate) fn is_name_taken(&self) -> bool {

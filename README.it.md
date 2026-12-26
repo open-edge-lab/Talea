@@ -26,6 +26,7 @@ push sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
 - Unisce branch, fa rebase, copia commit e ne crea di contrari. Se due versioni di un file si scontrano,
   ne scegli una o apri il tuo editor.
 - Annulla tutto questo con `Ctrl Z`, e i tuoi file tornano esattamente com'erano.
+- Mostra i comandi Git che esegue, mentre li esegue, con la durata e l'esito.
 - Si aggiorna da solo: un commit fatto dal terminale compare subito.
 - Apre repository di cui non ti fidi senza avviare i programmi che indicano, come hook e filtri. Prima della
   prima modifica li elenca e te lo chiede.

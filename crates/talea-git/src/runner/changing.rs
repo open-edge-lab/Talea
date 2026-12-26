@@ -12,7 +12,7 @@ use super::change_settings::{OPTIONS, VARIABLES};
 use super::invocation::{ConfigOverride, Variable, listed, location_if_needed, override_variables};
 use super::locks::{index_lock, possible_locks, remove_lock_left_behind, wait_until_free};
 use super::protections::{Protections, REPOSITORY_VARIABLES};
-use super::{ChangingGit, Git};
+use super::{ChangingGit, Git, Starting};
 use crate::error::GitError;
 use crate::filters::disable_filters;
 use crate::nested::ignore_nested;
@@ -197,6 +197,13 @@ impl Change<'_> {
                 value: "false",
             });
         }
+        let running = git.log.start(Starting {
+            folder: repository.root(),
+            command,
+            arguments: &self.arguments,
+            input: &self.input,
+            is_change: true,
+        });
         let request = ProcessRequest {
             program: git.installation.executable(),
             arguments: OPTIONS
@@ -225,23 +232,29 @@ impl Change<'_> {
         };
         // In un'allocazione a sé: è grande, come per le letture.
         let finished = Box::pin(run_change(request, &self.interruption)).await;
-        let output = finished.map_err(|error| {
-            for lock in possible_locks(repository) {
-                remove_lock_left_behind(&lock, started_at);
+        let output = match finished {
+            Ok(output) => output,
+            Err(error) => {
+                running.failed(&error);
+                for lock in possible_locks(repository) {
+                    remove_lock_left_behind(&lock, started_at);
+                }
+                return Err(GitError::from_process(command, error));
             }
-            GitError::from_process(command, error)
-        })?;
+        };
         tracing::debug!(
             command,
             exit_code = output.status.code(),
             elapsed_ms = started.elapsed().as_millis(),
             "git changed the repository"
         );
-        Ok(Answer {
+        let answer = Answer {
             exit_code: output.status.code(),
             stdout: output.stdout,
             stderr: output.stderr,
-        })
+        };
+        running.exited(answer.exit_code, &answer.everything_said());
+        Ok(answer)
     }
 }
 

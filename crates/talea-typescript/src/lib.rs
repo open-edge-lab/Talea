@@ -14,7 +14,7 @@ use schemars::generate::{SchemaGenerator, SchemaSettings};
 use schemars::{JsonSchema, Schema};
 use serde_json::Value;
 use talea_app::{Operation, OperationVisitor, RepositoryChange, operations};
-use talea_core::AppError;
+use talea_core::{AppError, Risk};
 
 pub use shape::GenerationError;
 use shape::{Declaration, Shape, read_declaration, read_shape};
@@ -33,6 +33,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const OPERATIONS_START: &str = "\
 /** Input e output di ogni operazione, per nome. */
 export interface Operations {
+";
+
+const CHANGING_START: &str = "\
+/** Operazioni che possono cambiare qualcosa. */
+export type ChangingOperation =
 ";
 
 const OUTPUT_GUARDS_START: &str = "\
@@ -87,10 +92,16 @@ pub fn generate() -> Result<String, GenerationError> {
         types_by_name.push(print::operation_types(operation.name, &input, &output));
         guards_by_name.push(print::operation_guard(operation.name, &output));
     }
+    let changing = schemas.operations.iter();
+    let changing = changing.filter(|operation| operation.risk != Risk::Read);
+    let changing: Vec<_> = changing
+        .map(|operation| format!("  | '{}'", operation.name))
+        .collect();
     Ok([
         HEADER.to_owned(),
         types.join("\n"),
         format!("{OPERATIONS_START}{}}}\n", types_by_name.concat()),
+        format!("{CHANGING_START}{};\n", changing.join("\n")),
         guards.join("\n"),
         format!("{OUTPUT_GUARDS_START}{}}};\n", guards_by_name.concat()),
     ]
@@ -106,6 +117,7 @@ struct Schemas {
 
 struct OperationSchemas {
     name: &'static str,
+    risk: Risk,
     input: Schema,
     output: Schema,
 }
@@ -114,6 +126,7 @@ impl OperationVisitor for Schemas {
     fn visit<O: Operation>(&mut self) {
         self.operations.push(OperationSchemas {
             name: O::NAME,
+            risk: O::RISK,
             input: reference_to::<O>(&mut self.sent),
             output: reference_to::<O::Output>(&mut self.received),
         });

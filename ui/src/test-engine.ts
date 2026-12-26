@@ -144,6 +144,7 @@ const ANSWERS: Answers = {
   }),
   'history.authors': () => ['Test User'],
   'history.colors': () => [{ branch: 'refs/heads/main', color: 0 }],
+  'commands.read': ({ after }) => ({ revision: after, commands: [] }),
   'commit.show': ({ commit }) => details(commit),
   'commit.files': () => [{ path: 'src/main.rs', change: { kind: 'modified' } }],
   'commit.line_counts': () => [{ path: 'src/main.rs', lines: { added: 1, removed: 1 } }],

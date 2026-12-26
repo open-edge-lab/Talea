@@ -96,7 +96,9 @@ pub use registered::registered_names;
 pub use replay::{Pick, pick, rebase};
 pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use rewrite::Rewrite;
-pub use runner::{ChangingGit, Consent, Git, Reach, Reading};
+pub use runner::{
+    ChangingGit, CommandLog, Consent, Git, Origin, Reach, Reading, RecentCommands, on_behalf_of,
+};
 pub use saved_files::SavedFiles;
 pub use stage::{announce_again, stage_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles, read_hidden};

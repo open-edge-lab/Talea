@@ -1,5 +1,6 @@
 import { changingIt } from './changing/it';
 import { createDates } from './dates';
+import { logIt } from './log/it';
 import type { Messages } from './messages';
 
 const integers = new Intl.NumberFormat('it');
@@ -162,6 +163,7 @@ export const it: Messages = {
   },
   renamedFrom: (path) => `da ${path}`,
   changing: changingIt,
+  log: logIt,
   difference: {
     title: 'Differenze',
     back: 'Torna al grafo',

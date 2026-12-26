@@ -2,6 +2,7 @@ import type { ChangeKind, ConflictKind, ErrorCode, GitDanger } from '../generate
 import type { Failure } from '../transport/transport';
 import type { ChangingMessages } from './changing/messages';
 import type { Dates } from './dates';
+import type { LogMessages } from './log/messages';
 
 /** Tutti i testi dell'interfaccia: una lingua a cui ne manchi uno non compila. */
 export interface Messages {
@@ -127,6 +128,7 @@ export interface Messages {
   readonly conflicts: Readonly<Record<ConflictKind, string>>;
   readonly renamedFrom: (path: string) => string;
   readonly changing: ChangingMessages;
+  readonly log: LogMessages;
   readonly difference: {
     readonly title: string;
     readonly back: string;

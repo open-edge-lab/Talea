@@ -47,7 +47,8 @@ il piano.**
   stabile. `unwrap`, `expect`, `panic!` e `unsafe` sono bloccati dal lint fuori dai test.
 - Zero warning: `npm run check` li tratta come errori. Un'eccezione al lint si motiva nella riga
   sopra.
-- Log strutturati con `tracing`. Mai token, codici di accesso o URL con credenziali.
+- Log strutturati con `tracing`. Mai token, codici di accesso o URL con credenziali. Vale anche per il log dei comandi
+  che l'utente vede: ciò che ci entra passa da `talea-git/src/runner/readable.rs`.
 
 ### 4. Sicurezza
 
@@ -108,6 +109,7 @@ il piano.**
 | conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |
 | programma con cui aprire un file | `Editor` |
 | percorso che resta dentro il repository | `RepositoryPath` |
+| log dei comandi eseguiti, comando con il suo esito, chi lo ha chiesto | `CommandLog`, `LoggedCommand`, `Origin` |
 | repository recenti, preferenze | `RecentRepository`, `Settings` |
 | codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |
 | pull request / merge request | `changeRequest` |

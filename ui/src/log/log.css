@@ -1,0 +1,27 @@
+@layer components {
+  .log {
+    @apply bg-surface border-line flex min-h-0 min-w-0 flex-col border-t;
+  }
+
+  .log-command {
+    @apply flex items-baseline gap-4 py-0.5 pr-4 pl-8.5 text-[12.5px];
+  }
+
+  /* La freccia di un comando che si può aprire per leggerne la risposta. */
+  .log-marker {
+    @apply text-muted -mr-4 -ml-4.5 w-4.5 shrink-0 self-start pt-1;
+    transform-origin: 6px 10px;
+
+    [open] > summary > & {
+      rotate: 90deg;
+    }
+  }
+
+  summary.log-command {
+    @apply hover:bg-hover cursor-pointer;
+  }
+
+  .log-answer {
+    @apply text-muted border-line my-1 mr-4 ml-8.5 max-h-48 overflow-auto border-l-2 pl-3 text-xs whitespace-pre-wrap;
+  }
+}

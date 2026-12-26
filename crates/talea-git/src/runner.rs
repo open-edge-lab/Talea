@@ -4,9 +4,11 @@ mod answer;
 mod change_settings;
 mod changing;
 mod changing_git;
+mod command_log;
 mod invocation;
 mod locks;
 mod protections;
+mod readable;
 mod reading;
 mod watch;
 
@@ -20,6 +22,8 @@ use talea_core::RepositoryLayout;
 
 pub(crate) use self::answer::Answer;
 pub use self::changing_git::{ChangingGit, Reach};
+use self::command_log::Starting;
+pub use self::command_log::{CommandLog, Origin, RecentCommands, on_behalf_of};
 pub(crate) use self::invocation::ConfigOverride;
 use self::invocation::{Invocation, Programs};
 use self::protections::{Protections, REPOSITORY_VARIABLES};
@@ -39,6 +43,8 @@ pub struct Git {
     permissions: Arc<Permissions>,
     /// Solo durante una modifica.
     watch: Option<Arc<Watch>>,
+    /// Uno per tutte le copie.
+    log: Arc<CommandLog>,
 }
 
 /// Che cosa possono fare i comandi. Se cambia, le copie se ne accorgono.
@@ -62,7 +68,13 @@ impl Git {
             protections: Protections::new(),
             permissions: Arc::default(),
             watch: None,
+            log: Arc::default(),
         }
+    }
+
+    /// Comandi eseguiti da questo git e dalle sue copie.
+    pub fn command_log(&self) -> &CommandLog {
+        &self.log
     }
 
     /// Copia che, confrontando i file di lavoro, avvia i programmi con cui il repository li
@@ -154,6 +166,13 @@ impl Git {
             directory, command, ..
         } = invocation;
         let started = Instant::now();
+        let running = self.log.start(Starting {
+            folder: directory,
+            command,
+            arguments: &invocation.arguments,
+            input: &invocation.input,
+            is_change: false,
+        });
         let request = ProcessRequest {
             program: self.installation.executable(),
             arguments: Protections::options(&self.installation)
@@ -177,15 +196,21 @@ impl Git {
             input: invocation.input,
         };
         // In un'allocazione a sé: è grande, e chi legge più cose insieme ne tiene diverse.
-        let finished = Box::pin(process::run_streaming(request, receive))
-            .await
-            .map_err(|error| match error {
-                // Il sistema non distingue sempre un programma mancante da una cartella mancante.
-                ProcessError::Start(_) if !directory.is_dir() => GitError::MissingDirectory {
-                    directory: directory.to_owned(),
-                },
-                error => GitError::from_process(command, error),
-            })?;
+        let finished = Box::pin(process::run_streaming(request, receive)).await;
+        let finished = match finished {
+            Ok(finished) => finished,
+            Err(error) => {
+                running.failed(&error);
+                return Err(match error {
+                    // Il sistema non distingue sempre un programma mancante da una cartella mancante.
+                    ProcessError::Start(_) if !directory.is_dir() => GitError::MissingDirectory {
+                        directory: directory.to_owned(),
+                    },
+                    error => GitError::from_process(command, error),
+                });
+            }
+        };
+        running.exited(finished.status.code(), &finished.stderr);
         tracing::debug!(
             command,
             exit_code = finished.status.code(),

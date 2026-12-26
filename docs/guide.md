@@ -61,6 +61,17 @@ finds.
 - While a merge or a rebase is paused, it works for the choices on conflicts and for discarded files.
 - New files that you discard also go to the trash. If together they exceed 100 MB, you find them only there.
 
+## Command log
+
+The **Log** button, at the bottom right, shows the Git commands as Talea runs them: which action they serve, how long they
+take and how they end. When one is refused, what Git or the hook answered is right below.
+
+- **Changes** shows only the commands that can change the repository, **All** also those that read it.
+- "Exit 1" is not always an error: a merge with conflicts ends that way, and commands that only read use it to say "no".
+- "+ data" marks the commands to which Talea sends more than you see, such as the message of a commit.
+- Passwords in addresses are hidden, and the options that keep a repository from starting its own programs are left out.
+- It keeps the last 500 commands of each kind, and forgets them when Talea closes.
+
 ## Keys
 
 | Key | What it does |

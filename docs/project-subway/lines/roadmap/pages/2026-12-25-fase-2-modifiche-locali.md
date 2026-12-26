@@ -7,7 +7,7 @@ priority: high
 owner: Andrea
 tags: [v1]
 status: done
-links: { related: [decisions/0002-git-installato-come-motore, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository], implemented_by: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [decisions/0002-git-installato-come-motore, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, features/2026-12-27-log-dei-comandi], implemented_by: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # Fase 2 — Modifiche locali

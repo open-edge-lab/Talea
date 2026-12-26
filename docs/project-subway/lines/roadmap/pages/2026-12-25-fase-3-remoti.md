@@ -38,6 +38,9 @@ Prima di offrire il clone va aggiornato l'elenco delle versioni di Git sicure pe
 sono state corrette altre vulnerabilità (CVE-2025-48384, 48385 e 48386), dalla 2.43.7 alla 2.50.1
 secondo il ramo.
 
+Con clone, fetch e push entrano nel log dei comandi gli indirizzi dei remoti e le risposte dei loro server: va rivisto
+che cosa nasconde `talea-git/src/runner/readable.rs`, per esempio i token fra i parametri di un indirizzo.
+
 Immagini profilo:
 
 - Le scarica il motore, non la pagina: la CSP ammette solo immagini del servizio stesso.

@@ -10,6 +10,7 @@ mod between_commits;
 mod branches;
 mod choices;
 mod closed;
+mod command_log;
 mod commits;
 mod contents;
 mod continuing;

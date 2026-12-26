@@ -80,3 +80,4 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-26] decisions/update | 0014, 0015 e 0016: chi ha scritto un file lo dice il contenuto; che cosa resta abbandonando
 ## [2026-12-26] lessons/add | Quindici correzioni provate una per una hanno creato sette problemi nuovi
 ## [2026-12-26] lessons/add | Su Windows una rinomina di sole maiuscole è un file solo con due nomi
+## [2026-12-27] features/ingest | Log dei comandi Git
