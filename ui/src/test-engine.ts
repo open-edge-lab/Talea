@@ -108,7 +108,8 @@ type Answers = {
   readonly [N in OperationName]: (input: InputOf<N>) => OutputOf<N>;
 };
 
-const DONE = { kind: 'done', isWorkStashed: false } as const;
+/** Risposta di un'operazione riuscita. */
+export const DONE = { kind: 'done', isWorkStashed: false } as const;
 
 /** Repository con due commit, un branch in più, un remoto e un tag. */
 const ANSWERS: Answers = {

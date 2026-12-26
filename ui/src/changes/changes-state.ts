@@ -1,4 +1,4 @@
-import type { LeftBehind, UndoLabel } from '../generated/api';
+import type { LeftBehind, NextUndo, UndoLabel } from '../generated/api';
 import type { OpenQuestion } from '../questions/question';
 import type { Failure } from '../transport/transport';
 import type { MessageParts } from './commit-message';
@@ -56,8 +56,8 @@ export interface ChangesState {
   readonly isResuming: boolean;
   /** Vero se una modifica sta impiegando più del solito. */
   readonly isBusy: boolean;
-  /** Ciò che Annulla riporterebbe indietro. */
-  readonly undo: UndoLabel | null;
+  /** Ciò che Annulla riporterebbe indietro. Manca se ora non si può annullare nulla. */
+  readonly undo: NextUndo | null;
   /** Modifiche che Talea aveva messo da parte e che nessuno ha ancora rimesso a posto. */
   readonly leftBehind: LeftBehind | null;
   readonly question: OpenQuestion | null;

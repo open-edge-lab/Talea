@@ -18,6 +18,7 @@ export function NoticeBar() {
   const messages = useMessages();
   const changes = useChanges();
   const notice = useChangesState((state) => state.notice);
+  const canUndo = useChangesState((state) => state.undo !== null);
   const isBusy = useChangesState((state) => state.isBusy);
 
   useEffect(() => {
@@ -53,7 +54,7 @@ export function NoticeBar() {
     <div role="status" className={notice === null && isBusy === false ? 'sr-only' : 'toast'}>
       {notice !== null && textOf(notice, messages)}
       {notice === null && isBusy === true && notices.busy}
-      {(notice?.kind === 'done' || notice?.kind === 'work_stashed') && (
+      {canUndo === true && (notice?.kind === 'done' || notice?.kind === 'work_stashed') && (
         <button type="button" onClick={() => void changes.undo()}>
           <Icon name="undo" />
           {undo.button}

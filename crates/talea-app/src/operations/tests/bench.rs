@@ -106,6 +106,9 @@ impl Bench {
         if operation.starts_with("paused.") && input["paused"].is_null() {
             input["paused"] = self.paused().await;
         }
+        if operation == "undo.last" && input["step"].is_null() {
+            input["step"] = json!(self.next_step().await);
+        }
         let answer = self.app.call(operation, input).await;
         answer.map_err(|error| {
             // Compare solo se la prova fallisce.
@@ -122,6 +125,13 @@ impl Bench {
             Value::Null => json!({ "kind": "apply_patches", "step": 1, "total": 1 }),
             paused => paused.clone(),
         }
+    }
+
+    /// Passo che l'utente vede accanto ad "Annulla". Se non ce n'è, uno qualsiasi.
+    async fn next_step(&self) -> u64 {
+        let input = json!({ "repository": self.id });
+        let next = self.app.call("undo.next", input).await.unwrap();
+        next["step"].as_u64().unwrap_or(0)
     }
 
     /// Operazione che non riguarda un repository.
@@ -256,6 +266,6 @@ impl Bench {
     }
 
     pub async fn next_undo(&self) -> Value {
-        self.call("undo.next", json!({})).await["kind"].clone()
+        self.call("undo.next", json!({})).await["change"]["kind"].clone()
     }
 }

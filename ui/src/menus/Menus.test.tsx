@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { References } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { commitId, startEngine, type TestEngine } from '../test-engine';
+import { commitId, DONE, startEngine, type TestEngine } from '../test-engine';
 import { Workspace } from '../workspace/Workspace';
 
 const references: References = {
@@ -59,7 +59,7 @@ describe('Menus', () => {
     engine.answer('branch.switch', ({ localChanges }) =>
       localChanges === 'keep'
         ? { kind: 'blocked', files: ['a.txt'] }
-        : { kind: 'done', isWorkStashed: true },
+        : { ...DONE, isWorkStashed: true },
     );
     const menu = await menuOf('topic');
     await user.click(menu.getByRole('menuitem', { name: /^Passa a topic/ }));

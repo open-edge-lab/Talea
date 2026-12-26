@@ -19,23 +19,30 @@ use crate::changes::{
     ChangeTurn, ChangedFiles, LocalWork, Parked, Reason, Scope, WorkReturn, attempt, choose,
 };
 
-/// Annulla l'ultima modifica e la restituisce.
+/// Annulla l'ultima modifica e la restituisce. `expected` è quella che l'utente vede: con un doppio clic la
+/// seconda richiesta riguarderebbe un'altra, che non ha chiesto di annullare.
 ///
 /// Se non è possibile non cambia nulla, e il passo resta: l'ostacolo può essere un file nuovo, o un branch
 /// su cui basta tornare.
-pub async fn undo_last(turn: &ChangeTurn) -> Result<UndoStep, OperationError> {
+pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<UndoStep, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
     let last = turn.journal().last(git, layout).await?;
     let step = last.ok_or_else(|| {
         OperationError::new(ErrorCode::NothingToUndo, "there is no change to undo")
     })?;
-    let status = read_status(git, layout).await?;
-    if status.paused.is_some() && !step.is_about_a_conflict() {
+    if turn.journal().next(git, layout).await?.is_none() {
         return Err(OperationError::new(
             ErrorCode::OperationPaused,
             "the paused operation must be completed or abandoned first",
         ));
     }
+    if step.id != expected {
+        return Err(OperationError::new(
+            ErrorCode::UndoNotPossible,
+            "the last change is no longer the one to undo",
+        ));
+    }
+    let status = read_status(git, layout).await?;
     // Prima si controlla tutto, poi si comincia: fermarsi a metà sarebbe peggio che non partire.
     for action in &step.actions {
         if !action.is_possible(turn).await? {

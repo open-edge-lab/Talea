@@ -12,6 +12,9 @@ use crate::undo::{UndoLabel, undo_last};
 #[serde(deny_unknown_fields)]
 pub struct UndoLastInput {
     pub repository: RepositoryId,
+    /// Numero della modifica da annullare, come lo dà `undo.next`. Se nel frattempo ce n'è stata un'altra non
+    /// si annulla nulla.
+    pub step: u64,
 }
 
 /// Modifica annullata.
@@ -30,7 +33,7 @@ impl Operation for UndoLastInput {
 
     async fn run(self, state: &AppState) -> Result<Undone, OperationError> {
         let turn = state.change(&self.repository).await?;
-        let step = undo_last(&turn).await?;
+        let step = undo_last(&turn, self.step).await?;
         Ok(Undone {
             change: step.label,
             message: step.message,

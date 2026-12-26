@@ -48,6 +48,27 @@ async fn a_stash_with_a_folder_turned_into_a_file() {
     bench.there_and_back("stash.push", push).await;
 }
 
+/// Due richieste di annullare, per un doppio clic: la seconda riguarda ciò che l'utente non ha ancora
+/// visto.
+#[tokio::test]
+async fn two_clicks_undo_one_step() {
+    let bench = Bench::new(TestRepository::with_commit()).await;
+    for name in ["one.txt", "two.txt"] {
+        bench.test.write(name, "x\n");
+        let input = json!({ "message": name, "files": [name] });
+        bench.call("commit.create", input).await;
+    }
+    let (first, second) = tokio::join!(
+        bench.try_call("undo.last", json!({})),
+        bench.try_call("undo.last", json!({}))
+    );
+    // Quale arrivi prima non conta.
+    let refused = [first, second].into_iter().filter_map(Result::err);
+    let refused: Vec<_> = refused.collect();
+    assert_eq!(refused, [ErrorCode::UndoNotPossible]);
+    assert_eq!(bench.subjects(), "one.txt, First commit");
+}
+
 /// Annulla, cambia dal terminale, annulla ancora; e un ritorno dopo un riavvio.
 #[tokio::test]
 async fn a_change_from_the_terminal_stops_it() {

@@ -1,9 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PausedOperation, WorkTreeStatus } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { cleanStatus, commitId, startEngine, type TestEngine } from '../test-engine';
+import { cleanStatus, commitId, DONE, startEngine, type TestEngine } from '../test-engine';
 import { Workspace } from '../workspace/Workspace';
 
 const merge: PausedOperation = { kind: 'merge', from: 'topic', commit: commitId('c') };
@@ -172,12 +172,13 @@ describe('Paused operations', () => {
     await button('Interrompi');
   });
 
-  it('allow undo only for the choices on conflicts', async () => {
-    engine.answer('undo.next', () => ({ kind: 'commit', subject: 'Before' }));
+  it('come before undoing anything else', async () => {
     await open(conflicts);
     const waiting = await button('Annulla');
     expect(waiting.hasAttribute('disabled')).toBe(true);
     expect(waiting.title).toBe('Prima completa o abbandona l’operazione in pausa');
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(sent('undo.last')).toBeUndefined();
   });
 
   it('show conflicts even when nothing is paused', async () => {
@@ -237,7 +238,7 @@ describe('Changes left behind', () => {
     engine.answer('waiting.read', () => (isWaiting === true ? { stash } : null));
     engine.answer('stash.pop', () => {
       isWaiting = false;
-      return { kind: 'done', isWorkStashed: false };
+      return DONE;
     });
     const user = await open(cleanStatus);
     await user.click(await button('Riprendile'));

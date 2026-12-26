@@ -13,6 +13,8 @@ const MOST_STEPS: usize = 50;
 /// Una modifica che si può annullare.
 #[derive(Debug, Clone)]
 pub struct UndoStep {
+    /// Numero con cui lo conosce chi chiede di annullarlo. Lo assegna il registro.
+    pub id: u64,
     pub label: UndoLabel,
     /// Messaggio di un commit che scompare: chi lo ha scritto vorrà ritrovarlo.
     pub message: Option<CommitMessage>,
@@ -40,6 +42,7 @@ impl Moment {
 impl UndoStep {
     pub fn new(label: UndoLabel, actions: Vec<Inverse>) -> Self {
         Self {
+            id: 0,
             label,
             message: None,
             actions,
@@ -67,22 +70,55 @@ impl UndoStep {
     pub fn is_about_a_conflict(&self) -> bool {
         self.moment.is_some()
     }
+
+    /// Vero se ha senso anche con un'operazione in pausa: per le scelte sui suoi conflitti, e per ciò che
+    /// riguarda solo dei file, come uno scarto.
+    fn fits_a_pause(&self) -> bool {
+        let is_about_files = |action: &Inverse| matches!(action, Inverse::RestoreWork(_));
+        self.is_about_a_conflict() || self.actions.iter().all(is_about_files)
+    }
 }
 
 /// Modifiche fatte su un repository aperto, dalla più vecchia.
 #[derive(Debug, Default)]
-pub struct UndoJournal(Mutex<Vec<UndoStep>>);
+pub struct UndoJournal(Mutex<Steps>);
+
+#[derive(Debug, Default)]
+struct Steps {
+    list: Vec<UndoStep>,
+    /// Quanti se ne sono registrati in tutto.
+    count: u64,
+}
 
 impl UndoJournal {
     pub fn record(&self, step: UndoStep) {
         let mut steps = self.lock();
-        if steps.len() == MOST_STEPS {
-            steps.remove(0);
+        steps.count += 1;
+        let step = UndoStep {
+            id: steps.count,
+            ..step
+        };
+        if steps.list.len() == MOST_STEPS {
+            steps.list.remove(0);
         }
-        steps.push(step);
+        steps.list.push(step);
     }
 
-    /// Che cosa si annullerebbe adesso. Le scelte su conflitti che non ci sono più si dimenticano.
+    /// Che cosa si può annullare adesso. Durante una pausa di solito nulla: prima va conclusa, o abbandonata.
+    pub async fn next(
+        &self,
+        git: &Git,
+        layout: &RepositoryLayout,
+    ) -> Result<Option<UndoStep>, GitError> {
+        let last = self.last(git, layout).await?;
+        let is_possible = match &last {
+            Some(step) if !step.fits_a_pause() => read_paused(git, layout).await?.is_none(),
+            _ => true,
+        };
+        Ok(last.filter(|_| is_possible))
+    }
+
+    /// L'ultima modifica registrata. Le scelte su conflitti che non ci sono più si dimenticano.
     pub async fn last(
         &self,
         git: &Git,
@@ -90,27 +126,28 @@ impl UndoJournal {
     ) -> Result<Option<UndoStep>, GitError> {
         if self.peek().is_some_and(|step| step.is_about_a_conflict()) {
             let now = Moment::now(git, layout).await?;
-            self.lock()
-                .retain(|step| step.moment.as_ref().is_none_or(|moment| *moment == now));
+            let is_current = |step: &UndoStep| step.moment.as_ref().is_none_or(|it| *it == now);
+            self.lock().list.retain(is_current);
         }
         Ok(self.peek())
     }
 
     fn peek(&self) -> Option<UndoStep> {
-        self.lock().last().cloned()
+        self.lock().list.last().cloned()
     }
 
     /// Dimentica l'ultimo passo, ormai annullato.
     pub fn remove_last(&self) {
-        self.lock().pop();
+        self.lock().list.pop();
     }
 
     /// Dimentica le scelte sui conflitti di un'operazione finita: da qui in poi si annulla tutta insieme.
     pub fn forget_conflicts(&self) {
-        self.lock().retain(|step| !step.is_about_a_conflict());
+        let mut steps = self.lock();
+        steps.list.retain(|step| !step.is_about_a_conflict());
     }
 
-    fn lock(&self) -> MutexGuard<'_, Vec<UndoStep>> {
+    fn lock(&self) -> MutexGuard<'_, Steps> {
         // Con il blocco attivo si tocca solo l'elenco, un'operazione alla volta.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -129,6 +166,7 @@ mod tests {
     fn labels(journal: &UndoJournal) -> Vec<UndoLabel> {
         journal
             .lock()
+            .list
             .iter()
             .map(|step| step.label.clone())
             .collect()
@@ -143,6 +181,18 @@ mod tests {
         }
         let expected = (1..=MOST_STEPS).map(|files| UndoLabel::Discard { files });
         assert_eq!(labels(&journal), expected.collect::<Vec<_>>());
+    }
+
+    /// Un passo annullato non presta il suo numero a quello che prende il suo posto.
+    #[test]
+    fn every_step_has_its_own_number() {
+        let journal = UndoJournal::default();
+        journal.record(step(1));
+        journal.record(step(2));
+        assert_eq!(journal.peek().unwrap().id, 2);
+        journal.remove_last();
+        journal.record(step(3));
+        assert_eq!(journal.peek().unwrap().id, 3);
     }
 
     #[test]

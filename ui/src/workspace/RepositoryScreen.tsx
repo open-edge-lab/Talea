@@ -99,7 +99,10 @@ function useShortcuts(searchInput: RefObject<HTMLInputElement | null>): void {
       // In un campo di testo vale l'annulla del campo.
       if (event.key === 'z' && (event.ctrlKey || event.metaKey) && isTyping === false) {
         event.preventDefault();
-        void store.changes.actions.undo();
+        // Tenendolo premuto il sistema lo ripete, ma chi lo preme vuole annullare una cosa sola.
+        if (event.repeat === false) {
+          void store.changes.actions.undo();
+        }
       }
       if (event.key === 'Escape') {
         if (store.state.getState().openFile !== null) {

@@ -6,7 +6,7 @@ use talea_testkit::TestRepository;
 
 #[cfg(windows)]
 use super::bench::with_topic;
-use super::bench::{Bench, merge_topic as merge, with_conflict, with_two_stories};
+use super::bench::{Bench, conflicts, merge_topic as merge, with_conflict, with_two_stories};
 
 /// File vuoto ma "grande", che non occupa spazio sul disco.
 fn large_file(test: &TestRepository, name: &str) {
@@ -95,6 +95,19 @@ async fn a_submodule_is_not_discarded() {
     bench.call("discard.files", both).await;
     let left = bench.test.git(&["status", "--porcelain"]);
     assert_eq!(left.trim(), "M module");
+}
+
+/// Durante una pausa si scarta un file per sbaglio: l'avviso propone Annulla.
+#[tokio::test]
+async fn a_discard_during_a_pause_can_be_undone() {
+    let bench = Bench::new(with_conflict()).await;
+    assert_eq!(bench.call("merge.start", merge("keep")).await, conflicts());
+    bench.test.write("README.md", "an hour of work\n");
+    bench
+        .call("discard.files", json!({ "files": ["README.md"] }))
+        .await;
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(bench.text("README.md").unwrap(), "an hour of work\n");
 }
 
 /// Per git mettere in stage un file che mostra ancora le due versioni vuol dire che è risolto.

@@ -808,6 +808,17 @@ export interface MergeStartInput {
   readonly repository: RepositoryId;
 }
 
+/**
+ * Modifica che si può annullare.
+ */
+export interface NextUndo {
+  readonly change: UndoLabel;
+  /**
+   * Numero da indicare a `undo.last`.
+   */
+  readonly step: number;
+}
+
 export type PartKind =
   | 'same'
   | 'removed'
@@ -1217,6 +1228,11 @@ export type UndoLabel =
 
 export interface UndoLastInput {
   readonly repository: RepositoryId;
+  /**
+   * Numero della modifica da annullare, come lo dà `undo.next`. Se nel frattempo ce n'è stata un'altra non
+   * si annulla nulla.
+   */
+  readonly step: number;
 }
 
 export interface UndoNextInput {
@@ -1387,7 +1403,7 @@ export interface Operations {
   readonly 'tag.create': { readonly input: TagCreateInput; readonly output: null };
   readonly 'tag.delete': { readonly input: TagDeleteInput; readonly output: null };
   readonly 'undo.last': { readonly input: UndoLastInput; readonly output: Undone };
-  readonly 'undo.next': { readonly input: UndoNextInput; readonly output: UndoLabel | null };
+  readonly 'undo.next': { readonly input: UndoNextInput; readonly output: NextUndo | null };
   readonly 'unstage.files': { readonly input: UnstageFilesInput; readonly output: null };
   readonly 'unstage.lines': { readonly input: UnstageLinesInput; readonly output: null };
   readonly 'waiting.forget': { readonly input: WaitingForgetInput; readonly output: null };
@@ -1759,6 +1775,12 @@ export function isLocalBranch(value: unknown): value is LocalBranch {
     (value.upstream === null));
 }
 
+export function isNextUndo(value: unknown): value is NextUndo {
+  return isRecord(value) &&
+    isUndoLabel(value.change) &&
+    typeof value.step === 'number';
+}
+
 export function isPartKind(value: unknown): value is PartKind {
   return ((value === 'same') ||
     (value === 'removed') ||
@@ -2087,7 +2109,7 @@ export const outputGuards: {
   'tag.create': (value): value is null => value === null,
   'tag.delete': (value): value is null => value === null,
   'undo.last': isUndone,
-  'undo.next': (value): value is UndoLabel | null => ((isUndoLabel(value)) ||
+  'undo.next': (value): value is NextUndo | null => ((isNextUndo(value)) ||
     (value === null)),
   'unstage.files': (value): value is null => value === null,
   'unstage.lines': (value): value is null => value === null,

@@ -64,16 +64,18 @@ function UndoButton() {
   const isPaused = useWorkspaceState(
     ({ status }) => status?.kind === 'ready' && status.value.paused !== null,
   );
-  // Durante una pausa si annullano solo le scelte sui conflitti: tutto il resto dopo.
-  const isWaiting =
-    isPaused === true && next?.kind !== 'conflict_resolved' && next?.kind !== 'conflict_reopened';
-  const about = next === null ? undo.nothing : undo.next(next);
+  const nothing = isPaused === true ? undo.paused : undo.nothing;
   return (
     <button
       type="button"
-      title={isWaiting === true ? undo.paused : about}
-      disabled={next === null || isWaiting === true}
-      onClick={() => void changes.undo()}
+      title={next === null ? nothing : undo.next(next.change)}
+      disabled={next === null}
+      onClick={(event) => {
+        // Il secondo clic di un doppio clic annullerebbe anche la modifica precedente, e indietro non si torna.
+        if (event.detail <= 1) {
+          void changes.undo();
+        }
+      }}
       className="tool"
     >
       <Icon name="undo" />

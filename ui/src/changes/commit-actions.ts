@@ -17,7 +17,7 @@ export interface CommitActions {
   /** Crea il commit, chiedendo prima ciò che manca. */
   readonly commit: () => Promise<void>;
   readonly interrupt: () => Promise<void>;
-  /** Riporta indietro l'ultima modifica fatta con Talea. */
+  /** Riporta indietro l'ultima modifica fatta con Talea, se si può. */
   readonly undo: () => Promise<void>;
 }
 
@@ -105,7 +105,13 @@ export function createCommitActions(parts: WorkspaceParts, changing: Changing): 
   }
 
   async function undo(): Promise<void> {
-    const result = await call('undo.last', { repository: repository.id });
+    const { undo: next } = changes.getState();
+    if (next === null) {
+      return;
+    }
+    // Finché non si sa che cosa viene prima non se ne annullano altre: un doppio clic ne vuole una sola.
+    changes.setState({ undo: null });
+    const result = await call('undo.last', { repository: repository.id, step: next.step });
     await settle(result, EVERYTHING);
     if (result?.ok !== true) {
       return;

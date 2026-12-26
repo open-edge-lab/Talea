@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { References } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { cleanStatus, commitId, startEngine, type TestEngine } from '../test-engine';
+import { cleanStatus, commitId, DONE, startEngine, type TestEngine } from '../test-engine';
 import { Workspace } from '../workspace/Workspace';
 
 const references: References = {
@@ -167,7 +167,7 @@ describe('Actions on the history', () => {
     const user = await open();
     engine.refuse('commit.revert', 'identity_unknown');
     engine.answer('identity.save', () => {
-      engine.answer('commit.revert', () => ({ kind: 'done', isWorkStashed: false }));
+      engine.answer('commit.revert', () => DONE);
       return null;
     });
     const menu = await menuOfCommit(/First commit/);

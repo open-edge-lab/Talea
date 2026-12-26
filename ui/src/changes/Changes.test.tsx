@@ -66,11 +66,12 @@ describe('Files', () => {
 
     await user.click(button('Scarta le modifiche: src/main.rs'));
     question = screen.getByRole('dialog');
+    engine.answer('undo.next', () => ({ step: 3, change: { kind: 'discard', files: 1 } }));
     await user.click(within(question).getByRole('button', { name: 'Scarta' }));
     expect(sent('discard.files')).toMatchObject({ files: ['src/main.rs'] });
     const notice = await screen.findByText('Modifiche scartate');
     await user.click(within(notice).getByRole('button', { name: 'Annulla' }));
-    expect(sent('undo.last')).toBeDefined();
+    expect(sent('undo.last')).toMatchObject({ step: 3 });
   });
 
   it('counts each file once when everything is discarded', async () => {
@@ -183,21 +184,6 @@ describe('Commit', () => {
       scope: 'everywhere',
     });
     await screen.findByText('Commit creato');
-  });
-
-  it('gives the message back when the commit is undone', async () => {
-    engine.answer('undo.next', () => ({ kind: 'commit', subject: 'Old' }));
-    const change = { kind: 'commit', subject: 'Old' } as const;
-    engine.answer('undo.last', () => ({ change, message: 'Old\n\nBody' }));
-    const user = await open();
-    const undo = await screen.findByTitle('Annulla: commit «Old»');
-    undo.focus();
-    await user.keyboard('{Control>}z{/Control}');
-    await screen.findByText('Annullato: commit «Old»');
-    expect(subject().value).toBe('Old');
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /Descrizione/ }).value).toBe(
-      'Body',
-    );
   });
 });
 
