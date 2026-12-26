@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [licenza, open-source]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-6-distribuzione-v1, decisions/0007-nome-talea] }
+links: { related: [roadmap/2026-12-25-fase-6-distribuzione-v1, decisions/0007-nome-talea, decisions/0013-versioni-preparate-da-github] }
 ---
 
 # 0012 — Licenza Apache 2.0
@@ -30,5 +30,5 @@ Apache 2.0 per tutto il progetto, con il testo in `LICENSE`.
   documenti da firmare.
 - La licenza non concede l'uso del nome Talea (decisione 0007).
 - Le librerie usate dall'app hanno licenze compatibili: nessuna GPL. Una nuova dipendenza va controllata.
-- Chi distribuisce l'app deve allegare le licenze di terzi, compresa la OFL del carattere: è previsto nella
-  Fase 6.
+- Chi distribuisce l'app deve allegare le licenze di terzi, compresa la OFL del carattere: le raccoglie
+  `scripts/release/licenses.ts` (decisione 0013).

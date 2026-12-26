@@ -19,6 +19,7 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0010 — Le differenze si mostrano senza un editor](pages/0010-differenze-senza-editor.md) — accepted — le calcola `git`, i colori arrivano un linguaggio alla volta
 - [0011 — Tempo reale, ma solo mentre si guarda](pages/0011-tempo-reale-solo-mentre-si-guarda.md) — accepted — avvisi raggruppati, nessuna osservazione a pagina nascosta
 - [0012 — Licenza Apache 2.0](pages/0012-licenza-apache-2-0.md) — accepted — libera, con brevetti e contributi già regolati
+- [0013 — Le versioni si pubblicano da un tag](pages/0013-versioni-preparate-da-github.md) — accepted — GitHub prepara i pacchetti per i tre sistemi, con licenze e impronte
 
 ## Proposed
 

@@ -97,6 +97,7 @@ apps/desktop/             finestra Tauri
 ui/                       interfaccia React, comune a desktop e browser
 e2e/                      prove Playwright
 scripts/measure/          misure di peso e tempi
+scripts/release/          licenze di terzi e raccolta dei pacchetti
 docs/                     guide, misure e knowledge base
 ```
 
@@ -114,6 +115,8 @@ Le dipendenze vanno in una sola direzione: `core` ← `git` ← `app` ← `serve
 - `npm run dev` — servizio e UI con ricarica automatica
 - `npm run desktop` — finestra desktop in sviluppo
 - `npm run build` — eseguibile `talea` con la UI incorporata; `npm run build:desktop` per la finestra
+- Pubblicare una versione: numero in `Cargo.toml`, `package.json` e `ui/package.json`, novità in `CHANGELOG.md`,
+  poi si invia il tag `v<numero>` e GitHub fa il resto (decisione 0013)
 
 Con `npm run dev` l'interfaccia sta su `http://localhost:5420`: per accedere si apre quell'indirizzo
 con il frammento `#code=…` stampato da `talea open --print`.

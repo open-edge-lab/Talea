@@ -1,0 +1,126 @@
+# Prepara i pacchetti per i tre sistemi e, se si parte da un tag come `v0.1.0`, pubblica la versione.
+#
+# Avviato a mano prepara soltanto i pacchetti, senza pubblicare nulla.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  NODE_OPTIONS: --disable-warning=ExperimentalWarning
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  package:
+    name: Package for ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: windows-x64
+            os: windows-2025
+            bundles: nsis
+            compiled: target/release
+          # Un solo pacchetto per i Mac con Apple Silicon e con Intel.
+          - system: macos-universal
+            os: macos-15
+            bundles: dmg
+            compiled: target/universal-apple-darwin/release
+          # In un sistema non troppo recente: i programmi compilati funzionano solo da lì in avanti.
+          - system: linux-x64
+            os: ubuntu-24.04
+            container: rust:1-bookworm
+            bundles: deb,appimage
+            compiled: target/release
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Collect the licenses of the libraries
+        run: node scripts/release/licenses.ts target/licenses/THIRD-PARTY-LICENSES.txt
+      - name: Build
+        if: runner.os != 'macOS'
+        run: |
+          npm run build
+          npx tauri build --config apps/desktop/tauri.release.json --bundles ${{ matrix.bundles }}
+        env:
+          # In un contenitore non si possono montare le AppImage con cui Tauri prepara le altre.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+      - name: Build for both kinds of Mac
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          npm run build:ui
+          npx tauri build --config apps/desktop/tauri.release.json --bundles ${{ matrix.bundles }} \
+            --target universal-apple-darwin
+          for target in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --release -p talea-cli --target "$target"
+          done
+          lipo -create -output ${{ matrix.compiled }}/talea \
+            target/{x86_64,aarch64}-apple-darwin/release/talea
+      - run: node scripts/release/collect.ts ${{ matrix.system }} ${{ matrix.compiled }} packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.system }}
+          path: packages/
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: [checks, package]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      # Per dichiarare da quale commit e con quale flusso è nato ogni pacchetto.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Compute the checksums
+        run: |
+          cd packages
+          sha256sum -- * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt .
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: packages/*
+      - name: Publish the version
+        run: |
+          node scripts/release/notes.ts "$TAG" > notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" packages/* --clobber
+          else
+            gh release create "$TAG" packages/* --verify-tag --prerelease \
+              --title "Talea ${TAG#v}" --notes-file notes.md
+          fi
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
