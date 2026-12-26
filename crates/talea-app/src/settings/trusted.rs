@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use talea_core::{Program, RepositoryLayout};
+use talea_git::Consent;
 
 use super::milliseconds;
 
@@ -42,21 +43,16 @@ impl Approvals {
         })
     }
 
-    /// Solo gli hook, o solo tutto il resto.
-    pub fn of_hooks(&self, is_hook: bool) -> Self {
-        let chosen = self.0.iter();
-        let chosen = chosen.filter(|(origin, _)| origin.starts_with("hooks") == is_hook);
-        Self(
-            chosen
-                .map(|(origin, commands)| (origin.clone(), commands.clone()))
-                .collect(),
-        )
-    }
-
     fn add(&mut self, others: Self) {
         for (origin, commands) in others.0 {
             self.0.entry(origin).or_default().extend(commands);
         }
+    }
+}
+
+impl Consent for Approvals {
+    fn covers(&self, programs: &[Program]) -> bool {
+        self.cover(&Self::needed_for(programs))
     }
 }
 

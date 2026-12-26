@@ -3,34 +3,36 @@
 
 mod hooks;
 mod paused;
+mod places;
+mod sources;
 
 use std::collections::BTreeMap;
 
 use talea_core::{Program, ProgramKind, RepositoryLayout};
 
-pub use self::hooks::HooksPlace;
 use self::hooks::read_hooks;
 use self::paused::read_paused_programs;
+use self::places::SourcePlace;
+pub(crate) use self::sources::{Affected, Picture, ProgramSources};
 use crate::error::GitError;
 use crate::runner::Git;
 use crate::settings::{
-    PossibleSettings, Setting, is_harmless, names_a_program, read_possible_settings,
+    PossibleSettings, Setting, delegates_merges, is_harmless, names_a_program,
+    read_possible_settings,
 };
 
 /// Programmi di un repository, e da che cosa dipendono.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct RepositoryPrograms {
     /// Prima quelli scelti dal repository. Fra quelli dell'utente ci sono solo i programmi veri e propri.
     pub list: Vec<Program>,
-    pub hooks: HooksPlace,
-    /// Vero se una parte della configurazione è un file di lavoro, che cambia passando a un altro commit.
-    pub has_tracked_settings: bool,
+    pub(crate) sources: ProgramSources,
 }
 
 impl RepositoryPrograms {
-    /// Vero se passando a un altro commit possono cambiare.
+    /// Vero se possono cambiare scrivendo dei file di lavoro.
     pub fn can_change(&self) -> bool {
-        self.has_tracked_settings || self.hooks != HooksPlace::Fixed
+        self.sources.can_change()
     }
 }
 
@@ -43,6 +45,16 @@ pub async fn read_programs(
     let PossibleSettings { settings, included } = read_possible_settings(git, repository).await?;
     let (found, hooks) = read_hooks(git, repository, &settings).await?;
     let paused = read_paused_programs(git, repository).await?;
+    let included = included.iter();
+    let sources = ProgramSources {
+        hooks,
+        settings: included
+            .filter_map(|file| SourcePlace::of(repository, file))
+            .collect(),
+        are_merges_delegated: settings
+            .iter()
+            .any(|setting| delegates_merges(&setting.key, &setting.value)),
+    };
     let (own, others): (Vec<_>, Vec<_>) = settings
         .into_iter()
         .partition(|setting| setting.is_from_repository);
@@ -64,13 +76,9 @@ pub async fn read_programs(
     // Un valore vuoto spegne il programma.
     let is_active =
         |program: &Program| program.kind == ProgramKind::Setting || !program.command.is_empty();
-    let root = repository.root();
     Ok(RepositoryPrograms {
         list: programs.filter(is_active).collect(),
-        hooks,
-        has_tracked_settings: included
-            .iter()
-            .any(|file| file.starts_with(root) && !file.starts_with(repository.git_dir())),
+        sources,
     })
 }
 

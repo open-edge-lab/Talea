@@ -59,6 +59,9 @@ il piano.**
   `ChangingGit`.
 - `git` sovrascrive in silenzio i file ignorati e a volte risponde 0 anche se non è riuscito: una modifica
   nuova cerca prima `find_overwritten` e va provata con entrambe le versioni (variabile `TALEA_GIT`).
+- Un comando che porta dei file nella cartella dice prima quali, con `ChangingGit::beware_of`: fra loro può
+  esserci un hook, che partirebbe prima che l'utente lo veda. La prova va in `untrusted_repository/unseen.rs`
+  o in `operations/tests/trust/arriving.rs`.
 - Un'impostazione è innocua solo se compare in `talea-git/src/settings/harmless.rs`: tutte le altre si
   mostrano nella domanda sulla fiducia. In un repository dentro il repository non si entra mai: un comando
   nuovo si aggiunge a `programs_of_a_nested_repository_are_not_started`.

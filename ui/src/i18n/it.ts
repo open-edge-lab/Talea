@@ -217,6 +217,8 @@ export const it: Messages = {
       'Questo repository avvia dei suoi programmi, e non hai ancora detto di fidarti.',
     programs_changed:
       'Nel frattempo il repository ha cambiato i suoi programmi. Rileggili qui sopra prima di decidere.',
+    settings_would_change:
+      'Questo repository tiene delle impostazioni di git fra i suoi file, e l’operazione le cambierebbe a metà del lavoro, prima che tu possa vederle. Se sono modifiche tue, registrale con un commit e riprova; altrimenti eseguila dal terminale.',
     change_interrupted: 'Operazione interrotta.',
     file_not_writable:
       'Non riesco a modificare un file. Forse è aperto in un altro programma, oppure non hai il permesso di scriverlo.',

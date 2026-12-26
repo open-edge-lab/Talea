@@ -78,7 +78,6 @@ async fn nothing_is_started_while_preparing_a_change() {
         },
         Arrival::Replay {
             onto: commit(topic),
-            tip: "HEAD".to_owned(),
         },
         Arrival::Merge { commit: topic },
     ];

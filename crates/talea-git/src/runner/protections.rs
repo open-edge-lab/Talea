@@ -48,8 +48,6 @@ const READ_VARIABLES: &[(&str, &str)] = &[
     // I messaggi di errore vengono riconosciuti dal testo, quindi servono in inglese.
     ("LC_ALL", "C"),
     ("GIT_TERMINAL_PROMPT", "0"),
-    // Un clone parziale scarica da solo gli oggetti mancanti. Una lettura non usa mai la rete.
-    ("GIT_NO_LAZY_FETCH", "1"),
     // Se manca, Git for Windows rimette nel PATH le proprie cartelle.
     ("MSYSTEM", "MINGW64"),
     // Un percorso è un nome, non un modello: `*` e `:` non hanno un significato speciale.
@@ -103,15 +101,23 @@ impl Protections {
             ],
             Programs::Filters => vec![("PATH".into(), git.path().to_owned())],
         };
-        // Se git è avviato da uno script che ricostruisce il PATH, ogni protocollo resta comunque
-        // vietato tranne uno, dal nome casuale. Con un nome fisso, o vuoto, il repository
-        // potrebbe definirne uno che si chiama così.
-        let only_protocol = OsString::from(&*self.only_protocol);
         READ_VARIABLES
             .iter()
             .map(|(name, value)| (Cow::from(*name), OsString::from(value)))
             .chain(reachable)
-            .chain([("GIT_ALLOW_PROTOCOL".into(), only_protocol)])
+            .chain(self.no_network())
+    }
+
+    /// Un clone parziale scarica da solo gli oggetti mancanti: così non lo fa.
+    pub fn no_network(&self) -> [Variable; 2] {
+        // Le versioni meno recenti di git ignorano la prima. E se git è avviato da uno script che
+        // ricostruisce il PATH, ogni protocollo resta comunque vietato tranne uno, dal nome casuale. Con un
+        // nome fisso, o vuoto, il repository potrebbe definirne uno che si chiama così.
+        let only_protocol = OsString::from(&*self.only_protocol);
+        [
+            ("GIT_NO_LAZY_FETCH".into(), "1".into()),
+            ("GIT_ALLOW_PROTOCOL".into(), only_protocol),
+        ]
     }
 }
 

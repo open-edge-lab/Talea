@@ -146,8 +146,6 @@ pub async fn apply_on_top(
     let mut outcome = apply_stash(git, layout, stash)
         .await
         .map_err(OperationError::from);
-    // Fra le modifiche possono esserci degli hook.
-    turn.is_still_trusted().await;
     if let Ok(Rewrite::Unsure { reason }) = outcome {
         outcome = Err(OperationError::new(ErrorCode::FileNotWritable, reason));
     }

@@ -4,8 +4,8 @@ use talea_core::{Head, ReferenceName};
 use talea_git::{Destination, read_head, switch};
 use talea_testkit::{TestRepository, link_folder};
 
+use super::super::changing_git;
 use super::Trap;
-use super::changes::changing;
 
 /// Un nome che su Windows porta fra i dati di git, anche se il repository dice di non controllarlo.
 #[tokio::test]
@@ -21,7 +21,7 @@ async fn short_names_do_not_lead_to_git_data() {
     let root = tree(&format!("040000 tree {data}\tgit~1\n"));
     let commit = test.git(&["commit-tree", &root, "-p", "HEAD", "-m", "Topic"]);
     test.git(&["update-ref", "refs/heads/topic", &commit]);
-    let (git, layout) = changing(test).await;
+    let (git, layout) = changing_git(test).await;
     let name = ReferenceName::parse("topic").unwrap();
     let refused = switch(&git, &layout, Destination::Branch(&name)).await;
     assert!(refused.is_err(), "{refused:?}");
@@ -58,7 +58,7 @@ async fn files_behind_a_junction_survive() {
     permissions.set_readonly(true);
     std::fs::set_permissions(&locked, permissions).unwrap();
 
-    let (git, layout) = changing(&test).await;
+    let (git, layout) = changing_git(&test).await;
     let linked = linked.canonicalize().unwrap();
     talea_git::remove_work_tree(&git, git.reader(), &layout, &linked)
         .await

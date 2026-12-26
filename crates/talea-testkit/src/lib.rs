@@ -75,9 +75,11 @@ pub fn link_folder(target: &Path, link: &Path) {
 /// permessi speciali.
 #[cfg(windows)]
 pub fn link_folder(target: &Path, link: &Path) {
+    // Per l'interprete dei comandi una `/` dentro un percorso è un'opzione.
+    let plain = |path: &Path| path.components().collect::<PathBuf>();
     let made = Command::new("cmd")
         .args(["/c", "mklink", "/J"])
-        .args([link, target])
+        .args([plain(link), plain(target)])
         .output()
         .expect("command interpreter");
     assert!(made.status.success(), "{} was not created", link.display());

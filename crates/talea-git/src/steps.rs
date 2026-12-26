@@ -3,9 +3,12 @@
 use std::io;
 use std::path::Path;
 
-use talea_core::RepositoryLayout;
+use talea_core::{CommitId, PausedOperation, RepositoryLayout};
 
+use crate::arrivals::Arrival;
 use crate::error::GitError;
+use crate::paused::read_autostashes;
+use crate::runner::Git;
 
 pub const OF_REBASE: &str = "rebase-merge/git-rebase-todo";
 pub const OF_SERIES: &str = "sequencer/todo";
@@ -47,19 +50,122 @@ fn is_missing(error: &io::Error) -> bool {
     )
 }
 
+/// Ciò che porterà ancora nella cartella un'operazione in pausa, se la si continua. Niente se resta solo da
+/// registrare ciò che c'è già.
+pub async fn read_remaining(
+    git: &Git,
+    repository: &RepositoryLayout,
+    paused: &PausedOperation,
+) -> Vec<Arrival> {
+    let mut arrivals = read_autostashes(git, repository).await;
+    let list = match paused {
+        PausedOperation::Merge { .. } => return arrivals,
+        // Sono delle patch, non dei commit.
+        PausedOperation::ApplyPatches { .. } => Ok(None),
+        PausedOperation::Rebase { .. } => read_list(repository.git_dir(), OF_REBASE).await,
+        PausedOperation::CherryPick { commit, .. } | PausedOperation::Revert { commit, .. } => {
+            let list = read_list(repository.git_dir(), OF_SERIES).await;
+            match list {
+                Ok(None) => return arrivals,
+                // Il primo è quello su cui si è fermata, a meno che non sia nemmeno cominciato.
+                Ok(Some(list)) if commit.is_some() => Ok(Some(without_first(&list))),
+                list => list,
+            }
+        }
+    };
+    let steps = match list {
+        Ok(Some(list)) => steps_in(git, repository, &list).await,
+        _ => None,
+    };
+    match steps {
+        Some((commits, _)) if commits.is_empty() => {}
+        Some((commits, are_plain)) => arrivals.push(Arrival::Steps { commits, are_plain }),
+        None => arrivals.push(Arrival::Unknown),
+    }
+    arrivals
+}
+
+/// Commit che verranno applicati, e se lo farà git da sé. Niente se non si sa.
+async fn steps_in(
+    git: &Git,
+    repository: &RepositoryLayout,
+    list: &str,
+) -> Option<(Vec<CommitId>, bool)> {
+    let (names, are_plain) = commits_to_apply(list)?;
+    Some((resolve(git, repository, &names).await.ok()?, are_plain))
+}
+
+fn without_first(list: &str) -> String {
+    let is_step = |line: &&str| !line.trim().is_empty() && !line.starts_with('#');
+    let steps: Vec<_> = list.lines().filter(is_step).skip(1).collect();
+    steps.join("\n")
+}
+
+/// Commit che i passi applicheranno. Accanto, falso se per qualche passo git si serve di altri comandi. Niente
+/// se fra i passi ce n'è uno che porta altrove, o che non si conosce.
+fn commits_to_apply(list: &str) -> Option<(Vec<&str>, bool)> {
+    let mut commits = Vec::new();
+    let mut are_plain = true;
+    for line in list.lines() {
+        let mut words = line.split_whitespace();
+        let Some(step) = words.next().filter(|step| !step.starts_with('#')) else {
+            continue;
+        };
+        are_plain &= matches!(
+            step,
+            "pick" | "p" | "revert" | "drop" | "d" | "noop" | "break" | "b" | "update-ref" | "u"
+        );
+        match step {
+            "pick" | "p" | "revert" | "reword" | "r" | "edit" | "e" | "squash" | "s" | "fixup"
+            | "f" => {
+                let commit = words.find(|word| !word.starts_with('-'));
+                commits.push(commit.filter(|commit| is_commit(commit))?);
+            }
+            "exec" | "x" | "break" | "b" | "drop" | "d" | "noop" | "update-ref" | "u" => {}
+            _ => return None,
+        }
+    }
+    Some((commits, are_plain))
+}
+
+/// Identificatori completi. Fallisce se uno non è un commit.
+async fn resolve(
+    git: &Git,
+    repository: &RepositoryLayout,
+    names: &[&str],
+) -> Result<Vec<CommitId>, GitError> {
+    const COMMAND: &str = "rev-list";
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let reading = git.reading(repository, COMMAND, ["--no-walk=unsorted", "--stdin"]);
+    let input = names.join("\n").into_bytes();
+    let output = reading.about(input).output().await?;
+    let output = String::from_utf8_lossy(&output);
+    let commits = output.lines().map(CommitId::parse);
+    commits
+        .collect::<Option<_>>()
+        .ok_or_else(|| GitError::InvalidOutput {
+            command: COMMAND,
+            reason: format!("unexpected answer {output:?}"),
+        })
+}
+
 /// Commit nominati in un elenco, in qualunque passo.
 pub fn commits_in(steps: &str) -> impl Iterator<Item = &str> {
     let words = steps
         .lines()
         .flat_map(|step| step.split_whitespace().skip(1).take(2));
-    words.filter(|word| {
-        (4..=64).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_hexdigit())
-    })
+    words.filter(|word| is_commit(word))
+}
+
+fn is_commit(word: &str) -> bool {
+    (4..=64).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{commits_in, read_list};
+    use super::{commits_in, commits_to_apply, read_list, without_first};
 
     #[test]
     fn commits_are_found_in_every_step() {
@@ -67,6 +173,28 @@ mod tests {
         let commits: Vec<_> = commits_in(steps).collect();
         // Una parola che somiglia a un commit costa solo una ricerca in più.
         assert_eq!(commits, ["1a2b3c4", "5d6e7f8", "cafe", "9999999"]);
+    }
+
+    #[test]
+    fn a_step_that_leads_elsewhere_is_never_ignored() {
+        let list = "pick 1a2b3c4 Title\nfixup -C 5d6e7f8 # x\nexec npm test\n\n# comment\nupdate-ref refs/heads/x\n";
+        let expected = vec!["1a2b3c4", "5d6e7f8"];
+        assert_eq!(commits_to_apply(list), Some((expected, false)));
+        for step in [
+            "reset evil",
+            "merge -C 1a2b3c4 topic",
+            "label onto",
+            "pick main",
+            "future",
+        ] {
+            assert_eq!(commits_to_apply(step), None, "{step}");
+        }
+        let series = "# comment\npick 1a2b3c4 One\npick 5d6e7f8 Two\n";
+        assert_eq!(without_first(series), "pick 5d6e7f8 Two");
+        assert_eq!(
+            commits_to_apply(series),
+            Some((vec!["1a2b3c4", "5d6e7f8"], true))
+        );
     }
 
     #[tokio::test]

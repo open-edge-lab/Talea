@@ -1,5 +1,7 @@
 //! Programmi del repository: partono solo quelli che l'utente ha visto, anche se ne compaiono altri dopo.
 
+mod arriving;
+mod arriving_settings;
 mod hooks;
 mod settings;
 
@@ -120,7 +122,8 @@ async fn a_change_that_waits_is_checked_when_its_turn_comes() {
     let trap = Trap::new(&test);
     test.git(&["switch", "--quiet", "topic"]);
     test.write("shared.config", "");
-    test.write(".gitattributes", "* filter=evil\n");
+    test.write(".gitattributes", "* filter=evil\nslow.txt filter=slow\n");
+    test.write("slow.txt", "slow\n");
     let shared = test.work_tree().join("shared.config");
     let filter = trap.command("cat");
     test.commit("Attributes");
@@ -135,7 +138,13 @@ async fn a_change_that_waits_is_checked_when_its_turn_comes() {
     test.git(&["switch", "--quiet", "main"]);
     test.git(&["config", "include.path", "../shared.config"]);
     let bench = Bench::new(test).await;
-    bench.user_hook("post-checkout", "touch ../running; sleep 0.3; exit 0");
+    // Un filtro dell'utente, che lavora mentre arrivano i file.
+    let slow = "sh -c 'touch ../running; sleep 0.3; cat'";
+    let user = bench.test.global_config();
+    let user = ["config", "--file", user.to_str().unwrap()];
+    bench
+        .test
+        .git(&[&user[..], &["filter.slow.smudge", slow]].concat());
     bench.trust().await;
     bench.test.write("new.txt", "new\n");
     let staging = async {

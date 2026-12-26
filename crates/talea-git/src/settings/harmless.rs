@@ -3,111 +3,11 @@
 //! L'elenco va letto al contrario: ciò che manca viene mostrato, anche se non si sa a che cosa serve. Le
 //! versioni nuove di git ne aggiungono sempre, e un elenco di quelle pericolose sarebbe sempre indietro.
 
-use super::split;
+use std::path::Path;
 
-/// Sezioni che git non usa per avviare qualcosa o per lavorare altrove, o che riguardano solo comandi che
-/// lancia l'utente.
-const SECTIONS: &[&str] = &[
-    "advice",
-    "am",
-    "apply",
-    "author",
-    "blame",
-    "browser",
-    "color",
-    "column",
-    "committer",
-    "difftool",
-    "feature",
-    "format",
-    "gitflow",
-    "grep",
-    "gui",
-    "guitool",
-    "help",
-    "i18n",
-    "index",
-    "init",
-    "log",
-    "maintenance",
-    "mergetool",
-    "notes",
-    "pack",
-    "pager",
-    "pretty",
-    "pull",
-    "push",
-    "repack",
-    "rerere",
-    "revert",
-    "safe",
-    "sendemail",
-    "showbranch",
-    "splitindex",
-    "stash",
-    "status",
-    "user",
-    "versionsort",
-    "worktree",
-];
-
-const CORE: &[&str] = &[
-    "abbrev",
-    // Gli stessi file si trovano già in ogni repository: `.gitattributes`, `.gitignore`.
-    "attributesfile",
-    "autocrlf",
-    "bare",
-    "bigfilethreshold",
-    "checkstat",
-    "commentchar",
-    "commitgraph",
-    "compression",
-    "deltabasecachelimit",
-    "editor",
-    "eol",
-    "excludesfile",
-    "filemode",
-    "fscache",
-    "fsync",
-    "fsyncmethod",
-    "hidedotfiles",
-    "ignorecase",
-    "logallrefupdates",
-    "longpaths",
-    "loosecompression",
-    "multipackindex",
-    "packedgitlimit",
-    "packedgitwindowsize",
-    "pager",
-    "precomposeunicode",
-    "preloadindex",
-    "quotepath",
-    "repositoryformatversion",
-    "safecrlf",
-    "sharedrepository",
-    "sparsecheckout",
-    "sparsecheckoutcone",
-    "splitindex",
-    "symlinks",
-    "trustctime",
-    "untrackedcache",
-    "warnambiguousrefs",
-    "whitespace",
-];
-
-const REMOTE: &[&str] = &[
-    "fetch",
-    "followremotehead",
-    "mirror",
-    "partialclonefilter",
-    "promisor",
-    "prune",
-    "prunetags",
-    "push",
-    "skipdefaultupdate",
-    "skipfetchall",
-    "tagopt",
-];
+use super::harmless_names::{CORE, REMOTE, SECTIONS};
+use super::{delegates_merges, split};
+use crate::work_trees::is_on_another_computer;
 
 /// Vero se l'impostazione non avvia nulla, non porta git a lavorare altrove e non cambia ciò che Talea
 /// mostra. `key` è scritta come la elenca git: sezione e nome in minuscolo.
@@ -115,7 +15,7 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
     let (section, subsection, name) = split(key);
     let has_subsection = subsection.is_some();
     // Il valore può comunque portare a un altro computer, e su Windows basta cercarlo per farsi riconoscere.
-    let is_elsewhere = value.starts_with("//") || value.starts_with(r"\\");
+    let is_elsewhere = is_on_another_computer(Path::new(value), Path::new("."));
     let is_known = match (section, has_subsection) {
         ("core", false) => {
             CORE.contains(&name) || (name == "fsmonitor" && ["true", "false"].contains(&value))
@@ -146,7 +46,6 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
             "noop",
             "noop-v1",
             "objectformat",
-            "partialclone",
             "preciousobjects",
             "relativeworktrees",
             "worktreeconfig",
@@ -177,6 +76,7 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
         ("lfs", _) => is_harmless_for_lfs(subsection, name),
         ("merge", false) => true,
         ("merge", true) => ["name", "recursive"].contains(&name),
+        ("pull", _) => !delegates_merges(key, value),
         ("rebase", false) => name != "instructionformat",
         ("receive", false) => name != "procreceiverefs",
         ("tag", false) => ["forcesignannotated", "gpgsign", "sort"].contains(&name),
@@ -243,6 +143,8 @@ mod tests {
             ("gitflow.branch.master", "main"),
             ("alias.st", "status"),
             ("merge.conflictstyle", "zdiff3"),
+            ("pull.rebase", "true"),
+            ("pull.twohead", "ort"),
         ] {
             assert!(is_harmless(key, value), "{key} = {value}");
         }
@@ -254,7 +156,7 @@ mod tests {
             ("core.worktree", "../elsewhere"),
             ("core.hookspath", ".husky"),
             ("core.fsmonitor", "evil"),
-            ("core.excludesfile", "//server/share/x"),
+            ("pull.twohead", "resolve"),
             ("core.protectntfs", "false"),
             ("include.path", "../shared.config"),
             ("includeif.onbranch:topic.path", "more.config"),
@@ -266,6 +168,9 @@ mod tests {
             ("remote.origin.proxy", "http://evil"),
             ("branch.main.mergeoptions", "--file=/home/me/.ssh/id"),
             ("rebase.instructionformat", "%s%nexec evil"),
+            ("remote.origin.promisor", "true"),
+            ("remote.origin.partialclonefilter", "blob:none"),
+            ("extensions.partialclone", "origin"),
             ("protocol.ext.allow", "always"),
             ("url.ext::evil.insteadof", "https://"),
             ("alias.merge-anything", "!evil"),
@@ -273,11 +178,27 @@ mod tests {
             ("lfs.customtransfer.evil.path", "evil"),
             ("filter.evil.clean", "evil"),
             ("extensions.refstorage", "files:///elsewhere"),
-            ("user.signingkey", "//server/share/key"),
             ("from.the", "future"),
             ("malformed", ""),
         ] {
             assert!(!is_harmless(key, value), "{key} = {value}");
+        }
+    }
+
+    /// Su Windows basta cercare un file su un altro computer per farsi riconoscere da chi lo governa.
+    #[cfg(windows)]
+    #[test]
+    fn a_path_on_another_computer_is_shown() {
+        for value in [
+            "//server/share/x",
+            r"\\server\share\x",
+            r"\/server/share/x",
+            r"/\server/share/x",
+            r"\??\UNC\server\share\x",
+        ] {
+            for key in ["core.excludesfile", "user.signingkey"] {
+                assert!(!is_harmless(key, value), "{key} = {value}");
+            }
         }
     }
 }

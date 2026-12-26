@@ -6,8 +6,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
 use talea_git::{
-    Arrival, GitError, Rewrite, Step, find_overwritten, read_head, read_paused, read_status,
-    restore_from_stage, resume,
+    Arrival, GitError, Rewrite, Step, find_overwritten, read_autostashes, read_head, read_paused,
+    read_status, restore_from_stage, resume,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -47,32 +47,37 @@ pub async fn abandon_paused(
     if let Some(files) = lost_by_rebase(turn, &suspended).await? {
         return Ok(Abandonment::Blocked { files });
     }
+    // Prima di spostare qualcosa: se non si può tornare indietro, non deve cambiare nulla.
+    beware_of_going_back(turn, &suspended).await?;
     let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
     let own = match &own {
         Some(files) => Some(take_out(turn, files).await?),
         None => None,
     };
-    let status = read_status(git.reader(), layout).await?;
-    // Tornando indietro un rebase riscrive tutto: le altre modifiche aspettano da parte.
     let aside = if is_rebase {
-        let staged = status.staged.iter().map(|file| &file.path);
-        let of_rebase: BTreeSet<_> = staged
-            .chain(status.conflicted.iter().map(|file| &file.path))
-            .map(String::as_str)
-            .collect();
-        let others = &ChangedFiles::of(&status).tracked - &of_rebase;
-        Parked::put_aside(turn, &status, choose(others)?, None).await?
+        put_others_aside(turn).await
     } else {
-        None
+        Ok(None)
+    };
+    let aside = match aside {
+        Ok(aside) => aside,
+        Err(error) => {
+            if let Some(own) = &own {
+                own.restore(git, layout).await?;
+            }
+            return Err(error);
+        }
     };
     let outcome = abort(turn, &suspended).await;
     if read_paused(git.reader(), layout).await?.is_some() {
-        if let Some(aside) = aside {
-            aside.give_back(turn).await?;
-        }
+        let given_back = match aside {
+            Some(aside) => aside.give_back(turn).await,
+            None => Ok(()),
+        };
         if let Some(own) = &own {
             own.restore(git, layout).await?;
         }
+        given_back?;
         return match outcome? {
             Rewrite::Blocked { files } => Ok(Abandonment::Blocked { files }),
             other => Err(OperationError::new(
@@ -105,12 +110,44 @@ pub async fn abandon_paused(
     })
 }
 
+/// Tornando indietro un rebase riscrive tutto: le modifiche che non ha portato lui aspettano da parte.
+async fn put_others_aside(turn: &ChangeTurn) -> Result<Option<Parked>, OperationError> {
+    let status = read_status(turn.git().reader(), turn.layout()).await?;
+    let staged = status.staged.iter().map(|file| &file.path);
+    let of_rebase: BTreeSet<_> = staged
+        .chain(status.conflicted.iter().map(|file| &file.path))
+        .map(String::as_str)
+        .collect();
+    let others = &ChangedFiles::of(&status).tracked - &of_rebase;
+    Parked::put_aside(turn, &status, choose(others)?, None).await
+}
+
 /// Vero se delle modifiche non sono tornate al loro posto: in quel caso sono nello stash.
 fn is_left<T>(outcome: &Result<T, OperationError>) -> bool {
     if let Err(error) = outcome {
         tracing::warn!(%error, "the local changes stay in a stash");
     }
     outcome.is_err()
+}
+
+/// Tornano i file di prima dell'operazione. Può averla cominciata chi ha preparato il repository, e allora non
+/// li ha ancora visti nessuno.
+async fn beware_of_going_back(
+    turn: &ChangeTurn,
+    suspended: &Suspended,
+) -> Result<(), OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let start = suspended.start.as_ref().and_then(Head::commit);
+    let start = start.map_or(Arrival::Unknown, |start| Arrival::Whole {
+        commit: start.to_string(),
+    });
+    let changed = ChangedFiles::of(&suspended.status).all();
+    let changed = Arrival::Files {
+        names: changed.into_iter().map(str::to_owned).collect(),
+    };
+    let mut arrivals = read_autostashes(git.reader(), layout).await;
+    arrivals.extend([start, changed]);
+    turn.beware_of(&arrivals).await
 }
 
 async fn abort(turn: &ChangeTurn, suspended: &Suspended) -> Result<Rewrite, GitError> {

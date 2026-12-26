@@ -10,6 +10,23 @@ pub fn filter_name(key: &str) -> Option<&str> {
     }
 }
 
+/// Nome di un hook definito nella configurazione, con `hook.<nome>.command`.
+pub fn hook_name(key: &str) -> Option<&str> {
+    match split(key) {
+        ("hook", Some(name), "command") => Some(name),
+        _ => None,
+    }
+}
+
+/// Vero se per unire due branch git si serve di altri comandi, invece di fare tutto da sé.
+pub fn delegates_merges(key: &str, value: &str) -> bool {
+    match split(key) {
+        ("pull", None, "twohead") => !["ort", "recursive"].contains(&value),
+        ("branch", Some(_), "mergeoptions") => true,
+        _ => false,
+    }
+}
+
 /// Vero se git può avviare ciò che l'impostazione indica mentre lavora su un repository. Editor, pager
 /// e strumenti che partono solo se l'utente li chiama non contano.
 pub fn names_a_program(key: &str, value: &str) -> bool {
@@ -58,7 +75,7 @@ fn is_yes_or_no(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{filter_name, names_a_program};
+    use super::{delegates_merges, filter_name, hook_name, names_a_program};
 
     #[test]
     fn filters_can_have_any_name() {
@@ -66,6 +83,17 @@ mod tests {
         let tricky = "filter.with.dots=and equals.smudge";
         assert_eq!(filter_name(tricky), Some("with.dots=and equals"));
         assert_eq!(filter_name("lfs.extension.evil.clean"), None);
+        assert_eq!(hook_name("hook.Lint.all.command"), Some("Lint.all"));
+        assert_eq!(hook_name("hook.lint.event"), None);
+    }
+
+    #[test]
+    fn merges_are_delegated_only_on_request() {
+        assert!(delegates_merges("pull.twohead", "resolve"));
+        assert!(delegates_merges("branch.main.mergeoptions", "-s resolve"));
+        for (key, value) in [("pull.twohead", "ort"), ("pull.rebase", "true")] {
+            assert!(!delegates_merges(key, value), "{key} = {value}");
+        }
     }
 
     #[test]

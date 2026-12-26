@@ -69,3 +69,5 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-26] lessons/ingest | Seguendo una cartella rinominata git copre un file ignorato
 ## [2026-12-26] lessons/ingest | Continuando una serie di cherry-pick git salta il commit che si era fermato
 ## [2026-12-26] features/update | Modifiche locali, branch e storia: fiducia e modifiche rimaste indietro
+## [2026-12-26] decisions/update | 0014 — Le modifiche si comportano come dal terminale, dopo la fiducia: il controllo si ripete prima di ogni comando
+## [2026-12-26] lessons/ingest | I programmi di un repository possono cambiare mentre git lavora

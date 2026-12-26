@@ -31,6 +31,7 @@ pub async fn add_work_tree(
             (vec!["--track", "-b", name.as_str()], upstream.to_owned())
         }
     };
+    git.beware_of_new_folder();
     let arguments = ["add"].into_iter().chain(options).map(OsString::from);
     let arguments = arguments.chain([folder.into(), start.clone().into()]);
     let answer = git.change(repository, COMMAND, arguments).answer().await?;

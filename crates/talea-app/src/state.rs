@@ -6,7 +6,7 @@ use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLay
 use talea_git::{Git, GitInstallation, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
-use crate::changes::{ChangeTurn, TrashCan, TurnTrust};
+use crate::changes::{ChangeTurn, TrashCan};
 use crate::editor::{EditorEnvironment, Launch};
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
@@ -123,16 +123,14 @@ impl AppState {
                 "the repository runs programs that the user has not approved",
             ));
         }
-        let git = self.git().await?.for_changes();
-        let trust = TurnTrust {
-            approvals,
-            programs,
-        };
+        let consent = Arc::new(approvals.clone());
+        let git = self.git().await?;
+        let git = git.for_changes(repository.layout(), &programs, consent);
         Ok(ChangeTurn::new(
             repository,
             git,
             self.trash.clone(),
-            trust,
+            approvals,
             turn,
         ))
     }

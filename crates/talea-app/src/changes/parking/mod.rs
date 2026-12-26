@@ -4,6 +4,7 @@
 //! ogni altro caso restano lì, intere, e all'utente lo si dice.
 
 mod note;
+mod record;
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
@@ -11,18 +12,15 @@ use std::sync::{Mutex, PoisonError};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{
-    ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, RepositoryPath,
-    WorkTreeStatus,
+    ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
 };
-use talea_git::{
-    Rewrite, StashContent, clear_files, create_stash, drop_stash, is_work_file, list_stashes,
-    read_status,
-};
+use talea_git::{Reach, Rewrite, clear_files, drop_stash, list_stashes, read_status};
 
 use self::note::Note;
 pub use self::note::{Reason, forget_left_behind, read_left_behind};
+pub use self::record::stash_files;
 use super::ChangeTurn;
-use super::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
+use super::local_work::{ChangedFiles, LocalWork, choose};
 use super::stash::{Applied, apply_on_top};
 use super::work_return::WorkReturn;
 use crate::undo::Inverse;
@@ -81,6 +79,9 @@ impl Parked {
         files: Option<ChosenFiles>,
         reason: Option<Reason>,
     ) -> Result<Option<Self>, OperationError> {
+        let names = files.iter().flat_map(ChosenFiles::names);
+        // Finché sono da parte vale la versione dell'ultimo commit, e l'operazione deve ancora cominciare.
+        turn.git().beware_of_files(names, Reach::ManyCommands)?;
         let Some((files, work, stash)) = stash_files(turn, status, files, Some(MESSAGE)).await?
         else {
             return Ok(None);
@@ -246,49 +247,6 @@ impl Parked {
         applied.take_away(turn).await?;
         Ok(None)
     }
-}
-
-/// Registra in uno stash le modifiche di alcuni file, e ne tiene una copia esatta. La cartella non cambia.
-/// Niente se non c'è nulla che si possa mettere da parte.
-pub async fn stash_files(
-    turn: &ChangeTurn,
-    status: &WorkTreeStatus,
-    files: Option<ChosenFiles>,
-    message: Option<&str>,
-) -> Result<Option<(ChosenFiles, LocalWork, CommitId)>, OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
-    let Some(files) = files else {
-        return Ok(None);
-    };
-    let changed = ChangedFiles::of(status);
-    let chosen: BTreeSet<_> = files.names().collect();
-    let is_chosen = |name: &&str| chosen.contains(name);
-    let tracked = parse_all(changed.tracked.into_iter().filter(is_chosen))?;
-    let new = parse_all(changed.new.into_iter().filter(is_chosen))?;
-    // Un file raggiunto attraverso un collegamento sta altrove: non appartiene a questo repository.
-    let is_own = |path: &RepositoryPath| is_work_file(layout, path);
-    let new: Vec<_> = new.into_iter().filter(is_own).collect();
-    let Ok(files) = ChosenFiles::try_from([tracked.clone(), new.clone()].concat()) else {
-        return Ok(None);
-    };
-    if status.head.commit().is_none() {
-        let detail = "without commits the local changes cannot be put aside";
-        return Err(OperationError::new(ErrorCode::NoCommits, detail));
-    }
-    let work = LocalWork::keep(turn, files.clone(), Scope::FilesAndStage(status)).await?;
-    // Di solito in stage non c'è nulla, o solo il nome di un file nuovo, che uno stash non può ricordare.
-    let staged = match (work.stage(), ChosenFiles::try_from(tracked.clone())) {
-        (Some(stage), Ok(tracked)) if !status.staged.is_empty() => Some(stage.only(&tracked)),
-        _ => None,
-    };
-    let content = StashContent {
-        head: status.head.clone(),
-        staged,
-        tracked,
-        new,
-    };
-    let stash = create_stash(git, layout, &content, message).await?;
-    Ok(Some((files, work, stash)))
 }
 
 fn stashed(reason: &str) -> OperationError {

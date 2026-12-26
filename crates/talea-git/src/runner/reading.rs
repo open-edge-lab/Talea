@@ -67,6 +67,9 @@ impl Reading<'_> {
     pub(crate) async fn stream(mut self, receive: impl FnMut(&[u8])) -> Result<(), GitError> {
         if self.opens_work_files {
             if self.git.runs_filters() {
+                self.git.look_again(self.repository).await;
+            }
+            if self.git.runs_filters() {
                 self.invocation.programs = Programs::Filters;
             } else {
                 // Anche questa è una lettura, che quindi contiene un'altra lettura.

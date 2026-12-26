@@ -2,7 +2,6 @@
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime};
 
 use talea_core::RepositoryLayout;
@@ -13,11 +12,12 @@ use super::change_settings::{OPTIONS, VARIABLES};
 use super::invocation::{ConfigOverride, Variable, location_variables, override_variables};
 use super::locks::{index_lock, possible_locks, remove_lock_left_behind, wait_until_free};
 use super::protections::{Protections, REPOSITORY_VARIABLES};
-use super::{Git, Permissions};
+use super::{ChangingGit, Git};
 use crate::error::GitError;
 use crate::filters::disable_filters;
 use crate::nested::ignore_nested;
 use crate::process::{Bond, Console, ProcessLimits, ProcessRequest, run_change};
+use crate::work_file::is_link;
 
 /// Un hook può impiegare molto, e chi aspetta può fermarlo: il limite serve solo per quelli dimenticati.
 const LIMITS: ProcessLimits = ProcessLimits {
@@ -25,48 +25,7 @@ const LIMITS: ProcessLimits = ProcessLimits {
     stdout_bytes: u64::MAX,
 };
 
-/// Git con cui si può modificare un repository: hook, filtri e firme lavorano come dal terminale.
-#[derive(Debug, Clone)]
-pub struct ChangingGit(Git);
-
-impl Git {
-    /// Copia con cui modificare i repository: i programmi che indicano possono partire.
-    ///
-    /// Solo per i repository che non ne hanno, o di cui l'utente ha detto di fidarsi.
-    pub fn for_changes(&self) -> ChangingGit {
-        let permissions = Permissions {
-            filters: true.into(),
-            hooks: true.into(),
-            ..Permissions::default()
-        };
-        ChangingGit(self.with(permissions))
-    }
-}
-
 impl ChangingGit {
-    /// Per le letture che accompagnano una modifica: restano protette come tutte le altre.
-    pub fn reader(&self) -> &Git {
-        &self.0
-    }
-
-    /// Da qui in poi non parte più nessun hook, neanche dalle copie.
-    pub fn silence_hooks(&self) {
-        self.0.permissions.hooks.store(false, Ordering::Relaxed);
-    }
-
-    /// Da qui in poi non parte più nessun filtro, neanche dalle copie. I file si leggono e si scrivono come
-    /// sono registrati.
-    pub fn silence_filters(&self) {
-        self.0.permissions.filters.store(false, Ordering::Relaxed);
-    }
-
-    /// Da qui in poi le unioni portano i file nuovi nelle cartelle che l'altro branch ha rinominato, come
-    /// chiede la configurazione dell'utente. Solo dopo aver controllato che lì non ne coprano altri.
-    pub fn follow_folders(&self) {
-        let permissions = &self.0.permissions;
-        permissions.followed_folders.store(true, Ordering::Relaxed);
-    }
-
     pub(crate) fn change<'a, I>(
         &'a self,
         repository: &'a RepositoryLayout,
@@ -199,14 +158,24 @@ impl Change<'_> {
         } = self;
         let lock = index_lock(repository);
         wait_until_free(&lock).await?;
+        git.look_again(repository).await;
         let started = Instant::now();
         let started_at = SystemTime::now();
         let runs_hooks = self.runs_hooks && git.runs_hooks();
         let no_hooks = (!runs_hooks).then(|| Protections::no_hooks(&git.installation));
         let mut overrides = Vec::new();
-        if !git.runs_filters() {
-            overrides.extend(disable_filters(git, repository).await?);
+        if !runs_hooks {
+            overrides.extend(git.without_configured_hooks());
         }
+        let runs_filters = git.runs_filters();
+        if !runs_filters {
+            overrides.extend(disable_filters(git, repository).await?);
+            overrides.push(ConfigOverride {
+                key: "core.fsmonitor".to_owned(),
+                value: "false",
+            });
+        }
+        let no_network = (!runs_filters).then(|| git.protections.no_network());
         if !self.looks_into_nested {
             overrides.extend(ignore_nested(git, repository).await?);
         }
@@ -232,6 +201,7 @@ impl Change<'_> {
                 .chain([("PATH".into(), git.installation.path().to_owned())])
                 .chain(location_if_needed(repository))
                 .chain(git.installation.variables())
+                .chain(no_network.into_iter().flatten())
                 .chain(self.variables)
                 .chain(override_variables(&overrides))
                 .collect(),
@@ -268,10 +238,27 @@ impl Change<'_> {
 fn location_if_needed(repository: &RepositoryLayout) -> Vec<Variable> {
     let is_found = repository
         .work_tree()
-        .is_some_and(|work_tree| work_tree.join(".git").symlink_metadata().is_ok());
+        .is_some_and(|work_tree| is_found_as_it_is(&work_tree.join(".git")));
     if is_found {
         Vec::new()
     } else {
         location_variables(repository)
     }
+}
+
+/// Falso se `.git` manca, o se porta ai dati di git attraverso un collegamento. Su Windows un percorso come
+/// `../altro` partirebbe allora dal collegamento, invece che da dove si trovano davvero: git includerebbe
+/// delle impostazioni diverse da quelle che l'utente ha visto.
+fn is_found_as_it_is(place: &Path) -> bool {
+    let Ok(found) = place.symlink_metadata() else {
+        return false;
+    };
+    if !cfg!(windows) || found.is_dir() {
+        return true;
+    }
+    // In una cartella collegata è un file, che dice dove sono.
+    let content = std::fs::read_to_string(place).unwrap_or_default();
+    let target = content.trim_end().strip_prefix("gitdir: ");
+    let folder = place.parent().unwrap_or(place);
+    target.is_some_and(|target| !folder.join(target).ancestors().any(is_link))
 }

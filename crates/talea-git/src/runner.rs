@@ -3,10 +3,12 @@
 mod answer;
 mod change_settings;
 mod changing;
+mod changing_git;
 mod invocation;
 mod locks;
 mod protections;
 mod reading;
+mod watch;
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -17,11 +19,13 @@ use std::time::Instant;
 use talea_core::RepositoryLayout;
 
 pub(crate) use self::answer::Answer;
-pub use self::changing::ChangingGit;
+pub use self::changing_git::{ChangingGit, Reach};
 pub(crate) use self::invocation::ConfigOverride;
 use self::invocation::{Invocation, Programs};
 use self::protections::{Protections, REPOSITORY_VARIABLES};
 pub use self::reading::Reading;
+pub use self::watch::Consent;
+use self::watch::Watch;
 use crate::error::GitError;
 use crate::locate::GitInstallation;
 use crate::process::{self, Bond, Console, ProcessError, ProcessRequest};
@@ -33,6 +37,8 @@ pub struct Git {
     installation: Arc<GitInstallation>,
     protections: Protections,
     permissions: Arc<Permissions>,
+    /// Solo durante una modifica.
+    watch: Option<Arc<Watch>>,
 }
 
 /// Che cosa possono fare i comandi. Se cambia, le copie se ne accorgono.
@@ -55,6 +61,7 @@ impl Git {
             installation: Arc::new(installation),
             protections: Protections::new(),
             permissions: Arc::default(),
+            watch: None,
         }
     }
 
@@ -80,6 +87,7 @@ impl Git {
     fn with(&self, permissions: Permissions) -> Self {
         Self {
             permissions: Arc::new(permissions),
+            watch: None,
             ..self.clone()
         }
     }

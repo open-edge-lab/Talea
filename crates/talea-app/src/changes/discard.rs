@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    clear_files, find_obstructed, is_work_file, read_status, restore_from_stage, unstage_files,
+    Reach, clear_files, find_obstructed, is_work_file, read_status, restore_from_stage,
+    unstage_files,
 };
 
 use self::plan::DiscardPlan;
@@ -74,6 +75,9 @@ impl<'a> Discard<'a> {
         if plan.files().is_empty() {
             return Ok(None);
         }
+        // Fino alla fine dell'operazione varrebbe la versione dell'ultimo commit.
+        turn.git()
+            .beware_of_files(plan.files(), Reach::ManyCommands)?;
         let discard = Self::prepare(turn, &plan, Scope::FilesAndStage(status)).await?;
         Ok(Some(discard))
     }

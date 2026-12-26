@@ -217,6 +217,8 @@ export const en: Messages = {
       'This repository runs programs of its own, and you have not trusted it yet.',
     programs_changed:
       'Meanwhile the repository changed its programs. Read them again above before deciding.',
+    settings_would_change:
+      'This repository keeps some git settings among its files, and the operation would change them half way, before you can see them. If the changes are yours, commit them and try again; otherwise run it from the terminal.',
     change_interrupted: 'The operation was interrupted.',
     file_not_writable:
       'A file could not be changed. It may be open in another program, or you may not have permission to write it.',

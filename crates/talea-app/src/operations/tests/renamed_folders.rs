@@ -2,9 +2,10 @@
 //! essercene uno che ignora.
 
 use serde_json::{Value, json};
+use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::Bench;
+use super::bench::{Bench, done};
 
 const SECRET: &str = "password=mine\n";
 
@@ -108,6 +109,37 @@ async fn new_files_follow_a_renamed_folder() {
             "{operation}"
         );
     }
+}
+
+/// Vale anche per i file che i commit successivi portano al loro posto: come all'inizio, non coprono nulla.
+#[tokio::test]
+async fn a_file_that_appears_during_a_rebase_is_not_covered() {
+    let test = with_renamed_folder(Some("true"));
+    let example = test.git(&["rev-parse", "topic"]);
+    test.git(&["switch", "--quiet", "topic"]);
+    test.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+    test.write("README.md", "topic\n");
+    test.commit("Conflict");
+    test.git(&["cherry-pick", &example]);
+    test.git(&["switch", "--quiet", "main"]);
+    test.write("README.md", "main\n");
+    test.commit("Other side");
+    test.git(&["switch", "--quiet", "topic"]);
+    let bench = Bench::new(test).await;
+    let onto = json!({ "kind": "local", "name": "main" });
+    let input = json!({ "onto": onto, "localChanges": "keep" });
+    bench.call("rebase.start", input).await;
+    let side = json!({ "path": "README.md", "side": "theirs" });
+    bench.call("conflict.choose", side).await;
+    // La cartella `old` non c'è più, ma il prossimo commit ci scriverà.
+    bench.test.write("old/secret.env", SECRET);
+    let refused = bench.try_call("paused.continue", json!({})).await;
+    assert_eq!(refused, Err(ErrorCode::FilesInTheWay));
+    assert_eq!(bench.text("old/secret.env").unwrap(), SECRET);
+    std::fs::remove_file(bench.test.work_tree().join("old/secret.env")).unwrap();
+    let continued = bench.call("paused.continue", json!({})).await;
+    assert_eq!(continued, done(false));
+    assert_eq!(bench.subjects().split(", ").next(), Some("Example"));
 }
 
 /// Il file ignorato compare mentre il rebase è in pausa su un commit precedente.

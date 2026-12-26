@@ -180,12 +180,13 @@ async fn go_back(turn: &ChangeTurn, from: &Head, to: &Head) -> Result<Rewrite, O
         },
         _ => destination(to, name.as_ref())?,
     };
+    if let Some(commit) = to.commit() {
+        let commit = commit.to_string();
+        turn.beware_of(&[Arrival::Whole { commit }]).await?;
+    }
     let is_blocked = |detail: &str| OperationError::new(ErrorCode::UndoBlocked, detail);
     match switch(turn.git(), turn.layout(), destination).await? {
-        done @ (Rewrite::Done | Rewrite::Unsure { .. }) => {
-            turn.is_still_trusted().await;
-            Ok(done)
-        }
+        done @ (Rewrite::Done | Rewrite::Unsure { .. }) => Ok(done),
         Rewrite::Blocked { files } => Err(is_blocked(&format!(
             "local changes are in the way: {}",
             files.join(", ")

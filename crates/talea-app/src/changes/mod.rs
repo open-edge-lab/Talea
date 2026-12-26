@@ -43,6 +43,6 @@ pub use self::resetting::{reset_to, reset_to_and_discard};
 pub use self::stash::{apply_kept_stash, drop_kept_stash, pop_kept_stash, stash_everything};
 pub use self::tags::{create_new_tag, delete_known_tag};
 pub use self::trash::TrashCan;
-pub use self::turn::{ChangeTurn, TurnTrust};
+pub use self::turn::ChangeTurn;
 pub use self::work_return::WorkReturn;
 pub use self::work_trees::{add_linked_folder, remove_folder, remove_linked_folder};

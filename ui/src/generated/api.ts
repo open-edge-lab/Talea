@@ -463,6 +463,7 @@ export type ErrorCode =
   | 'lines_not_selectable'
   | 'programs_not_trusted'
   | 'programs_changed'
+  | 'settings_would_change'
   | 'change_interrupted'
   | 'identity_unknown'
   | 'signing_failed'
@@ -1586,6 +1587,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'lines_not_selectable') ||
     (value === 'programs_not_trusted') ||
     (value === 'programs_changed') ||
+    (value === 'settings_would_change') ||
     (value === 'change_interrupted') ||
     (value === 'identity_unknown') ||
     (value === 'signing_failed') ||

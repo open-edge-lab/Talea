@@ -31,6 +31,7 @@ pub enum ErrorCode {
     LinesNotSelectable,
     ProgramsNotTrusted,
     ProgramsChanged,
+    SettingsWouldChange,
     ChangeInterrupted,
     IdentityUnknown,
     SigningFailed,

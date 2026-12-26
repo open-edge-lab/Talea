@@ -19,6 +19,13 @@ pub struct Program {
     pub is_from_repository: bool,
 }
 
+impl Program {
+    /// Vero per gli hook: quelli nella loro cartella, e quelli definiti nella configurazione.
+    pub fn is_hook(&self) -> bool {
+        self.origin.starts_with("hooks") || self.origin.starts_with("hook.")
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ProgramKind {

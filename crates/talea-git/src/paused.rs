@@ -5,6 +5,7 @@ use std::path::Path;
 use talea_core::{CommitId, Head, PausedOperation, RepositoryLayout};
 use tokio::io::AsyncReadExt;
 
+use crate::arrivals::Arrival;
 use crate::error::GitError;
 use crate::replay::Pick;
 use crate::runner::Git;
@@ -79,6 +80,30 @@ pub async fn read_start(
         }
         PausedOperation::ApplyPatches { .. } => None,
     }
+}
+
+/// Modifiche che git rimetterà nella cartella alla fine di un'operazione, o del prossimo commit. Talea non le
+/// usa, ma può averle lasciate il terminale, o chi ha preparato il repository.
+pub async fn read_autostashes(git: &Git, repository: &RepositoryLayout) -> Vec<Arrival> {
+    const OF_MERGE: &str = "MERGE_AUTOSTASH";
+    let folder = repository.git_dir();
+    let mut found = Vec::new();
+    for place in ["rebase-merge/autostash", "rebase-apply/autostash", OF_MERGE] {
+        let is_present = folder.join(place).symlink_metadata().is_ok();
+        found.extend(match read_commit(folder, place).await {
+            Some(stash) => Some(Arrival::Stash { stash }),
+            // Git accetta anche il nome di un riferimento.
+            None => is_present.then_some(Arrival::Unknown),
+        });
+    }
+    if is_folder(&repository.common_dir().join("reftable")).await {
+        let arguments = ["--verify", "--quiet", OF_MERGE];
+        let reading = git.reading(repository, "rev-parse", arguments);
+        if reading.output().await.is_ok() {
+            found.push(Arrival::Unknown);
+        }
+    }
+    found
 }
 
 async fn read_rebase(folder: &Path) -> Option<PausedOperation> {

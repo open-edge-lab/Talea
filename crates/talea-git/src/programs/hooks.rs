@@ -1,64 +1,58 @@
 //! Hook di un repository: dove si trovano, quali sono e con che contenuto.
 
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use talea_core::{Program, ProgramKind, RepositoryLayout, RepositoryPath};
 
-use crate::commit::COMPARE;
+use super::places::SourcePlace;
 use crate::error::GitError;
 use crate::hashing::{Purpose, hash_files};
-use crate::overwriting::Arrival;
 use crate::runner::Git;
 use crate::settings::Setting;
+use crate::work_file::is_link;
 
 const FOLDER: &str = "core.hookspath";
-
-/// Dove il repository tiene i suoi hook.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HooksPlace {
-    /// Fra i dati di git, o in una cartella dell'utente: cambiare commit non li tocca.
-    Fixed,
-    /// Fra i file di lavoro: ogni commit può averne di diversi.
-    WorkTree(RepositoryPath),
-    /// Non si riesce a saperlo.
-    Unknown,
-}
 
 pub async fn read_hooks(
     git: &Git,
     repository: &RepositoryLayout,
     settings: &[Setting],
-) -> Result<(Vec<Program>, HooksPlace), GitError> {
+) -> Result<(Vec<Program>, Vec<SourcePlace>), GitError> {
     let chosen = settings
         .iter()
         .rfind(|setting| setting.key == FOLDER && !setting.value.is_empty());
-    let (folder, inside) = match chosen {
-        None => (repository.common_dir().join("hooks"), None),
+    let folder = match chosen {
+        None => repository.common_dir().join("hooks"),
         Some(setting) => {
             if let Some(inside) = RepositoryPath::parse(setting.value.as_str()) {
                 // Un percorso che parte da qui porta fra i file del repository, chiunque l'abbia scelto.
-                (repository.root().join(inside.as_str()), Some(inside))
+                repository.root().join(inside.as_str())
             } else if setting.is_from_repository || is_relative(&setting.value) {
                 // Fuori dal repository può essere ovunque, anche su un altro computer: non si va a cercare,
                 // e resta visibile l'impostazione.
                 let shown = program("core.hookspath", setting.value.clone(), None);
                 let is_listed = setting.is_from_repository;
                 let shown = (!is_listed).then_some(shown).into_iter().collect();
-                return Ok((shown, HooksPlace::Unknown));
+                return Ok((shown, vec![SourcePlace::Unknown]));
             } else {
                 // Quelli di una cartella scelta dall'utente sono i suoi.
-                return Ok((Vec::new(), HooksPlace::Fixed));
+                return Ok((Vec::new(), Vec::new()));
             }
         }
     };
     let shown = folder.strip_prefix(repository.root()).unwrap_or(&folder);
     let shown = shown.to_string_lossy().replace('\\', "/");
-    let place = place_of(repository, &folder, inside);
+    // Anche la cartella fra i dati di git può essere un collegamento che porta fra i file di lavoro, e lo
+    // stesso vale per ogni hook che contiene.
+    let mut places: Vec<_> = SourcePlace::of(repository, &folder).into_iter().collect();
     let Some(names) = list(&folder).await else {
         // C'è, ma non dice che cosa contiene. Git gli hook li chiama per nome, senza elencarli.
-        return Ok((vec![program("hooks", shown, None)], place));
+        return Ok((vec![program("hooks", shown, None)], places));
     };
+    let files = names.iter().map(|name| folder.join(name));
+    let linked = files.filter(|file| is_link(file));
+    places.extend(linked.filter_map(|file| SourcePlace::of(repository, &file)));
     let present = names.iter().filter(|name| folder.join(name).is_file());
     let present: Vec<_> = present.collect();
     let paths = present.iter().map(|name| folder.join(name));
@@ -74,7 +68,7 @@ pub async fn read_hooks(
         let origin = format!("hooks/{name}");
         program(&origin, format!("{shown}/{name}"), version_of(name))
     });
-    Ok((hooks.collect(), place))
+    Ok((hooks.collect(), places))
 }
 
 fn program(origin: &str, command: String, version: Option<String>) -> Program {
@@ -135,71 +129,4 @@ async fn is_runnable(file: &Path) -> bool {
     #[cfg(not(unix))]
     let is_executable = true;
     kind.is_file() && is_executable
-}
-
-/// Anche la cartella fra i dati di git può essere un collegamento, che porta fra i file di lavoro. `inside` è
-/// dove dice di trovarsi, se è fra quelli.
-fn place_of(
-    repository: &RepositoryLayout,
-    folder: &Path,
-    inside: Option<RepositoryPath>,
-) -> HooksPlace {
-    let real = |path: &Path| std::fs::canonicalize(path);
-    let folder = match real(folder) {
-        Ok(folder) => folder,
-        Err(_) if folder.symlink_metadata().is_ok() => return HooksPlace::Unknown,
-        // Manca, ma un altro commit può averla.
-        Err(_) => return inside.map_or(HooksPlace::Fixed, HooksPlace::WorkTree),
-    };
-    let inside = |of: &Path| -> Option<PathBuf> {
-        let of = real(of).unwrap_or_else(|_| of.to_owned());
-        folder.strip_prefix(of).ok().map(Path::to_owned)
-    };
-    if inside(repository.git_dir()).is_some() || inside(repository.common_dir()).is_some() {
-        return HooksPlace::Fixed;
-    }
-    let Some(inside) = inside(repository.root()) else {
-        // Chi l'ha messa altrove l'ha indicata con un collegamento, che si vede fra i programmi.
-        return HooksPlace::Fixed;
-    };
-    let inside = inside.to_string_lossy().replace('\\', "/");
-    RepositoryPath::parse(inside).map_or(HooksPlace::Unknown, HooksPlace::WorkTree)
-}
-
-impl HooksPlace {
-    /// Vero se dei file in arrivo cambiano gli hook, o potrebbero.
-    pub async fn is_changed_by(
-        &self,
-        git: &Git,
-        repository: &RepositoryLayout,
-        arrivals: &[Arrival],
-    ) -> Result<bool, GitError> {
-        let folder = match self {
-            Self::Fixed => return Ok(false),
-            Self::Unknown => return Ok(true),
-            Self::WorkTree(folder) => folder.as_str(),
-        };
-        for arrival in arrivals {
-            let changes = match arrival {
-                Arrival::Replay { onto, tip } => {
-                    let range = format!("{onto}..{tip}");
-                    let arguments = ["--max-count=1", &range, "--", folder];
-                    git.reading(repository, "rev-list", arguments)
-                }
-                Arrival::Whole { commit } | Arrival::Change { to: commit, .. } => {
-                    let arguments = ["--name-only", "HEAD", commit, "--", folder];
-                    git.reading(repository, COMPARE, arguments)
-                }
-                Arrival::Merge { commit } => {
-                    let commit = commit.to_string();
-                    let arguments = ["--name-only", "HEAD", &commit, "--", folder];
-                    git.reading(repository, COMPARE, arguments)
-                }
-            };
-            if !changes.output().await?.is_empty() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
 }

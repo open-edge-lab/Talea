@@ -3,9 +3,7 @@
 use std::path::Path;
 
 use talea_core::{ErrorCode, Head, OperationError};
-use talea_git::{
-    Arrival, Destination, NamedReference, add_work_tree, read_references, remove_work_tree,
-};
+use talea_git::{Destination, NamedReference, add_work_tree, read_references, remove_work_tree};
 
 use super::ChangeTurn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
@@ -17,8 +15,6 @@ pub async fn add_linked_folder(
     destination: Destination<'_>,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let commit = destination.start();
-    turn.beware_of_hooks(&[Arrival::Whole { commit }]).await?;
     add_work_tree(git, layout, folder, destination).await?;
     let mut actions = vec![Inverse::RemoveWorkTree {
         folder: folder.to_owned(),

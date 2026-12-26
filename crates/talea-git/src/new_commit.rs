@@ -4,6 +4,7 @@ use talea_core::{CommitMessage, RepositoryLayout};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
+use crate::paused::read_autostashes;
 use crate::runner::{Answer, ChangingGit};
 use crate::text::without_terminal_codes;
 
@@ -50,6 +51,11 @@ async fn commit(
     message: &CommitMessage,
     interruption: &CancellationToken,
 ) -> Result<CommitAnswer, GitError> {
+    if git.sources().is_some() {
+        // Alla fine git li rimette nella cartella, anche se non c'è nessuna operazione in pausa.
+        let autostashes = read_autostashes(git.reader(), repository).await;
+        git.beware_of(repository, &autostashes).await?;
+    }
     let arguments = ARGUMENTS.iter().chain(options);
     let answer = git
         .change(repository, COMMAND, arguments)

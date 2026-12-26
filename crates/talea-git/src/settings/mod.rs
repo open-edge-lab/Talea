@@ -1,6 +1,7 @@
 //! Configurazione di un repository, com'è scritta nei suoi file.
 
 mod harmless;
+mod harmless_names;
 mod programs;
 
 use std::collections::BTreeSet;
@@ -9,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use talea_core::RepositoryLayout;
 
 pub use self::harmless::is_harmless;
-pub use self::programs::{filter_name, names_a_program};
+pub use self::programs::{delegates_merges, filter_name, hook_name, names_a_program};
 use crate::error::GitError;
 use crate::runner::Git;
 use crate::work_trees::is_on_another_computer;
@@ -108,7 +109,7 @@ impl FoundSetting {
 }
 
 /// `.git/../shared.config` è fra i file di lavoro, non fra i dati di git.
-fn without_steps_back(path: &Path) -> PathBuf {
+pub fn without_steps_back(path: &Path) -> PathBuf {
     let mut plain = PathBuf::new();
     for component in path.components() {
         match component {

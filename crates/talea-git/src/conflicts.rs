@@ -8,7 +8,7 @@ use talea_core::{
 };
 
 use crate::error::GitError;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::{ChangingGit, Git, Reach};
 use crate::staged_file::{Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
 use crate::work_file::{self, WorkFile};
 
@@ -72,6 +72,7 @@ async fn write(
     option: &str,
 ) -> Result<(), GitError> {
     const COMMAND: &str = "checkout";
+    git.beware_of_files([path.as_str()], Reach::OneCommand)?;
     let change = git.change(repository, COMMAND, ["--quiet", option]);
     let answer = change.on_files([path.as_str()]).answer().await?;
     if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {

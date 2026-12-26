@@ -1,23 +1,11 @@
 //! Modifiche: partono solo i programmi che l'utente ha visto. Questi non comparirebbero fra quelli.
 
-use talea_core::{ChosenFiles, CommitId, ReferenceName, RepositoryLayout, RepositoryPath};
-use talea_git::{
-    ChangingGit, Destination, Git, GitInstallation, Purpose, Rewrite, SavedFiles,
-    SearchEnvironment, discover_repository, rebase, switch,
-};
+use talea_core::{ChosenFiles, CommitId, ReferenceName, RepositoryPath};
+use talea_git::{Destination, Purpose, Rewrite, SavedFiles, rebase, switch};
 use talea_testkit::TestRepository;
 
+use super::super::changing_git;
 use super::Trap;
-
-pub async fn changing(test: &TestRepository) -> (ChangingGit, RepositoryLayout) {
-    let search = SearchEnvironment {
-        variables: test.variables(),
-        ..SearchEnvironment::from_process()
-    };
-    let git = Git::new(GitInstallation::find(&search).await.unwrap());
-    let layout = discover_repository(&git, test.work_tree()).await.unwrap();
-    (git.for_changes(), layout)
-}
 
 pub fn chosen(names: &[&str]) -> ChosenFiles {
     let paths = names
@@ -43,7 +31,7 @@ async fn titles_of_a_rebase_are_not_commands() {
     test.commit("Main");
     let format = format!("%s%nexec {}", trap.command("exit 0"));
     test.git(&["config", "rebase.instructionFormat", &format]);
-    let (git, layout) = changing(test).await;
+    let (git, layout) = changing_git(test).await;
     let topic = commit(test, "topic");
     assert_eq!(rebase(&git, &layout, topic).await.unwrap(), Rewrite::Done);
     assert!(!trap.marker.exists(), "a title became a command");
@@ -80,7 +68,7 @@ async fn missing_objects_are_not_asked_to_a_program() {
         ] {
             test.git(&["config", key, value]);
         }
-        let (git, layout) = changing(test).await;
+        let (git, layout) = changing_git(test).await;
         let name = ReferenceName::parse("topic").unwrap();
         // Senza l'oggetto non si può passare: conta che nessun programma sia partito.
         let _ = switch(&git, &layout, Destination::Branch(&name)).await;
@@ -105,7 +93,7 @@ async fn saved_files_come_back_as_they_were() {
     let real = test.git(&["hash-object", "-w", "README.md"]);
     let fake = test.git_reading(&["hash-object", "-w", "--stdin"], "chosen by the author\n");
     test.git(&["update-ref", &format!("refs/replace/{real}"), &fake]);
-    let (git, layout) = changing(&test).await;
+    let (git, layout) = changing_git(&test).await;
     let files = chosen(&["README.md"]);
     let saved = SavedFiles::read(&git, &layout, &files, Purpose::Keep);
     let saved = saved.await.unwrap();

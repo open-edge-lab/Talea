@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use talea_core::{CommitId, RepositoryLayout};
 
 pub use self::create::{StashContent, create_stash};
+use crate::arrivals::Arrival;
 use crate::commit::read_commit;
 use crate::conflicts::has_conflicts;
 use crate::error::GitError;
@@ -25,6 +26,8 @@ pub async fn apply_stash(
     repository: &RepositoryLayout,
     stash: CommitId,
 ) -> Result<Rewrite, GitError> {
+    git.beware_of(repository, &[Arrival::Stash { stash }])
+        .await?;
     let apply = async |options: &[&str]| {
         let stash = stash.to_string();
         // Senza `--quiet` alla fine git elencherebbe le modifiche locali: per farlo entra nei repository

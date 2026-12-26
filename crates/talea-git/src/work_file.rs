@@ -121,7 +121,7 @@ pub fn remove_empty_folders(root: &Path, file: &Path) {
     }
 }
 
-fn is_link(path: &Path) -> bool {
+pub fn is_link(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|found| found.is_symlink())
 }

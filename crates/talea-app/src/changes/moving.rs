@@ -171,7 +171,10 @@ pub async fn complete(
 
 /// I file ignorati non si possono mettere da parte: di solito sono tanti, o segreti. Se sono d'intralcio
 /// decide l'utente dove spostarli.
-fn refuse_ignored(in_the_way: &[String], status: &WorkTreeStatus) -> Result<(), OperationError> {
+pub fn refuse_ignored(
+    in_the_way: &[String],
+    status: &WorkTreeStatus,
+) -> Result<(), OperationError> {
     let known = ChangedFiles::of(status).all();
     let ignored = in_the_way.iter().filter(|name| !is_among(name, &known));
     let ignored: Vec<_> = ignored.cloned().collect();

@@ -9,36 +9,13 @@ use std::path::Path;
 
 use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
-use crate::comparison::{Comparison, compare, read_replayed};
+use crate::arrivals::Arrival;
+use crate::comparison::{Comparison, compare, read_replayed, read_written};
 use crate::error::GitError;
 use crate::merge::read_merge_base;
 use crate::runner::Git;
+use crate::stash::stash_files;
 use crate::work_file::{WorkFile, folded};
-
-/// File che un comando porterà nella cartella di lavoro. I commit si possono indicare anche con il nome
-/// completo di un riferimento.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Arrival {
-    /// Tutti quelli di un commit.
-    Whole { commit: String },
-    /// Quelli che un altro branch ha cambiato da quando si è separato da quello corrente.
-    Merge { commit: CommitId },
-    /// Solo quelli cambiati fra due commit.
-    Change { from: String, to: String },
-    /// Quelli cambiati, uno alla volta, dai commit che portano a `tip` e si riapplicano su un altro.
-    Replay { onto: String, tip: String },
-}
-
-impl Arrival {
-    /// Commit da cui arrivano, se è uno solo.
-    pub fn commit(&self) -> Option<String> {
-        match self {
-            Self::Whole { commit } | Self::Change { to: commit, .. } => Some(commit.clone()),
-            Self::Merge { commit } => Some(commit.to_string()),
-            Self::Replay { .. } => None,
-        }
-    }
-}
 
 /// Nomi dei file che verrebbero sovrascritti, e che l'ultimo commit non contiene.
 pub async fn find_overwritten(
@@ -52,9 +29,20 @@ pub async fn find_overwritten(
             Arrival::Whole { commit } => in_the_way_of(git, repository, commit).await?,
             Arrival::Merge { commit } => in_the_way_of_merge(git, repository, *commit).await?,
             Arrival::Change { from, to } => in_the_way_of_change(git, repository, from, to).await?,
-            Arrival::Replay { onto, tip } => {
-                in_the_way_of_replay(git, repository, onto, tip).await?
+            Arrival::Replay { onto } => {
+                let names = read_replayed(git, repository, onto).await?;
+                in_the_way_of_each(git, repository, names).await?
             }
+            Arrival::Steps { commits, .. } => {
+                let names = read_written(git, repository, commits).await?;
+                in_the_way_of_each(git, repository, names).await?
+            }
+            Arrival::Stash { stash } => {
+                let names = stash_files(git, repository, *stash).await?;
+                in_the_way_of_each(git, repository, names).await?
+            }
+            Arrival::Files { names } => in_the_way_of_each(git, repository, names.clone()).await?,
+            Arrival::Unknown => Vec::new(),
         });
     }
     Ok(found.into_iter().collect())
@@ -103,13 +91,11 @@ async fn in_the_way_of_change(
 
 /// Un file registrato, tolto e poi ignorato nello stesso branch: riapplicando quei commit git lo
 /// riscriverebbe con il vecchio contenuto, e subito dopo lo eliminerebbe.
-async fn in_the_way_of_replay(
+async fn in_the_way_of_each(
     git: &Git,
     repository: &RepositoryLayout,
-    onto: &str,
-    tip: &str,
+    names: BTreeSet<String>,
 ) -> Result<Vec<String>, GitError> {
-    let names = read_replayed(git, repository, onto, tip).await?;
     let is_present = |name: &String| {
         let path = RepositoryPath::parse(name.as_str());
         let found = path.map(|path| WorkFile::find(repository.root(), &path));

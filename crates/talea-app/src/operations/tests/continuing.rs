@@ -103,6 +103,22 @@ async fn no_commit_of_a_series_is_left_out() {
     assert_eq!(bench.subjects(), "Main, Second, First commit");
 }
 
+/// Se non si può andare avanti, ciò che l'utente aveva messo in stage ci resta.
+#[tokio::test]
+async fn a_refused_skip_changes_nothing() {
+    let test = with_series();
+    test.write("b.txt", "mine\n");
+    let bench = Bench::new(test).await;
+    bench.terminal(&["cherry-pick", "topic~2", "topic~1", "topic"]);
+    bench.test.write("notes.txt", "mine\n");
+    let notes = json!({ "files": ["notes.txt"] });
+    bench.call("stage.files", notes).await;
+    let before = bench.picture();
+    let refused = bench.call("paused.skip", json!({})).await;
+    assert_eq!(refused, blocked(&["b.txt"]));
+    assert_eq!(bench.picture(), before);
+}
+
 /// Fermare una serie a metà lascerebbe i file a metà: va fino in fondo.
 #[tokio::test]
 async fn a_series_is_not_interrupted() {

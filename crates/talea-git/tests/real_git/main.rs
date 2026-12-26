@@ -19,11 +19,12 @@ mod untrusted_repository;
 mod work_tree_status;
 
 use std::path::Path;
+use std::sync::Arc;
 
-use talea_core::{RepositoryLayout, WorkTreeStatus};
+use talea_core::{Program, RepositoryLayout, WorkTreeStatus};
 use talea_git::{
-    ChangingGit, Git, GitError, GitInstallation, SearchEnvironment, discover_repository,
-    read_status,
+    ChangingGit, Consent, Git, GitError, GitInstallation, RepositoryPrograms, SearchEnvironment,
+    discover_repository, read_status,
 };
 use talea_testkit::{TestRepository, write_script};
 
@@ -34,7 +35,34 @@ async fn installed_git() -> Git {
     Git::new(installation)
 }
 
-/// Repository di prova con il git che lo modifica, isolato dalla configurazione del PC.
+/// Git isolato dalla configurazione del PC.
+async fn isolated_git(test: &TestRepository) -> Git {
+    let search = SearchEnvironment {
+        variables: test.variables(),
+        ..SearchEnvironment::from_process()
+    };
+    Git::new(GitInstallation::find(&search).await.unwrap())
+}
+
+/// Come se l'utente avesse approvato qualunque programma.
+#[derive(Debug)]
+struct Anything;
+
+impl Consent for Anything {
+    fn covers(&self, _: &[Program]) -> bool {
+        true
+    }
+}
+
+async fn changing_git(test: &TestRepository) -> (ChangingGit, RepositoryLayout) {
+    let git = isolated_git(test).await;
+    let layout = discover_repository(&git, test.work_tree()).await.unwrap();
+    let programs = RepositoryPrograms::default();
+    let git = git.for_changes(&layout, &programs, Arc::new(Anything));
+    (git, layout)
+}
+
+/// Repository di prova con il git che lo modifica.
 struct Workshop {
     test: TestRepository,
     git: ChangingGit,
@@ -43,13 +71,7 @@ struct Workshop {
 
 impl Workshop {
     async fn new(test: TestRepository) -> Self {
-        let search = SearchEnvironment {
-            variables: test.variables(),
-            ..SearchEnvironment::from_process()
-        };
-        let git = Git::new(GitInstallation::find(&search).await.unwrap());
-        let layout = discover_repository(&git, test.work_tree()).await.unwrap();
-        let git = git.for_changes();
+        let (git, layout) = changing_git(&test).await;
         Self { test, git, layout }
     }
 

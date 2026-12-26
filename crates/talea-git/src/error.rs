@@ -58,6 +58,9 @@ pub enum GitError {
     FolderNotEmpty { folder: PathBuf },
     #[error("{} contains changes that are not in any commit", folder.display())]
     WorkTreeHasChanges { folder: PathBuf },
+    /// Il repository tiene delle impostazioni fra i suoi file, e git le userebbe prima che l'utente le veda.
+    #[error("settings that the repository includes from its files would change half way")]
+    SettingsWouldChange,
     /// La richiesta si basava su qualcosa che nel frattempo è cambiato.
     #[error("the files are no longer as they were shown: {reason}")]
     Outdated { reason: String },
@@ -116,6 +119,7 @@ impl GitError {
             Self::Interrupted { .. } => ErrorCode::ChangeInterrupted,
             Self::Busy { .. } => ErrorCode::RepositoryBusy,
             Self::Outdated { .. } => ErrorCode::FilesChanged,
+            Self::SettingsWouldChange => ErrorCode::SettingsWouldChange,
             Self::LinesNotSelectable { .. } => ErrorCode::LinesNotSelectable,
             Self::File { .. } => ErrorCode::FileNotWritable,
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,

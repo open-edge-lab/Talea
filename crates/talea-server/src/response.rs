@@ -48,6 +48,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::RepositoryNotOpen => StatusCode::NOT_FOUND,
         ErrorCode::ProgramsNotTrusted
         | ErrorCode::ProgramsChanged
+        | ErrorCode::SettingsWouldChange
         | ErrorCode::ChangeInterrupted
         | ErrorCode::FilesChanged
         | ErrorCode::FileNotWritable

@@ -5,7 +5,7 @@ use talea_core::{ChosenFiles, CommitId, DifferenceVersion, RepositoryLayout, Rep
 use crate::difference::version_of;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
-use crate::runner::ChangingGit;
+use crate::runner::{ChangingGit, Reach};
 use crate::stage::unstage_files;
 use crate::staged_file::StagedFiles;
 use crate::work_file::{self, WorkFile, is_repository};
@@ -62,6 +62,7 @@ pub async fn restore_from_stage(
     files: &ChosenFiles,
 ) -> Result<(), GitError> {
     const COMMAND: &str = "restore";
+    git.beware_of_files(files.names(), Reach::OneCommand)?;
     let change = git.change(repository, COMMAND, ["--quiet", "--worktree"]);
     let answer = change.on_files(files.names()).answer().await?;
     if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {

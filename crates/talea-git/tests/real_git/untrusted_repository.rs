@@ -8,6 +8,7 @@ mod filters;
 #[cfg(windows)]
 mod names;
 mod nested;
+mod unseen;
 #[cfg(windows)]
 mod windows_places;
 
@@ -63,6 +64,10 @@ impl Trap {
             !self.marker.exists(),
             "reading the repository started its program"
         );
+    }
+
+    fn assert_not_run(&self, step: &str) {
+        assert!(!self.marker.exists(), "{step} started a program");
     }
 
     /// Conferma che la trappola funziona davvero con un normale `git status`.

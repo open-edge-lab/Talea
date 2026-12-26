@@ -8,9 +8,9 @@ use std::path::Path;
 
 use talea_core::RepositoryLayout;
 
-use crate::comparison::{Comparison, compare, read_replayed};
+use crate::arrivals::Arrival;
+use crate::comparison::{Comparison, compare, read_one_sided, read_replayed, read_written};
 use crate::error::GitError;
-use crate::overwriting::Arrival;
 use crate::runner::Git;
 use crate::work_file::folded;
 
@@ -27,17 +27,24 @@ pub async fn can_follow_folders(
 ) -> Result<bool, GitError> {
     let mut names = BTreeSet::new();
     for arrival in arrivals {
-        let (here, there) = match arrival {
+        let other = match arrival {
             // Si va a un commit così com'è, senza unire nulla.
-            Arrival::Whole { .. } => continue,
-            Arrival::Merge { commit } => ("HEAD", commit.to_string()),
-            Arrival::Change { to, .. } => ("HEAD", to.clone()),
-            Arrival::Replay { onto, tip } => {
-                names.extend(read_replayed(git, repository, onto, tip).await?);
-                (tip.as_str(), onto.clone())
+            Arrival::Whole { .. } | Arrival::Files { .. } => continue,
+            Arrival::Merge { commit } => commit.to_string(),
+            Arrival::Change { to, .. } => to.clone(),
+            Arrival::Replay { onto } => {
+                names.extend(read_replayed(git, repository, onto).await?);
+                onto.clone()
             }
+            Arrival::Steps { commits, .. } => {
+                names.extend(read_written(git, repository, commits).await?);
+                names.extend(read_one_sided(git, repository, commits).await?);
+                continue;
+            }
+            // Talea non le segue mai, per uno stash. Lo farebbe git, se lo ha lasciato lui.
+            Arrival::Stash { .. } | Arrival::Unknown => return Ok(false),
         };
-        let Comparison { added, removed, .. } = compare(git, repository, here, &there).await?;
+        let Comparison { added, removed, .. } = compare(git, repository, "HEAD", &other).await?;
         names.extend(added.into_iter().chain(removed));
     }
     let Some(mut taken) = Places::of(&names).taken_in(repository.root()) else {

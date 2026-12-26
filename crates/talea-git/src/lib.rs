@@ -1,5 +1,6 @@
 //! Avvia il `git` installato e trasforma il suo output in tipi di dominio.
 
+mod arrivals;
 mod branches;
 mod changes;
 mod commit;
@@ -48,6 +49,7 @@ mod version;
 mod work_file;
 mod work_trees;
 
+pub use arrivals::Arrival;
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, create_branch, delete_branch,
     read_branch_settings, rename_branch, restore_branch,
@@ -80,14 +82,14 @@ pub use merge::{fast_forward, merge, propose_merge_message, read_merge_base};
 pub use moved_folders::can_follow_folders;
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
-pub use overwriting::{Arrival, find_overwritten};
-pub use paused::{read_paused, read_start};
-pub use programs::{HooksPlace, RepositoryPrograms, read_programs};
+pub use overwriting::find_overwritten;
+pub use paused::{read_autostashes, read_paused, read_start};
+pub use programs::{RepositoryPrograms, read_programs};
 pub use references::read_references;
 pub use replay::{Pick, pick, rebase};
 pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use rewrite::Rewrite;
-pub use runner::{ChangingGit, Git, Reading};
+pub use runner::{ChangingGit, Consent, Git, Reach, Reading};
 pub use saved_files::SavedFiles;
 pub use stage::{stage_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles};
@@ -95,6 +97,7 @@ pub use stash::{
     StashContent, apply_stash, create_stash, drop_stash, list_stashes, stash_files, store_stash,
 };
 pub use status::read_status;
+pub use steps::read_remaining;
 pub use switching::{Destination, point_head, reset_branch, switch};
 pub use touched::{Touched, read_touched};
 pub use version::GitVersion;

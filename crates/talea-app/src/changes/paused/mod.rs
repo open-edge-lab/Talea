@@ -9,8 +9,9 @@ mod own_changes;
 
 use talea_core::{ErrorCode, Head, OperationError, PausedOperation, References, WorkTreeStatus};
 use talea_git::{
-    Arrival, GitError, Rewrite, Step, can_follow_folders, read_incoming, read_references,
-    read_start, read_status, remove_files, restore_from_stage, resume, written_from,
+    Arrival, GitError, Rewrite, Step, can_follow_folders, find_overwritten, read_incoming,
+    read_paused, read_references, read_remaining, read_start, read_status, remove_files,
+    restore_from_stage, resume, written_from,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -19,7 +20,7 @@ use self::label::label_of;
 use self::own_changes::{left_out_of_commit, staged_by_user, take_out};
 use super::ChangeTurn;
 use super::local_work::{ChangedFiles, choose, parse_all};
-use super::moving::{ChangeOutcome, complete};
+use super::moving::{ChangeOutcome, complete, refuse_ignored};
 use super::parking::Parked;
 use super::replaying::other_branches_moved;
 use crate::undo::Inverse;
@@ -96,14 +97,48 @@ pub async fn skip_paused(
     if let Some(blocked) = suspended.in_the_way() {
         return Ok(blocked);
     }
-    if let Some(own) = staged_by_user(turn, &suspended.paused, &suspended.status).await? {
-        if matches!(suspended.paused, PausedOperation::Rebase { .. }) {
-            let files = own.names().map(str::to_owned).collect();
-            return Ok(ChangeOutcome::Blocked { files });
-        }
-        take_out(turn, &own).await?;
+    let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
+    let Some(own) = own else {
+        return advance(turn, suspended, Step::Skip).await;
+    };
+    if matches!(suspended.paused, PausedOperation::Rebase { .. }) {
+        let files = own.names().map(str::to_owned).collect();
+        return Ok(ChangeOutcome::Blocked { files });
     }
-    advance(turn, suspended, Step::Skip).await
+    let own = take_out(turn, &own).await?;
+    let outcome = advance(turn, suspended, Step::Skip).await;
+    let (git, layout) = (turn.git(), turn.layout());
+    if read_paused(git.reader(), layout).await?.as_ref() == Some(paused) {
+        // Non è andata avanti: ciò che era in stage ci torna.
+        own.restore(git, layout).await?;
+    }
+    outcome
+}
+
+/// Controlla i file che i commit successivi porteranno: come all'inizio, non devono coprirne altri.
+async fn make_way(
+    turn: &ChangeTurn,
+    status: &WorkTreeStatus,
+    arrivals: &[Arrival],
+) -> Result<Option<ChangeOutcome>, OperationError> {
+    if arrivals.is_empty() {
+        return Ok(None);
+    }
+    let (git, layout) = (turn.git(), turn.layout());
+    let (in_the_way, can_follow) = tokio::join!(
+        find_overwritten(git.reader(), layout, arrivals),
+        can_follow_folders(git.reader(), layout, arrivals),
+    );
+    let files = in_the_way?;
+    refuse_ignored(&files, status)?;
+    if !files.is_empty() {
+        return Ok(Some(ChangeOutcome::Blocked { files }));
+    }
+    if matches!(can_follow, Ok(true)) {
+        git.follow_folders();
+    }
+    turn.beware_of(arrivals).await?;
+    Ok(None)
 }
 
 async fn advance(
@@ -113,23 +148,9 @@ async fn advance(
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let known = read_references(git.reader(), layout).await?;
-    if let (PausedOperation::Rebase { onto, .. }, Some(start)) = (
-        &suspended.paused,
-        suspended.start.as_ref().and_then(Head::commit),
-    ) {
-        // Alla fine ci saranno i file di allora, uno alla volta.
-        let commit = start.to_string();
-        let replay = [Arrival::Replay {
-            onto: onto.to_string(),
-            tip: commit.clone(),
-        }];
-        if matches!(
-            can_follow_folders(git.reader(), layout, &replay).await,
-            Ok(true)
-        ) {
-            git.follow_folders();
-        }
-        turn.beware_of_hooks(&[Arrival::Whole { commit }]).await?;
+    let arrivals = read_remaining(git.reader(), layout, &suspended.paused).await;
+    if let Some(blocked) = make_way(turn, &suspended.status, &arrivals).await? {
+        return Ok(blocked);
     }
     let mut rewrite = {
         let interruption = turn.repository().interruptible();
@@ -144,7 +165,6 @@ async fn advance(
         let never = CancellationToken::new();
         rewrite = resume(git, layout, &suspended.paused, Step::Skip, &never).await;
     }
-    turn.is_still_trusted().await;
     let after = read_status(git.reader(), layout).await?;
     if after.paused.is_none() {
         return finish(turn, suspended, rewrite, &after, &known).await;

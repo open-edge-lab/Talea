@@ -9,8 +9,9 @@ use talea_git::{
 use talea_testkit::TestRepository;
 use tokio_util::sync::CancellationToken;
 
+use super::super::changing_git;
 use super::Trap;
-use super::changes::{changing, chosen, commit};
+use super::changes::{chosen, commit};
 
 /// `topic` e `main` hanno un commit ciascuno. Dentro c'è un altro repository, con tutti i programmi che la
 /// sua configurazione può indicare, e una modifica che li farebbe partire.
@@ -47,7 +48,7 @@ fn with_nested_repository() -> Trap {
 async fn programs_of_a_nested_repository_are_not_started() {
     let trap = with_nested_repository();
     let test = &trap.test;
-    let (git, layout) = changing(test).await;
+    let (git, layout) = changing_git(test).await;
     let (git, layout) = (&git, &layout);
     let harmless = |step: &str| {
         assert!(!trap.marker.exists(), "{step} started a program");
@@ -146,7 +147,7 @@ async fn a_staged_nested_repository_does_not_enter_a_merge() {
             .collect::<Vec<_>>(),
     );
     let _ = std::fs::remove_file(&trap.marker);
-    let (git, layout) = changing(test).await;
+    let (git, layout) = changing_git(test).await;
     stage_files(&git, &layout, &chosen(&["nested"]))
         .await
         .unwrap();
@@ -174,7 +175,7 @@ async fn modules_known_only_to_the_last_commit_are_ignored_too() {
     test.git(&["rm", "--quiet", "--cached", ".gitmodules"]);
     forget_modules_on_disk(test);
     let _ = std::fs::remove_file(&trap.marker);
-    let (git, layout) = changing(test).await;
+    let (git, layout) = changing_git(test).await;
     let name = ReferenceName::parse("topic").unwrap();
     let branch = AnyBranch::Local { name };
     let topic = commit(test, "topic");
@@ -216,7 +217,7 @@ async fn modules_brought_by_a_later_commit_are_ignored_too() {
     quiet(&["add", "main.txt"]);
     let _ = std::fs::remove_file(&trap.marker);
 
-    let (git, layout) = changing(test).await;
+    let (git, layout) = changing_git(test).await;
     let status = read_status(git.reader(), &layout).await.unwrap();
     let paused = status.paused.unwrap();
     assert!(
