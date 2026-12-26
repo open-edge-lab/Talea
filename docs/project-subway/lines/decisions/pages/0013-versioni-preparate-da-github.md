@@ -25,6 +25,7 @@ per tre sistemi, e sul PC di sviluppo si possono preparare solo quelli per Windo
   commit sono nati.
 - Il flusso usa solo azioni ufficiali di GitHub, fissate a un commit preciso. Può scrivere nel repository
   soltanto il passo che pubblica.
+- I pacchetti si compilano sempre da zero: una cache lasciata da un altro lavoro potrebbe essere alterata.
 - Finché Talea è giovane, ogni versione è segnata come preliminare.
 
 ## Alternatives considered
