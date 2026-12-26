@@ -3,15 +3,15 @@
 use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
-use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
+use talea_git::{Git, GitInstallation, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
-use crate::changes::TrashCan;
+use crate::changes::{ChangeTurn, TrashCan, TurnTrust};
 use crate::editor::{EditorEnvironment, Launch};
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
-use crate::settings::{Settings, chosen_by_repository};
+use crate::settings::{Approvals, Settings};
 
 /// Ciò che un'interfaccia sceglie quando avvia il motore.
 #[derive(Debug)]
@@ -85,12 +85,14 @@ impl AppState {
         repository: &OpenRepository,
     ) -> Result<Git, OperationError> {
         let git = self.git().await?;
-        let seen = self.settings.trusted_programs(repository.layout()).await?;
-        let is_trusted = match seen {
+        let approvals = self.settings.approvals(repository.layout()).await?;
+        let is_trusted = match approvals {
             // Quasi sempre: così non serve chiedere a git quali siano i programmi.
             None => false,
             // Se da allora sono cambiati, l'utente deve poterli rivedere.
-            Some(seen) => seen == chosen_by_repository(&self.programs(repository).await?),
+            Some(approvals) => {
+                approvals.cover(&Approvals::needed_for(&self.programs(repository).await?))
+            }
         };
         Ok(if is_trusted {
             git.running_filters()
@@ -99,23 +101,40 @@ impl AppState {
         })
     }
 
-    /// Git per modificare un repository. Se quest'ultimo ha programmi suoi, solo quando l'utente se ne
-    /// fida: un hook o un filtro parte anche mentre si prepara un commit.
-    pub(crate) async fn changing_git(
-        &self,
-        repository: &OpenRepository,
-    ) -> Result<ChangingGit, OperationError> {
-        let chosen = chosen_by_repository(&self.programs(repository).await?);
-        if !chosen.is_empty() {
-            let trusted = self.settings.trusted_programs(repository.layout()).await?;
-            if trusted != Some(chosen) {
-                return Err(OperationError::new(
-                    ErrorCode::ProgramsNotTrusted,
-                    "the repository runs programs that the user has not approved",
-                ));
-            }
+    /// Aspetta il proprio turno per modificare un repository aperto. Se quest'ultimo ha programmi suoi, solo
+    /// quando l'utente se ne fida: un hook o un filtro parte anche mentre si prepara un commit.
+    pub(crate) async fn change(&self, id: &RepositoryId) -> Result<ChangeTurn, OperationError> {
+        let repository = self.repository(id).await?;
+        // Prima il turno, poi il controllo: chi viene prima può portare il repository su un branch con altri
+        // programmi.
+        let turn = repository.queue().change_turn().await;
+        let programs = read_programs(self.git().await?, repository.layout()).await?;
+        let needed = Approvals::needed_for(&programs.list);
+        let approvals = if needed.is_empty() && !programs.can_change() {
+            // Quasi sempre: non c'è nulla da chiedere, e non serve cercarlo.
+            Approvals::default()
+        } else {
+            let approvals = self.settings.approvals(repository.layout()).await?;
+            approvals.unwrap_or_default()
+        };
+        if !approvals.cover(&needed) {
+            return Err(OperationError::new(
+                ErrorCode::ProgramsNotTrusted,
+                "the repository runs programs that the user has not approved",
+            ));
         }
-        Ok(self.git().await?.for_changes())
+        let git = self.git().await?.for_changes();
+        let trust = TurnTrust {
+            approvals,
+            programs,
+        };
+        Ok(ChangeTurn::new(
+            repository,
+            git,
+            self.trash.clone(),
+            trust,
+            turn,
+        ))
     }
 
     /// Programmi che git può avviare lavorando sul repository.
@@ -124,7 +143,7 @@ impl AppState {
         repository: &OpenRepository,
     ) -> Result<Vec<Program>, OperationError> {
         let read = read_programs(self.git().await?, repository.layout());
-        Ok(repository.queue().run(Risk::Read, read).await?)
+        Ok(repository.queue().run(Risk::Read, read).await?.list)
     }
 
     /// Repository aperto, dopo aver verificato che le sue cartelle siano ancora quelle di allora.
@@ -189,9 +208,5 @@ impl AppState {
         layout: &RepositoryLayout,
     ) -> Result<Launch, OperationError> {
         self.editors.choose(git, layout, &self.settings).await
-    }
-
-    pub(crate) fn trash(&self) -> &TrashCan {
-        &self.trash
     }
 }

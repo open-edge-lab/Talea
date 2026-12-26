@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
-use talea_testkit::TestRepository;
+use talea_testkit::{TestRepository, write_script};
 
 use crate::{App, AppParts, EditorEnvironment, FolderAccess, Settings, TrashCan};
 
@@ -58,6 +58,24 @@ pub fn done(is_work_stashed: bool) -> Value {
     json!({ "kind": "done", "isWorkStashed": is_work_stashed })
 }
 
+/// Risposta di un'operazione abbandonata.
+pub fn abandoned(is_work_stashed: bool) -> Value {
+    json!({ "kind": "done", "isWorkStashed": is_work_stashed, "isBranchBack": true })
+}
+
+pub fn conflicts() -> Value {
+    json!({ "kind": "conflicts" })
+}
+
+pub fn blocked(files: &[&str]) -> Value {
+    json!({ "kind": "blocked", "files": files })
+}
+
+/// Richiesta di ripartire da `topic`.
+pub fn rebase_topic(local_changes: &str) -> Value {
+    json!({ "onto": { "kind": "local", "name": "topic" }, "localChanges": local_changes })
+}
+
 impl Bench {
     pub async fn new(test: TestRepository) -> Self {
         let trash = test.parent().join("trash");
@@ -85,12 +103,25 @@ impl Bench {
 
     pub async fn try_call(&self, operation: &str, mut input: Value) -> Result<Value, ErrorCode> {
         input["repository"] = self.id.clone();
+        if operation.starts_with("paused.") && input["paused"].is_null() {
+            input["paused"] = self.paused().await;
+        }
         let answer = self.app.call(operation, input).await;
         answer.map_err(|error| {
             // Compare solo se la prova fallisce.
             println!("{operation}: {error:?}");
             error.code
         })
+    }
+
+    /// Operazione in pausa, come la vede chi chiede di continuarla. Se non ce n'è, una qualsiasi.
+    async fn paused(&self) -> Value {
+        let input = json!({ "repository": self.id });
+        let status = self.app.call("repo.status", input).await.unwrap();
+        match &status["paused"] {
+            Value::Null => json!({ "kind": "apply_patches", "step": 1, "total": 1 }),
+            paused => paused.clone(),
+        }
     }
 
     /// Operazione che non riguarda un repository.
@@ -107,14 +138,7 @@ impl Bench {
     /// Hook installato dall'utente per tutti i suoi repository: non serve chiedere se si fida.
     pub fn user_hook(&self, name: &str, script: &str) {
         let folder = self.test.parent().join("hooks");
-        std::fs::create_dir_all(&folder).unwrap();
-        let hook = folder.join(name);
-        std::fs::write(&hook, format!("#!/bin/sh\n{script}\n")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        write_script(&folder.join(name), script);
         let global = self.test.global_config();
         let (global, folder) = (global.to_str().unwrap(), folder.to_str().unwrap());
         self.test
@@ -183,6 +207,47 @@ impl Bench {
     /// Come se Talea fosse stata chiusa e riaperta.
     pub async fn restarted(self) -> Self {
         Self::new(self.test).await
+    }
+
+    /// Comando dato dal terminale, che può anche non riuscire.
+    pub fn terminal(&self, arguments: &[&str]) {
+        let output = std::process::Command::new("git")
+            .args(arguments)
+            .current_dir(self.test.work_tree())
+            .envs(self.test.variables())
+            .env("GIT_EDITOR", ":")
+            .output()
+            .unwrap();
+        println!(
+            "git {arguments:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// Contenuto di un file di lavoro, o niente se manca.
+    pub fn text(&self, name: &str) -> Option<String> {
+        let content = self.test.read(name)?;
+        Some(String::from_utf8_lossy(&content).into_owned())
+    }
+
+    pub fn stashes(&self) -> usize {
+        self.test.git(&["stash", "list"]).lines().count()
+    }
+
+    /// Titoli dei commit, dall'ultimo.
+    pub fn subjects(&self) -> String {
+        self.test.git(&["log", "--format=%s"]).replace('\n', ", ")
+    }
+
+    /// Un altro programma tiene aperto un file: lo lascia leggere e scrivere, ma non eliminare o
+    /// sostituire. Fanno così molti editor.
+    #[cfg(windows)]
+    pub fn hold(&self, name: &str) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ_AND_WRITE: u32 = 3;
+        let mut options = std::fs::File::options();
+        let options = options.read(true).share_mode(SHARE_READ_AND_WRITE);
+        options.open(self.test.work_tree().join(name)).unwrap()
     }
 
     pub async fn next_undo(&self) -> Value {

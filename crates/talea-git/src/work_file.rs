@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use talea_core::RepositoryPath;
+use talea_core::{RepositoryLayout, RepositoryPath};
 
 /// Che cosa c'è in un percorso della cartella di lavoro.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +16,7 @@ pub enum WorkFile {
     Link {
         target: PathBuf,
     },
-    /// Cartella, per esempio un submodule o un altro repository.
+    /// Cartella, per esempio un submodule o un altro repository. Su Windows anche una giunzione.
     Folder,
     /// Una delle cartelle che lo contengono è in realtà un file o un collegamento: ciò che si
     /// troverebbe seguendola non appartiene al repository.
@@ -44,8 +44,11 @@ impl WorkFile {
 
     fn describe(path: &Path, found: &std::fs::Metadata) -> Self {
         if found.is_symlink() {
-            let target = path.read_link();
-            return target.map_or(Self::Missing, |target| Self::Link { target });
+            return match path.read_link() {
+                Ok(target) if is_junction(found, &target) => Self::Folder,
+                Ok(target) => Self::Link { target },
+                Err(_) => Self::Missing,
+            };
         }
         if found.is_dir() {
             return Self::Folder;
@@ -54,6 +57,35 @@ impl WorkFile {
             is_executable: is_executable(found),
         }
     }
+}
+
+/// Vero se nel percorso c'è un file o un collegamento, che si raggiunge senza seguirne altri: allora
+/// appartiene al repository, e si può copiare o togliere.
+pub fn is_work_file(repository: &RepositoryLayout, path: &RepositoryPath) -> bool {
+    matches!(
+        WorkFile::find(repository.root(), path),
+        WorkFile::File { .. } | WorkFile::Link { .. }
+    )
+}
+
+/// Vero per un altro repository che si trova in questo, registrato come submodule o no.
+pub fn is_repository(work_tree: &Path, path: &RepositoryPath) -> bool {
+    let is_folder = WorkFile::find(work_tree, path) == WorkFile::Folder;
+    let git_folder = work_tree.join(path.as_str()).join(".git");
+    is_folder && git_folder.symlink_metadata().is_ok()
+}
+
+/// Su Windows una giunzione porta sempre a una cartella, con il percorso completo: i file che ci si vedono
+/// dentro sono altrove. Git non la registra, e per rifarla servirebbero altri strumenti: non si tocca.
+#[cfg(windows)]
+fn is_junction(found: &std::fs::Metadata, target: &Path) -> bool {
+    use std::os::windows::fs::FileTypeExt;
+    found.file_type().is_symlink_dir() && target.is_absolute()
+}
+
+#[cfg(not(windows))]
+fn is_junction(_: &std::fs::Metadata, _: &Path) -> bool {
+    false
 }
 
 /// Toglie un file o un collegamento, se c'è.

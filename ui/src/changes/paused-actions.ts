@@ -1,4 +1,5 @@
 import type {
+  CommitId,
   ConflictSide,
   Editor,
   KnownEditor,
@@ -12,13 +13,15 @@ import { finish } from './moving';
 
 const EVERYTHING = { references: true, files: true };
 const FILES = { references: false, files: true };
+const NOTHING = { references: false, files: false };
 
 /** Azioni su un'operazione ferma a metà e sui suoi conflitti. */
 export interface PausedActions {
   /** Registra ciò che è stato risolto e va avanti. */
   readonly continuePaused: () => Promise<void>;
+  /** Chiede conferma, poi lascia perdere il commit su cui ci si è fermati. */
   readonly skipPaused: () => Promise<void>;
-  /** Chiede conferma, poi rimette tutto com'era prima di cominciare. */
+  /** Chiede conferma, poi riporta il branch a prima di cominciare. */
   readonly abandonPaused: () => Promise<void>;
   /** Tiene la versione di una delle due parti, per intero. */
   readonly chooseVersion: (path: string, side: ConflictSide) => Promise<void>;
@@ -28,6 +31,8 @@ export interface PausedActions {
   readonly resolveConflict: (path: string) => Promise<void>;
   /** Apre un file nell'editor dell'utente, chiedendo quale se non lo si conosce. */
   readonly editConflict: (path: string) => Promise<void>;
+  /** Smette di proporre le modifiche che Talea aveva messo da parte. Restano nel loro stash. */
+  readonly leaveBehind: (stash: CommitId) => Promise<void>;
 }
 
 export function createPausedActions(parts: WorkspaceParts, changing: Changing): PausedActions {
@@ -49,14 +54,27 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
     const known = references.kind === 'ready' ? references.value : null;
     const change = describe(paused, (commit) => nameOfCommit(commit, known));
     changes.setState({ isResuming: true });
-    const result = await call(step, { repository });
+    const result = await call(step, { repository, paused });
     if (result?.ok === false && isError(result.failure, 'change_interrupted') === true) {
       await settle(null, EVERYTHING);
       changes.setState({ notice: { kind: 'interrupted' } });
     } else {
-      await finish(changing, result, change);
+      await finish(changing, result, change, { isPaused: true });
     }
     changes.setState({ isResuming: false });
+  }
+
+  async function abandon(paused: PausedOperation): Promise<void> {
+    const result = await call('paused.abort', { repository, paused });
+    if (result?.ok === true && result.value.kind === 'blocked') {
+      changes.setState({ notice: { kind: 'still_paused', files: result.value.files } });
+      return;
+    }
+    await settle(result, EVERYTHING);
+    if (result?.ok === true && result.value.kind === 'done') {
+      const { isWorkStashed, isBranchBack } = result.value;
+      changes.setState({ notice: { kind: 'abandoned', isWorkStashed, isBranchBack } });
+    }
   }
 
   /** Cambia un file in conflitto. Il risultato si vede nell'elenco: un avviso sarebbe di troppo. */
@@ -85,17 +103,18 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
 
   return {
     continuePaused: () => advance('paused.continue'),
-    skipPaused: () => advance('paused.skip'),
+    skipPaused: async () => {
+      if ((await ask({ kind: 'skip_paused' })) === true) {
+        await advance('paused.skip');
+      }
+    },
     abandonPaused: async () => {
       const paused = current();
-      const question = paused && { kind: 'abandon_paused' as const, paused: paused.kind };
-      if (question === null || (await ask(question)) === false) {
-        return;
-      }
-      const result = await call('paused.abort', { repository });
-      await settle(result, EVERYTHING);
-      if (result?.ok === true) {
-        changes.setState({ notice: { kind: 'abandoned' } });
+      if (
+        paused !== null &&
+        (await ask({ kind: 'abandon_paused', paused: paused.kind })) === true
+      ) {
+        await abandon(paused);
       }
     },
     chooseVersion: async (path, side) => {
@@ -104,6 +123,9 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
     reopenConflict: (path) => change('conflict.reopen', path),
     resolveConflict: (path) => change('conflict.resolve', path),
     editConflict: edit,
+    leaveBehind: async (stash) => {
+      await settle(await call('waiting.forget', { repository, stash }), NOTHING);
+    },
   };
 }
 

@@ -28,10 +28,13 @@ export const questionsIt: QuestionMessages = {
     no: 'Tienile',
   },
   trust: {
-    title: 'Questo repository avvia dei suoi programmi',
-    explanation: 'Finora Talea lo ha solo letto. Modificandolo, Git potrà avviare anche questi:',
+    title: 'Ti fidi di questo repository?',
+    explanation:
+      'Finora Talea lo ha solo letto. Modificandolo, Git potrà avviare questi programmi, scelti dal repository:',
+    settings:
+      'Finora Talea lo ha solo letto. Modificandolo, Git userà queste sue impostazioni, che possono avviare altri programmi o farlo lavorare altrove:',
     areChanged: 'Nel frattempo sono cambiati: ricontrollali prima di decidere.',
-    hint: 'Te lo chiedo una volta sola, e di nuovo se i programmi cambiano.',
+    hint: 'Te lo chiedo una volta sola, e di nuovo se qualcosa cambia.',
     moments: {
       'pre-commit': 'Prima di ogni commit',
       'prepare-commit-msg': 'Mentre si prepara il messaggio',
@@ -45,6 +48,9 @@ export const questionsIt: QuestionMessages = {
       'pre-push': 'Prima di ogni invio',
       'post-index-change': 'A ogni modifica dello stage',
       'reference-transaction': 'A ogni spostamento di un branch',
+      hooks: 'Hook che Talea non riesce a leggere',
+      rebase: 'Continuando il rebase in pausa',
+      sequencer: 'Continuando l’operazione in pausa',
     },
     yes: 'Mi fido, procedi',
     no: 'Non modificare',
@@ -156,7 +162,14 @@ export const questionsIt: QuestionMessages = {
       apply_patches: 'Abbandonare le patch?',
     },
     explanation:
-      'Le scelte fatte sui conflitti si perdono. Tutto il resto torna com’era prima di cominciare.',
+      'Le scelte fatte sui conflitti si perdono, e il branch torna com’era prima di cominciare. Le altre modifiche locali restano.',
+    no: 'Continua a lavorarci',
+  },
+  skipPaused: {
+    title: 'Saltare questo commit?',
+    explanation:
+      'Le sue modifiche restano fuori dal branch, e ciò che hai scelto per i suoi conflitti si perde. Le altre modifiche locali restano.',
+    yes: 'Salta il commit',
     no: 'Continua a lavorarci',
   },
   editor: {

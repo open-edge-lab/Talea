@@ -5,7 +5,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
 use crate::rewrite::Rewrite;
-use crate::runner::ChangingGit;
+use crate::runner::{ChangingGit, Git};
+use crate::series::Series;
 
 /// Che cosa fare di un'operazione in pausa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +19,9 @@ pub enum Step {
     Abort,
 }
 
+/// Fra le risposte, [`Rewrite::Nothing`] vuol dire che il commit sarebbe vuoto: git aspetta di sapere se
+/// saltarlo.
+///
 /// `interruption` vale solo quando si crea un commit solo: finché un hook lavora non è cambiato nulla.
 pub async fn resume(
     git: &ChangingGit,
@@ -32,26 +36,53 @@ pub async fn resume(
         Step::Skip => "--skip",
         Step::Abort => "--abort",
     };
-    let is_commit = step == Step::Continue
-        && matches!(
-            paused,
-            PausedOperation::Merge { .. }
-                | PausedOperation::CherryPick { .. }
-                | PausedOperation::Revert { .. }
-        );
-    let mut change = git.change(repository, command, [option]);
-    if is_commit {
+    let is_going_on = step == Step::Continue;
+    let is_picking = matches!(
+        paused,
+        PausedOperation::CherryPick { .. } | PausedOperation::Revert { .. }
+    );
+    let series = if is_picking {
+        Series::read(repository).await
+    } else {
+        None
+    };
+    if let (
+        Some(series),
+        PausedOperation::CherryPick { commit: None, .. }
+        | PausedOperation::Revert { commit: None, .. },
+    ) = (&series, paused)
+        && is_going_on
+    {
+        series.keep_first(git.reader(), repository).await?;
+    }
+    let is_merge = matches!(paused, PausedOperation::Merge { .. });
+    // Di una serie, dopo il primo commit ne arrivano altri: fermarla a metà lascerebbe i file a metà.
+    let is_one_commit = is_going_on && series.is_none() && (is_merge || is_picking);
+    let mut change = git
+        .change(repository, command, [option])
+        .leaving_nested_alone();
+    if is_one_commit {
         change = change.interruptible(interruption);
     }
     let answer = change.answer().await?;
-    let is_refused = is_commit
-        && answer.exit_code == Some(1)
-        && !answer.has_conflicts()
-        && !answer.has_nothing_to_commit();
-    if is_refused {
-        return Ok(answer.into_refusal());
+    if answer.is_unexplained() && is_going_on {
+        // Lo dice anche il testo, ma lì può scrivere qualsiasi cosa anche un hook. Un'unione può non
+        // cambiare nulla.
+        if !is_merge && is_stage_empty(git.reader(), repository).await {
+            return Ok(Rewrite::Nothing);
+        }
+        if is_one_commit && answer.exit_code == Some(1) {
+            return Ok(answer.into_refusal());
+        }
     }
     Rewrite::read(answer, command)
+}
+
+/// Vero se un commit non cambierebbe nulla. Falso se non si riesce a saperlo.
+pub async fn is_stage_empty(git: &Git, repository: &RepositoryLayout) -> bool {
+    let arguments = ["--cached", "--quiet", "HEAD", "--"];
+    let reading = git.reading(repository, "diff-index", arguments);
+    reading.output().await.is_ok()
 }
 
 /// Dimentica un'operazione in pausa senza toccare branch, stage e file.
@@ -82,6 +113,6 @@ fn command_of(paused: &PausedOperation) -> &'static str {
         PausedOperation::Rebase { .. } => "rebase",
         PausedOperation::CherryPick { .. } => "cherry-pick",
         PausedOperation::Revert { .. } => "revert",
-        PausedOperation::ApplyPatches => "am",
+        PausedOperation::ApplyPatches { .. } => "am",
     }
 }

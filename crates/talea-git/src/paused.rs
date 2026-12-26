@@ -6,7 +6,9 @@ use talea_core::{CommitId, Head, PausedOperation, RepositoryLayout};
 use tokio::io::AsyncReadExt;
 
 use crate::error::GitError;
+use crate::replay::Pick;
 use crate::runner::Git;
+use crate::series::Series;
 
 /// Più di così non serve per capire a che punto si è.
 const LONGEST_FILE_BYTES: u64 = 64 * 1024;
@@ -24,21 +26,21 @@ pub async fn read_paused(
         let from = message.as_deref().and_then(first_quoted);
         return Ok(Some(PausedOperation::Merge { from, commit }));
     }
-    if let Some(commit) = read_special(git, repository, "CHERRY_PICK_HEAD").await? {
-        let commit = Some(commit);
-        return Ok(Some(PausedOperation::CherryPick { commit }));
+    let series = Series::read(repository).await;
+    let remaining = series.as_ref().map_or(0, Series::remaining);
+    let commit = read_special(git, repository, "CHERRY_PICK_HEAD").await?;
+    if commit.is_some() {
+        return Ok(Some(PausedOperation::CherryPick { commit, remaining }));
     }
-    if let Some(commit) = read_special(git, repository, "REVERT_HEAD").await? {
-        let commit = Some(commit);
-        return Ok(Some(PausedOperation::Revert { commit }));
+    let commit = read_special(git, repository, "REVERT_HEAD").await?;
+    if commit.is_some() {
+        return Ok(Some(PausedOperation::Revert { commit, remaining }));
     }
-    // Di una serie di commit quello in conflitto è già stato concluso, ma ne restano altri.
-    let left = read(folder, "sequencer/todo").await;
-    Ok(match left.as_deref().and_then(first_word) {
-        Some("pick" | "p") => Some(PausedOperation::CherryPick { commit: None }),
-        Some("revert") => Some(PausedOperation::Revert { commit: None }),
-        _ => None,
-    })
+    // Di una serie può essere concluso il commit in conflitto, e mancare gli altri.
+    Ok(series.map(|series| match series.kind() {
+        Pick::Copy => PausedOperation::CherryPick { commit, remaining },
+        Pick::Opposite => PausedOperation::Revert { commit, remaining },
+    }))
 }
 
 /// Dove si era prima dell'operazione in pausa, se git lo ricorda. `head` è dove ci si trova ora.
@@ -74,7 +76,7 @@ pub async fn read_start(
                 (None, head) => head.clone(),
             })
         }
-        PausedOperation::ApplyPatches => None,
+        PausedOperation::ApplyPatches { .. } => None,
     }
 }
 
@@ -82,15 +84,19 @@ async fn read_rebase(folder: &Path) -> Option<PausedOperation> {
     let (folder, step, total) = if is_folder(&folder.join("rebase-merge")).await {
         (folder.join("rebase-merge"), "msgnum", "end")
     } else if is_folder(&folder.join("rebase-apply")).await {
-        let folder = folder.join("rebase-apply");
-        if read(&folder, "applying").await.is_some() {
-            return Some(PausedOperation::ApplyPatches);
-        }
-        (folder, "next", "last")
+        (folder.join("rebase-apply"), "next", "last")
     } else {
         return None;
     };
-    let number = |text: Option<String>| text.and_then(|text| text.trim().parse().ok());
+    let number = async |name| {
+        let text = read(&folder, name).await?;
+        text.trim().parse().ok()
+    };
+    let step = number(step).await.unwrap_or(1);
+    let total = number(total).await.unwrap_or(1);
+    if read(&folder, "applying").await.is_some() {
+        return Some(PausedOperation::ApplyPatches { step, total });
+    }
     let branch = read(&folder, "head-name").await.unwrap_or_default();
     Some(PausedOperation::Rebase {
         branch: branch
@@ -98,8 +104,8 @@ async fn read_rebase(folder: &Path) -> Option<PausedOperation> {
             .strip_prefix("refs/heads/")
             .map(str::to_owned),
         onto: read_commit(&folder, "onto").await?,
-        step: number(read(&folder, step).await).unwrap_or(1),
-        total: number(read(&folder, total).await).unwrap_or(1),
+        step,
+        total,
     })
 }
 
@@ -140,7 +146,7 @@ async fn read_commit(folder: &Path, name: &str) -> Option<CommitId> {
 }
 
 /// Contenuto di un file fra i dati di git, se esiste.
-async fn read(folder: &Path, name: &str) -> Option<String> {
+pub async fn read(folder: &Path, name: &str) -> Option<String> {
     let file = tokio::fs::File::open(folder.join(name)).await.ok()?;
     let mut content = Vec::new();
     let mut limited = file.take(LONGEST_FILE_BYTES);
@@ -158,8 +164,4 @@ fn first_quoted(message: &str) -> Option<String> {
     let (_, rest) = message.lines().next()?.split_once('\'')?;
     let (name, _) = rest.split_once('\'')?;
     (!name.is_empty()).then(|| name.to_owned())
-}
-
-fn first_word(text: &str) -> Option<&str> {
-    text.split_whitespace().next()
 }

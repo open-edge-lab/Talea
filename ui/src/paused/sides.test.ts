@@ -44,7 +44,7 @@ describe('names of the two versions', () => {
       ours: 'origin/far',
       theirs: 'topic',
     });
-    expect(sides({ kind: 'revert', commit: c }).theirs).toBe('opposite');
+    expect(sides({ kind: 'revert', commit: c, remaining: 0 }).theirs).toBe('opposite');
     expect(sides(null).theirs).toBe('stash');
   });
 });

@@ -28,7 +28,7 @@ pub use commit_id::CommitId;
 pub use difference::{DifferencePart, FileDifference, PartKind};
 pub use error::{AppError, ErrorCode, OperationError, RequestId};
 pub use paused::PausedOperation;
-pub use program::Program;
+pub use program::{Program, ProgramKind};
 pub use reference_name::{AnyBranch, InvalidReferenceName, ReferenceName};
 pub use references::{LinkedWorkTree, LocalBranch, References, RemoteBranch, Stash, Tag};
 pub use repository::{Head, Repository, RepositoryId, RepositoryLayout};

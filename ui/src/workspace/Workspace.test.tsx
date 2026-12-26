@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { WorkTreeStatus } from '../generated/api';
+import type { Program, WorkTreeStatus } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
 import { appInfo, cleanStatus, startEngine, type TestEngine } from '../test-engine';
 import { Workspace } from './Workspace';
@@ -29,6 +29,10 @@ const changed: WorkTreeStatus = {
   unstaged: [{ path: 'src/main.rs', change: { kind: 'modified' } }],
   untracked: ['<img src=x onerror=alert(1)>.txt'],
 };
+
+function filter(origin: string, command: string): Program {
+  return { kind: 'program', origin, command, version: null, isFromRepository: true };
+}
 
 describe('Workspace', () => {
   it('shows branches, commits and the selected commit', async () => {
@@ -138,8 +142,8 @@ describe('Workspace', () => {
     const engine = startEngine();
     let isTrusted = false;
     engine.answer('repo.status', () => (isTrusted === true ? cleanStatus : changed));
-    const chosen = { origin: 'filter.a.clean', command: 'clean\u202e%f', isFromRepository: true };
-    const installed = { origin: 'filter.lfs.clean', command: 'git-lfs', isFromRepository: false };
+    const chosen = filter('filter.a.clean', 'clean\u202e%f');
+    const installed = { ...filter('filter.lfs.clean', 'git-lfs'), isFromRepository: false };
     const programs = [chosen, installed];
     engine.answer('repo.programs', () => ({ isTrusted, usesFilters: true, programs }));
     engine.answer('repo.trust', () => {
@@ -167,7 +171,7 @@ describe('Workspace', () => {
     engine.answer('repo.programs', () => ({
       isTrusted: false,
       usesFilters: true,
-      programs: [{ origin: 'filter.a.clean', command, isFromRepository: true }],
+      programs: [filter('filter.a.clean', command)],
     }));
     const user = await openRepository(engine);
     expect((await screen.findByTitle('filter.a.clean')).textContent).toBe('seen');

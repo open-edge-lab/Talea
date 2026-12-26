@@ -78,7 +78,7 @@ test('runs the hooks of a repository only after asking', async ({ openInterface 
 
   await details.getByLabel('Titolo del commit').fill('Oops');
   await details.getByRole('button', { name: 'Commit di tutto' }).click();
-  const question = page.getByRole('dialog', { name: 'Questo repository avvia dei suoi programmi' });
+  const question = page.getByRole('dialog', { name: 'Ti fidi di questo repository?' });
   await expect(question).toContainText('Prima di ogni commit');
   await expect(question).toContainText('.git/hooks/pre-commit');
   await question.getByRole('button', { name: 'Non modificare' }).click();

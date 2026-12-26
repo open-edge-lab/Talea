@@ -27,11 +27,48 @@ async fn discover_work_tree(git: &Git, directory: &Path) -> Result<RepositoryLay
     let [work_tree, git_dir, common_dir] = output.as_slice() else {
         return Err(unexpected(&output));
     };
+    let (work_tree, git_dir) = (native_path(work_tree), native_path(git_dir));
+    if !is_inside(directory, &work_tree) || !leads_to(&work_tree, &git_dir) {
+        return Err(GitError::WorkTreeElsewhere { work_tree });
+    }
     Ok(RepositoryLayout::WorkTree {
-        work_tree: native_path(work_tree),
-        git_dir: native_path(git_dir),
+        work_tree,
+        git_dir,
         common_dir: native_path(common_dir),
     })
+}
+
+/// Un repository può dichiarare che i suoi file sono altrove (`core.worktree`): Talea mostrerebbe, e
+/// scarterebbe, quelli di una cartella che non c'entra.
+fn is_inside(directory: &Path, work_tree: &Path) -> bool {
+    match (directory.canonicalize(), work_tree.canonicalize()) {
+        (Ok(directory), Ok(work_tree)) => directory.starts_with(work_tree),
+        _ => false,
+    }
+}
+
+/// Falso se nella cartella di lavoro c'è un altro repository: chi modifica lascia che git cerchi da sé, e
+/// lavorerebbe su quello, con hook e filtri che nessuno ha visto. Se non c'è nulla va bene: a git si indicano
+/// allora le cartelle trovate.
+fn leads_to(work_tree: &Path, git_dir: &Path) -> bool {
+    let link = work_tree.join(".git");
+    let Ok(found) = std::fs::metadata(&link) else {
+        return link.symlink_metadata().is_err();
+    };
+    let target = if found.is_dir() {
+        link
+    } else {
+        let content = std::fs::read(&link).unwrap_or_default();
+        let content = String::from_utf8_lossy(&content);
+        let Some(target) = content.strip_prefix("gitdir:") else {
+            return false;
+        };
+        work_tree.join(target.trim())
+    };
+    match (target.canonicalize(), git_dir.canonicalize()) {
+        (Ok(target), Ok(git_dir)) => target == git_dir,
+        _ => false,
+    }
 }
 
 /// Anche la cartella `.git` di un repository normale è senza cartella di lavoro, ma non è un

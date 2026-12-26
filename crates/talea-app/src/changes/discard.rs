@@ -6,13 +6,14 @@ use std::path::PathBuf;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    find_obstructed, read_status, restore_from_stage, restore_last_commit, unstage_files,
+    clear_files, find_obstructed, is_work_file, read_status, restore_from_stage, unstage_files,
 };
 
 use self::plan::DiscardPlan;
 use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
 use super::local_work::{LocalWork, Scope, choose, parse_all};
+use super::work_return::WorkReturn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Oltre questa dimensione i file nuovi restano solo nel cestino: copiarli rallenterebbe tutto e
@@ -47,7 +48,7 @@ pub async fn discard_everything(turn: &ChangeTurn) -> Result<(), OperationError>
     let status = read_status(git.reader(), layout).await?;
     refuse_if_paused(&status)?;
     let plan = DiscardPlan::of_everything(&status);
-    let discard = Discard::prepare(turn, &plan, Scope::FilesAndStage).await?;
+    let discard = Discard::prepare(turn, &plan, Scope::FilesAndStage(&status)).await?;
     let done = discard.run().await;
     discard.finish(done).await
 }
@@ -55,8 +56,7 @@ pub async fn discard_everything(turn: &ChangeTurn) -> Result<(), OperationError>
 /// Scarto pronto a partire, con le copie per tornare indietro.
 pub struct Discard<'a> {
     turn: &'a ChangeTurn,
-    /// Quanti file riguarda.
-    count: usize,
+    files: ChosenFiles,
     /// File da mettere nel cestino.
     new: Vec<PathBuf>,
     /// Manca se i file nuovi sono troppo grandi: allora restano solo nel cestino.
@@ -74,7 +74,7 @@ impl<'a> Discard<'a> {
         if plan.files().is_empty() {
             return Ok(None);
         }
-        let discard = Self::prepare(turn, &plan, Scope::FilesAndStage).await?;
+        let discard = Self::prepare(turn, &plan, Scope::FilesAndStage(status)).await?;
         Ok(Some(discard))
     }
 
@@ -87,7 +87,7 @@ impl<'a> Discard<'a> {
     pub async fn run(&self) -> Result<(), OperationError> {
         let work = async {
             self.move_to_trash().await?;
-            restore_last_commit(self.turn.git(), self.turn.layout()).await?;
+            clear_files(self.turn.git(), self.turn.layout(), &self.files).await?;
             Ok(())
         };
         let done = work.await;
@@ -99,22 +99,23 @@ impl<'a> Discard<'a> {
 
     pub async fn put_back(&self) {
         if let Some(before) = &self.before {
-            before.put_back(self.turn).await;
+            before.try_to_put_back(self.turn).await;
         }
     }
 
     /// Come rimettere ciò che è stato scartato. Niente se i file nuovi erano troppo grandi.
-    pub async fn way_back(self) -> Result<Vec<Inverse>, OperationError> {
-        match self.before {
-            Some(before) => before.way_back(self.turn).await,
-            None => Ok(Vec::new()),
-        }
+    pub async fn way_back(self) -> Result<Option<Inverse>, OperationError> {
+        let Some(before) = self.before else {
+            return Ok(None);
+        };
+        let back = WorkReturn::prepare(self.turn, before, None).await?;
+        Ok(Some(Inverse::RestoreWork(Box::new(back))))
     }
 
     async fn prepare(
         turn: &'a ChangeTurn,
         plan: &DiscardPlan<'_>,
-        scope: Scope,
+        scope: Scope<'_>,
     ) -> Result<Self, OperationError> {
         let layout = turn.layout();
         if let Some(path) = find_obstructed(layout, &parse_all(plan.missing.iter().copied())?) {
@@ -124,23 +125,25 @@ impl<'a> Discard<'a> {
             ));
         }
         let files = choose(plan.files())?.ok_or_else(|| outdated("there is nothing to discard"))?;
+        // Una cartella è un altro repository: come fa `git clean`, non si tocca. E ciò che si raggiunge
+        // attraverso un collegamento sta altrove: non appartiene a questo.
         let new = parse_all(plan.new.iter().copied())?.into_iter();
-        let found = new.filter_map(|path| {
-            let path = layout.root().join(path.as_str());
-            let found = path.symlink_metadata().ok()?;
-            // Una cartella è un altro repository: come fa `git clean`, non si tocca.
-            (!found.is_dir()).then_some((path, found.len()))
-        });
+        let found = new
+            .filter(|path| is_work_file(layout, path))
+            .filter_map(|path| {
+                let path = layout.root().join(path.as_str());
+                let found = path.symlink_metadata().ok()?;
+                Some((path, found.len()))
+            });
         let (new, sizes): (Vec<_>, Vec<_>) = found.unzip();
-        let count = files.iter().count();
         let before = if sizes.iter().sum::<u64>() <= LARGEST_COPY_BYTES {
-            Some(LocalWork::keep(turn, files, scope).await?)
+            Some(LocalWork::keep(turn, files.clone(), scope).await?)
         } else {
             None
         };
         Ok(Self {
             turn,
-            count,
+            files,
             new,
             before,
         })
@@ -156,17 +159,22 @@ impl<'a> Discard<'a> {
 
     /// Rende annullabile lo scarto o, se si è fermato a metà, rimette tutto com'era.
     async fn finish(self, done: Result<(), OperationError>) -> Result<(), OperationError> {
-        let Some(before) = self.before else {
-            tracing::info!("the new files are too large to be copied: they are only in the trash");
-            return done;
-        };
         if done.is_err() {
-            before.put_back(self.turn).await;
+            self.put_back().await;
             return done;
         }
-        let label = UndoLabel::Discard { files: self.count };
-        let actions = before.way_back(self.turn).await?;
-        self.turn.journal().record(UndoStep::new(label, actions));
+        let label = UndoLabel::Discard {
+            files: self.files.iter().count(),
+        };
+        let turn = self.turn;
+        match self.way_back().await? {
+            Some(back) => turn.journal().record(UndoStep::new(label, vec![back])),
+            None => {
+                tracing::info!(
+                    "the new files are too large to be copied: they are only in the trash"
+                );
+            }
+        }
         Ok(())
     }
 }

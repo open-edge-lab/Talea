@@ -4,8 +4,9 @@ use talea_core::{ChosenFiles, ErrorCode, OperationError};
 use talea_git::{LineChoice, LineDiscard, read_line_discard, write_work_file};
 
 use super::local_work::{LocalWork, Scope};
+use super::work_return::WorkReturn;
 use super::{ChangeTurn, discard_files};
-use crate::undo::{UndoLabel, UndoStep};
+use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Riscrive il file di lavoro senza le righe scelte. Se sono tutto ciò che lo distingue, scarta lui.
 pub async fn discard_chosen_lines(
@@ -25,7 +26,8 @@ pub async fn discard_chosen_lines(
     let label = UndoLabel::DiscardLines {
         lines: choice.lines.count(),
     };
-    let actions = before.way_back(turn).await?;
+    let back = WorkReturn::prepare(turn, before, None).await?;
+    let actions = vec![Inverse::RestoreWork(Box::new(back))];
     turn.journal().record(UndoStep::new(label, actions));
     Ok(())
 }

@@ -3,40 +3,71 @@
 use std::collections::BTreeSet;
 
 use talea_core::{
-    ChangeKind, ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus,
+    ChangeKind, ChosenFiles, ErrorCode, FileChange, OperationError, RepositoryPath, WorkTreeStatus,
 };
-use talea_git::{Purpose, SavedFiles, SavedStage, picture_stage, restore_stage, save_stage};
+use talea_git::{GitError, Purpose, SavedFiles, StagedFiles};
 
 use super::ChangeTurn;
-use crate::undo::Inverse;
 
-/// Copia esatta di alcuni file di lavoro e, se serve, dello stage.
-#[derive(Debug)]
+/// Copia esatta di alcuni file di lavoro e, se serve, di ciò che lo stage ne contiene.
+#[derive(Debug, Clone)]
 pub struct LocalWork {
     files: ChosenFiles,
     contents: SavedFiles,
-    stage: Option<SavedStage>,
+    /// Manca se l'operazione non lo tocca.
+    stage: Option<StagedFiles>,
 }
 
 /// Che cosa cambierà l'operazione.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
+#[derive(Debug, Clone, Copy)]
+pub enum Scope<'a> {
     Files,
-    FilesAndStage,
+    /// Lo stato dice di quali file lo stage conosce solo il nome.
+    FilesAndStage(&'a WorkTreeStatus),
 }
 
 impl LocalWork {
+    /// Copia dei file come sono adesso.
     pub async fn keep(
         turn: &ChangeTurn,
         files: ChosenFiles,
-        scope: Scope,
+        scope: Scope<'_>,
+    ) -> Result<Self, OperationError> {
+        let mut work = Self::read(turn, files, Purpose::Keep, scope.has_stage()).await?;
+        if let Scope::FilesAndStage(status) = scope {
+            let announced = announced_files(&status.unstaged);
+            work.stage = work.stage.map(|stage| stage.forgetting(&announced));
+        }
+        Ok(work)
+    }
+
+    /// File e stage come sono adesso, solo per poterli confrontare.
+    pub async fn look(turn: &ChangeTurn, files: ChosenFiles) -> Result<Self, OperationError> {
+        Self::read(turn, files, Purpose::Recognise, true).await
+    }
+
+    /// Come sono adesso gli stessi file, solo per poterli confrontare.
+    pub async fn now(&self, turn: &ChangeTurn) -> Result<Self, OperationError> {
+        let files = self.files.clone();
+        Self::read(turn, files, Purpose::Recognise, self.stage.is_some()).await
+    }
+
+    async fn read(
+        turn: &ChangeTurn,
+        files: ChosenFiles,
+        purpose: Purpose,
+        has_stage: bool,
     ) -> Result<Self, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        let contents = SavedFiles::read(git, layout, &files, Purpose::Keep).await?;
-        let stage = match scope {
-            Scope::Files => None,
-            Scope::FilesAndStage => Some(save_stage(git, layout).await?),
+        let stage = async {
+            Ok::<_, GitError>(if has_stage {
+                Some(StagedFiles::read(git.reader(), layout, &files).await?)
+            } else {
+                None
+            })
         };
+        let contents = SavedFiles::read(git, layout, &files, purpose);
+        let (contents, stage) = tokio::try_join!(contents, stage)?;
         Ok(Self {
             files,
             contents,
@@ -48,52 +79,89 @@ impl LocalWork {
         &self.files
     }
 
-    /// Rimette tutto com'era dopo un'operazione non riuscita. All'utente interessa perché non è riuscita:
-    /// un altro errore qui finisce solo nei log.
-    pub async fn put_back(&self, turn: &ChangeTurn) {
-        let (git, layout) = (turn.git(), turn.layout());
-        if let Err(error) = self.contents.restore(git, layout).await {
-            tracing::error!(%error, "the local changes could not be put back");
-        }
-        if let Some(stage) = self.stage
-            && let Err(error) = restore_stage(git, layout, stage).await
-        {
-            tracing::error!(%error, "the stage could not be put back");
-        }
+    pub fn stage(&self) -> Option<&StagedFiles> {
+        self.stage.as_ref()
     }
 
-    /// Come tornare qui, partendo da com'è rimasta la cartella dopo l'operazione.
-    pub async fn way_back(self, turn: &ChangeTurn) -> Result<Vec<Inverse>, OperationError> {
+    /// Vero se ogni file è come in uno dei due momenti: per esempio dopo un ritorno indietro che si è
+    /// fermato a metà, e che si può ripetere.
+    pub fn is_between(&self, one: &Self, other: &Self) -> bool {
+        let is_same_stage = match (&self.stage, &one.stage, &other.stage) {
+            (Some(stage), Some(one), Some(other)) => stage.is_between(one, other),
+            _ => true,
+        };
+        is_same_stage && self.contents.is_between(&one.contents, &other.contents)
+    }
+
+    /// Rimette tutto com'era. Se un file non si può riscrivere, gli altri tornano comunque.
+    pub async fn put_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        let after = SavedFiles::read(git, layout, &self.files, Purpose::Recognise).await?;
-        let mut actions = vec![Inverse::RestoreFiles {
-            files: self.files,
-            before: self.contents,
-            after,
-        }];
-        if let Some(before) = self.stage {
-            let after = picture_stage(git, layout).await?;
-            actions.push(Inverse::RestoreStage { before, after });
+        let mut outcome = self.contents.restore(git, layout).await;
+        if let Some(stage) = &self.stage {
+            outcome = outcome.and(stage.restore(git, layout).await);
         }
-        Ok(actions)
+        Ok(outcome?)
+    }
+
+    /// Come [`Self::put_back`], dopo un'operazione non riuscita: all'utente interessa perché non è
+    /// riuscita, e un altro errore qui finisce solo nei log.
+    pub async fn try_to_put_back(&self, turn: &ChangeTurn) {
+        if let Err(error) = self.put_back(turn).await {
+            tracing::error!(%error, "the local changes could not be put back");
+        }
     }
 }
 
-/// Nomi di tutti i file con modifiche locali, compresi quelli che avevano prima. Non le cartelle che sono
-/// a loro volta dei repository.
-pub fn changed_files(status: &WorkTreeStatus) -> BTreeSet<&str> {
-    let changes = status.staged.iter().chain(&status.unstaged);
-    let names = changes.flat_map(|file| {
-        let previous = match &file.change {
-            ChangeKind::Renamed { from } => Some(from.as_str()),
-            _ => None,
-        };
-        previous.into_iter().chain([file.path.as_str()])
+impl Scope<'_> {
+    fn has_stage(self) -> bool {
+        matches!(self, Self::FilesAndStage(_))
+    }
+}
+
+/// File di cui lo stage conosce solo il nome (`git add -N`).
+fn announced_files(unstaged: &[FileChange]) -> BTreeSet<&str> {
+    let announced = unstaged.iter().filter(|file| {
+        matches!(
+            file.change,
+            ChangeKind::Added | ChangeKind::Renamed { .. } | ChangeKind::Copied { .. }
+        )
     });
-    let new = status.untracked.iter().map(String::as_str);
-    names
-        .chain(new.filter(|name| !name.ends_with('/')))
-        .collect()
+    announced.map(|file| file.path.as_str()).collect()
+}
+
+/// Nomi dei file con modifiche locali, divisi fra quelli che git conosce e quelli nuovi. Un file
+/// rinominato ne ha due.
+#[derive(Debug, Default)]
+pub struct ChangedFiles<'a> {
+    pub tracked: BTreeSet<&'a str>,
+    pub new: BTreeSet<&'a str>,
+}
+
+impl<'a> ChangedFiles<'a> {
+    pub fn of(status: &'a WorkTreeStatus) -> Self {
+        let changes = status.staged.iter().chain(&status.unstaged);
+        let names = changes.flat_map(|file| {
+            let previous = match &file.change {
+                ChangeKind::Renamed { from } => Some(from.as_str()),
+                _ => None,
+            };
+            previous.into_iter().chain([file.path.as_str()])
+        });
+        let conflicted = status.conflicted.iter().map(|file| file.path.as_str());
+        let tracked: BTreeSet<_> = names.chain(conflicted).collect();
+        let new = status.untracked.iter().map(String::as_str);
+        // Una cartella è un altro repository. Un file tolto dallo stage e ancora sul disco compare anche
+        // fra i nuovi.
+        let new = new.filter(|name| !name.ends_with('/') && !tracked.contains(name));
+        Self {
+            new: new.collect(),
+            tracked,
+        }
+    }
+
+    pub fn all(&self) -> BTreeSet<&'a str> {
+        &self.tracked | &self.new
+    }
 }
 
 /// Niente se non ci sono nomi.

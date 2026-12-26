@@ -50,12 +50,16 @@ async fn every_kind_of_pause_is_recognised() {
         test.git_expecting_failure(&["cherry-pick", "topic~1", "topic"]);
         let pick = PausedOperation::CherryPick {
             commit: Some(first),
+            remaining: 1,
         };
         assert_eq!(paused(&test).await, Some(pick));
         // Un commit fatto dal terminale conclude il primo, ma il secondo deve ancora arrivare.
         test.write("shared.txt", "a\nboth\nc\n");
         test.commit("Resolved");
-        let rest = PausedOperation::CherryPick { commit: None };
+        let rest = PausedOperation::CherryPick {
+            commit: None,
+            remaining: 1,
+        };
         assert_eq!(paused(&test).await, Some(rest));
         test.git(&["cherry-pick", "--quit"]);
         assert_eq!(paused(&test).await, None);
@@ -63,6 +67,7 @@ async fn every_kind_of_pause_is_recognised() {
         test.git_expecting_failure(&["revert", "--no-edit", "main~1"]);
         let revert = PausedOperation::Revert {
             commit: Some(commit(&test, "main~1")),
+            remaining: 0,
         };
         assert_eq!(paused(&test).await, Some(revert));
         test.git(&["revert", "--abort"]);

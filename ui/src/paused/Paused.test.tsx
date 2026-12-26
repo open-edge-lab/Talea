@@ -76,7 +76,8 @@ describe('Paused operations', () => {
 
     engine.answer('repo.status', () => cleanStatus);
     await user.click(await button('Completa l’unione'));
-    expect(sent('paused.continue')).toBeDefined();
+    // Si conclude ciò che l'utente vede, non ciò che c'è in quel momento.
+    expect(sent('paused.continue')).toMatchObject({ paused: merge });
     await screen.findByText('topic unito');
     expect(screen.queryByText('Unione in pausa.')).toBeNull();
   });
@@ -88,8 +89,46 @@ describe('Paused operations', () => {
     expect(sent('paused.abort')).toBeUndefined();
     engine.answer('repo.status', () => cleanStatus);
     await user.click(within(question).getByRole('button', { name: 'Abbandona l’unione' }));
-    expect(sent('paused.abort')).toBeDefined();
-    await screen.findByText('Tutto è tornato com’era');
+    expect(sent('paused.abort')).toMatchObject({ paused: merge });
+    await screen.findByText('Operazione abbandonata');
+  });
+
+  it('say what stops them from being abandoned, and what is left afterwards', async () => {
+    const user = await open(conflicts);
+    const abandon = async () => {
+      await user.click(await button('Abbandona l’unione'));
+      const question = await screen.findByRole('dialog', { name: 'Abbandonare l’unione?' });
+      await user.click(within(question).getByRole('button', { name: 'Abbandona l’unione' }));
+    };
+    engine.answer('paused.abort', () => ({ kind: 'blocked', files: ['notes.txt'] }));
+    await abandon();
+    await screen.findByText(/ancora in pausa\. .*notes\.txt/);
+    engine.answer('paused.abort', () => ({
+      kind: 'done',
+      isWorkStashed: true,
+      isBranchBack: false,
+    }));
+    await abandon();
+    await screen.findByText(/sono rimasti nel branch\. .*le trovi in Stash\.$/);
+  });
+
+  it('name the files that would be left out of the commit', async () => {
+    const user = await open({ ...conflicts, conflicted: [] });
+    engine.answer('paused.continue', () => ({ kind: 'blocked', files: ['shared.txt'] }));
+    await user.click(await button('Completa l’unione'));
+    await screen.findByText(/ancora in pausa\. .*shared\.txt/);
+  });
+
+  it('ask again to mark a resolved file that was changed later', async () => {
+    const resolved = [{ path: 'src/a.ts', resolution: 'ours' as const }];
+    const user = await open({ ...conflicts, conflicted: [], resolved });
+    await details().findByText('versione di main');
+    expect(screen.queryByRole('button', { name: 'Segna come risolto' })).toBeNull();
+    const unstaged = [{ path: 'src/a.ts', change: { kind: 'modified' as const } }];
+    engine.answer('repo.status', () => ({ ...conflicts, conflicted: [], resolved, unstaged }));
+    engine.announce({ references: false, files: true });
+    await user.click(await button('Segna come risolto'));
+    expect(sent('conflict.resolve')).toMatchObject({ path: 'src/a.ts' });
   });
 
   it('can skip a commit only during a rebase, where the names are not swapped', async () => {
@@ -108,8 +147,29 @@ describe('Paused operations', () => {
     expect(sent('conflict.choose')).toMatchObject({ side: 'ours' });
     engine.answer('paused.skip', () => ({ kind: 'conflicts' }));
     await user.click(await button('Salta questo commit'));
-    expect(sent('paused.skip')).toBeDefined();
+    const question = await screen.findByRole('dialog', { name: 'Saltare questo commit?' });
+    expect(sent('paused.skip')).toBeUndefined();
+    await user.click(within(question).getByRole('button', { name: 'Salta il commit' }));
+    expect(sent('paused.skip')).toMatchObject({ paused });
     await screen.findByText(/^Alcuni file hanno due versioni/);
+  });
+
+  it('can be stopped only when a single commit is left', async () => {
+    const copy = (remaining: number): PausedOperation => ({
+      kind: 'cherry_pick',
+      commit: commitId('c'),
+      remaining,
+    });
+    const user = await open({ ...conflicts, conflicted: [], paused: copy(2) });
+    await screen.findByText('Copia di un commit in pausa, ne restano altri 2.');
+    await button('Salta questo commit');
+    engine.answer('paused.continue', () => new Promise(() => {}));
+    await user.click(await button('Completa la copia'));
+    await screen.findByText('In corso…');
+    expect(screen.queryByRole('button', { name: 'Interrompi' })).toBeNull();
+    engine.answer('repo.status', () => ({ ...conflicts, conflicted: [], paused: copy(0) }));
+    engine.announce({ references: false, files: true });
+    await button('Interrompi');
   });
 
   it('allow undo only for the choices on conflicts', async () => {
@@ -166,5 +226,36 @@ describe('Paused operations', () => {
     const [resolve] = await screen.findAllByRole('button', { name: 'Segna come risolto' });
     await user.click(resolve as HTMLElement);
     expect((await screen.findByRole('alert')).textContent).toContain('<<<<<<<');
+  });
+});
+
+describe('Changes left behind', () => {
+  const stash = commitId('5');
+
+  it('can be taken back', async () => {
+    let isWaiting = true;
+    engine.answer('waiting.read', () => (isWaiting === true ? { stash } : null));
+    engine.answer('stash.pop', () => {
+      isWaiting = false;
+      return { kind: 'done', isWorkStashed: false };
+    });
+    const user = await open(cleanStatus);
+    await user.click(await button('Riprendile'));
+    expect(sent('stash.pop')).toMatchObject({ stash });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Riprendile' })).toBeNull());
+  });
+
+  it('can stay where they are', async () => {
+    let isWaiting = true;
+    engine.answer('waiting.read', () => (isWaiting === true ? { stash } : null));
+    engine.answer('waiting.forget', () => {
+      isWaiting = false;
+      return null;
+    });
+    const user = await open(cleanStatus);
+    await user.click(await button('Lasciale nello stash'));
+    expect(sent('waiting.forget')).toMatchObject({ stash });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Riprendile' })).toBeNull());
+    expect(sent('stash.pop')).toBeUndefined();
   });
 });

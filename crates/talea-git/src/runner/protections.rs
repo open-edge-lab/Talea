@@ -80,12 +80,15 @@ impl Protections {
     }
 
     pub fn options(git: &GitInstallation) -> impl Iterator<Item = OsString> {
+        let options = READ_OPTIONS.iter().map(OsString::from);
+        options.chain(Self::no_hooks(git))
+    }
+
+    /// Opzioni con cui git non trova alcun hook.
+    pub fn no_hooks(git: &GitInstallation) -> [OsString; 2] {
         let mut no_hooks = OsString::from("core.hooksPath=");
         no_hooks.push(Self::nowhere(git));
-        READ_OPTIONS
-            .iter()
-            .map(OsString::from)
-            .chain(["-c".into(), no_hooks])
+        ["-c".into(), no_hooks]
     }
 
     pub fn variables(

@@ -79,6 +79,8 @@ export type Question =
       readonly published: number;
     }
   | { readonly kind: 'abandon_paused'; readonly paused: PausedOperation['kind'] }
+  /** Il commit su cui un'operazione si è fermata resterebbe fuori dal branch. */
+  | { readonly kind: 'skip_paused' }
   /** Quale editor usare per i file in conflitto. */
   | {
       readonly kind: 'editor';

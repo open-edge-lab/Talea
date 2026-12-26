@@ -132,6 +132,12 @@ pub fn has_conflict_markers(
     Ok(true)
 }
 
+/// Vero se nello stage c'è ancora almeno un file con più versioni.
+pub async fn has_conflicts(git: &Git, repository: &RepositoryLayout) -> Result<bool, GitError> {
+    let open = read_entries(git, repository, "--unmerged", &[]).await?;
+    Ok(!open.is_empty())
+}
+
 /// Conflitti già risolti dell'operazione in corso, e come.
 pub async fn read_resolved(
     git: &Git,

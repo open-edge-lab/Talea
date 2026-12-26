@@ -17,6 +17,7 @@ mod stash;
 mod tags;
 mod trash;
 mod turn;
+mod work_return;
 mod work_trees;
 
 pub use self::attempt::attempt;
@@ -26,19 +27,22 @@ pub use self::branches::{
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
 pub use self::conflicts::{
-    choose_version, reopen_for_editing, reopen_if_resolved, resolve_as_edited,
+    choose_version, reopen_for_editing, reopen_if_chosen, resolve_as_edited,
 };
 pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;
-pub use self::local_work::{LocalWork, Scope, changed_files, choose};
+pub use self::local_work::{ChangedFiles, LocalWork, Scope, choose};
 pub use self::merging::{fast_forward_to, merge_branch};
 pub use self::moving::ChangeOutcome;
-pub use self::parking::{LocalChanges, WaitingChanges, clear_local_changes};
-pub use self::paused::{abandon_paused, continue_paused, skip_paused};
+pub use self::parking::{
+    LocalChanges, Parked, Reason, WaitingChanges, forget_left_behind, read_left_behind,
+};
+pub use self::paused::{Abandonment, abandon_paused, continue_paused, skip_paused};
 pub use self::replaying::{pick_commit, rebase_onto};
 pub use self::resetting::{reset_to, reset_to_and_discard};
 pub use self::stash::{apply_kept_stash, drop_kept_stash, pop_kept_stash, stash_everything};
 pub use self::tags::{create_new_tag, delete_known_tag};
 pub use self::trash::TrashCan;
-pub use self::turn::ChangeTurn;
-pub use self::work_trees::{add_linked_folder, remove_linked_folder};
+pub use self::turn::{ChangeTurn, TurnTrust};
+pub use self::work_return::WorkReturn;
+pub use self::work_trees::{add_linked_folder, remove_folder, remove_linked_folder};

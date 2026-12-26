@@ -208,6 +208,8 @@ export const en: Messages = {
     repository_outside_allowed_roots:
       'The folder is outside the allowed ones. Restart talea serve and add it with --root.',
     repository_without_work_tree: 'This repository has no working folder.',
+    work_tree_elsewhere:
+      'This repository says that its files are in another folder (core.worktree). Talea does not open it, because it could change files that have nothing to do with it.',
     repository_not_watchable:
       'Changes in this folder cannot be noticed automatically: use Refresh.',
     repository_busy:
@@ -231,6 +233,8 @@ export const en: Messages = {
     branch_in_use: 'This branch is checked out in a work tree.',
     files_in_the_way:
       'Some files ignored by Git would be overwritten, so nothing was changed. Move them and try again.',
+    local_changes_stashed:
+      'The operation did not succeed, and the local changes it had set aside could not be put back: you will find them in Stashes, complete.',
     folder_not_empty: 'The folder already exists and is not empty.',
     work_tree_has_changes: 'The folder contains changes that are not in any commit.',
     operation_paused: 'An operation is paused: complete it or abandon it before going on.',

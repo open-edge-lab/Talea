@@ -49,13 +49,19 @@ export interface ChangingMessages {
     readonly done: (change: UndoLabel) => string;
     readonly undone: (change: UndoLabel) => string;
     readonly interrupted: string;
-    /** Si aggiunge a ciò che è riuscito. */
+    /** Si aggiunge a ciò che è riuscito, se delle modifiche locali sono rimaste in uno stash. */
     readonly workStashed: string;
     readonly blocked: (files: readonly string[]) => string;
+    /** Un'operazione in pausa non può andare avanti, o tornare indietro, finché questi file sono così. */
+    readonly stillPaused: (files: readonly string[]) => string;
+    /** Il commit su cui ci si è fermati non cambia più nulla. */
+    readonly nothingLeft: string;
     readonly conflicts: string;
     /** Si aggiunge se delle modifiche locali aspettano la fine dell'operazione. */
     readonly workWaiting: string;
     readonly abandoned: string;
+    /** Durante la pausa sono stati creati dei commit, che restano. */
+    readonly abandonedWithCommits: string;
     readonly dragHint: string;
     readonly busy: string;
     /** Non c'era nulla da fare. */

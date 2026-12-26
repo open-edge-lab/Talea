@@ -1,35 +1,21 @@
 //! Modifiche messe da parte.
 
+mod create;
+
 use std::collections::BTreeSet;
 
 use talea_core::{CommitId, RepositoryLayout};
 
+pub use self::create::{StashContent, create_stash};
+use crate::commit::read_commit;
+use crate::conflicts::has_conflicts;
 use crate::error::GitError;
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
-use crate::runner::{Answer, ChangingGit, Git};
+use crate::runner::{ChangingGit, Git};
 
 const COMMAND: &str = "stash";
 const LATEST: &str = "refs/stash";
-
-/// Mette da parte tutte le modifiche locali, anche ai file nuovi. Niente se non ce ne sono.
-pub async fn push_stash(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    message: Option<&str>,
-) -> Result<Option<CommitId>, GitError> {
-    let latest = async || {
-        let name = LATEST.to_owned();
-        NamedReference::read(git.reader(), repository, name).await
-    };
-    let before = latest().await?;
-    let message = message.map(|message| format!("--message={message}"));
-    let arguments = ["push", "--quiet", "--include-untracked"].map(str::to_owned);
-    let arguments = arguments.into_iter().chain(message);
-    git.change(repository, COMMAND, arguments).run().await?;
-    let after = latest().await?;
-    Ok(after.commit().filter(|_| after != before))
-}
 
 /// Rimette nella cartella di lavoro delle modifiche messe da parte, che restano comunque nell'elenco.
 ///
@@ -39,33 +25,33 @@ pub async fn apply_stash(
     repository: &RepositoryLayout,
     stash: CommitId,
 ) -> Result<Rewrite, GitError> {
-    let stash = stash.to_string();
-    let with_stage = ["apply", "--index", &stash].map(str::to_owned);
-    let answer = git.change(repository, COMMAND, with_stage).answer().await?;
-    if !answer.stderr.contains("Try without --index") {
-        return read(answer);
+    let apply = async |options: &[&str]| {
+        let stash = stash.to_string();
+        // Senza `--quiet` alla fine git elencherebbe le modifiche locali: per farlo entra nei repository
+        // che si trovano in questo, e avvierebbe i loro programmi.
+        let options = ["apply", "--quiet"].iter().chain(options);
+        let arguments = options.map(|option| (*option).to_owned()).chain([stash]);
+        git.change(repository, COMMAND, arguments).answer().await
+    };
+    let mut answer = apply(&["--index"]).await?;
+    if answer.stderr.contains("Try without --index") {
+        answer = apply(&[]).await?;
     }
-    let without_stage = ["apply", &stash].map(str::to_owned);
-    read(
-        git.change(repository, COMMAND, without_stage)
-            .answer()
-            .await?,
-    )
-}
-
-fn read(answer: Answer) -> Result<Rewrite, GitError> {
     // Un file nuovo al posto di uno che ora esiste: git lo scrive solo così.
     let taken = answer.stderr.lines();
     let taken = taken.filter_map(|line| line.strip_suffix(" already exists, no checkout"));
     let files: Vec<_> = taken.map(str::to_owned).collect();
-    if files.is_empty() {
-        Rewrite::read(answer, COMMAND)
-    } else {
-        Ok(Rewrite::Blocked { files })
+    if !files.is_empty() {
+        return Ok(Rewrite::Blocked { files });
     }
+    // Non scrive nemmeno se qualcosa è andato in conflitto.
+    if answer.exit_code != Some(0) && has_conflicts(git.reader(), repository).await? {
+        return Ok(Rewrite::Conflicts);
+    }
+    Rewrite::read(answer, COMMAND)
 }
 
-/// Toglie delle modifiche dall'elenco. Git le indica per posizione, che cambia a ogni aggiunta.
+/// Toglie delle modifiche dall'elenco.
 pub async fn drop_stash(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -77,11 +63,26 @@ pub async fn drop_stash(
         reason: format!("{stash} is no longer among the stashes"),
     })?;
     let entry = format!("stash@{{{position}}}");
-    let arguments = ["drop".to_owned(), "--quiet".to_owned(), entry];
-    git.change(repository, COMMAND, arguments)
-        .run()
-        .await
-        .map(drop)
+    let arguments = ["drop".to_owned(), entry];
+    let output = git.change(repository, COMMAND, arguments).run().await?;
+    match dropped(&String::from_utf8_lossy(&output)) {
+        // Git le indica per posizione, che cambia a ogni aggiunta: se nel frattempo un altro programma ne ha
+        // messe da parte altre, ha tolto quelle sbagliate.
+        Some(wrong) if wrong != stash => {
+            let message = read_commit(git.reader(), repository, wrong).await?.subject;
+            store_stash(git, repository, wrong, &message).await?;
+            Err(GitError::Outdated {
+                reason: format!("{stash} moved among the stashes"),
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// `Dropped stash@{0} (1a2b…)`.
+fn dropped(output: &str) -> Option<CommitId> {
+    let (_, commit) = output.trim_end().strip_suffix(')')?.rsplit_once('(')?;
+    CommitId::parse(commit)
 }
 
 /// Rimette nell'elenco delle modifiche che ne erano state tolte.
@@ -146,4 +147,17 @@ pub async fn stash_files(
     let output = git.reading(repository, COMMAND, arguments).output().await?;
     let output = String::from_utf8_lossy(&output);
     Ok(output.split_terminator('\0').map(str::to_owned).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dropped;
+
+    #[test]
+    fn the_dropped_stash_is_recognised() {
+        let id = "a1".repeat(20);
+        let output = format!("Dropped stash@{{0}} ({id})\n");
+        assert_eq!(dropped(&output).unwrap().to_string(), id);
+        assert_eq!(dropped(""), None);
+    }
 }

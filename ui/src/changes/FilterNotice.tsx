@@ -24,14 +24,7 @@ export function FilterNotice(props: { readonly status: WorkTreeStatus }) {
   return (
     <div className="notice notice-warning mx-4 mb-4 grid justify-items-start gap-2.5">
       <p>{messages.sleepingFilters}</p>
-      {chosen.length === 0 ? (
-        <p>{messages.onlyYourPrograms}</p>
-      ) : (
-        <>
-          <p>{messages.programsOfRepository}</p>
-          <ProgramList programs={chosen} />
-        </>
-      )}
+      {chosen.length === 0 ? <p>{messages.onlyYourPrograms}</p> : <ProgramList programs={chosen} />}
       <TrustButton programs={programs.programs} />
     </div>
   );

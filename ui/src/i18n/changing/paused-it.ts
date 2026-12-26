@@ -1,5 +1,13 @@
 import type { PausedMessages } from './paused-messages';
 
+/** Una serie, iniziata dal terminale, prosegue con gli altri commit. */
+function others(remaining: number): string {
+  if (remaining === 0) {
+    return '';
+  }
+  return remaining === 1 ? ', ne resta un altro' : `, ne restano altri ${remaining}`;
+}
+
 export const pausedIt: PausedMessages = {
   title: (paused) => {
     switch (paused.kind) {
@@ -8,9 +16,9 @@ export const pausedIt: PausedMessages = {
       case 'rebase':
         return `Rebase in pausa, commit ${paused.step} di ${paused.total}.`;
       case 'cherry_pick':
-        return 'Copia di un commit in pausa.';
+        return `Copia di un commit in pausa${others(paused.remaining)}.`;
       case 'revert':
-        return 'Commit contrario in pausa.';
+        return `Commit contrario in pausa${others(paused.remaining)}.`;
       case 'apply_patches':
         return 'Applicazione di patch in pausa.';
     }
@@ -74,5 +82,11 @@ export const pausedIt: PausedMessages = {
     opposite: 'commit contrario',
     patch: 'patch',
     commit: 'commit in arrivo',
+  },
+  leftBehind: {
+    explanation:
+      'Talea aveva messo da parte le tue modifiche locali e non le ha ancora rimesse al loro posto. Sono al sicuro in uno stash.',
+    takeBack: 'Riprendile',
+    leave: 'Lasciale nello stash',
   },
 };

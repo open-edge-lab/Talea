@@ -54,6 +54,51 @@ async fn linked_work_trees_share_the_common_folder() {
     assert!(matches!(status.head, Head::Branch { name, .. } if name == "side"));
 }
 
+/// `core.worktree` può portare in un'altra cartella: le letture riguarderebbero un repository e le modifiche
+/// un altro.
+#[tokio::test]
+async fn files_kept_elsewhere_are_refused() {
+    let test = TestRepository::with_commit();
+    let git = installed_git().await;
+    let is_refused = async |folder: &std::path::Path| {
+        let found = discover_repository(&git, folder).await;
+        matches!(found, Err(GitError::WorkTreeElsewhere { .. }))
+    };
+    test.git(&["init", "--quiet", "inner"]);
+    let inner = test.work_tree().join("inner");
+    test.git(&["config", "core.worktree", "../inner"]);
+    assert!(is_refused(test.work_tree()).await);
+    // Il repository interno è a posto: si può aprire, ma come sé stesso.
+    let own = discover_repository(&git, &inner).await.unwrap();
+    assert_same_folder(own.git_dir(), &inner.join(".git"));
+
+    // Anche da dentro: `.git` appartiene al repository interno, non a quello trovato.
+    std::fs::rename(inner.join(".git"), inner.join("hidden")).unwrap();
+    std::fs::write(inner.join(".git"), "gitdir: ../.git\n").unwrap();
+    discover_repository(&git, &inner).await.unwrap();
+    let outside = test.parent().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    let outside = outside.to_str().unwrap().replace('\\', "/");
+    test.git(&["config", "core.worktree", &outside]);
+    assert!(is_refused(test.work_tree()).await);
+}
+
+/// I submodule usano `core.worktree`, ma per tornare nella cartella da cui si parte.
+#[tokio::test]
+async fn submodule_can_be_opened() {
+    let test = TestRepository::with_commit();
+    let library = test.parent().join("library");
+    test.git(&["clone", "--quiet", ".", library.to_str().unwrap()]);
+    let allowed = "protocol.file.allow=always";
+    let add = ["-c", allowed, "submodule", "--quiet", "add", "../library"];
+    test.git(&add);
+    let module = test.work_tree().join("library");
+    let git = installed_git().await;
+    let repository = discover_repository(&git, &module).await.unwrap();
+    assert_same_folder(repository.root(), &module);
+    assert!(module.join(".git").is_file());
+}
+
 #[tokio::test]
 async fn bare_repository_has_no_work_tree() {
     let test = TestRepository::with_commit();

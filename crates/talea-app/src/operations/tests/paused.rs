@@ -3,15 +3,9 @@
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 
-use super::bench::{Bench, done, merge_topic as merge, side, with_conflict};
-
-fn rebase(local_changes: &str) -> Value {
-    json!({ "onto": { "kind": "local", "name": "topic" }, "localChanges": local_changes })
-}
-
-fn conflicts() -> Value {
-    json!({ "kind": "conflicts" })
-}
+use super::bench::{
+    Bench, conflicts, done, merge_topic as merge, rebase_topic as rebase, side, with_conflict,
+};
 
 #[tokio::test]
 async fn a_merge_is_completed_and_undone_as_a_whole() {
@@ -70,7 +64,9 @@ async fn abandon(operation: &str, input: Value) {
     let before = bench.picture();
     assert_eq!(bench.call(operation, input).await, conflicts());
     bench.call("conflict.choose", side("theirs")).await;
-    bench.test.write("topic.txt", "changed while merging\n");
+    if operation == "merge.start" {
+        bench.test.write("topic.txt", "changed while merging\n");
+    }
     bench.call("paused.abort", json!({})).await;
     assert_eq!(bench.picture(), before);
     assert_eq!(bench.next_undo().await, Value::Null);

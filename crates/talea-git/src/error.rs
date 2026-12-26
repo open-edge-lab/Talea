@@ -51,6 +51,9 @@ pub enum GitError {
     /// È quello di un'altra cartella di lavoro.
     #[error("the branch {name} is checked out in a work tree")]
     BranchInUse { name: String },
+    /// Al posto del file c'è una cartella, o al posto di una sua cartella un file: git li eliminerebbe.
+    #[error("something else is in the place of {file}")]
+    Obstructed { file: String },
     #[error("{} is not empty", folder.display())]
     FolderNotEmpty { folder: PathBuf },
     #[error("{} contains changes that are not in any commit", folder.display())]
@@ -79,6 +82,8 @@ pub enum GitError {
     NotTrusted { directory: PathBuf },
     #[error("{} has no work tree", directory.display())]
     WithoutWorkTree { directory: PathBuf },
+    #[error("the configuration says that the files are in {}, which is not part of the repository", work_tree.display())]
+    WorkTreeElsewhere { work_tree: PathBuf },
 }
 
 impl GitError {
@@ -116,6 +121,7 @@ impl GitError {
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
             Self::ConflictsLeft => ErrorCode::ConflictsLeft,
             Self::NameTaken { .. } => ErrorCode::NameTaken,
+            Self::Obstructed { .. } => ErrorCode::FileObstructed,
             Self::FolderNotEmpty { .. } => ErrorCode::FolderNotEmpty,
             Self::WorkTreeHasChanges { .. } => ErrorCode::WorkTreeHasChanges,
             Self::BranchInUse { .. } => ErrorCode::BranchInUse,
@@ -125,6 +131,7 @@ impl GitError {
             Self::NotARepository { .. } => ErrorCode::RepositoryNotFound,
             Self::NotTrusted { .. } => ErrorCode::RepositoryNotTrusted,
             Self::WithoutWorkTree { .. } => ErrorCode::RepositoryWithoutWorkTree,
+            Self::WorkTreeElsewhere { .. } => ErrorCode::WorkTreeElsewhere,
         }
     }
 }

@@ -1,5 +1,5 @@
 import { Icon } from '../components/Icon';
-import type { WorkTreeStatus } from '../generated/api';
+import type { PausedOperation, WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useChanges, useChangesState, useWorkspaceState } from '../workspace/context';
 
@@ -39,7 +39,7 @@ function Bar(props: { readonly status: WorkTreeStatus }) {
 }
 
 function Commands(props: {
-  readonly paused: NonNullable<WorkTreeStatus['paused']>;
+  readonly paused: PausedOperation;
   /** Conflitti ancora da risolvere. */
   readonly left: number;
 }) {
@@ -48,8 +48,8 @@ function Commands(props: {
   const changes = useChanges();
   const isResuming = useChangesState((state) => state.isResuming);
   if (isResuming === true) {
-    // Un hook può durare a lungo, e fermandolo non cambia nulla. Un rebase invece non si ferma a metà.
-    const canStop = paused.kind !== 'rebase' && paused.kind !== 'apply_patches';
+    // Un hook può durare a lungo, e fermandolo non cambia nulla. Ciò che crea più commit non si ferma a metà.
+    const canStop = isLastCommit(paused);
     return (
       <>
         <span>{messages.running}</span>
@@ -70,7 +70,7 @@ function Commands(props: {
       <button type="button" onClick={() => void changes.abandonPaused()} className="button h-7">
         {messages.abandon[paused.kind]}
       </button>
-      {(paused.kind === 'rebase' || paused.kind === 'apply_patches') && (
+      {isLastCommit(paused) === false && (
         <button type="button" onClick={() => void changes.skipPaused()} className="button h-7">
           {messages.skip}
         </button>
@@ -85,4 +85,18 @@ function Commands(props: {
       </button>
     </>
   );
+}
+
+/** Vero se concludendo l'operazione si crea al massimo un commit: non ne restano altri da applicare. */
+function isLastCommit(paused: PausedOperation): boolean {
+  switch (paused.kind) {
+    case 'merge':
+      return true;
+    case 'cherry_pick':
+    case 'revert':
+      return paused.remaining === 0;
+    case 'rebase':
+    case 'apply_patches':
+      return false;
+  }
 }

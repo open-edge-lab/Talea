@@ -70,7 +70,7 @@ describe('Menus', () => {
     expect(question.textContent).toContain('a.txt');
     await user.click(within(question).getByRole('button', { name: 'Mettile da parte e procedi' }));
     expect(sent('branch.switch')).toMatchObject({ name: 'topic', localChanges: 'put_aside' });
-    await screen.findByText(/^Ora sei su topic\. Le modifiche locali andavano in conflitto/);
+    await screen.findByText(/^Ora sei su topic\. Le modifiche locali non potevano tornare/);
   });
 
   it('switches with a double click, creating the branch of a remote', async () => {

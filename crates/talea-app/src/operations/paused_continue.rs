@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{OperationError, RepositoryId, Risk};
+use talea_core::{OperationError, PausedOperation, RepositoryId, Risk};
 
 use crate::changes::{ChangeOutcome, continue_paused};
 use crate::operation::Operation;
@@ -12,6 +12,8 @@ use crate::state::AppState;
 #[serde(deny_unknown_fields)]
 pub struct PausedContinueInput {
     pub repository: RepositoryId,
+    /// Ciò che l'utente vede in pausa: se nel frattempo è cambiato, la richiesta viene rifiutata.
+    pub paused: PausedOperation,
 }
 
 impl Operation for PausedContinueInput {
@@ -22,6 +24,6 @@ impl Operation for PausedContinueInput {
 
     async fn run(self, state: &AppState) -> Result<ChangeOutcome, OperationError> {
         let turn = state.change(&self.repository).await?;
-        continue_paused(&turn).await
+        continue_paused(&turn, &self.paused).await
     }
 }

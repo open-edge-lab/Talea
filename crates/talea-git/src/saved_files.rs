@@ -12,6 +12,7 @@ use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
 use self::batch::BatchWriter;
 use crate::error::GitError;
+use crate::hashing::{Purpose, hash_files};
 use crate::object_id::ObjectId;
 use crate::runner::ChangingGit;
 use crate::work_file::{self, WorkFile};
@@ -38,13 +39,6 @@ enum Content {
     },
     /// Non è un file: non se ne occupa chi salva dei file.
     Other,
-}
-
-/// Se tenere il contenuto, per poterlo riscrivere, o solo riconoscerlo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Purpose {
-    Keep,
-    Recognise,
 }
 
 impl SavedFiles {
@@ -80,8 +74,9 @@ impl SavedFiles {
         let regular = found
             .iter()
             .filter(|(file, _)| matches!(file, WorkFile::File { .. }));
-        let names: Vec<_> = regular.map(|(_, path)| quoted(path.as_str())).collect();
-        let mut objects = hash(git, repository, &names, purpose).await?.into_iter();
+        let names: Vec<_> = regular.map(|(_, path)| path.to_string()).collect();
+        let objects = hash_files(git.reader(), repository, &names, purpose).await?;
+        let mut objects = objects.into_iter();
         let saved = found.into_iter().map(|(file, path)| {
             let content = match file {
                 WorkFile::Missing => Content::Missing,
@@ -96,12 +91,15 @@ impl SavedFiles {
         });
         let saved: Option<Vec<_>> = saved.collect();
         saved.map(Self).ok_or_else(|| GitError::InvalidOutput {
-            command: HASH,
+            command: "hash-object",
             reason: "some files have no identifier".to_owned(),
         })
     }
 
     /// Riscrive i file com'erano, solo dove sono diversi. Quelli che mancavano vengono tolti.
+    ///
+    /// Se uno non si può riscrivere, per esempio perché un altro programma lo tiene aperto, gli altri
+    /// tornano comunque. L'errore è il primo che si è incontrato.
     pub async fn restore(
         &self,
         git: &ChangingGit,
@@ -113,95 +111,70 @@ impl SavedFiles {
         let changed = self.0.iter().zip(&current);
         let changed = changed.filter(|(saved, current)| saved != current);
         let mut writer = BatchWriter::default();
-        for (SavedFile { path, content }, current) in changed {
-            let file = work_tree.join(path.as_str());
-            if current.content == Content::Other {
-                let reason = format!("something else is in the place of {path}");
-                return Err(GitError::Outdated { reason });
-            }
-            match content {
-                Content::Other => {}
-                Content::Missing => {
-                    work_file::remove(&file).map_err(|error| GitError::file(&file, error))?;
-                }
-                Content::Link { target } => {
-                    make_folder_for(&file)?;
-                    work_file::remove(&file)
-                        .and_then(|()| work_file::link(target, &file))
-                        .map_err(|error| GitError::file(&file, error))?;
-                }
-                Content::File {
-                    object,
-                    is_executable,
-                } => {
-                    make_folder_for(&file)?;
-                    writer.expect(*object, file, *is_executable);
-                }
-            }
+        let mut outcome = Ok(());
+        // Prima i file da togliere: il posto di uno può servire alla cartella di un altro.
+        let (missing, written): (Vec<_>, Vec<_>) =
+            changed.partition(|(saved, _)| saved.content == Content::Missing);
+        for (saved, current) in missing.into_iter().chain(written) {
+            let done = saved.put_back(work_tree, &current.content, &mut writer);
+            outcome = outcome.and(done);
         }
         if writer.is_empty() {
-            return Ok(());
+            return outcome;
         }
         let reading = git.reader().reading(repository, "cat-file", ["--batch"]);
+        let reading = reading.of_real_objects();
         let reading = reading.about(writer.request().into_bytes());
-        let mut outcome = Ok(());
+        let mut answer = Ok(());
         reading
             .stream(|part| {
-                if outcome.is_ok() {
-                    outcome = writer.receive(part);
+                if answer.is_ok() {
+                    answer = writer.receive(part);
                 }
             })
             .await?;
-        outcome.and_then(|()| writer.finish())
+        outcome.and(answer).and_then(|()| writer.finish())
     }
 }
 
-const HASH: &str = "hash-object";
-
-/// Identificatori dei file indicati, uno per riga, nello stesso ordine.
-async fn hash(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    names: &[String],
-    purpose: Purpose,
-) -> Result<Vec<ObjectId>, GitError> {
-    if names.is_empty() {
-        return Ok(Vec::new());
-    }
-    let keep = (purpose == Purpose::Keep).then_some("-w");
-    let arguments = ["--no-filters", "--stdin-paths"].into_iter().chain(keep);
-    let output = git
-        .reader()
-        .reading(repository, HASH, arguments)
-        .about(names.join("\n").into_bytes())
-        .output()
-        .await?;
-    let output = String::from_utf8_lossy(&output);
-    let objects = output.lines().map(ObjectId::parse);
-    objects
-        .collect::<Option<_>>()
-        .ok_or_else(|| GitError::InvalidOutput {
-            command: HASH,
-            reason: format!("unexpected answer {output:?}"),
-        })
-}
-
-/// Un nome per riga: quelli con caratteri che confonderebbero git vanno fra virgolette.
-fn quoted(name: &str) -> String {
-    if !name.starts_with('"') && !name.contains(['\n', '\r']) {
-        return name.to_owned();
-    }
-    let mut quoted = String::from('"');
-    for character in name.chars() {
-        match character {
-            '"' | '\\' => quoted.extend(['\\', character]),
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            other => quoted.push(other),
+impl SavedFile {
+    /// Rimette subito ciò che non ha un contenuto. Gli altri li scriverà `writer`, quando arriva da git.
+    fn put_back(
+        &self,
+        work_tree: &Path,
+        current: &Content,
+        writer: &mut BatchWriter,
+    ) -> Result<(), GitError> {
+        let Self { path, content } = self;
+        let file = work_tree.join(path.as_str());
+        let failure = |error| GitError::file(&file, error);
+        if *current == Content::Other && *content != Content::Other {
+            let reason = format!("something else is in the place of {path}");
+            return Err(GitError::Outdated { reason });
+        }
+        match content {
+            Content::Other => Ok(()),
+            Content::Missing => {
+                work_file::remove(&file).map_err(failure)?;
+                work_file::remove_empty_folders(work_tree, &file);
+                Ok(())
+            }
+            Content::Link { target } => {
+                make_folder_for(&file)?;
+                let removed = work_file::remove(&file);
+                let linked = removed.and_then(|()| work_file::link(target, &file));
+                linked.map_err(failure)
+            }
+            Content::File {
+                object,
+                is_executable,
+            } => {
+                make_folder_for(&file)?;
+                writer.expect(*object, file, *is_executable);
+                Ok(())
+            }
         }
     }
-    quoted.push('"');
-    quoted
 }
 
 fn work_tree(repository: &RepositoryLayout) -> Result<&Path, GitError> {
@@ -215,18 +188,4 @@ fn work_tree(repository: &RepositoryLayout) -> Result<&Path, GitError> {
 fn make_folder_for(file: &Path) -> Result<(), GitError> {
     let folder = file.parent().unwrap_or(file);
     std::fs::create_dir_all(folder).map_err(|error| GitError::file(file, error))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::quoted;
-
-    #[test]
-    fn only_confusing_names_are_quoted() {
-        for plain in ["a b.txt", "però 🌱", "a\\b", "a\"b"] {
-            assert_eq!(quoted(plain), plain);
-        }
-        assert_eq!(quoted("\"a\\b"), r#""\"a\\b""#);
-        assert_eq!(quoted("a\nb"), r#""a\nb""#);
-    }
 }

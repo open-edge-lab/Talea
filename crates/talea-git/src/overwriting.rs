@@ -10,13 +10,11 @@ use std::path::Path;
 use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::commit::COMPARE;
+use crate::comparison::{Comparison, compare};
 use crate::error::GitError;
 use crate::merge::read_merge_base;
 use crate::runner::Git;
 use crate::work_file::WorkFile;
-
-/// Modo con cui un commit registra un submodule, che è già una cartella a sé.
-const SUBMODULE: &str = "160000";
 
 /// File che un comando porterà nella cartella di lavoro. I commit si possono indicare anche con il nome
 /// completo di un riferimento.
@@ -30,6 +28,17 @@ pub enum Arrival {
     Change { from: String, to: String },
     /// Quelli cambiati, uno alla volta, dai commit del branch corrente che si riapplicano su un altro.
     Replay { onto: String },
+}
+
+impl Arrival {
+    /// Commit da cui arrivano, se è uno solo.
+    pub fn commit(&self) -> Option<String> {
+        match self {
+            Self::Whole { commit } | Self::Change { to: commit, .. } => Some(commit.clone()),
+            Self::Merge { commit } => Some(commit.to_string()),
+            Self::Replay { .. } => None,
+        }
+    }
 }
 
 /// Nomi dei file che verrebbero sovrascritti, e che l'ultimo commit non contiene.
@@ -56,6 +65,7 @@ async fn in_the_way_of(
     commit: &str,
 ) -> Result<Vec<String>, GitError> {
     let Comparison { added, removed, .. } = compare(git, repository, "HEAD", commit).await?;
+    let removed = Removed(&removed);
     let is_in_the_way = |name: &String| removed.leaves_no_room_for(repository.root(), name);
     Ok(added.into_iter().filter(is_in_the_way).collect())
 }
@@ -134,46 +144,13 @@ async fn in_the_way_of_replay(
     Ok(present.into_iter().map(str::to_owned).collect())
 }
 
-/// Differenze fra due commit, divise per ciò che comportano sul disco.
-#[derive(Debug, Default)]
-struct Comparison {
-    added: BTreeSet<String>,
-    changed: BTreeSet<String>,
-    removed: Removed,
-}
-
-async fn compare(
-    git: &Git,
-    repository: &RepositoryLayout,
-    from: &str,
-    to: &str,
-) -> Result<Comparison, GitError> {
-    let arguments = ["-r", "--raw", "-z", "--no-renames", from, to, "--"];
-    let output = git.reading(repository, COMPARE, arguments).output().await?;
-    let output = String::from_utf8_lossy(&output);
-    let mut fields = output.split_terminator('\0');
-    let mut comparison = Comparison::default();
-    // Per ogni file `:<modo> <modo> <prima> <dopo> <stato>`, poi il nome.
-    while let (Some(description), Some(name)) = (fields.next(), fields.next()) {
-        let is_submodule = description.split(' ').nth(1) == Some(SUBMODULE);
-        let name = name.to_owned();
-        match description.chars().next_back() {
-            Some('D') => comparison.removed.0.insert(name),
-            _ if is_submodule => false,
-            Some('A') => comparison.added.insert(name),
-            _ => comparison.changed.insert(name),
-        };
-    }
-    Ok(comparison)
-}
-
 /// File che se ne vanno insieme all'operazione, e lasciano libero il loro posto.
-#[derive(Debug, Default)]
-struct Removed(BTreeSet<String>);
+#[derive(Debug, Clone, Copy)]
+struct Removed<'a>(&'a BTreeSet<String>);
 
-impl Removed {
+impl Removed<'_> {
     /// Vero se al posto di `name` c'è qualcosa che resterebbe lì, e che andrebbe perso.
-    fn leaves_no_room_for(&self, work_tree: &Path, name: &str) -> bool {
+    fn leaves_no_room_for(self, work_tree: &Path, name: &str) -> bool {
         // Un nome che porta fuori dal repository git non lo scriverebbe comunque.
         let Some(path) = RepositoryPath::parse(name) else {
             return false;
@@ -193,7 +170,7 @@ impl Removed {
     }
 
     /// Vero se in una cartella resterebbe qualcosa, che impedirebbe di metterci un file.
-    fn is_outlived_by(&self, folder: &Path, name: &str) -> bool {
+    fn is_outlived_by(self, folder: &Path, name: &str) -> bool {
         let Ok(mut entries) = folder.read_dir() else {
             return true;
         };
@@ -236,7 +213,8 @@ mod tests {
         std::fs::write(root.join("known"), "").unwrap();
         std::fs::write(root.join("unknown"), "").unwrap();
         let leaving = ["leaving/file", "mixed/file", "known"].map(str::to_owned);
-        let removed = Removed(leaving.into());
+        let leaving = leaving.into();
+        let removed = Removed(&leaving);
         let is_in_the_way = |name: &str| removed.leaves_no_room_for(root, name);
 
         for free in ["new", "new/file", "leaving", "known/file", "../outside"] {
@@ -252,7 +230,8 @@ mod tests {
     fn a_name_that_only_changes_case_is_the_same_file() {
         let folder = tempfile::tempdir().unwrap();
         std::fs::write(folder.path().join("Readme.md"), "").unwrap();
-        let removed = Removed(["Readme.md".to_owned()].into());
+        let leaving = ["Readme.md".to_owned()].into();
+        let removed = Removed(&leaving);
         assert!(!removed.leaves_no_room_for(folder.path(), "README.md"));
     }
 }

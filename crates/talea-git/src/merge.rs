@@ -54,6 +54,7 @@ pub async fn merge(
     let arguments = arguments.map(str::to_owned);
     let change = git.change(repository, COMMAND, arguments);
     let answer = change
+        .leaving_nested_alone()
         .recorded_as(format!("merge {branch}"))
         .answer()
         .await?;

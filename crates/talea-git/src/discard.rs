@@ -6,7 +6,9 @@ use crate::difference::version_of;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::ChangingGit;
-use crate::work_file::{self, WorkFile};
+use crate::stage::unstage_files;
+use crate::staged_file::StagedFiles;
+use crate::work_file::{self, WorkFile, is_repository};
 
 /// Contenuto dello stage in un certo momento, conservato fra gli oggetti di git.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,33 +61,62 @@ pub async fn restore_from_stage(
     repository: &RepositoryLayout,
     files: &ChosenFiles,
 ) -> Result<(), GitError> {
-    let change = git.change(repository, "restore", ["--quiet", "--worktree"]);
-    change.on_files(files.names()).run().await.map(drop)
+    const COMMAND: &str = "restore";
+    let change = git.change(repository, COMMAND, ["--quiet", "--worktree"]);
+    let answer = change.on_files(files.names()).answer().await?;
+    if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {
+        Ok(())
+    } else {
+        Err(answer.into_failure(COMMAND))
+    }
 }
 
 /// Toglie dei file di lavoro, e le cartelle che restano vuote. Quelli che non ci sono già più vanno bene
-/// così.
-pub fn remove_files(repository: &RepositoryLayout, files: &ChosenFiles) -> Result<(), GitError> {
-    for path in files.iter() {
+/// così. Se uno non si può togliere, gli altri se ne vanno comunque.
+pub fn remove_files<'a>(
+    repository: &RepositoryLayout,
+    files: impl IntoIterator<Item = &'a RepositoryPath>,
+) -> Result<(), GitError> {
+    let mut outcome = Ok(());
+    for path in files {
         if matches!(
             WorkFile::find(repository.root(), path),
             WorkFile::File { .. } | WorkFile::Link { .. }
         ) {
             let file = repository.root().join(path.as_str());
-            work_file::remove(&file).map_err(|error| GitError::file(&file, error))?;
+            let removed = work_file::remove(&file).map_err(|error| GitError::file(&file, error));
             work_file::remove_empty_folders(repository.root(), &file);
+            outcome = outcome.and(removed);
         }
     }
-    Ok(())
+    outcome
 }
 
-/// Riporta stage e file di lavoro all'ultimo commit. I file che git non conosce restano.
-pub async fn restore_last_commit(
+/// Riporta all'ultimo commit stage e file di lavoro, ma solo per i file indicati. Quelli che il commit non
+/// contiene vengono tolti: chi chiama ne ha una copia.
+///
+/// `git reset --hard` riscriverebbe anche i file di cui gli si è chiesto di ignorare le modifiche, e quelli
+/// cambiati nel frattempo.
+pub async fn clear_files(
     git: &ChangingGit,
     repository: &RepositoryLayout,
+    files: &ChosenFiles,
 ) -> Result<(), GitError> {
-    let change = git.change(repository, "reset", ["--quiet", "--hard"]);
-    change.run().await.map(drop)
+    unstage_files(git, repository, files).await?;
+    let staged = StagedFiles::read(git.reader(), repository, files).await?;
+    let (known, unknown): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
+    remove_files(repository, unknown)?;
+    // Di un altro repository lo stage ricorda solo il commit: i suoi file non riguardano questo.
+    let is_file = |path: &&RepositoryPath| !is_repository(repository.root(), path);
+    let known: Vec<_> = known.into_iter().filter(is_file).cloned().collect();
+    if let Some(path) = find_obstructed(repository, &known) {
+        let file = path.to_string();
+        return Err(GitError::Obstructed { file });
+    }
+    match ChosenFiles::try_from(known) {
+        Ok(known) => restore_from_stage(git, repository, &known).await,
+        Err(_) => Ok(()),
+    }
 }
 
 /// Fallisce se nello stage ci sono dei conflitti: git non saprebbe conservarli.

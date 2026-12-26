@@ -22,6 +22,10 @@ impl Operation for UndoNextInput {
 
     async fn run(self, state: &AppState) -> Result<Option<UndoLabel>, OperationError> {
         let repository = state.repository(&self.repository).await?;
-        Ok(repository.undo().next())
+        let last = repository
+            .undo()
+            .last(state.git().await?, repository.layout());
+        let last = repository.queue().run(Self::RISK, last).await?;
+        Ok(last.map(|step| step.label))
     }
 }

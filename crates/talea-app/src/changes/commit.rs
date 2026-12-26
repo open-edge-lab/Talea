@@ -88,10 +88,8 @@ pub async fn commit_changes(
         from: after,
         to: before.commit(),
     };
-    turn.journal().record(UndoStep {
-        message: Some(message),
-        ..UndoStep::new(label, vec![back])
-    });
+    let step = UndoStep::new(label, vec![back]).with_message(message);
+    turn.journal().record(step);
     Ok(CommitOutcome::Created { commit })
 }
 
@@ -104,7 +102,13 @@ async fn stage_everything(
         return Ok(None);
     };
     let (git, layout) = (turn.git(), turn.layout());
-    if !read_status(git.reader(), layout).await?.staged.is_empty() {
+    let status = read_status(git.reader(), layout).await?;
+    if !status.conflicted.is_empty() {
+        // Metterli in stage li darebbe per risolti, con i segni di entrambe le versioni.
+        let detail = "some files are still in conflict";
+        return Err(OperationError::new(ErrorCode::ConflictsLeft, detail));
+    }
+    if !status.staged.is_empty() {
         return Err(OperationError::new(
             ErrorCode::FilesChanged,
             "something was staged in the meantime",

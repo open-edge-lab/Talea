@@ -25,10 +25,13 @@ export const questionsEn: QuestionMessages = {
     no: 'Keep them',
   },
   trust: {
-    title: 'This repository runs programs of its own',
-    explanation: 'So far Talea has only read it. When changing it, Git may also run these:',
+    title: 'Do you trust this repository?',
+    explanation:
+      'So far Talea has only read it. When changing it, Git may run these programs, chosen by the repository:',
+    settings:
+      'So far Talea has only read it. When changing it, Git will use these settings of its own, which can run other programs or make it work elsewhere:',
     areChanged: 'They have changed in the meantime: check them again before deciding.',
-    hint: 'You will be asked only once, and again if the programs change.',
+    hint: 'You will be asked only once, and again if something changes.',
     moments: {
       'pre-commit': 'Before every commit',
       'prepare-commit-msg': 'While preparing the message',
@@ -42,6 +45,9 @@ export const questionsEn: QuestionMessages = {
       'pre-push': 'Before every push',
       'post-index-change': 'Whenever the stage changes',
       'reference-transaction': 'Whenever a branch moves',
+      hooks: 'Hooks that Talea cannot read',
+      rebase: 'When the paused rebase goes on',
+      sequencer: 'When the paused operation goes on',
     },
     yes: 'I trust it, go on',
     no: 'Do not change it',
@@ -153,7 +159,14 @@ export const questionsEn: QuestionMessages = {
       apply_patches: 'Abandon the patches?',
     },
     explanation:
-      'The choices made on the conflicts are lost. Everything else goes back to how it was before starting.',
+      'The choices made on the conflicts are lost, and the branch goes back to how it was before starting. Other local changes stay.',
+    no: 'Keep working on it',
+  },
+  skipPaused: {
+    title: 'Skip this commit?',
+    explanation:
+      'Its changes stay out of the branch, and what you chose for its conflicts is lost. Other local changes stay.',
+    yes: 'Skip the commit',
     no: 'Keep working on it',
   },
   editor: {

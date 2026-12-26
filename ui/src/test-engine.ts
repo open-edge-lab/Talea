@@ -185,7 +185,7 @@ const ANSWERS: Answers = {
   'branch.reset_hard': () => null,
   'paused.continue': () => DONE,
   'paused.skip': () => DONE,
-  'paused.abort': () => null,
+  'paused.abort': () => ({ kind: 'done', isWorkStashed: false, isBranchBack: true }),
   'conflict.choose': () => null,
   'conflict.resolve': () => null,
   'conflict.reopen': () => null,
@@ -198,6 +198,8 @@ const ANSWERS: Answers = {
   'worktree.remove': () => null,
   'undo.last': () => ({ change: { kind: 'commit', subject: 'New' }, message: 'New' }),
   'undo.next': () => null,
+  'waiting.read': () => null,
+  'waiting.forget': () => null,
 };
 
 export interface TestEngine {

@@ -88,7 +88,7 @@ async fn undo_is_refused_after_something_else_changed() {
     let refused = bench.try_call("undo.last", json!({})).await;
     assert_eq!(refused, Err(ErrorCode::UndoNotPossible));
     assert_eq!(bench.test.read("README.md").unwrap(), b"better idea\n");
-    assert_eq!(bench.next_undo().await, Value::Null);
+    assert_eq!(bench.next_undo().await, "discard");
 
     let input = json!({ "message": "Mine", "files": ["README.md"] });
     bench.call("commit.create", input).await;
@@ -192,12 +192,12 @@ async fn undo_does_not_overwrite_a_new_stage() {
     bench.test.write("other.txt", "only in the stage\n");
     bench.test.git(&["add", "--all"]);
     std::fs::remove_file(bench.test.work_tree().join("other.txt")).unwrap();
-    let before = bench.picture();
 
-    let refused = bench.try_call("undo.last", json!({})).await;
+    bench.call("undo.last", json!({})).await;
 
-    assert_eq!(refused, Err(ErrorCode::UndoNotPossible));
-    assert_eq!(bench.picture(), before);
+    assert_eq!(bench.text("README.md").unwrap(), "discarded\n");
+    let staged = bench.test.git(&["show", ":other.txt"]);
+    assert_eq!(staged, "only in the stage");
 }
 
 /// Su Windows un file aperto in un altro programma non si può sostituire: git si ferma dopo averne già

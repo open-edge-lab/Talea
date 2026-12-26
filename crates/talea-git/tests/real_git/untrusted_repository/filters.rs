@@ -81,7 +81,7 @@ async fn trusted_repository_starts_only_its_filters() {
     let repository = discover_repository(&git, trap.test.work_tree())
         .await
         .unwrap();
-    let programs = read_programs(&git, &repository).await.unwrap();
+    let programs = read_programs(&git, &repository).await.unwrap().list;
     // Il PC può averne altri suoi, come quelli di Git LFS.
     let chosen: Vec<_> = programs
         .iter()

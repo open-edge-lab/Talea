@@ -29,4 +29,10 @@ export interface PausedMessages {
   readonly edit: string;
   readonly resolve: string;
   readonly sides: SideWords;
+  /** Modifiche messe da parte da Talea, che nessuno ha ancora rimesso a posto. */
+  readonly leftBehind: {
+    readonly explanation: string;
+    readonly takeBack: string;
+    readonly leave: string;
+  };
 }

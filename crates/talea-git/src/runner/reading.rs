@@ -42,6 +42,14 @@ impl Reading<'_> {
         self
     }
 
+    /// Legge gli oggetti come sono. Altrimenti il repository può farne trovare altri al loro posto (`git
+    /// replace`), e un file tornerebbe con un contenuto diverso.
+    pub(crate) fn of_real_objects(mut self) -> Self {
+        let variable = ("GIT_NO_REPLACE_OBJECTS".into(), "1".into());
+        self.invocation.variables.push(variable);
+        self
+    }
+
     /// Rinuncia se la risposta supera `largest_bytes`.
     pub(crate) fn up_to(mut self, largest_bytes: u64) -> Self {
         self.invocation.limits.stdout_bytes = largest_bytes;
@@ -58,7 +66,7 @@ impl Reading<'_> {
     /// Risposta a pezzi, mentre arriva.
     pub(crate) async fn stream(mut self, receive: impl FnMut(&[u8])) -> Result<(), GitError> {
         if self.opens_work_files {
-            if self.git.runs_filters {
+            if self.git.runs_filters() {
                 self.invocation.programs = Programs::Filters;
             } else {
                 // Anche questa è una lettura, che quindi contiene un'altra lettura.

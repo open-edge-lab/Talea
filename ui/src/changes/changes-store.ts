@@ -20,8 +20,8 @@ export interface ChangesActions
     PausedActions,
     StashActions,
     WorkTreeActions {
-  /** Rilegge che cosa si può annullare. */
-  readonly readUndo: () => Promise<void>;
+  /** Rilegge che cosa si può annullare, e se sono rimaste indietro delle modifiche. */
+  readonly readPast: () => Promise<void>;
   readonly closeNotice: () => void;
   /** Mostra un fallimento che altrimenti nessuno leggerebbe. */
   readonly report: (failure: Failure) => void;
@@ -50,11 +50,15 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
       ...createPausedActions(parts, changing),
       ...createStashActions(parts, changing),
       ...createWorkTreeActions(parts, changing),
-      readUndo: async () => {
-        const undo = await transport.call('undo.next', { repository: repository.id });
-        if (undo.ok === true) {
-          state.setState({ undo: undo.value });
-        }
+      readPast: async () => {
+        const [undo, leftBehind] = await Promise.all([
+          transport.call('undo.next', { repository: repository.id }),
+          transport.call('waiting.read', { repository: repository.id }),
+        ]);
+        state.setState({
+          ...(undo.ok === true && { undo: undo.value }),
+          ...(leftBehind.ok === true && { leftBehind: leftBehind.value }),
+        });
       },
       closeNotice: () => state.setState({ notice: null }),
       report: (failure) => state.setState({ notice: { kind: 'failed', failure } }),

@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryLayout};
 use tempfile::NamedTempFile;
 
-pub(crate) use self::trusted::{ChosenPrograms, chosen_by_repository};
+pub(crate) use self::trusted::Approvals;
 use self::trusted::{TrustedPlace, TrustedRepository};
 use crate::editor::KnownEditor;
 
@@ -105,16 +105,16 @@ impl Settings {
     }
 
     /// Programmi per cui l'utente si fida di un repository, o `None` se non si fida.
-    pub(crate) async fn trusted_programs(
+    pub(crate) async fn approvals(
         &self,
         layout: &RepositoryLayout,
-    ) -> Result<Option<ChosenPrograms>, OperationError> {
+    ) -> Result<Option<Approvals>, OperationError> {
         let layout = layout.clone();
         self.read(move |stored| {
             let place = TrustedPlace::of(&layout)?;
             let mut known = stored.trusted_repositories.iter();
             let trusted = known.find(|repository| repository.is_at(&place))?;
-            Some(trusted.programs().clone())
+            Some(trusted.approvals().clone())
         })
         .await
     }
@@ -122,7 +122,7 @@ impl Settings {
     pub(crate) async fn trust(
         &self,
         layout: &RepositoryLayout,
-        programs: ChosenPrograms,
+        approvals: Approvals,
     ) -> Result<(), OperationError> {
         let layout = layout.clone();
         self.change(move |stored| {
@@ -132,8 +132,14 @@ impl Settings {
                 ));
             };
             let trusted = &mut stored.trusted_repositories;
-            trusted.retain(|known| !known.is_at(&place));
-            trusted.push(TrustedRepository::new(place, programs));
+            let known = trusted.iter_mut().find(|known| known.is_at(&place));
+            if let Some(known) = known {
+                known.approve(approvals);
+            } else {
+                let mut new = TrustedRepository::new(place);
+                new.approve(approvals);
+                trusted.push(new);
+            }
             Ok(())
         })
         .await

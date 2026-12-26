@@ -8,7 +8,7 @@ use super::{Workshop, write_hook};
 /// Programmi scelti dal repository.
 async fn chosen(workshop: &Workshop) -> Vec<(String, String)> {
     let programs = read_programs(workshop.git.reader(), &workshop.layout);
-    let programs = programs.await.unwrap().into_iter();
+    let programs = programs.await.unwrap().list.into_iter();
     programs
         .filter(|program| program.is_from_repository)
         .map(|program| (program.origin, program.command))
@@ -79,7 +79,7 @@ async fn programs_of_the_user_are_not_blamed_on_the_repository() {
 
     assert_eq!(chosen(&workshop).await, []);
     let all = read_programs(workshop.git.reader(), &workshop.layout);
-    let all = all.await.unwrap();
+    let all = all.await.unwrap().list;
     let origins: Vec<_> = all.iter().map(|program| program.origin.as_str()).collect();
     assert_eq!(origins, ["core.hookspath", "filter.lfs.clean"]);
 

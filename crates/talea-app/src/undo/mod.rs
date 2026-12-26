@@ -4,95 +4,31 @@
 //! repository prima e dopo: se nel frattempo è cambiato qualcosa proprio lì, non si torna indietro.
 
 mod inverse;
+mod journal;
 mod label;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
-
-use talea_core::{ChosenFiles, CommitMessage, ErrorCode, OperationError};
-use talea_git::{Arrival, Rewrite, find_overwritten, read_paused, read_status};
+use talea_core::{ErrorCode, OperationError, WorkTreeStatus};
+use talea_git::{Arrival, Rewrite, clear_files, find_overwritten, read_status};
 
 pub use self::inverse::Inverse;
+pub use self::journal::{Moment, UndoJournal, UndoStep};
 pub use self::label::UndoLabel;
-use crate::changes::{ChangeTurn, LocalWork, Scope, attempt, changed_files, choose};
-
-/// Passi che si ricordano. Più indietro di così nessuno torna un clic alla volta.
-const MOST_STEPS: usize = 50;
-
-/// Una modifica che si può annullare.
-#[derive(Debug, Clone)]
-pub struct UndoStep {
-    pub label: UndoLabel,
-    /// Messaggio di un commit che scompare: chi lo ha scritto vorrà ritrovarlo.
-    pub message: Option<CommitMessage>,
-    /// Da eseguire nell'ordine in cui sono scritte.
-    pub actions: Vec<Inverse>,
-}
-
-impl UndoStep {
-    pub fn new(label: UndoLabel, actions: Vec<Inverse>) -> Self {
-        Self {
-            label,
-            message: None,
-            actions,
-        }
-    }
-}
-
-/// Modifiche fatte su un repository aperto, dalla più vecchia.
-#[derive(Debug, Default)]
-pub struct UndoJournal(Mutex<Vec<UndoStep>>);
-
-impl UndoJournal {
-    pub fn record(&self, step: UndoStep) {
-        let mut steps = self.lock();
-        if steps.len() == MOST_STEPS {
-            steps.remove(0);
-        }
-        steps.push(step);
-    }
-
-    /// Che cosa si annullerebbe adesso.
-    pub fn next(&self) -> Option<UndoLabel> {
-        self.lock().last().map(|step| step.label.clone())
-    }
-
-    fn take(&self) -> Option<UndoStep> {
-        self.lock().pop()
-    }
-
-    /// Dimentica le scelte sui conflitti di un'operazione finita: da qui in poi si annulla tutta insieme.
-    pub fn forget_conflicts(&self) {
-        let mut steps = self.lock();
-        while steps
-            .last()
-            .is_some_and(|step| step.label.is_about_a_conflict())
-        {
-            steps.pop();
-        }
-    }
-
-    fn clear(&self) {
-        self.lock().clear();
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Vec<UndoStep>> {
-        // Con il blocco attivo si tocca solo l'elenco, un'operazione alla volta.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
+use crate::changes::{
+    ChangeTurn, ChangedFiles, LocalWork, Parked, Reason, Scope, WorkReturn, attempt, choose,
+};
 
 /// Annulla l'ultima modifica e la restituisce.
 ///
-/// Se non si può più, il repository è cambiato per mano di altri: anche i passi precedenti non valgono
-/// più, e si dimenticano. Se invece qualcosa lo impedisce solo adesso, il passo resta e si può riprovare.
+/// Se non è possibile non cambia nulla, e il passo resta: l'ostacolo può essere un file nuovo, o un branch
+/// su cui basta tornare.
 pub async fn undo_last(turn: &ChangeTurn) -> Result<UndoStep, OperationError> {
-    let journal = turn.journal();
-    let step = journal.take().ok_or_else(|| {
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let last = turn.journal().last(git, layout).await?;
+    let step = last.ok_or_else(|| {
         OperationError::new(ErrorCode::NothingToUndo, "there is no change to undo")
     })?;
-    let paused = read_paused(turn.git().reader(), turn.layout()).await?;
-    if paused.is_some() && !step.label.is_about_a_conflict() {
-        journal.record(step);
+    let status = read_status(git, layout).await?;
+    if status.paused.is_some() && !step.is_about_a_conflict() {
         return Err(OperationError::new(
             ErrorCode::OperationPaused,
             "the paused operation must be completed or abandoned first",
@@ -101,94 +37,121 @@ pub async fn undo_last(turn: &ChangeTurn) -> Result<UndoStep, OperationError> {
     // Prima si controlla tutto, poi si comincia: fermarsi a metà sarebbe peggio che non partire.
     for action in &step.actions {
         if !action.is_possible(turn).await? {
-            journal.clear();
             return Err(OperationError::new(
                 ErrorCode::UndoNotPossible,
                 format!("the repository changed after {:?}", step.label),
             ));
         }
     }
-    match run(turn, &step.actions).await {
-        Ok(()) => Ok(step),
-        Err(error) => {
-            journal.record(step);
-            Err(error)
-        }
-    }
+    run(turn, &step.actions, status).await?;
+    turn.journal().remove_last();
+    Ok(step)
 }
 
 /// Esegue le azioni nell'ordine. Se una non riesce, per esempio perché un altro programma tiene aperto un
 /// file, rimette tutto com'era prima di cominciare.
-async fn run(turn: &ChangeTurn, actions: &[Inverse]) -> Result<(), OperationError> {
-    let work = async {
-        for action in actions {
-            action.apply(turn).await?;
-        }
-        Ok::<_, OperationError>(Rewrite::Done)
-    };
+async fn run(
+    turn: &ChangeTurn,
+    actions: &[Inverse],
+    status: WorkTreeStatus,
+) -> Result<(), OperationError> {
     let arrivals: Vec<_> = actions.iter().filter_map(Inverse::arrival).collect();
-    let rewritten = actions.iter().filter_map(Inverse::files);
-    let rewritten: Vec<_> = rewritten.flat_map(ChosenFiles::names).collect();
-    if arrivals.is_empty() && rewritten.is_empty() {
-        return work.await.map(drop);
+    let work = actions.iter().find_map(Inverse::work);
+    if arrivals.is_empty() {
+        return run_in_place(turn, actions, work, &status).await;
     }
-    let (git, layout) = (turn.git(), turn.layout());
-    let status = read_status(git.reader(), layout).await?;
     if !status.conflicted.is_empty() {
-        // Uno stage con dei conflitti non si può copiare: qui basta poter ripetere.
-        return work.await.map(drop);
+        let detail = "some files are still in conflict";
+        return Err(OperationError::new(ErrorCode::UndoBlocked, detail));
     }
-    refuse_overwriting(turn, &arrivals, &rewritten).await?;
-    let mut files = changed_files(&status);
-    files.extend(rewritten);
-    let now = match choose(files)? {
-        Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage).await?),
+    refuse_overwriting(turn, &arrivals).await?;
+    // Le modifiche che vengono da quelle di allora lasciano il posto. Fino alla fine restano in uno stash:
+    // se Talea si chiude a metà si ritrovano. Le altre restano dove sono, e se sono d'intralcio git si
+    // rifiuta.
+    let derived = match work {
+        Some(work) => choose(work.derived(&status))?,
         None => None,
+    };
+    let aside = Parked::put_aside(turn, &status, derived, Some(Reason::moving())).await?;
+    let status = match &aside {
+        Some(_) => read_status(turn.git().reader(), turn.layout()).await?,
+        None => status,
+    };
+    let work = async {
+        let mut rewrite = Rewrite::Done;
+        for action in actions {
+            let done = action.apply(turn).await?;
+            if done != Rewrite::Done {
+                rewrite = done;
+            }
+        }
+        Ok::<_, OperationError>(rewrite)
     };
     let done = attempt(turn, &status, &arrivals, work).await;
     if done.is_err()
-        && let Some(now) = now
+        && let Some(work) = actions.iter().find_map(Inverse::work)
     {
-        now.put_back(turn).await;
+        clear_half_written(turn, work, &status).await?;
     }
-    done.map(drop)
+    match (done, aside) {
+        (Ok(_), Some(aside)) => {
+            aside.forget(turn).await;
+            Ok(())
+        }
+        (Err(error), Some(aside)) => {
+            aside.give_back(turn).await?;
+            Err(error)
+        }
+        (done, None) => done.map(drop),
+    }
 }
 
-/// Rifiuta un ritorno che sovrascriverebbe dei file ignorati, che nessuno potrebbe restituire. Quelli che
-/// il ritorno conosce già sono al sicuro.
-async fn refuse_overwriting(
+/// Toglie le modifiche di allora che un ritorno non riuscito ha fatto in tempo a rimettere: occuperebbero il
+/// posto di quelle di adesso.
+async fn clear_half_written(
     turn: &ChangeTurn,
-    arrivals: &[Arrival],
-    known: &[&str],
+    work: &WorkReturn,
+    before: &WorkTreeStatus,
 ) -> Result<(), OperationError> {
+    let now = read_status(turn.git().reader(), turn.layout()).await?;
+    let known = ChangedFiles::of(before).all();
+    let written = work.derived(&now).into_iter();
+    if let Some(written) = choose(written.filter(|name| !known.contains(name)))? {
+        clear_files(turn.git(), turn.layout(), &written).await?;
+    }
+    Ok(())
+}
+
+/// Come [`run`], per i ritorni che non cambiano commit: riscrivono solo alcuni file.
+async fn run_in_place(
+    turn: &ChangeTurn,
+    actions: &[Inverse],
+    work: Option<&WorkReturn>,
+    status: &WorkTreeStatus,
+) -> Result<(), OperationError> {
+    let rewritten = work.into_iter().flat_map(WorkReturn::files);
+    let now = match choose(rewritten)? {
+        Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(status)).await?),
+        None => None,
+    };
+    for action in actions {
+        if let Err(error) = action.apply(turn).await {
+            if let Some(now) = &now {
+                now.try_to_put_back(turn).await;
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// Rifiuta un ritorno che sovrascriverebbe dei file che nessun commit contiene: nessuno potrebbe
+/// restituirli.
+async fn refuse_overwriting(turn: &ChangeTurn, arrivals: &[Arrival]) -> Result<(), OperationError> {
     let found = find_overwritten(turn.git().reader(), turn.layout(), arrivals).await?;
-    let unknown = found.iter().filter(|name| !known.contains(&name.as_str()));
-    let unknown: Vec<_> = unknown.cloned().collect();
-    if unknown.is_empty() {
+    if found.is_empty() {
         return Ok(());
     }
-    let detail = format!("these files would be overwritten: {}", unknown.join(", "));
+    let detail = format!("these files would be overwritten: {}", found.join(", "));
     Err(OperationError::new(ErrorCode::UndoBlocked, detail))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{MOST_STEPS, UndoJournal, UndoLabel, UndoStep};
-
-    #[test]
-    fn only_the_last_steps_are_remembered() {
-        let journal = UndoJournal::default();
-        assert_eq!(journal.next(), None);
-        let label = |files| UndoLabel::Discard { files };
-        for files in 0..=MOST_STEPS {
-            journal.record(UndoStep::new(label(files), Vec::new()));
-        }
-        assert_eq!(journal.next(), Some(label(MOST_STEPS)));
-        let mut taken = Vec::new();
-        while let Some(step) = journal.take() {
-            taken.push(step.label);
-        }
-        assert_eq!(taken.len(), MOST_STEPS);
-        assert_eq!(taken.last(), Some(&label(1)));
-    }
 }

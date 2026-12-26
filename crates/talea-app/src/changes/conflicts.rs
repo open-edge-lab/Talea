@@ -1,13 +1,17 @@
 //! Scelte sui file in conflitto. Ognuna si può annullare, anche mentre l'operazione è in pausa.
 
-use talea_core::{ChosenFiles, ConflictSide, ErrorCode, OperationError, RepositoryPath};
+use talea_core::{
+    ChosenFiles, ConflictSide, ErrorCode, OperationError, RepositoryPath, Resolution,
+};
 use talea_git::{
-    GitError, StagedFile, choose_side, has_conflict_markers, mark_resolved, reopen_conflict,
+    GitError, StagedFile, choose_side, has_conflict_markers, mark_resolved, read_resolved,
+    reopen_conflict,
 };
 
 use super::ChangeTurn;
 use super::local_work::{LocalWork, Scope};
-use crate::undo::{Inverse, UndoLabel, UndoStep};
+use super::work_return::WorkReturn;
+use crate::undo::{Inverse, Moment, UndoLabel, UndoStep};
 
 /// Tiene la versione di una delle due parti, per intero.
 pub async fn choose_version(
@@ -50,16 +54,17 @@ pub async fn reopen_for_editing(
     change_conflict(turn, path, label, work).await
 }
 
-/// Come [`reopen_for_editing`], ma un conflitto ancora aperto resta com'è.
-pub async fn reopen_if_resolved(
+/// Come [`reopen_for_editing`], ma solo se era stata scelta una delle due versioni. Un conflitto ancora
+/// aperto resta com'è, e anche un file risolto a mano: contiene il lavoro dell'utente.
+pub async fn reopen_if_chosen(
     turn: &ChangeTurn,
     path: &RepositoryPath,
 ) -> Result<(), OperationError> {
-    let staged = StagedFile::read(turn.git().reader(), turn.layout(), path).await?;
-    if staged.has_conflict() {
-        Ok(())
-    } else {
-        reopen_for_editing(turn, path).await
+    let resolved = read_resolved(turn.git().reader(), turn.layout()).await?;
+    let mut known = resolved.iter().filter(|known| known.path == path.as_str());
+    match known.next().map(|known| known.resolution) {
+        Some(Resolution::Ours | Resolution::Theirs) => reopen_for_editing(turn, path).await,
+        Some(Resolution::Edited) | None => Ok(()),
     }
 }
 
@@ -75,15 +80,19 @@ async fn change_conflict(
     let contents = LocalWork::keep(turn, files, Scope::Files).await?;
     let before = StagedFile::read(git.reader(), layout, path).await?;
     if let Err(error) = work.await {
-        contents.put_back(turn).await;
+        contents.try_to_put_back(turn).await;
         if let Err(problem) = before.restore(git, layout).await {
             tracing::error!(%problem, "the conflict could not be put back");
         }
         return Err(error.into());
     }
-    let mut actions = contents.way_back(turn).await?;
+    let back = WorkReturn::prepare(turn, contents, None).await?;
     let after = StagedFile::read(git.reader(), layout, path).await?;
-    actions.push(Inverse::RestoreStagedFile { before, after });
-    turn.journal().record(UndoStep::new(label, actions));
+    let actions = vec![
+        Inverse::RestoreWork(Box::new(back)),
+        Inverse::RestoreStagedFile { before, after },
+    ];
+    let moment = Moment::now(git.reader(), layout).await?;
+    turn.journal().record(UndoStep::at(moment, label, actions));
     Ok(())
 }

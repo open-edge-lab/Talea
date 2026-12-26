@@ -2,10 +2,13 @@
 //! eseguirne nessuno.
 
 mod before_changes;
+mod changes;
 mod downloads;
 mod filters;
 #[cfg(windows)]
 mod names;
+#[cfg(windows)]
+mod windows_places;
 
 use std::fs::File;
 use std::path::PathBuf;
@@ -17,7 +20,7 @@ use talea_git::{
     read_commit_line_counts, read_commits_changing, read_history, read_references,
     read_staged_difference, read_unstaged_difference,
 };
-use talea_testkit::TestRepository;
+use talea_testkit::{TestRepository, write_script};
 
 use super::{installed_git, status_of, write_hook};
 
@@ -43,13 +46,7 @@ impl Trap {
     /// Come [`Self::command`], per le impostazioni che accettano solo il percorso di un programma.
     fn program(&self, then: &str) -> String {
         let script = self.test.parent().join("trap.sh");
-        std::fs::write(&script, format!("#!/bin/sh\n{}\n", self.command(then))).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let executable = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(&script, executable).unwrap();
-        }
+        write_script(&script, &self.command(then));
         script.to_string_lossy().replace('\\', "/")
     }
 

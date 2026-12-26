@@ -1,0 +1,57 @@
+//! Risposta di un comando che modifica un repository.
+
+use crate::error::{GitError, is_about_a_file};
+
+/// Com'è andata, anche quando git ha rifiutato.
+#[derive(Debug)]
+pub(crate) struct Answer {
+    pub(crate) exit_code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: String,
+}
+
+impl Answer {
+    /// Vero se un branch o un tag con quel nome esiste già, o se ne esiste uno che lo impedisce: `a` e
+    /// `a/b` non possono stare insieme.
+    pub(crate) fn is_name_taken(&self) -> bool {
+        let is_refused = self.exit_code != Some(0);
+        is_refused
+            && (self.stderr.contains("already exists") || self.stderr.contains("cannot create"))
+    }
+
+    /// Vero se il sistema non ha lasciato sostituire un file di lavoro, anche se git ha proseguito.
+    pub(crate) fn has_failed_on_a_file(&self) -> bool {
+        is_about_a_file(&self.stderr)
+    }
+
+    /// Vero se git non sa con quale nome ed email firmare.
+    pub(crate) fn is_about_the_author(&self) -> bool {
+        self.stderr.contains("tell me who you are") || self.stderr.contains("empty ident name")
+    }
+
+    /// Fallimento di un comando che registra anche chi lo ha eseguito.
+    pub(crate) fn into_author_failure(self, command: &str) -> GitError {
+        if self.is_about_the_author() {
+            GitError::IdentityUnknown
+        } else if self.stderr.contains("unmerged files") {
+            GitError::ConflictsLeft
+        } else if self.stderr.contains("failed to sign") || self.stderr.contains("unable to sign") {
+            GitError::SigningFailed {
+                reason: self.stderr,
+            }
+        } else {
+            self.into_failure(command)
+        }
+    }
+
+    pub(crate) fn into_failure(self, command: &str) -> GitError {
+        let Self {
+            exit_code, stderr, ..
+        } = self;
+        GitError::Failed {
+            command: command.to_owned(),
+            exit_code,
+            stderr,
+        }
+    }
+}

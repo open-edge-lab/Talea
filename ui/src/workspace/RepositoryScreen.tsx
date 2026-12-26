@@ -5,6 +5,7 @@ import { DifferenceView } from '../diff/DifferenceView';
 import { Graph } from '../graph/Graph';
 import { useMessages } from '../i18n/language';
 import { MenuProvider } from '../menus/MenuProvider';
+import { LeftBehindBar } from '../paused/LeftBehindBar';
 import { PausedBar } from '../paused/PausedBar';
 import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
@@ -57,6 +58,7 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
         )}
         <main className="workspace-center">
           <PausedBar />
+          <LeftBehindBar />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {/* Nascosto senza toglierlo: al ritorno si ritrova lo stesso punto. */}
             <div className={openFile === null ? 'contents' : 'invisible contents'}>

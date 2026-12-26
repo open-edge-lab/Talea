@@ -1,17 +1,15 @@
 //! Le mosse di cui è fatto un ritorno indietro.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, ReferenceName};
+use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
-    Arrival, BranchSettings, Destination, NamedReference, Purpose, Rewrite, SavedFiles, SavedStage,
-    StagePicture, StagedFile, add_work_tree, delete_branch, drop_stash, list_stashes, move_head,
-    picture_stage, read_head, read_status, remove_work_tree, rename_branch, restore_branch,
-    restore_stage, store_stash, switch,
+    Arrival, BranchSettings, Destination, NamedReference, Rewrite, SavedStage, StagePicture,
+    StagedFile, add_work_tree, delete_branch, drop_stash, list_stashes, move_head, picture_stage,
+    read_head, rename_branch, restore_branch, restore_stage, store_stash, switch,
 };
 
-use crate::changes::{ChangeTurn, changed_files, clear_local_changes};
+use crate::changes::{ChangeTurn, WorkReturn, remove_folder};
 
 /// Ciò che riporta indietro una parte del repository. Ogni variante conosce lo stato lasciato dalla
 /// modifica, e parte solo se è ancora quello.
@@ -28,18 +26,9 @@ pub enum Inverse {
         from: Head,
         to: Head,
     },
-    /// Toglie le modifiche locali, che un altro passo rimetterà com'erano. Parte solo se riguardano
-    /// soltanto questi file.
-    ClearLocalChanges {
-        files: ChosenFiles,
-    },
-    /// Riscrive dei file di lavoro.
-    RestoreFiles {
-        files: ChosenFiles,
-        before: SavedFiles,
-        after: SavedFiles,
-    },
-    /// Rimette lo stage com'era.
+    /// Rimette le modifiche locali com'erano.
+    RestoreWork(Box<WorkReturn>),
+    /// Rimette tutto lo stage com'era.
     RestoreStage {
         before: SavedStage,
         after: StagePicture,
@@ -68,11 +57,12 @@ pub enum Inverse {
         before: NamedReference,
         after: NamedReference,
     },
-    /// Toglie dall'elenco uno stash le cui modifiche sono tornate al loro posto.
+    /// Toglie dall'elenco uno stash le cui modifiche sono tornate al loro posto. Se non c'è già più va bene
+    /// così.
     DropStash {
         stash: CommitId,
     },
-    /// Rimette nell'elenco uno stash che ne era stato tolto.
+    /// Rimette nell'elenco uno stash che ne era stato tolto, se qualcuno non lo ha già fatto.
     StoreStash {
         stash: CommitId,
         message: String,
@@ -87,10 +77,10 @@ pub enum Inverse {
 }
 
 impl Inverse {
-    /// File che riscrive, se li conosce già.
-    pub fn files(&self) -> Option<&ChosenFiles> {
+    /// Modifiche locali che rimette com'erano.
+    pub fn work(&self) -> Option<&WorkReturn> {
         match self {
-            Self::RestoreFiles { files, .. } | Self::ClearLocalChanges { files } => Some(files),
+            Self::RestoreWork(work) => Some(work),
             _ => None,
         }
     }
@@ -112,19 +102,7 @@ impl Inverse {
             Self::MoveHead { from, .. } | Self::GoBack { from, .. } => {
                 read_head(git.reader(), layout).await? == *from
             }
-            Self::ClearLocalChanges { files } => {
-                let status = read_status(git.reader(), layout).await?;
-                let known: BTreeSet<_> = files.names().collect();
-                changed_files(&status).is_subset(&known)
-            }
-            Self::RestoreFiles {
-                files,
-                before,
-                after,
-            } => {
-                let now = SavedFiles::read(git, layout, files, Purpose::Recognise).await?;
-                now.is_between(before, after)
-            }
+            Self::RestoreWork(work) => work.is_possible(turn).await?,
             Self::RestoreStage { after, .. } => picture_stage(git, layout).await? == *after,
             Self::RestoreStagedFile { before, after } => {
                 let now = StagedFile::read(git.reader(), layout, before.path()).await?;
@@ -137,22 +115,24 @@ impl Inverse {
                     && !read(NamedReference::branch(to)).await?.exists()
             }
             Self::SetReference { after, .. } => read(after.name.clone()).await? == *after,
-            Self::DropStash { stash } => list_stashes(git.reader(), layout).await?.contains(stash),
-            Self::StoreStash { stash, .. } => {
-                !list_stashes(git.reader(), layout).await?.contains(stash)
-            }
+            Self::DropStash { .. } | Self::StoreStash { .. } => true,
             Self::RemoveWorkTree { folder } => folder.is_dir(),
             Self::AddWorkTree { folder, .. } => !folder.exists(),
         })
     }
 
-    pub async fn apply(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+    /// Riporta anche ciò che git ha detto, se ha riscritto dei file: può non bastare per sapere se è
+    /// riuscito.
+    pub async fn apply(&self, turn: &ChangeTurn) -> Result<Rewrite, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
+        let has_stash = async |stash| {
+            let stashes = list_stashes(git.reader(), layout).await?;
+            Ok::<_, OperationError>(stashes.contains(stash))
+        };
         match self {
             Self::MoveHead { from, to } => move_head(git, layout, from, *to).await?,
-            Self::GoBack { from, to } => go_back(turn, from, to).await?,
-            Self::ClearLocalChanges { files } => clear_local_changes(turn, files).await?,
-            Self::RestoreFiles { before, .. } => before.restore(git, layout).await?,
+            Self::GoBack { from, to } => return go_back(turn, from, to).await,
+            Self::RestoreWork(work) => work.apply(turn).await?,
             Self::RestoreStage { before, .. } => restore_stage(git, layout, *before).await?,
             Self::RestoreStagedFile { before, .. } => before.restore(git, layout).await?,
             Self::DeleteBranch { name, .. } => delete_branch(git, layout, name).await?,
@@ -163,22 +143,28 @@ impl Inverse {
             } => restore_branch(git, layout, name, *commit, settings).await?,
             Self::RenameBranch { from, to } => rename_branch(git, layout, from, to).await?,
             Self::SetReference { before, after } => before.restore(git, layout, after).await?,
-            Self::DropStash { stash } => drop_stash(git, layout, *stash).await?,
-            Self::StoreStash { stash, message } => {
-                store_stash(git, layout, *stash, message).await?;
+            Self::DropStash { stash } => {
+                if has_stash(stash).await? {
+                    drop_stash(git, layout, *stash).await?;
+                }
             }
-            Self::RemoveWorkTree { folder } => remove_work_tree(git, layout, folder).await?,
+            Self::StoreStash { stash, message } => {
+                if !has_stash(stash).await? {
+                    store_stash(git, layout, *stash, message).await?;
+                }
+            }
+            Self::RemoveWorkTree { folder } => remove_folder(turn, folder).await?,
             Self::AddWorkTree { folder, head } => {
                 let name = named(head)?;
                 let destination = destination(head, name.as_ref())?;
                 add_work_tree(git, layout, folder, destination).await?;
             }
         }
-        Ok(())
+        Ok(Rewrite::Done)
     }
 }
 
-async fn go_back(turn: &ChangeTurn, from: &Head, to: &Head) -> Result<(), OperationError> {
+async fn go_back(turn: &ChangeTurn, from: &Head, to: &Head) -> Result<Rewrite, OperationError> {
     let name = named(to)?;
     let destination = match (from, to, &name) {
         (
@@ -196,7 +182,10 @@ async fn go_back(turn: &ChangeTurn, from: &Head, to: &Head) -> Result<(), Operat
     };
     let is_blocked = |detail: &str| OperationError::new(ErrorCode::UndoBlocked, detail);
     match switch(turn.git(), turn.layout(), destination).await? {
-        Rewrite::Done => Ok(()),
+        done @ (Rewrite::Done | Rewrite::Unsure { .. }) => {
+            turn.is_still_trusted().await?;
+            Ok(done)
+        }
         Rewrite::Blocked { files } => Err(is_blocked(&format!(
             "local changes are in the way: {}",
             files.join(", ")

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { FileChange, WorkTreeStatus } from '../generated/api';
+import type { FileChange, Program, WorkTreeStatus } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
 import { cleanStatus, startEngine, type TestEngine } from '../test-engine';
 import { Workspace } from '../workspace/Workspace';
@@ -202,8 +202,20 @@ describe('Commit', () => {
 });
 
 describe('Trust', () => {
-  const hook = { origin: 'hooks/pre-commit', command: '.husky/pre-commit', isFromRepository: true };
-  const installed = { origin: 'filter.lfs.clean', command: 'git-lfs', isFromRepository: false };
+  const hook: Program = {
+    kind: 'program',
+    origin: 'hooks/pre-commit',
+    command: '.husky/pre-commit',
+    version: 'a1',
+    isFromRepository: true,
+  };
+  const installed: Program = {
+    ...hook,
+    origin: 'filter.lfs.clean',
+    command: 'git-lfs',
+    version: null,
+    isFromRepository: false,
+  };
 
   it('is asked before the first change, then the change goes on', async () => {
     let isTrusted = false;
@@ -220,9 +232,7 @@ describe('Trust', () => {
     });
     const user = await open();
     await user.click(button('Metti in stage: notes.txt'));
-    const question = await screen.findByRole('dialog', {
-      name: 'Questo repository avvia dei suoi programmi',
-    });
+    const question = await screen.findByRole('dialog', { name: 'Ti fidi di questo repository?' });
     expect(question.textContent).toContain('Prima di ogni commit.husky/pre-commit');
     expect(question.textContent).not.toContain('git-lfs');
     await user.click(within(question).getByRole('button', { name: 'Mi fido, procedi' }));
@@ -245,6 +255,28 @@ describe('Trust', () => {
     await user.click(await screen.findByRole('button', { name: 'Non modificare' }));
     expect(sent('repo.trust')).toBeUndefined();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the settings that can start something, whatever their name is', async () => {
+    engine.refuse('stage.files', 'programs_not_trusted');
+    const setting = (origin: string, command: string): Program => ({
+      ...hook,
+      kind: 'setting',
+      origin,
+      command,
+      version: null,
+    });
+    const programs = [
+      setting('includeif.onbranch:topic.path', 'more.config'),
+      { ...hook, origin: 'hooks/constructor', command: '.git/hooks/constructor' },
+    ];
+    engine.answer('repo.programs', () => ({ isTrusted: false, usesFilters: false, programs }));
+    const user = await open();
+    await user.click(button('Metti in stage: notes.txt'));
+    const question = await screen.findByRole('dialog', { name: 'Ti fidi di questo repository?' });
+    expect(within(question).getByText('includeif.onbranch:topic.path = more.config')).toBeDefined();
+    expect(within(question).getByText('.git/hooks/constructor')).toBeDefined();
+    expect(question.textContent).toContain('possono avviare altri programmi');
   });
 
   it('is asked again when the programs change before the answer', async () => {

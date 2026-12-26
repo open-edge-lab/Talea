@@ -1,14 +1,14 @@
 //! Operazione ferma a metà.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::commit_id::CommitId;
 
 /// Operazione che aspetta l'utente, di solito per dei conflitti da risolvere.
 ///
 /// Si legge sempre dal repository: può essere iniziata anche da un altro programma.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "kind",
     rename_all = "snake_case",
@@ -29,12 +29,19 @@ pub enum PausedOperation {
         total: u32,
     },
     CherryPick {
-        /// Assente se quel commit è già stato concluso e ne restano altri.
+        /// Assente se fra un commit e l'altro: il precedente è concluso e il successivo non è cominciato.
         commit: Option<CommitId>,
+        /// Commit che aspettano dopo questo. Più di uno insieme li può copiare solo il terminale.
+        remaining: u32,
     },
     Revert {
         commit: Option<CommitId>,
+        remaining: u32,
     },
     /// Applicazione di patch ricevute per posta, iniziata dal terminale.
-    ApplyPatches,
+    ApplyPatches {
+        /// Patch che si sta applicando, contando da uno.
+        step: u32,
+        total: u32,
+    },
 }

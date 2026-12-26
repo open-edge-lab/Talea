@@ -6,7 +6,7 @@ use talea_core::{OperationError, Program, RepositoryId, RepositoryPath, Risk};
 use talea_git::uses_filters;
 
 use crate::operation::Operation;
-use crate::settings::chosen_by_repository;
+use crate::settings::Approvals;
 use crate::state::AppState;
 
 /// Bastano pochi file per sapere se c'è un filtro in gioco.
@@ -44,13 +44,14 @@ impl Operation for RepoProgramsInput {
         let repository = state.repository(&self.repository).await?;
         let layout = repository.layout();
         let programs = state.programs(&repository).await?;
-        let seen = state.settings().trusted_programs(layout).await?;
+        let approvals = state.settings().approvals(layout).await?;
+        let needed = Approvals::needed_for(&programs);
         // Un nome che porta fuori dal repository non è un suo file.
         let paths = self.paths.into_iter().take(MOST_PATHS);
         let paths: Vec<_> = paths.filter_map(RepositoryPath::parse).collect();
         let read = uses_filters(state.git().await?, layout, &programs, &paths);
         Ok(ProgramUse {
-            is_trusted: seen.is_some_and(|seen| seen == chosen_by_repository(&programs)),
+            is_trusted: approvals.is_some_and(|approvals| approvals.cover(&needed)),
             uses_filters: repository.queue().run(Self::RISK, read).await?,
             programs,
         })

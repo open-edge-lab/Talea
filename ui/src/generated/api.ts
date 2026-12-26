@@ -2,6 +2,13 @@
 // Nasce dalle operazioni in crates/talea-app/src/operations.
 
 /**
+ * Com'è andato l'abbandono di un'operazione in pausa.
+ */
+export type Abandonment =
+  | { readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly kind: 'done' }
+  | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' };
+
+/**
  * Branch locale, o di un remoto.
  */
 export type AnyBranch =
@@ -283,7 +290,8 @@ export type ConflictKind =
 
 export interface ConflictOpenEditorInput {
   /**
-   * Se era già risolto torna in conflitto, con tutte e due le versioni.
+   * Se era risolto scegliendo una versione torna in conflitto, con tutte e due. Se era risolto a mano si
+   * apre com'è.
    */
   readonly path: RepositoryPath;
   readonly repository: RepositoryId;
@@ -446,6 +454,7 @@ export type ErrorCode =
   | 'repository_not_trusted'
   | 'repository_outside_allowed_roots'
   | 'repository_without_work_tree'
+  | 'work_tree_elsewhere'
   | 'repository_not_watchable'
   | 'repository_busy'
   | 'files_changed'
@@ -460,6 +469,7 @@ export type ErrorCode =
   | 'name_taken'
   | 'branch_in_use'
   | 'files_in_the_way'
+  | 'local_changes_stashed'
   | 'folder_not_empty'
   | 'work_tree_has_changes'
   | 'operation_paused'
@@ -730,6 +740,16 @@ export interface KnownIdentity {
 }
 
 /**
+ * Modifiche rimaste indietro.
+ */
+export interface LeftBehind {
+  /**
+   * Stash che le contiene: si riprendono con `stash.pop`.
+   */
+  readonly stash: CommitId;
+}
+
+/**
  * Righe cambiate in un file.
  */
 export interface LineCount {
@@ -793,10 +813,18 @@ export type PartKind =
   | 'added';
 
 export interface PausedAbortInput {
+  /**
+   * Ciò che l'utente vede in pausa: se nel frattempo è cambiato, la richiesta viene rifiutata.
+   */
+  readonly paused: PausedOperation;
   readonly repository: RepositoryId;
 }
 
 export interface PausedContinueInput {
+  /**
+   * Ciò che l'utente vede in pausa: se nel frattempo è cambiato, la richiesta viene rifiutata.
+   */
+  readonly paused: PausedOperation;
   readonly repository: RepositoryId;
 }
 
@@ -808,29 +836,45 @@ export interface PausedContinueInput {
 export type PausedOperation =
   | { readonly commit: CommitId; readonly from: string | null; readonly kind: 'merge' }
   | { readonly branch: string | null; readonly kind: 'rebase'; readonly onto: CommitId; readonly step: number; readonly total: number }
-  | { readonly commit: CommitId | null; readonly kind: 'cherry_pick' }
-  | { readonly commit: CommitId | null; readonly kind: 'revert' }
-  | { readonly kind: 'apply_patches' };
+  | { readonly commit: CommitId | null; readonly kind: 'cherry_pick'; readonly remaining: number }
+  | { readonly commit: CommitId | null; readonly kind: 'revert'; readonly remaining: number }
+  | { readonly kind: 'apply_patches'; readonly step: number; readonly total: number };
 
 export interface PausedSkipInput {
+  /**
+   * Ciò che l'utente vede in pausa: se nel frattempo è cambiato, la richiesta viene rifiutata.
+   */
+  readonly paused: PausedOperation;
   readonly repository: RepositoryId;
 }
 
 /**
- * Programma che può partire mentre git lavora su un repository.
+ * Programma che può partire mentre git lavora su un repository, o impostazione che può farne partire.
  */
 export interface Program {
+  /**
+   * Comando, o valore dell'impostazione.
+   */
   readonly command: string;
   /**
    * Vero se l'ha scelto il repository; falso se viene dalla configurazione dell'utente o del PC.
    */
   readonly isFromRepository: boolean;
+  readonly kind: ProgramKind;
   /**
-   * Che cosa lo indica: un'impostazione come `filter.lfs.process`, o un hook come
-   * `hooks/pre-commit`.
+   * Che cosa lo indica: un'impostazione come `filter.lfs.process`, un hook come `hooks/pre-commit`, o
+   * un'operazione in pausa come `rebase`.
    */
   readonly origin: string;
+  /**
+   * Impronta del contenuto, per un file: se cambia, è un altro programma con lo stesso nome.
+   */
+  readonly version: string | null;
 }
+
+export type ProgramKind =
+  | 'program'
+  | 'setting';
 
 export interface ProgramUse {
   /**
@@ -1218,6 +1262,15 @@ export type Upstream =
   | { readonly ahead: number; readonly behind: number; readonly kind: 'tracked'; readonly name: string }
   | { readonly kind: 'gone'; readonly name: string };
 
+export interface WaitingForgetInput {
+  readonly repository: RepositoryId;
+  readonly stash: CommitId;
+}
+
+export interface WaitingReadInput {
+  readonly repository: RepositoryId;
+}
+
 /**
  * Differenze fra ultimo commit, stage e cartella di lavoro.
  *
@@ -1309,7 +1362,7 @@ export interface Operations {
   readonly 'identity.save': { readonly input: IdentitySaveInput; readonly output: null };
   readonly 'merge.fast_forward': { readonly input: MergeFastForwardInput; readonly output: ChangeOutcome };
   readonly 'merge.start': { readonly input: MergeStartInput; readonly output: ChangeOutcome };
-  readonly 'paused.abort': { readonly input: PausedAbortInput; readonly output: null };
+  readonly 'paused.abort': { readonly input: PausedAbortInput; readonly output: Abandonment };
   readonly 'paused.continue': { readonly input: PausedContinueInput; readonly output: ChangeOutcome };
   readonly 'paused.skip': { readonly input: PausedSkipInput; readonly output: ChangeOutcome };
   readonly 'rebase.start': { readonly input: RebaseStartInput; readonly output: ChangeOutcome };
@@ -1336,12 +1389,24 @@ export interface Operations {
   readonly 'undo.next': { readonly input: UndoNextInput; readonly output: UndoLabel | null };
   readonly 'unstage.files': { readonly input: UnstageFilesInput; readonly output: null };
   readonly 'unstage.lines': { readonly input: UnstageLinesInput; readonly output: null };
+  readonly 'waiting.forget': { readonly input: WaitingForgetInput; readonly output: null };
+  readonly 'waiting.read': { readonly input: WaitingReadInput; readonly output: LeftBehind | null };
   readonly 'worktree.add': { readonly input: WorktreeAddInput; readonly output: null };
   readonly 'worktree.remove': { readonly input: WorktreeRemoveInput; readonly output: null };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isAbandonment(value: unknown): value is Abandonment {
+  return ((isRecord(value) &&
+    typeof value.isBranchBack === 'boolean' &&
+    typeof value.isWorkStashed === 'boolean' &&
+    value.kind === 'done') ||
+    (isRecord(value) &&
+    Array.isArray(value.files) && value.files.every((item: unknown) => typeof item === 'string') &&
+    value.kind === 'blocked'));
 }
 
 export function isAppError(value: unknown): value is AppError {
@@ -1512,6 +1577,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'repository_not_trusted') ||
     (value === 'repository_outside_allowed_roots') ||
     (value === 'repository_without_work_tree') ||
+    (value === 'work_tree_elsewhere') ||
     (value === 'repository_not_watchable') ||
     (value === 'repository_busy') ||
     (value === 'files_changed') ||
@@ -1526,6 +1592,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'name_taken') ||
     (value === 'branch_in_use') ||
     (value === 'files_in_the_way') ||
+    (value === 'local_changes_stashed') ||
     (value === 'folder_not_empty') ||
     (value === 'work_tree_has_changes') ||
     (value === 'operation_paused') ||
@@ -1660,6 +1727,11 @@ export function isKnownIdentity(value: unknown): value is KnownIdentity {
     (value.name === null));
 }
 
+export function isLeftBehind(value: unknown): value is LeftBehind {
+  return isRecord(value) &&
+    isCommitId(value.stash);
+}
+
 export function isLineCount(value: unknown): value is LineCount {
   return isRecord(value) &&
     ((isChangedLines(value.lines)) ||
@@ -1707,20 +1779,32 @@ export function isPausedOperation(value: unknown): value is PausedOperation {
     (isRecord(value) &&
     ((isCommitId(value.commit)) ||
     (value.commit === null)) &&
-    value.kind === 'cherry_pick') ||
+    value.kind === 'cherry_pick' &&
+    typeof value.remaining === 'number') ||
     (isRecord(value) &&
     ((isCommitId(value.commit)) ||
     (value.commit === null)) &&
-    value.kind === 'revert') ||
+    value.kind === 'revert' &&
+    typeof value.remaining === 'number') ||
     (isRecord(value) &&
-    value.kind === 'apply_patches'));
+    value.kind === 'apply_patches' &&
+    typeof value.step === 'number' &&
+    typeof value.total === 'number'));
 }
 
 export function isProgram(value: unknown): value is Program {
   return isRecord(value) &&
     typeof value.command === 'string' &&
     typeof value.isFromRepository === 'boolean' &&
-    typeof value.origin === 'string';
+    isProgramKind(value.kind) &&
+    typeof value.origin === 'string' &&
+    ((typeof value.version === 'string') ||
+    (value.version === null));
+}
+
+export function isProgramKind(value: unknown): value is ProgramKind {
+  return ((((value === 'program'))) ||
+    (value === 'setting'));
 }
 
 export function isProgramUse(value: unknown): value is ProgramUse {
@@ -1976,7 +2060,7 @@ export const outputGuards: {
   'identity.save': (value): value is null => value === null,
   'merge.fast_forward': isChangeOutcome,
   'merge.start': isChangeOutcome,
-  'paused.abort': (value): value is null => value === null,
+  'paused.abort': isAbandonment,
   'paused.continue': isChangeOutcome,
   'paused.skip': isChangeOutcome,
   'rebase.start': isChangeOutcome,
@@ -2005,6 +2089,9 @@ export const outputGuards: {
     (value === null)),
   'unstage.files': (value): value is null => value === null,
   'unstage.lines': (value): value is null => value === null,
+  'waiting.forget': (value): value is null => value === null,
+  'waiting.read': (value): value is LeftBehind | null => ((isLeftBehind(value)) ||
+    (value === null)),
   'worktree.add': (value): value is null => value === null,
   'worktree.remove': (value): value is null => value === null,
 };

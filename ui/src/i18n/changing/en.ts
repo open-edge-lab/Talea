@@ -47,12 +47,17 @@ export const changingEn: ChangingMessages = {
     done: describeDone,
     undone: (change) => `Undone: ${nameOfChange(change)}`,
     interrupted: 'Commit stopped: nothing changed',
-    workStashed: 'Local changes would have conflicted: you will find them in Stashes.',
+    workStashed: 'The local changes could not be put back: you will find them in Stashes.',
     blocked: (files) =>
       `Nothing changed, because local changes to ${files.join(', ')} would be lost. Commit them or put them aside, then try again.`,
+    stillPaused: (files) =>
+      `The operation is still paused. First stage, discard or move ${files.join(', ')}.`,
+    nothingLeft: 'There is nothing left to record: skip this commit or abandon.',
     conflicts: 'Some files have two versions: choose which one to keep.',
     workWaiting: 'The changes put aside come back at the end.',
-    abandoned: 'Everything is as it was',
+    abandoned: 'Operation abandoned',
+    abandonedWithCommits:
+      'Operation abandoned. The commits created during the pause are still in the branch.',
     dragHint: 'Drag a branch from or to the one you are working on',
     busy: 'In progress…',
     unchanged: 'Nothing changed: the branch already contains these changes',

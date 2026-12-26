@@ -1,4 +1,4 @@
-import type { UndoLabel } from '../generated/api';
+import type { LeftBehind, UndoLabel } from '../generated/api';
 import type { OpenQuestion } from '../questions/question';
 import type { Failure } from '../transport/transport';
 import type { MessageParts } from './commit-message';
@@ -20,20 +20,29 @@ export type CommitProgress =
 /** Avviso su ciò che è appena successo. */
 export type Notice =
   | { readonly kind: 'done' | 'undone'; readonly change: UndoLabel }
-  /** Riuscita, ma le modifiche locali sono rimaste in uno stash perché andavano in conflitto. */
+  /** Riuscita, ma le modifiche locali sono rimaste in uno stash. */
   | { readonly kind: 'work_stashed'; readonly change: UndoLabel }
   /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
   | { readonly kind: 'blocked'; readonly files: readonly string[] }
+  /** Un'operazione in pausa resta ferma, finché questi file sono così. */
+  | { readonly kind: 'still_paused'; readonly files: readonly string[] }
   | {
       readonly kind: 'conflicts';
       /** Vero se delle modifiche locali aspettano la fine dell'operazione. */
       readonly isWorkWaiting: boolean;
     }
   /** L'operazione in pausa è stata abbandonata. */
-  | { readonly kind: 'abandoned' }
+  | {
+      readonly kind: 'abandoned';
+      readonly isWorkStashed: boolean;
+      /** Falso se durante la pausa sono stati creati dei commit, che restano. */
+      readonly isBranchBack: boolean;
+    }
   | { readonly kind: 'drag_hint' }
   /** Non c'era nulla da fare. */
   | { readonly kind: 'unchanged' }
+  /** Il commit su cui ci si è fermati non cambia più nulla, e decide l'utente che cosa farne. */
+  | { readonly kind: 'nothing_left' }
   /** Un hook non ha permesso un commit. Ciò che ha scritto di solito spiega perché. */
   | { readonly kind: 'refused'; readonly output: string }
   | { readonly kind: 'interrupted' }
@@ -49,6 +58,8 @@ export interface ChangesState {
   readonly isBusy: boolean;
   /** Ciò che Annulla riporterebbe indietro. */
   readonly undo: UndoLabel | null;
+  /** Modifiche che Talea aveva messo da parte e che nessuno ha ancora rimesso a posto. */
+  readonly leftBehind: LeftBehind | null;
   readonly question: OpenQuestion | null;
   readonly notice: Notice | null;
 }
@@ -61,6 +72,7 @@ export const INITIAL_CHANGES: ChangesState = {
   isResuming: false,
   isBusy: false,
   undo: null,
+  leftBehind: null,
   question: null,
   notice: null,
 };

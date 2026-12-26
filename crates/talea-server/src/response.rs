@@ -58,6 +58,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::NameTaken
         | ErrorCode::BranchInUse
         | ErrorCode::FilesInTheWay
+        | ErrorCode::LocalChangesStashed
         | ErrorCode::FolderNotEmpty
         | ErrorCode::WorkTreeHasChanges
         | ErrorCode::OperationPaused
@@ -75,7 +76,8 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::RepositoryBusy
         | ErrorCode::RepositoryNotTrusted
         | ErrorCode::RepositoryNotWatchable
-        | ErrorCode::RepositoryWithoutWorkTree => StatusCode::CONFLICT,
+        | ErrorCode::RepositoryWithoutWorkTree
+        | ErrorCode::WorkTreeElsewhere => StatusCode::CONFLICT,
         ErrorCode::GitCommandFailed | ErrorCode::GitOutputInvalid => StatusCode::BAD_GATEWAY,
         ErrorCode::GitNotFound | ErrorCode::GitVersionUnsupported => {
             StatusCode::SERVICE_UNAVAILABLE

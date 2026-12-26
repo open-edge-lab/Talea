@@ -53,6 +53,7 @@ async fn commit(
     let arguments = ARGUMENTS.iter().chain(options);
     let answer = git
         .change(repository, COMMAND, arguments)
+        .leaving_nested_alone()
         .about(message.as_str().as_bytes().to_vec())
         .interruptible(interruption)
         .answer()

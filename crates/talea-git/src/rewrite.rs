@@ -14,6 +14,11 @@ pub enum Rewrite {
     },
     /// Alcuni file hanno due versioni fra cui scegliere.
     Conflicts,
+    /// Git dice di aver finito, ma un file non si è lasciato sostituire. O forse sì: lo stesso testo può
+    /// venire da un hook, e solo lo stato della cartella dice com'è andata.
+    Unsure {
+        reason: String,
+    },
     /// Il branch contiene già tutto.
     Nothing,
     /// Un hook non ha permesso il commit. Ciò che ha scritto di solito spiega perché.
@@ -36,40 +41,55 @@ impl Rewrite {
     /// Il codice di uscita da solo non basta: per lo stesso rifiuto cambia da una versione all'altra, e
     /// `git switch` risponde che è andato tutto bene anche se non è riuscito a sostituire un file.
     pub(crate) fn read(answer: Answer, command: &str) -> Result<Self, GitError> {
-        if answer.has_failed_on_a_file() {
-            return Err(answer.into_failure(command));
+        let has_failed = answer.has_failed_on_a_file();
+        match answer.exit_code {
+            Some(0) if has_failed => {
+                let reason = answer.stderr;
+                return Ok(Self::Unsure { reason });
+            }
+            Some(0) => return Ok(Self::Done),
+            _ if has_failed => return Err(answer.into_failure(command)),
+            _ => {}
         }
-        if answer.exit_code == Some(0) {
-            return Ok(Self::Done);
-        }
-        if is_about_the_way(&answer.stderr) || answer.stderr.contains(NOT_CLEAN) {
+        if answer.is_blocked() {
             let files = files_in_the_way(&answer.stderr);
             return Ok(Self::Blocked { files });
         }
         if answer.has_conflicts() {
             return Ok(Self::Conflicts);
         }
-        if answer.has_nothing_to_commit() {
-            return Ok(Self::Nothing);
-        }
         Err(answer.into_author_failure(command))
     }
 }
 
 impl Answer {
+    /// Vero se git non ha cominciato, per non perdere delle modifiche locali.
+    pub(crate) fn is_blocked(&self) -> bool {
+        is_about_the_way(&self.stderr) || self.stderr.contains(NOT_CLEAN)
+    }
+
+    /// Vero se git non è riuscito e il motivo non è fra quelli previsti: può essere un commit vuoto, un
+    /// hook che rifiuta o un errore.
+    pub(crate) fn is_unexplained(&self) -> bool {
+        self.exit_code != Some(0)
+            && !self.has_failed_on_a_file()
+            && !self.has_conflicts()
+            && !self.is_blocked()
+    }
+
     /// Vero se delle modifiche sono in conflitto.
     pub(crate) fn has_conflicts(&self) -> bool {
         self.exit_code != Some(0) && self.says("CONFLICT ")
     }
 
-    /// Vero se il commit che si voleva creare sarebbe vuoto.
+    /// Vero se il commit che si voleva creare sarebbe vuoto. Vale solo la risposta di git: fra gli errori
+    /// può scrivere qualsiasi cosa anche un hook.
     pub(crate) fn has_nothing_to_commit(&self) -> bool {
         let is_refused = self.exit_code == Some(1);
         is_refused
             && (self.says("nothing to commit")
                 || self.says("nothing added")
-                || self.says("no changes added")
-                || self.stderr.contains("is now empty"))
+                || self.says("no changes added"))
     }
 
     fn says(&self, text: &str) -> bool {
@@ -123,13 +143,18 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_could_not_be_replaced_is_a_failure() {
-        let answer = Answer {
-            exit_code: Some(0),
+    fn a_file_that_could_not_be_replaced_is_never_a_success() {
+        let stderr = "error: unable to unlink old 'a': Invalid argument\nSwitched to branch 'b'";
+        let answer = |exit_code| Answer {
+            exit_code: Some(exit_code),
             stdout: Vec::new(),
-            stderr: "error: unable to unlink old 'a': Invalid argument\nSwitched to branch 'b'"
-                .to_owned(),
+            stderr: stderr.to_owned(),
         };
-        assert!(Rewrite::read(answer, "switch").is_err());
+        let reason = stderr.to_owned();
+        assert_eq!(
+            Rewrite::read(answer(0), "switch").unwrap(),
+            Rewrite::Unsure { reason }
+        );
+        assert!(Rewrite::read(answer(1), "switch").is_err());
     }
 }

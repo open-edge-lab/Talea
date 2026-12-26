@@ -9,7 +9,7 @@ use talea_git::{
 
 use super::ChangeTurn;
 use super::moving::{ChangeOutcome, Relocation, relocate};
-use super::parking::LocalChanges;
+use super::parking::{LocalChanges, Reason};
 use crate::undo::{Inverse, UndoLabel};
 
 /// Unisce un branch con un commit di unione.
@@ -26,6 +26,7 @@ pub async fn merge_branch(
         },
         arrivals: vec![Arrival::Merge { commit }],
         local_changes,
+        reason: Reason::merging(commit),
     };
     let message = propose_merge_message(git.reader(), layout, branch, commit);
     let work = async |message: String| merge(git, layout, branch, commit, &message).await;
@@ -62,6 +63,7 @@ pub async fn fast_forward_to(
             commit: commit.to_string(),
         }],
         local_changes,
+        reason: Reason::moving(),
     };
     let work = async |()| fast_forward(git, layout, branch, commit).await;
     relocate(turn, relocation, ready(Ok(())), work, async |from, to| {

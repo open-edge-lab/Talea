@@ -27,9 +27,11 @@ export interface QuestionMessages {
   readonly trust: Answers & {
     readonly title: string;
     readonly explanation: string;
+    /** Prima delle impostazioni che non sono programmi. */
+    readonly settings: string;
     readonly areChanged: string;
     readonly hint: string;
-    /** Quando partono gli hook più comuni, per nome. */
+    /** Quando partono gli hook più comuni e gli altri programmi, per nome. */
     readonly moments: Readonly<Record<string, string>>;
   };
   readonly identity: Answers & {
@@ -95,6 +97,10 @@ export interface QuestionMessages {
     readonly title: Readonly<Record<PausedOperation['kind'], string>>;
     readonly explanation: string;
     readonly no: string;
+  };
+  readonly skipPaused: Answers & {
+    readonly title: string;
+    readonly explanation: string;
   };
   readonly editor: Answers & {
     readonly title: string;

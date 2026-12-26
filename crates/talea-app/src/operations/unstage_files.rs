@@ -23,9 +23,7 @@ impl Operation for UnstageFilesInput {
     type Output = ();
 
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
-        let repository = state.repository(&self.repository).await?;
-        let git = state.changing_git(&repository).await?;
-        let work = unstage_files(&git, repository.layout(), &self.files);
-        Ok(repository.queue().run(Self::RISK, work).await?)
+        let turn = state.change(&self.repository).await?;
+        Ok(unstage_files(turn.git(), turn.layout(), &self.files).await?)
     }
 }

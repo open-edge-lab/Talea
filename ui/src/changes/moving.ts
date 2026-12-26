@@ -18,15 +18,25 @@ export async function move(changing: Changing, run: Move, change: UndoLabel): Pr
     return finish(changing, result, change);
   }
   const isAccepted = await changing.ask({ kind: 'in_the_way', files: result.value.files });
-  return isAccepted === true && finish(changing, await run('put_aside'), change, true);
+  if (isAccepted === false) {
+    return false;
+  }
+  return finish(changing, await run('put_aside'), change, { isWorkAside: true });
 }
 
-/** Rilegge il repository e racconta com'è andata. `isWorkAside` se le modifiche locali sono da parte. */
+interface Situation {
+  /** Vero se le modifiche locali sono state messe da parte. */
+  readonly isWorkAside?: boolean;
+  /** Vero se l'operazione era già in pausa. */
+  readonly isPaused?: boolean;
+}
+
+/** Rilegge il repository e racconta com'è andata. */
 export async function finish(
   changing: Changing,
   result: Result<ChangeOutcome> | null,
   change: UndoLabel,
-  isWorkAside = false,
+  { isWorkAside = false, isPaused = false }: Situation = {},
 ): Promise<boolean> {
   const { changes, settle, showChanges } = changing;
   if (result?.ok !== true) {
@@ -42,7 +52,9 @@ export async function finish(
       }
       return true;
     case 'blocked':
-      changes.setState({ notice: { kind: 'blocked', files: outcome.files } });
+      changes.setState({
+        notice: { kind: isPaused === true ? 'still_paused' : 'blocked', files: outcome.files },
+      });
       return false;
     case 'conflicts':
       await settle(result, EVERYTHING);
@@ -51,7 +63,9 @@ export async function finish(
       return false;
     case 'unchanged':
       await settle(result, EVERYTHING);
-      changes.setState({ notice: { kind: 'unchanged' } });
+      changes.setState({
+        notice: { kind: changing.isPaused() === true ? 'nothing_left' : 'unchanged' },
+      });
       return true;
     case 'paused':
       // Che cosa manca lo dice la striscia dell'operazione in pausa.

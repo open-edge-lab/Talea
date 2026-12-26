@@ -5,6 +5,7 @@ use std::fmt;
 use talea_core::{CommitId, Head, ReferenceName, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
 
@@ -31,6 +32,19 @@ pub enum Destination<'a> {
     },
     /// Commit, senza branch.
     Commit(CommitId),
+}
+
+impl Destination<'_> {
+    /// Commit a cui porta, anche con il nome completo di un riferimento.
+    pub fn start(&self) -> String {
+        match self {
+            Self::Branch(name) => NamedReference::branch(name),
+            Self::NewBranch { start: commit, .. }
+            | Self::Moved { commit, .. }
+            | Self::Commit(commit) => commit.to_string(),
+            Self::Tracking { upstream, .. } => (*upstream).to_owned(),
+        }
+    }
 }
 
 impl fmt::Display for Destination<'_> {
@@ -73,10 +87,14 @@ pub async fn switch(
         ],
         Destination::Commit(commit) => vec!["--detach".to_owned(), commit.to_string()],
     };
-    // Senza, git sovrascriverebbe in silenzio i file ignorati, come quelli con le password.
-    let arguments = ["--no-overwrite-ignore".to_owned()]
-        .into_iter()
-        .chain(arguments);
+    let options = [
+        // Senza, git sovrascriverebbe in silenzio i file ignorati, come quelli con le password.
+        "--no-overwrite-ignore",
+        // Senza, alla fine elencherebbe le modifiche locali: per farlo entra nei repository che si trovano
+        // in questo, e avvierebbe i loro programmi.
+        "--quiet",
+    ];
+    let arguments = options.map(str::to_owned).into_iter().chain(arguments);
     let answer = git.change(repository, COMMAND, arguments).answer().await?;
     if let Destination::NewBranch { name, .. } | Destination::Tracking { name, .. } = destination
         && answer.is_name_taken()

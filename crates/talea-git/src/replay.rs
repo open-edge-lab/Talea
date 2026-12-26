@@ -3,7 +3,7 @@
 use talea_core::{CommitId, RepositoryLayout};
 
 use crate::error::GitError;
-use crate::resume::forget_leftovers;
+use crate::resume::{forget_leftovers, is_stage_empty};
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
 
@@ -17,7 +17,10 @@ pub async fn rebase(
 ) -> Result<Rewrite, GitError> {
     // Le modifiche locali le mette da parte Talea: così valgono anche per i file nuovi.
     let arguments = ["--no-autostash".to_owned(), onto.to_string()];
-    let answer = git.change(repository, REBASE, arguments).answer().await?;
+    let change = git
+        .change(repository, REBASE, arguments)
+        .leaving_nested_alone();
+    let answer = change.answer().await?;
     if answer.stderr.contains("hook refused to rebase") {
         return Ok(answer.into_refusal());
     }
@@ -53,16 +56,18 @@ pub async fn pick(
     let options = options.into_iter().filter(|(is_needed, _)| *is_needed);
     let arguments = options.map(|(_, option)| option.to_owned());
     let arguments = arguments.chain([commit.to_string()]);
-    let answer = git.change(repository, command, arguments).answer().await?;
-    let is_empty = answer.has_nothing_to_commit();
-    let rewrite = Rewrite::read(answer, command);
-    if is_empty {
+    let change = git
+        .change(repository, command, arguments)
+        .leaving_nested_alone();
+    let answer = change.answer().await?;
+    if answer.is_unexplained() && is_stage_empty(git.reader(), repository).await {
         // Il branch contiene già quelle modifiche. Git aspetta di sapere che cosa fare di un commit vuoto:
         // niente.
         if pick == Pick::Copy {
             git.change(repository, command, ["--quit"]).run().await?;
         }
         forget_leftovers(git, repository).await?;
+        return Ok(Rewrite::Nothing);
     }
-    rewrite
+    Rewrite::read(answer, command)
 }

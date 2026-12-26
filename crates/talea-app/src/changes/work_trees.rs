@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use talea_core::{ErrorCode, Head, OperationError};
-use talea_git::{Destination, NamedReference, add_work_tree, read_references, remove_work_tree};
+use talea_git::{
+    Arrival, Destination, NamedReference, add_work_tree, read_references, remove_work_tree,
+};
 
 use super::ChangeTurn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
@@ -15,6 +17,8 @@ pub async fn add_linked_folder(
     destination: Destination<'_>,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
+    let commit = destination.start();
+    turn.beware_of_hooks(&[Arrival::Whole { commit }]).await?;
     add_work_tree(git, layout, folder, destination).await?;
     let mut actions = vec![Inverse::RemoveWorkTree {
         folder: folder.to_owned(),
@@ -33,6 +37,19 @@ pub async fn add_linked_folder(
     Ok(())
 }
 
+/// Elimina una cartella collegata, se non contiene modifiche.
+pub async fn remove_folder(turn: &ChangeTurn, folder: &Path) -> Result<(), OperationError> {
+    let git = turn.git();
+    // Può avere impostazioni tutte sue: senza la fiducia dell'utente i filtri restano spenti.
+    let is_trusted = turn.trusts_folder(folder).await;
+    let reader = if is_trusted {
+        git.reader().clone()
+    } else {
+        git.reader().without_filters()
+    };
+    Ok(remove_work_tree(git, &reader, turn.layout(), folder).await?)
+}
+
 /// Elimina una cartella di lavoro fra quelle collegate. Non quella aperta, né la principale.
 pub async fn remove_linked_folder(turn: &ChangeTurn, folder: &Path) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
@@ -43,7 +60,7 @@ pub async fn remove_linked_folder(turn: &ChangeTurn, folder: &Path) -> Result<()
         let detail = "it is not another work tree of this repository";
         OperationError::new(ErrorCode::PathNotFound, detail)
     })?;
-    remove_work_tree(git, layout, folder).await?;
+    remove_folder(turn, folder).await?;
     let head = known.commit.map(|commit| match known.branch {
         Some(name) => Head::Branch { name, commit },
         None => Head::Detached { commit },

@@ -52,6 +52,37 @@ fn installed_git() -> &'static InstalledGit {
     })
 }
 
+/// Scrive uno script che git può avviare, anche su Unix.
+pub fn write_script(path: &Path, commands: &str) {
+    let folder = path.parent().expect("folder of the script");
+    fs::create_dir_all(folder).expect("folder of the script");
+    fs::write(path, format!("#!/bin/sh\n{commands}\n")).expect("test script");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let executable = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(path, executable).expect("executable script");
+    }
+}
+
+/// Mette in `link` un collegamento alla cartella `target`.
+#[cfg(unix)]
+pub fn link_folder(target: &Path, link: &Path) {
+    std::os::unix::fs::symlink(target, link).expect("link to a folder");
+}
+
+/// Mette in `link` una giunzione verso la cartella `target`: a differenza dei collegamenti non richiede
+/// permessi speciali.
+#[cfg(windows)]
+pub fn link_folder(target: &Path, link: &Path) {
+    let made = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([link, target])
+        .output()
+        .expect("command interpreter");
+    assert!(made.status.success(), "{} was not created", link.display());
+}
+
 /// Repository in una cartella temporanea, eliminata alla fine del test.
 #[derive(Debug)]
 pub struct TestRepository {

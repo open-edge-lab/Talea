@@ -1,0 +1,82 @@
+//! Serie di commit da copiare, o da togliere, uno dopo l'altro. Le comincia solo il terminale, ma se si
+//! fermano si possono continuare anche da qui.
+
+use std::io::Write;
+use std::path::PathBuf;
+
+use talea_core::RepositoryLayout;
+use tempfile::NamedTempFile;
+
+use crate::error::GitError;
+use crate::head::read_head;
+use crate::paused::read;
+use crate::replay::Pick;
+use crate::runner::Git;
+
+const TODO: &str = "sequencer/todo";
+
+/// Commit di una serie non ancora conclusi, compreso quello su cui si è fermata.
+#[derive(Debug)]
+pub struct Series {
+    kind: Pick,
+    lines: Vec<String>,
+}
+
+impl Series {
+    pub async fn read(repository: &RepositoryLayout) -> Option<Self> {
+        let todo = read(repository.git_dir(), TODO).await?;
+        let lines = todo.lines().map(str::trim);
+        let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
+        let lines: Vec<_> = lines.map(str::to_owned).collect();
+        let kind = match lines.first()?.split_whitespace().next()? {
+            "pick" | "p" => Pick::Copy,
+            "revert" => Pick::Opposite,
+            _ => return None,
+        };
+        Some(Self { kind, lines })
+    }
+
+    pub fn kind(&self) -> Pick {
+        self.kind
+    }
+
+    /// Commit dopo il primo dell'elenco.
+    pub fn remaining(&self) -> u32 {
+        u32::try_from(self.lines.len() - 1).unwrap_or(u32::MAX)
+    }
+
+    /// Fa in modo che `--continue` non lasci indietro un commit.
+    ///
+    /// Se un file nuovo impedisce di applicarne uno, git si ferma prima di cominciarlo. Poi però lo dà per
+    /// concluso: `--continue` salta sempre il primo dell'elenco. Scriverlo due volte lo recupera.
+    pub async fn keep_first(
+        &self,
+        git: &Git,
+        repository: &RepositoryLayout,
+    ) -> Result<(), GitError> {
+        // Qui git ricorda dove aveva lasciato il branch: se è ancora lì, il primo non è mai cominciato.
+        let known = read(repository.git_dir(), "sequencer/abort-safety").await;
+        let head = read_head(git, repository).await?.commit();
+        let is_untouched = known
+            .is_some_and(|known| head.is_some_and(|head| known.trim_end() == head.to_string()));
+        if !is_untouched {
+            return Ok(());
+        }
+        let mut todo = String::new();
+        for line in self.lines.first().into_iter().chain(&self.lines) {
+            todo.push_str(line);
+            todo.push('\n');
+        }
+        let place = repository.git_dir().join(TODO);
+        write_whole(&place, &todo).map_err(|error| GitError::file(&place, error))
+    }
+}
+
+/// Sostituisce un file tutto in una volta: chi lo legge trova il vecchio o il nuovo.
+fn write_whole(place: &PathBuf, content: &str) -> std::io::Result<()> {
+    let folder = place.parent().unwrap_or(place);
+    let mut file = NamedTempFile::new_in(folder)?;
+    file.write_all(content.as_bytes())?;
+    file.persist(place)?;
+    Ok(())
+}

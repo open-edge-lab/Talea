@@ -62,9 +62,37 @@ test('starts a rebase by dragging, and abandons it', async ({ openInterface }) =
   await page.getByRole('button', { name: 'Abbandona il rebase' }).click();
   const question = page.getByRole('dialog', { name: 'Abbandonare il rebase?' });
   await question.getByRole('button', { name: 'Abbandona il rebase' }).click();
-  await expect(page.getByText('Tutto è tornato com’era')).toBeVisible();
+  await expect(page.getByText('Operazione abbandonata')).toBeVisible();
   expect(repository.read(['branch', '--show-current'])).toBe('main');
   expect(repository.read(['rev-parse', 'HEAD'])).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('gives back the changes put aside for a merge that ended elsewhere', async ({
+  openInterface,
+}) => {
+  const lines = (last: string) => `main\n2\n3\n4\n5\n6\n7\n${last}\n`;
+  repository.write('shared.txt', lines('mine'));
+  const page = await openInterface(repository);
+  const errors = collectErrors(page);
+  await openRepository(page, repository.path);
+  const references = page.getByRole('navigation', { name: 'Riferimenti' });
+
+  await references.getByTitle('topic').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Unisci topic in main/ }).click();
+  await page.getByRole('button', { name: 'Mettile da parte e procedi' }).click();
+  await expect(page.getByText('Unione in pausa.').first()).toBeVisible();
+  expect(repository.read(['stash', 'list'])).not.toBe('');
+  // L'unione si conclude dal terminale, che delle modifiche messe da parte non sa nulla.
+  repository.git(['checkout', '--quiet', '--theirs', 'shared.txt']);
+  repository.git(['commit', '--quiet', '--all', '--message', 'Merged by hand']);
+
+  await page.getByRole('button', { name: 'Riprendile' }).click();
+  await expect(page.getByRole('button', { name: 'Riprendile' })).toHaveCount(0);
+  await expect(page.getByText('Modifiche riprese')).toBeVisible();
+  expect(repository.read(['show', 'HEAD:shared.txt'])).toContain('topic\n2');
+  expect(repository.read(['diff', '--unified=0'])).toMatch(/-8\n\+mine$/);
+  expect(repository.read(['stash', 'list'])).toBe('');
   expect(errors).toEqual([]);
 });
 

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use talea_core::{Repository, RepositoryLayout};
+use talea_core::{Program, ProgramKind, Repository, RepositoryLayout};
 
-use super::{ChosenPrograms, FILE, INVALID, MOST_RECENT, Settings};
+use super::{Approvals, FILE, INVALID, MOST_RECENT, Settings};
 
 fn repository(folder: &Path) -> Repository {
     Repository::new(RepositoryLayout::WorkTree {
@@ -63,14 +63,31 @@ async fn trust_belongs_to_a_repository_and_not_to_its_place() {
     let folder = tempfile::tempdir().unwrap();
     let settings = Settings::forgetful();
     let layout = repository(folder.path()).layout;
-    let seen = ChosenPrograms::from([("filter.upper.clean".into(), "tr a-z A-Z".into())]);
+    let program = |command: &str, version: Option<&str>| {
+        Approvals::needed_for(&[Program {
+            kind: ProgramKind::Program,
+            origin: "hooks/pre-commit".to_owned(),
+            command: command.to_owned(),
+            version: version.map(str::to_owned),
+            is_from_repository: true,
+        }])
+    };
+    let seen = program(".husky/pre-commit", Some("1"));
     let is_trusted = async |layout: &RepositoryLayout| {
-        let programs = settings.trusted_programs(layout).await.unwrap();
-        programs.is_some_and(|programs| programs == seen)
+        let approvals = settings.approvals(layout).await.unwrap();
+        approvals.is_some_and(|approvals| approvals.cover(&seen))
     };
     std::fs::create_dir(folder.path().join(".git")).unwrap();
     assert!(!is_trusted(&layout).await);
     settings.trust(&layout, seen.clone()).await.unwrap();
+    assert!(is_trusted(&layout).await);
+    // Con un altro contenuto è un altro hook. Approvato anche quello, valgono tutti e due.
+    let changed = program(".husky/pre-commit", Some("2"));
+    let approvals = settings.approvals(&layout).await.unwrap().unwrap();
+    assert!(!approvals.cover(&changed));
+    settings.trust(&layout, changed.clone()).await.unwrap();
+    let approvals = settings.approvals(&layout).await.unwrap().unwrap();
+    assert!(approvals.cover(&changed));
     assert!(is_trusted(&layout).await);
 
     // Un'altra cartella con un file `.git` che porta agli stessi dati, ma con file diversi.

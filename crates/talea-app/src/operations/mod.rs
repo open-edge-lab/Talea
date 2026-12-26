@@ -69,6 +69,8 @@ mod undo_last;
 mod undo_next;
 mod unstage_files;
 mod unstage_lines;
+mod waiting_forget;
+mod waiting_read;
 mod worktree_add;
 mod worktree_remove;
 
@@ -141,6 +143,8 @@ pub use undo_last::{UndoLastInput, Undone};
 pub use undo_next::UndoNextInput;
 pub use unstage_files::UnstageFilesInput;
 pub use unstage_lines::UnstageLinesInput;
+pub use waiting_forget::WaitingForgetInput;
+pub use waiting_read::{LeftBehind, WaitingReadInput};
 pub use worktree_add::WorktreeAddInput;
 pub use worktree_remove::WorktreeRemoveInput;
 
@@ -217,6 +221,8 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<UndoNextInput>();
     visitor.visit::<UnstageFilesInput>();
     visitor.visit::<UnstageLinesInput>();
+    visitor.visit::<WaitingForgetInput>();
+    visitor.visit::<WaitingReadInput>();
     visitor.visit::<WorktreeAddInput>();
     visitor.visit::<WorktreeRemoveInput>();
 }

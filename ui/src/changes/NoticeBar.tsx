@@ -10,7 +10,7 @@ import { HookRefusal } from './HookRefusal';
 const SHORT_MS = 2600;
 /** Un avviso da leggere con calma, o che propone di tornare indietro. */
 const LONG_MS = 7000;
-const SHORT: ReadonlySet<Notice['kind']> = new Set(['undone', 'interrupted', 'abandoned']);
+const SHORT: ReadonlySet<Notice['kind']> = new Set(['undone', 'interrupted']);
 
 /** Avviso su ciò che è appena successo. Un errore resta finché non lo si chiude. */
 export function NoticeBar() {
@@ -76,12 +76,20 @@ function textOf(
       return `${notices.done(notice.change)}. ${notices.workStashed}`;
     case 'blocked':
       return notices.blocked(notice.files);
+    case 'still_paused':
+      return notices.stillPaused(notice.files);
+    case 'nothing_left':
+      return notices.nothingLeft;
     case 'conflicts':
       return notice.isWorkWaiting === true
         ? `${notices.conflicts} ${notices.workWaiting}`
         : notices.conflicts;
-    case 'abandoned':
-      return notices.abandoned;
+    case 'abandoned': {
+      const text = notice.isBranchBack === true ? notices.abandoned : notices.abandonedWithCommits;
+      return notice.isWorkStashed === true
+        ? `${text.replace(/\.$/, '')}. ${notices.workStashed}`
+        : text;
+    }
     case 'drag_hint':
       return notices.dragHint;
     case 'unchanged':

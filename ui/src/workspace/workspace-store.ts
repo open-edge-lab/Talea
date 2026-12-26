@@ -91,7 +91,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
 
   function finishReading(): void {
     state.setState({ refreshes: state.getState().refreshes + 1 });
-    void changes.actions.readUndo();
+    void changes.actions.readPast();
     if (state.getState().selection.kind === 'none') {
       selectStart();
     }
@@ -154,7 +154,10 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   /** All'apertura si parte da ciò su cui si sta lavorando. */
   function selectStart(): void {
     const { status, references } = state.getState();
-    if (status?.kind === 'ready' && countChanges(status.value) > 0) {
+    // Un'operazione in pausa si conclude da lì, anche se i conflitti risolti non hanno cambiato nulla.
+    const isWaiting =
+      status?.kind === 'ready' && (status.value.paused !== null || countChanges(status.value) > 0);
+    if (isWaiting === true) {
       selection.selectChanges();
     } else if (references.kind === 'ready' && references.value.head.kind !== 'unborn') {
       void selection.goTo(references.value.head.commit);

@@ -1,5 +1,10 @@
 import type { PausedMessages } from './paused-messages';
 
+/** Una serie, iniziata dal terminale, prosegue con gli altri commit. */
+function others(remaining: number): string {
+  return remaining === 0 ? '' : `, ${remaining} more to go`;
+}
+
 export const pausedEn: PausedMessages = {
   title: (paused) => {
     switch (paused.kind) {
@@ -8,9 +13,9 @@ export const pausedEn: PausedMessages = {
       case 'rebase':
         return `Rebase paused, commit ${paused.step} of ${paused.total}.`;
       case 'cherry_pick':
-        return 'Copy of a commit paused.';
+        return `Copy of a commit paused${others(paused.remaining)}.`;
       case 'revert':
-        return 'Opposite commit paused.';
+        return `Opposite commit paused${others(paused.remaining)}.`;
       case 'apply_patches':
         return 'Patches paused.';
     }
@@ -74,5 +79,11 @@ export const pausedEn: PausedMessages = {
     opposite: 'opposite commit',
     patch: 'patch',
     commit: 'incoming commit',
+  },
+  leftBehind: {
+    explanation:
+      'Talea set your local changes aside and has not put them back yet. They are safe in a stash.',
+    takeBack: 'Take them back',
+    leave: 'Leave them in the stash',
   },
 };

@@ -1,16 +1,22 @@
 //! Comandi che modificano un repository.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime};
 
 use talea_core::RepositoryLayout;
 use tokio_util::sync::CancellationToken;
 
-use super::Git;
-use super::invocation::{Variable, location_variables};
-use super::protections::REPOSITORY_VARIABLES;
-use crate::error::{GitError, is_about_a_file};
+use super::answer::Answer;
+use super::change_settings::{OPTIONS, VARIABLES};
+use super::invocation::{Variable, location_variables, override_variables};
+use super::locks::{index_lock, possible_locks, remove_lock_left_behind, wait_until_free};
+use super::protections::{Protections, REPOSITORY_VARIABLES};
+use super::{Git, Permissions};
+use crate::error::GitError;
+use crate::filters::disable_filters;
+use crate::nested::ignore_nested;
 use crate::process::{Bond, Console, ProcessLimits, ProcessRequest, run_change};
 
 /// Un hook può impiegare molto, e chi aspetta può fermarlo: il limite serve solo per quelli dimenticati.
@@ -18,34 +24,6 @@ const LIMITS: ProcessLimits = ProcessLimits {
     time: Duration::from_hours(1),
     stdout_bytes: u64::MAX,
 };
-
-/// Attesa che un altro programma finisca di usare il repository: di solito bastano pochi millisecondi.
-const PATIENCE: Duration = Duration::from_secs(3);
-const NEXT_LOOK: Duration = Duration::from_millis(50);
-
-const OPTIONS: &[&str] = &[
-    "--no-pager",
-    "-c",
-    "color.ui=false",
-    // La manutenzione può durare minuti: non deve ritardare un commit.
-    "-c",
-    "gc.auto=0",
-    "-c",
-    "maintenance.auto=false",
-    // Meglio chiedere nome ed email che ricavarli dal nome del PC.
-    "-c",
-    "user.useConfigOnly=true",
-];
-
-const VARIABLES: &[(&str, &str)] = &[
-    // I messaggi vengono riconosciuti dal testo, quindi servono in inglese. Il resto della lingua non
-    // cambia, perché la ricevono anche gli hook.
-    ("LANGUAGE", "en"),
-    ("GIT_TERMINAL_PROMPT", "0"),
-    // Un comando che non fa nulla e riesce: i messaggi proposti da git vanno bene come sono.
-    ("GIT_EDITOR", ":"),
-    ("GIT_SEQUENCE_EDITOR", ":"),
-];
 
 /// Git con cui si può modificare un repository: hook, filtri e firme lavorano come dal terminale.
 #[derive(Debug, Clone)]
@@ -56,7 +34,11 @@ impl Git {
     ///
     /// Solo per i repository che non ne hanno, o di cui l'utente ha detto di fidarsi.
     pub fn for_changes(&self) -> ChangingGit {
-        ChangingGit(self.running_filters())
+        let permissions = Permissions {
+            filters: true.into(),
+            hooks: true.into(),
+        };
+        ChangingGit(self.with(permissions))
     }
 }
 
@@ -64,6 +46,17 @@ impl ChangingGit {
     /// Per le letture che accompagnano una modifica: restano protette come tutte le altre.
     pub fn reader(&self) -> &Git {
         &self.0
+    }
+
+    /// Da qui in poi non parte più nessun hook, neanche dalle copie.
+    pub fn silence_hooks(&self) {
+        self.0.permissions.hooks.store(false, Ordering::Relaxed);
+    }
+
+    /// Da qui in poi non parte più nessun filtro, neanche dalle copie. I file si leggono e si scrivono come
+    /// sono registrati.
+    pub fn silence_filters(&self) {
+        self.0.permissions.filters.store(false, Ordering::Relaxed);
     }
 
     pub(crate) fn change<'a, I>(
@@ -84,6 +77,8 @@ impl ChangingGit {
             variables: Vec::new(),
             input: Vec::new(),
             interruption: CancellationToken::new(),
+            runs_hooks: true,
+            looks_into_nested: true,
         }
     }
 }
@@ -99,14 +94,8 @@ pub(crate) struct Change<'a> {
     variables: Vec<Variable>,
     input: Vec<u8>,
     interruption: CancellationToken,
-}
-
-/// Com'è andata, anche quando git ha rifiutato.
-#[derive(Debug)]
-pub(crate) struct Answer {
-    pub(crate) exit_code: Option<i32>,
-    pub(crate) stdout: Vec<u8>,
-    pub(crate) stderr: String,
+    runs_hooks: bool,
+    looks_into_nested: bool,
 }
 
 impl Change<'_> {
@@ -132,6 +121,38 @@ impl Change<'_> {
     pub(crate) fn recorded_as(mut self, action: String) -> Self {
         self.variables
             .push(("GIT_REFLOG_ACTION".into(), action.into()));
+        self
+    }
+
+    /// Non avvia gli hook: né quelli che l'utente non ha visto, né per un passo intermedio di cui non
+    /// saprebbero che cosa pensare.
+    pub(crate) fn without_hooks(mut self) -> Self {
+        self.runs_hooks = false;
+        self
+    }
+
+    /// Per i comandi che confrontano la cartella con l'ultimo commit, o ne descrivono lo stato: non guardano
+    /// dentro i repository che si trovano in questo.
+    pub(crate) fn leaving_nested_alone(mut self) -> Self {
+        self.looks_into_nested = false;
+        self
+    }
+
+    /// Lavora su uno stage a parte. Quello del repository non cambia.
+    pub(crate) fn with_stage(mut self, stage: &Path) -> Self {
+        self.variables
+            .push(("GIT_INDEX_FILE".into(), stage.as_os_str().to_owned()));
+        self
+    }
+
+    /// Lascia firmare git al posto dell'utente, come fa `git stash` se non conosce nome ed email.
+    pub(crate) fn signed_by_git(mut self) -> Self {
+        for role in ["AUTHOR", "COMMITTER"] {
+            let variables = [("NAME", "git stash"), ("EMAIL", "git@stash")];
+            self.variables.extend(
+                variables.map(|(name, value)| (format!("GIT_{role}_{name}").into(), value.into())),
+            );
+        }
         self
     }
 
@@ -164,11 +185,21 @@ impl Change<'_> {
         wait_until_free(&lock).await?;
         let started = Instant::now();
         let started_at = SystemTime::now();
+        let runs_hooks = self.runs_hooks && git.runs_hooks();
+        let no_hooks = (!runs_hooks).then(|| Protections::no_hooks(&git.installation));
+        let mut overrides = Vec::new();
+        if !git.runs_filters() {
+            overrides.extend(disable_filters(git, repository).await?);
+        }
+        if !self.looks_into_nested {
+            overrides.extend(ignore_nested(git, repository).await?);
+        }
         let request = ProcessRequest {
             program: git.installation.executable(),
             arguments: OPTIONS
                 .iter()
                 .map(OsString::from)
+                .chain(no_hooks.into_iter().flatten())
                 .chain([command.into()])
                 .chain(self.arguments)
                 .collect(),
@@ -180,6 +211,7 @@ impl Change<'_> {
                 .chain(location_if_needed(repository))
                 .chain(git.installation.variables())
                 .chain(self.variables)
+                .chain(override_variables(&overrides))
                 .collect(),
             removed_variables: REPOSITORY_VARIABLES,
             limits: LIMITS,
@@ -190,7 +222,9 @@ impl Change<'_> {
         // In un'allocazione a sé: è grande, come per le letture.
         let finished = Box::pin(run_change(request, &self.interruption)).await;
         let output = finished.map_err(|error| {
-            remove_lock_left_behind(&lock, started_at);
+            for lock in possible_locks(repository) {
+                remove_lock_left_behind(&lock, started_at);
+            }
             GitError::from_process(command, error)
         })?;
         tracing::debug!(
@@ -207,47 +241,6 @@ impl Change<'_> {
     }
 }
 
-impl Answer {
-    /// Vero se un branch o un tag con quel nome esiste già, o se ne esiste uno che lo impedisce: `a` e
-    /// `a/b` non possono stare insieme.
-    pub(crate) fn is_name_taken(&self) -> bool {
-        let is_refused = self.exit_code != Some(0);
-        is_refused
-            && (self.stderr.contains("already exists") || self.stderr.contains("cannot create"))
-    }
-
-    /// Vero se il sistema non ha lasciato sostituire un file di lavoro, anche se git ha proseguito.
-    pub(crate) fn has_failed_on_a_file(&self) -> bool {
-        is_about_a_file(&self.stderr)
-    }
-
-    /// Fallimento di un comando che registra anche chi lo ha eseguito.
-    pub(crate) fn into_author_failure(self, command: &str) -> GitError {
-        if self.stderr.contains("tell me who you are") || self.stderr.contains("empty ident name") {
-            GitError::IdentityUnknown
-        } else if self.stderr.contains("unmerged files") {
-            GitError::ConflictsLeft
-        } else if self.stderr.contains("failed to sign") || self.stderr.contains("unable to sign") {
-            GitError::SigningFailed {
-                reason: self.stderr,
-            }
-        } else {
-            self.into_failure(command)
-        }
-    }
-
-    pub(crate) fn into_failure(self, command: &str) -> GitError {
-        let Self {
-            exit_code, stderr, ..
-        } = self;
-        GitError::Failed {
-            command: command.to_owned(),
-            exit_code,
-            stderr,
-        }
-    }
-}
-
 /// Di solito git trova da sé le cartelle, come dal terminale. Indicargliele sarebbe più prudente, ma le
 /// erediterebbero gli hook, e i comandi di git che lanciano in altri repository sbaglierebbero posto.
 fn location_if_needed(repository: &RepositoryLayout) -> Vec<Variable> {
@@ -258,33 +251,5 @@ fn location_if_needed(repository: &RepositoryLayout) -> Vec<Variable> {
         Vec::new()
     } else {
         location_variables(repository)
-    }
-}
-
-/// File con cui git prenota una modifica allo stage.
-fn index_lock(repository: &RepositoryLayout) -> PathBuf {
-    repository.git_dir().join("index.lock")
-}
-
-async fn wait_until_free(lock: &Path) -> Result<(), GitError> {
-    let give_up = Instant::now() + PATIENCE;
-    while lock.symlink_metadata().is_ok() {
-        if Instant::now() > give_up {
-            let lock = lock.to_owned();
-            return Err(GitError::Busy { lock });
-        }
-        tokio::time::sleep(NEXT_LOOK).await;
-    }
-    Ok(())
-}
-
-/// Un git chiuso di forza non riesce a togliere la propria prenotazione, e il repository resterebbe
-/// bloccato. Quella di un altro programma, più vecchia, non si tocca.
-fn remove_lock_left_behind(lock: &Path, started_at: SystemTime) {
-    let created = lock.symlink_metadata().and_then(|lock| lock.modified());
-    if created.is_ok_and(|created| created >= started_at)
-        && let Err(error) = std::fs::remove_file(lock)
-    {
-        tracing::warn!(%error, "the lock of an interrupted change was not removed");
     }
 }

@@ -1,18 +1,22 @@
 //! Unico punto da cui Talea avvia git.
 
+mod answer;
+mod change_settings;
 mod changing;
 mod invocation;
+mod locks;
 mod protections;
 mod reading;
 
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use talea_core::RepositoryLayout;
 
-pub(crate) use self::changing::Answer;
+pub(crate) use self::answer::Answer;
 pub use self::changing::ChangingGit;
 pub(crate) use self::invocation::ConfigOverride;
 use self::invocation::{Invocation, Programs};
@@ -28,7 +32,14 @@ use crate::version::GitVersion;
 pub struct Git {
     installation: Arc<GitInstallation>,
     protections: Protections,
-    runs_filters: bool,
+    permissions: Arc<Permissions>,
+}
+
+/// Programmi del repository che possono partire. Si possono solo togliere: le copie se ne accorgono.
+#[derive(Debug, Default)]
+struct Permissions {
+    filters: AtomicBool,
+    hooks: AtomicBool,
 }
 
 impl Git {
@@ -40,7 +51,7 @@ impl Git {
         Self {
             installation: Arc::new(installation),
             protections: Protections::new(),
-            runs_filters: false,
+            permissions: Arc::default(),
         }
     }
 
@@ -50,10 +61,32 @@ impl Git {
     /// Solo per i repository di cui l'utente ha detto di fidarsi.
     #[must_use]
     pub fn running_filters(&self) -> Self {
+        let permissions = Permissions {
+            filters: true.into(),
+            hooks: false.into(),
+        };
+        self.with(permissions)
+    }
+
+    /// Copia che non avvia i filtri, per leggere una cartella con una configurazione diversa.
+    #[must_use]
+    pub fn without_filters(&self) -> Self {
+        self.with(Permissions::default())
+    }
+
+    fn with(&self, permissions: Permissions) -> Self {
         Self {
-            runs_filters: true,
+            permissions: Arc::new(permissions),
             ..self.clone()
         }
+    }
+
+    fn runs_filters(&self) -> bool {
+        self.permissions.filters.load(Ordering::Relaxed)
+    }
+
+    fn runs_hooks(&self) -> bool {
+        self.permissions.hooks.load(Ordering::Relaxed)
     }
 
     pub fn version(&self) -> GitVersion {

@@ -1,0 +1,101 @@
+//! Impostazioni con cui la configurazione di git indica dei programmi.
+
+use super::split;
+
+/// Nome del filtro a cui appartiene un'impostazione `filter.<nome>.…`.
+pub fn filter_name(key: &str) -> Option<&str> {
+    match split(key) {
+        ("filter", Some(name), _) => Some(name),
+        _ => None,
+    }
+}
+
+/// Vero se git può avviare ciò che l'impostazione indica mentre lavora su un repository. Editor, pager
+/// e strumenti che partono solo se l'utente li chiama non contano.
+pub fn names_a_program(key: &str, value: &str) -> bool {
+    let (section, subsection, name) = split(key);
+    let extension = subsection.map(str::to_ascii_lowercase).unwrap_or_default();
+    match (section, subsection.is_some(), name) {
+        ("filter", true, "clean" | "smudge" | "process")
+        | ("hook", true, "command")
+        | ("merge", true, "driver")
+        | ("diff", true, "command" | "textconv")
+        | ("diff", false, "external")
+        | ("gpg", _, "program")
+        | ("gpg", true, "defaultkeycommand")
+        | (
+            "core",
+            false,
+            "hookspath" | "sshcommand" | "askpass" | "gitproxy" | "alternaterefscommand",
+        )
+        | ("credential", _, "helper")
+        | ("remote", true, "uploadpack" | "receivepack" | "vcs")
+        | ("gc", false, "recentobjectshook") => true,
+        // Una strategia di merge, un protocollo o un helper che git non conosce si cercano anche fra gli
+        // alias, che possono essere un comando.
+        ("alias", _, _) => is_reachable_alias(subsection.unwrap_or(name)),
+        // Acceso e spento indicano il servizio interno di git, tutto il resto un programma.
+        ("core", false, "fsmonitor") => !is_yes_or_no(value),
+        ("submodule", true, "update") => value.starts_with('!'),
+        // Le "estensioni" di Git LFS e i programmi con cui trasferisce i file.
+        ("lfs", true, "clean" | "smudge" | "process") => extension.starts_with("extension."),
+        ("lfs", true, "path") => extension.starts_with("customtransfer."),
+        _ => false,
+    }
+}
+
+/// Vero per gli alias che git può usare da sé. Gli altri li chiama solo l'utente.
+fn is_reachable_alias(name: &str) -> bool {
+    let prefixes = ["merge-", "remote-", "credential-"];
+    prefixes.iter().any(|prefix| name.starts_with(prefix))
+}
+
+fn is_yes_or_no(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+    let words = ["", "true", "false", "yes", "no", "on", "off"];
+    words.contains(&value.as_str()) || value.parse::<i64>().is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{filter_name, names_a_program};
+
+    #[test]
+    fn filters_can_have_any_name() {
+        assert_eq!(filter_name("filter.lfs.clean"), Some("lfs"));
+        let tricky = "filter.with.dots=and equals.smudge";
+        assert_eq!(filter_name(tricky), Some("with.dots=and equals"));
+        assert_eq!(filter_name("lfs.extension.evil.clean"), None);
+    }
+
+    #[test]
+    fn programs_are_told_apart_from_other_settings() {
+        for (key, value) in [
+            ("core.hookspath", ".husky/_"),
+            ("core.fsmonitor", ".git/hooks/fsmonitor-watchman"),
+            ("hook.lint.command", "npm run lint"),
+            ("gpg.program", "gpg2"),
+            ("gpg.ssh.program", "op-ssh-sign"),
+            ("merge.lockfile.driver", "npx merge %A"),
+            ("credential.https://example.com.helper", "store"),
+            ("submodule.x.update", "!evil"),
+            ("alias.merge-anything", "!evil"),
+            ("alias.remote-anything.command", "!evil"),
+        ] {
+            assert!(names_a_program(key, value), "{key}");
+        }
+        for (key, value) in [
+            ("core.fsmonitor", "true"),
+            ("core.fsmonitor", "0"),
+            ("hook.lint.event", "pre-commit"),
+            ("merge.tool", "vscode"),
+            ("submodule.x.update", "rebase"),
+            ("alias.co", "!evil"),
+            ("core.editor", "vim"),
+            ("lfs.url", "https://example.com"),
+            ("malformed", ""),
+        ] {
+            assert!(!names_a_program(key, value), "{key} {value}");
+        }
+    }
+}

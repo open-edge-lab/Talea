@@ -3,12 +3,14 @@
 use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, Head, OperationError, References};
-use talea_git::{Arrival, NamedReference, Pick, pick, read_commit, read_references, rebase};
+use talea_git::{
+    Arrival, NamedReference, Pick, pick, read_commit, read_head, read_references, rebase,
+};
 
 use super::ChangeTurn;
 use super::merging::find;
 use super::moving::{ChangeOutcome, Relocation, relocate};
-use super::parking::LocalChanges;
+use super::parking::{LocalChanges, Reason};
 use crate::undo::{Inverse, UndoLabel};
 
 /// Fa partire il branch corrente da un altro, riapplicandovi sopra i propri commit.
@@ -33,14 +35,23 @@ pub async fn rebase_onto(
             },
         ],
         local_changes,
+        reason: Reason::rebasing(onto),
     };
     let work = async |()| rebase(git, layout, onto).await;
-    relocate(turn, relocation, ready(Ok(())), work, async |from, to| {
+    let outcome = relocate(turn, relocation, ready(Ok(())), work, async |from, to| {
         let moved = other_branches_moved(turn, &known, &from).await?;
         let back = Inverse::GoBack { from, to };
         Ok([back].into_iter().chain(moved).collect())
     })
-    .await
+    .await;
+    if outcome.is_err() {
+        // Il branch corrente è già tornato dov'era.
+        let current = read_head(git.reader(), layout).await?;
+        for action in other_branches_moved(turn, &known, &current).await? {
+            action.apply(turn).await?;
+        }
+    }
+    outcome
 }
 
 /// Come riportare indietro gli altri branch spostati da un rebase: succede se l'utente ha chiesto a git
@@ -100,6 +111,10 @@ pub async fn pick_commit(
         },
         arrivals,
         local_changes,
+        reason: match kind {
+            Pick::Copy => Reason::copying(commit),
+            Pick::Opposite => Reason::reverting(commit),
+        },
     };
     let is_merge = details.parents.len() > 1;
     let work = async |()| pick(git, layout, commit, is_merge, kind).await;

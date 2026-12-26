@@ -12,7 +12,7 @@ use talea_git::{
 
 use super::ChangeTurn;
 use super::moving::{ChangeOutcome, Relocation, relocate};
-use super::parking::LocalChanges;
+use super::parking::{LocalChanges, Reason};
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Da dove parte un branch nuovo, e se lavorarci subito.
@@ -100,13 +100,9 @@ async fn go(
     local_changes: LocalChanges,
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let (target, created) = match destination {
-        Destination::Branch(name) => (NamedReference::branch(name), None),
-        Destination::NewBranch { name, start } => (start.to_string(), Some(name)),
-        Destination::Tracking { name, upstream } => (upstream.to_owned(), Some(name)),
-        Destination::Moved { commit, .. } | Destination::Commit(commit) => {
-            (commit.to_string(), None)
-        }
+    let created = match destination {
+        Destination::NewBranch { name, .. } | Destination::Tracking { name, .. } => Some(name),
+        _ => None,
     };
     let exists = async |name: &ReferenceName| {
         let branch = NamedReference::branch(name);
@@ -121,8 +117,11 @@ async fn go(
     }
     let relocation = Relocation {
         label,
-        arrivals: vec![Arrival::Whole { commit: target }],
+        arrivals: vec![Arrival::Whole {
+            commit: destination.start(),
+        }],
         local_changes,
+        reason: Reason::moving(),
     };
     let work = async |()| switch(git, layout, destination).await;
     let outcome = relocate(

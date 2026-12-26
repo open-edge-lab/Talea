@@ -3,10 +3,12 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use talea_core::RepositoryLayout;
+use talea_core::{RepositoryLayout, WorkTreeStatus};
 
+use crate::discover::discover_repository;
 use crate::error::GitError;
-use crate::runner::ChangingGit;
+use crate::runner::{ChangingGit, Git};
+use crate::status::read_status;
 use crate::switching::Destination;
 
 const COMMAND: &str = "worktree";
@@ -53,23 +55,76 @@ pub async fn add_work_tree(
     )
 }
 
-/// Elimina una cartella di lavoro. Git si rifiuta se contiene modifiche.
+/// Elimina una cartella di lavoro. Si rifiuta se contiene modifiche, o se non è di questo repository. `reader`
+/// ne legge lo stato: ha una configurazione sua, e i filtri devono essere spenti se l'utente non la conosce.
+///
+/// `git worktree remove` da solo non basta. Su Windows le versioni meno recenti seguono le giunzioni, come
+/// quelle che si trovano in `node_modules`, ed eliminano i file a cui portano. E se un file è in uso si
+/// ferma a metà.
 pub async fn remove_work_tree(
     git: &ChangingGit,
+    reader: &Git,
     repository: &RepositoryLayout,
     folder: &Path,
 ) -> Result<(), GitError> {
+    // Una cartella che non c'è già più va solo dimenticata.
+    if folder.exists() {
+        let linked = discover_repository(reader, folder).await?;
+        let has_another_owner = linked.common_dir() != repository.common_dir();
+        if has_another_owner || !same_folder(linked.root(), folder) {
+            let directory = folder.to_owned();
+            return Err(GitError::NotARepository { directory });
+        }
+        if !is_refused_by_git(reader, &linked).await? {
+            let status = read_status(reader, &linked).await?;
+            if has_changes(&status) {
+                let folder = folder.to_owned();
+                return Err(GitError::WorkTreeHasChanges { folder });
+            }
+            remove_folder(folder)?;
+        }
+    }
     let arguments = [OsString::from("remove"), folder.into()];
-    let answer = git.change(repository, COMMAND, arguments).answer().await?;
-    if answer.exit_code == Some(0) {
-        Ok(())
-    } else if answer
-        .stderr
-        .contains("contains modified or untracked files")
-    {
-        let folder = folder.to_owned();
-        Err(GitError::WorkTreeHasChanges { folder })
-    } else {
-        Err(answer.into_failure(COMMAND))
+    git.change(repository, COMMAND, arguments)
+        .run()
+        .await
+        .map(drop)
+}
+
+/// Vero per ciò che git non elimina in nessun caso: una cartella bloccata dall'utente, o con dei submodule.
+async fn is_refused_by_git(git: &Git, linked: &RepositoryLayout) -> Result<bool, GitError> {
+    const SUBMODULE: &[u8] = b"160000 ";
+    if linked.git_dir().join("locked").exists() {
+        return Ok(true);
+    }
+    let entries = git.reading(linked, "ls-files", ["--stage", "-z"]);
+    let entries = entries.output().await?;
+    let mut entries = entries.split(|byte| *byte == 0);
+    Ok(entries.any(|entry| entry.starts_with(SUBMODULE)))
+}
+
+fn has_changes(status: &WorkTreeStatus) -> bool {
+    let is_clean = status.paused.is_none()
+        && status.staged.is_empty()
+        && status.unstaged.is_empty()
+        && status.untracked.is_empty()
+        && status.conflicted.is_empty();
+    !is_clean
+}
+
+/// Tutta o niente: prima cambia nome, e se un file è in uso non riesce. I collegamenti si tolgono senza
+/// seguirli.
+fn remove_folder(folder: &Path) -> Result<(), GitError> {
+    let mut name = folder.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".removed-{}", std::process::id()));
+    let leaving = folder.with_file_name(name);
+    std::fs::rename(folder, &leaving).map_err(|error| GitError::file(folder, error))?;
+    std::fs::remove_dir_all(&leaving).map_err(|error| GitError::file(&leaving, error))
+}
+
+fn same_folder(one: &Path, other: &Path) -> bool {
+    match (one.canonicalize(), other.canonicalize()) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => false,
     }
 }

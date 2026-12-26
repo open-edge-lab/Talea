@@ -1,14 +1,16 @@
 //! Modifiche messe da parte dall'utente.
 
-use talea_core::{CommitId, ErrorCode, OperationError};
+use talea_core::{ChosenFiles, CommitId, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    Rewrite, apply_stash, drop_stash, push_stash, read_references, read_status, stash_files,
+    Rewrite, apply_stash, clear_files, drop_stash, read_references, read_status, stash_files,
 };
 
 use super::ChangeTurn;
-use super::attempt::{attempt, refuse_if_paused};
-use super::local_work::{LocalWork, Scope, changed_files, choose};
+use super::attempt::refuse_if_paused;
+use super::local_work::{ChangedFiles, LocalWork, Scope, choose};
 use super::moving::ChangeOutcome;
+use super::parking::{self, forget_left_behind};
+use super::work_return::{WorkReturn, changed_since};
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Mette da parte tutte le modifiche locali, anche ai file nuovi.
@@ -23,17 +25,19 @@ pub async fn stash_everything(
     };
     let status = read_status(git.reader(), layout).await?;
     refuse_if_paused(&status)?;
-    let files = choose(changed_files(&status))?.ok_or_else(nothing)?;
-    let before = LocalWork::keep(turn, files, Scope::FilesAndStage).await?;
-    let stash = match push_stash(git, layout, message).await {
-        Ok(stash) => stash.ok_or_else(nothing)?,
-        Err(error) => {
-            before.put_back(turn).await;
-            return Err(error.into());
-        }
-    };
-    let mut actions = before.way_back(turn).await?;
-    actions.push(Inverse::DropStash { stash });
+    let files = choose(ChangedFiles::of(&status).all())?;
+    let stashed = parking::stash_files(turn, &status, files, message).await?;
+    let (files, before, stash) = stashed.ok_or_else(nothing)?;
+    if let Err(error) = clear_files(git, layout, &files).await {
+        before.try_to_put_back(turn).await;
+        drop_stash(git, layout, stash).await?;
+        return Err(error.into());
+    }
+    let back = WorkReturn::prepare(turn, before, None).await?;
+    let actions = vec![
+        Inverse::RestoreWork(Box::new(back)),
+        Inverse::DropStash { stash },
+    ];
     let step = UndoStep::new(UndoLabel::Stashed, actions);
     turn.journal().record(step);
     Ok(())
@@ -58,7 +62,9 @@ pub async fn pop_kept_stash(
     let (outcome, mut actions) = apply(turn, stash).await?;
     if matches!(outcome, ChangeOutcome::Done { .. }) {
         drop_stash(turn.git(), turn.layout(), stash).await?;
-        actions.push(Inverse::StoreStash { stash, message });
+        // Prima di tutto, tornando indietro: se qualcosa va storto le modifiche sono di nuovo lì.
+        actions.insert(0, Inverse::StoreStash { stash, message });
+        forget_left_behind(turn.layout(), stash);
     }
     record(turn, UndoLabel::StashPopped, actions);
     Ok(outcome)
@@ -83,39 +89,84 @@ async fn apply(
     turn: &ChangeTurn,
     stash: CommitId,
 ) -> Result<(ChangeOutcome, Vec<Inverse>), OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
-    let status = read_status(git.reader(), layout).await?;
+    let status = read_status(turn.git().reader(), turn.layout()).await?;
     refuse_if_paused(&status)?;
-    let incoming = stash_files(git.reader(), layout, stash).await?;
-    let mut files = changed_files(&status);
-    files.extend(incoming.iter().map(String::as_str));
-    let before = match choose(files)? {
-        Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage).await?),
-        None => None,
-    };
-    let work = apply_stash(git, layout, stash);
-    let applied = match attempt(turn, &status, &[], work).await {
-        Ok(Rewrite::Done) => Ok(ChangeOutcome::DONE),
-        Ok(Rewrite::Conflicts) => Ok(ChangeOutcome::Conflicts),
-        Ok(Rewrite::Blocked { files }) => Err(Ok(ChangeOutcome::Blocked { files })),
-        Ok(_) => Err(Ok(ChangeOutcome::Unchanged)),
-        Err(error) => Err(Err(error)),
-    };
-    let outcome = match applied {
-        Ok(outcome) => outcome,
-        Err(refusal) => {
-            // Git può aver già rimesso una parte dei file.
-            if let Some(before) = before {
-                before.put_back(turn).await;
-            }
+    let applied = apply_on_top(turn, stash).await?;
+    let outcome = match &applied.outcome {
+        Ok(Rewrite::Done) => ChangeOutcome::DONE,
+        // Restano nella cartella, da risolvere.
+        Ok(Rewrite::Conflicts) => ChangeOutcome::Conflicts,
+        refusal => {
+            let refusal = match refusal {
+                Ok(Rewrite::Blocked { files }) => Ok(ChangeOutcome::Blocked {
+                    files: files.clone(),
+                }),
+                Ok(_) => Ok(ChangeOutcome::Unchanged),
+                Err(error) => Err(error.clone()),
+            };
+            applied.take_away(turn).await?;
             return refusal.map(|outcome| (outcome, Vec::new()));
         }
     };
-    let actions = match before {
-        Some(before) => before.way_back(turn).await?,
+    let actions = match applied.before {
+        Some(before) => {
+            let back = WorkReturn::prepare(turn, before, applied.also_changed).await?;
+            vec![Inverse::RestoreWork(Box::new(back))]
+        }
         None => Vec::new(),
     };
     Ok((outcome, actions))
+}
+
+/// Com'è andato il ritorno di uno stash, e com'era la cartella prima.
+#[derive(Debug)]
+pub struct Applied {
+    pub outcome: Result<Rewrite, OperationError>,
+    /// Manca se non c'era nulla da rimettere.
+    pub before: Option<LocalWork>,
+    /// File cambiati fuori da quelli dello stash: succede se nel frattempo hanno preso un altro nome.
+    pub also_changed: Option<ChosenFiles>,
+}
+
+/// Applica uno stash alla cartella di lavoro com'è adesso, anche se ha altre modifiche.
+pub async fn apply_on_top(turn: &ChangeTurn, stash: CommitId) -> Result<Applied, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let status = read_status(git.reader(), layout).await?;
+    let incoming = stash_files(git.reader(), layout, stash).await?;
+    let mut files = ChangedFiles::of(&status).all();
+    files.extend(incoming.iter().map(String::as_str));
+    let before = match choose(files)? {
+        Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(&status)).await?),
+        None => None,
+    };
+    let mut outcome = apply_stash(git, layout, stash)
+        .await
+        .map_err(OperationError::from);
+    // Fra le modifiche possono esserci degli hook.
+    turn.is_still_trusted().await?;
+    if let Ok(Rewrite::Unsure { reason }) = outcome {
+        outcome = Err(OperationError::new(ErrorCode::FileNotWritable, reason));
+    }
+    let after: WorkTreeStatus = read_status(git.reader(), layout).await?;
+    let known = before.as_ref().map(LocalWork::files);
+    Ok(Applied {
+        outcome,
+        also_changed: changed_since(&after, &status, known)?,
+        before,
+    })
+}
+
+impl Applied {
+    /// Toglie ciò che git può aver scritto prima di fermarsi: tutto torna com'era.
+    pub async fn take_away(self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        if let Some(files) = &self.also_changed {
+            clear_files(turn.git(), turn.layout(), files).await?;
+        }
+        match &self.before {
+            Some(before) => before.put_back(turn).await,
+            None => Ok(()),
+        }
+    }
 }
 
 /// Descrizione con cui lo stash compare nell'elenco: serve per rimettercelo.

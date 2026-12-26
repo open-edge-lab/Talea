@@ -207,6 +207,8 @@ export const it: Messages = {
     repository_outside_allowed_roots:
       'La cartella è fuori da quelle permesse. Riavvia talea serve indicandola con --root.',
     repository_without_work_tree: 'Questo repository non ha una cartella di lavoro.',
+    work_tree_elsewhere:
+      'Questo repository dichiara che i suoi file sono in un’altra cartella (core.worktree). Talea non lo apre, perché potrebbe modificare file che non c’entrano.',
     repository_not_watchable:
       'Non è possibile accorgersi da soli delle novità in questa cartella: usa Aggiorna.',
     repository_busy:
@@ -230,6 +232,8 @@ export const it: Messages = {
     branch_in_use: 'Questo branch è aperto in una cartella di lavoro.',
     files_in_the_way:
       'Alcuni file ignorati da Git verrebbero sovrascritti, quindi non ho cambiato nulla. Spostali e riprova.',
+    local_changes_stashed:
+      'L’operazione non è riuscita, e le modifiche locali che aveva messo da parte non potevano tornare al loro posto: le trovi in Stash, intere.',
     folder_not_empty: 'La cartella esiste già e non è vuota.',
     work_tree_has_changes: 'La cartella contiene modifiche che non sono in nessun commit.',
     operation_paused: 'C’è un’operazione in pausa: completala o abbandonala prima di continuare.',

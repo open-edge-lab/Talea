@@ -1,6 +1,6 @@
 //! Fiducia che l'utente ha dato a un repository.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -8,34 +8,67 @@ use talea_core::{Program, RepositoryLayout};
 
 use super::milliseconds;
 
-/// Programmi scelti da un repository: che cosa li indica, e il comando.
-pub type ChosenPrograms = BTreeMap<String, String>;
+/// Ciò che il repository può avviare: che cosa lo indica, e i comandi. Un hook si riconosce anche dal
+/// contenuto: con un altro è un altro programma.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Approvals(BTreeMap<String, BTreeSet<String>>);
 
-/// Fra i programmi che potrebbero partire, quelli scelti dal repository: gli altri li ha già scelti
-/// l'utente.
-pub fn chosen_by_repository(programs: &[Program]) -> ChosenPrograms {
-    let mut chosen = ChosenPrograms::new();
-    for program in programs.iter().filter(|program| program.is_from_repository) {
-        chosen
-            .entry(program.origin.clone())
-            // Di un'impostazione ripetuta contano tutti i valori.
-            .and_modify(|known| {
-                known.push('\n');
-                known.push_str(&program.command);
-            })
-            .or_insert_with(|| program.command.clone());
+impl Approvals {
+    /// Fra i programmi che potrebbero partire, quelli scelti dal repository: gli altri li ha già scelti
+    /// l'utente.
+    pub fn needed_for(programs: &[Program]) -> Self {
+        let mut needed = Self::default();
+        for program in programs.iter().filter(|program| program.is_from_repository) {
+            let mut command = program.command.clone();
+            if let Some(version) = &program.version {
+                command = format!("{command}\n{version}");
+            }
+            let commands = needed.0.entry(program.origin.clone()).or_default();
+            commands.insert(command);
+        }
+        needed
     }
-    chosen
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Vero se comprende tutto ciò che serve.
+    pub fn cover(&self, needed: &Self) -> bool {
+        needed.0.iter().all(|(origin, commands)| {
+            let known = self.0.get(origin);
+            known.is_some_and(|known| commands.is_subset(known))
+        })
+    }
+
+    /// Solo gli hook, o solo tutto il resto.
+    pub fn of_hooks(&self, is_hook: bool) -> Self {
+        let chosen = self.0.iter();
+        let chosen = chosen.filter(|(origin, _)| origin.starts_with("hooks") == is_hook);
+        Self(
+            chosen
+                .map(|(origin, commands)| (origin.clone(), commands.clone()))
+                .collect(),
+        )
+    }
+
+    fn add(&mut self, others: Self) {
+        for (origin, commands) in others.0 {
+            self.0.entry(origin).or_default().extend(commands);
+        }
+    }
 }
 
-/// Repository di cui l'utente si fida, con i programmi che ha visto quando lo ha deciso.
+/// Repository di cui l'utente si fida, con i programmi che ha visto. Quelli approvati in momenti diversi
+/// valgono tutti: due branch possono avere hook diversi, e non si chiede a ogni passaggio.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct TrustedRepository {
     place: TrustedPlace,
-    /// Fino alla 0.1.0 erano solo i comandi dei filtri.
-    #[serde(alias = "commands")]
-    programs: ChosenPrograms,
+    /// Manca in ciò che ha scritto la 0.1.0, che conosceva solo i filtri: si torna a chiedere.
+    #[serde(default)]
+    approvals: Approvals,
 }
 
 /// Cartella a cui vale la fiducia. Un altro repository messo allo stesso posto non la eredita, e
@@ -73,15 +106,20 @@ impl TrustedPlace {
 }
 
 impl TrustedRepository {
-    pub fn new(place: TrustedPlace, programs: ChosenPrograms) -> Self {
-        Self { place, programs }
+    pub fn new(place: TrustedPlace) -> Self {
+        let approvals = Approvals::default();
+        Self { place, approvals }
     }
 
     pub fn is_at(&self, place: &TrustedPlace) -> bool {
         self.place == *place
     }
 
-    pub fn programs(&self) -> &ChosenPrograms {
-        &self.programs
+    pub fn approve(&mut self, approvals: Approvals) {
+        self.approvals.add(approvals);
+    }
+
+    pub fn approvals(&self) -> &Approvals {
+        &self.approvals
     }
 }

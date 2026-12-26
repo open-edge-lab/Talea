@@ -47,12 +47,17 @@ export const changingIt: ChangingMessages = {
     done: describeDone,
     undone: (change) => `Annullato: ${nameOfChange(change)}`,
     interrupted: 'Commit interrotto: non è cambiato nulla',
-    workStashed: 'Le modifiche locali andavano in conflitto: le trovi in Stash.',
+    workStashed: 'Le modifiche locali non potevano tornare al loro posto: le trovi in Stash.',
     blocked: (files) =>
       `Non è cambiato nulla, perché si perderebbero le modifiche locali a ${files.join(', ')}. Registrale in un commit o mettile da parte, poi riprova.`,
+    stillPaused: (files) =>
+      `L’operazione è ancora in pausa. Prima metti in stage, scarta o sposta ${files.join(', ')}.`,
+    nothingLeft: 'Non resta nulla da registrare: salta questo commit o abbandona.',
     conflicts: 'Alcuni file hanno due versioni: scegli quale tenere.',
     workWaiting: 'Le modifiche messe da parte tornano alla fine.',
-    abandoned: 'Tutto è tornato com’era',
+    abandoned: 'Operazione abbandonata',
+    abandonedWithCommits:
+      'Operazione abbandonata. I commit creati durante la pausa sono rimasti nel branch.',
     dragHint: 'Trascina un branch da o verso quello su cui lavori',
     busy: 'In corso…',
     unchanged: 'Non è cambiato nulla: il branch contiene già queste modifiche',

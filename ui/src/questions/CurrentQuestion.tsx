@@ -13,6 +13,7 @@ import {
   EditorQuestion,
   ResetHardQuestion,
   RewritePublishedQuestion,
+  SkipPausedQuestion,
 } from './HistoryQuestions';
 import { IdentityQuestion } from './IdentityQuestion';
 import { QuestionForm } from './QuestionForm';
@@ -64,6 +65,8 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <ResetHardQuestion question={question} close={close} />;
     case 'abandon_paused':
       return <AbandonPausedQuestion question={question} close={close} />;
+    case 'skip_paused':
+      return <SkipPausedQuestion question={question} close={close} />;
     case 'editor':
       return <EditorQuestion question={question} close={close} />;
   }

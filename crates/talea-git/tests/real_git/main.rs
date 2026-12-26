@@ -25,7 +25,7 @@ use talea_git::{
     ChangingGit, Git, GitError, GitInstallation, SearchEnvironment, discover_repository,
     read_status,
 };
-use talea_testkit::TestRepository;
+use talea_testkit::{TestRepository, write_script};
 
 async fn installed_git() -> Git {
     let installation = GitInstallation::find(&SearchEnvironment::from_process())
@@ -72,12 +72,6 @@ fn assert_same_folder(actual: &Path, expected: &Path) {
 }
 
 fn write_hook(repository: &TestRepository, name: &str, script: &str) {
-    let hook = format!(".git/hooks/{name}");
-    repository.write(&hook, &format!("#!/bin/sh\n{script}\n"));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let executable = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(repository.work_tree().join(&hook), executable).unwrap();
-    }
+    let hooks = repository.work_tree().join(".git").join("hooks");
+    write_script(&hooks.join(name), script);
 }

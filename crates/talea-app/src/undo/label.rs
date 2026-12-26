@@ -79,13 +79,3 @@ pub enum UndoLabel {
         path: String,
     },
 }
-
-impl UndoLabel {
-    /// Vero per le scelte sui conflitti, che hanno senso solo finché l'operazione è in pausa.
-    pub fn is_about_a_conflict(&self) -> bool {
-        matches!(
-            self,
-            Self::ConflictResolved { .. } | Self::ConflictReopened { .. }
-        )
-    }
-}

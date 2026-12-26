@@ -17,6 +17,8 @@ interface Conflict {
   readonly about: string;
   /** `null` se è ancora da risolvere. */
   readonly resolution: Resolution | null;
+  /** Vero se quello che c'è ora nel file non è ancora stato segnato come risolto. */
+  readonly isOutdated: boolean;
   /** Ciò che si apre con un clic sul nome. */
   readonly file: ListedFile | undefined;
 }
@@ -29,17 +31,20 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
   const sides = useSides(status);
   const staged = filesOfList(status, 'staged');
   const open = filesOfList(status, 'conflicted');
+  const changed = new Set(filesOfList(status, 'unstaged').map(({ path }) => path));
   const conflicts: readonly Conflict[] = [
     ...status.conflicted.map(({ path, conflict }) => ({
       path,
       about: messages.about[conflict](sides),
       resolution: null,
+      isOutdated: true,
       file: open.find((file) => file.path === path),
     })),
     ...status.resolved.map(({ path, resolution }) => ({
       path,
       about: messages.resolution(resolution, sides),
       resolution,
+      isOutdated: changed.has(path),
       file: staged.find((file) => file.path === path),
     })),
   ];
@@ -70,7 +75,7 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
 }
 
 function ConflictRow(props: { readonly conflict: Conflict; readonly sides: Sides }) {
-  const { path, about, resolution, file } = props.conflict;
+  const { path, about, resolution, isOutdated, file } = props.conflict;
   const { paused: messages } = useMessages().changing;
   const actions = useActions();
   const changes = useChanges();
@@ -108,7 +113,7 @@ function ConflictRow(props: { readonly conflict: Conflict; readonly sides: Sides
           </button>
         </div>
       </div>
-      {isResolved === false && (
+      {isOutdated === true && (
         <button
           type="button"
           onClick={() => void changes.resolveConflict(path)}

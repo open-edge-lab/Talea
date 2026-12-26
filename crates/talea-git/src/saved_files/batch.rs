@@ -1,6 +1,6 @@
 //! Scrive su disco gli oggetti mentre arrivano da `git cat-file --batch`, uno dopo l'altro.
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 use tempfile::NamedTempFile;
@@ -14,9 +14,11 @@ use crate::work_file::set_permissions;
 #[derive(Debug, Default)]
 pub struct BatchWriter {
     expected: Vec<Expected>,
-    /// Quanti sono già stati scritti.
+    /// Quanti sono già arrivati.
     done: usize,
     state: State,
+    /// Primo file che non si è potuto scrivere. Gli altri arrivano comunque.
+    failure: Option<GitError>,
 }
 
 #[derive(Debug)]
@@ -30,7 +32,8 @@ struct Expected {
 enum State {
     Header(Vec<u8>),
     Content {
-        file: NamedTempFile,
+        /// Manca se non c'è modo di scriverlo: il contenuto va comunque letto, per arrivare al prossimo.
+        file: Option<NamedTempFile>,
         left: usize,
     },
     /// Resta l'a capo dopo il contenuto.
@@ -73,17 +76,20 @@ impl BatchWriter {
                     part = end.map_or(&[], |end| &part[end + 1..]);
                     if end.is_some() {
                         self.state = self.open()?;
-                        self.close_if_complete()?;
+                        self.close_if_complete();
                     }
                 }
                 State::Content { file, left } => {
                     let (content, rest) = part.split_at(part.len().min(*left));
-                    let path = file.path().to_owned();
-                    file.write_all(content)
-                        .map_err(|error| GitError::file(&path, error))?;
                     *left -= content.len();
                     part = rest;
-                    self.close_if_complete()?;
+                    if let Some(open) = file
+                        && let Err(error) = open.write_all(content)
+                    {
+                        *file = None;
+                        self.fail(error);
+                    }
+                    self.close_if_complete();
                 }
                 State::Newline => {
                     part = &part[1..];
@@ -95,15 +101,23 @@ impl BatchWriter {
     }
 
     pub fn finish(self) -> Result<(), GitError> {
-        if self.done == self.expected.len() {
-            Ok(())
-        } else {
-            Err(unexpected("some files did not arrive"))
+        if self.done != self.expected.len() {
+            return Err(unexpected("some files did not arrive"));
         }
+        self.failure.map_or(Ok(()), Err)
+    }
+
+    /// Ricorda perché non si è potuto scrivere il file in arrivo.
+    fn fail(&mut self, error: io::Error) {
+        let Some(expected) = self.expected.get(self.done) else {
+            return;
+        };
+        let failure = GitError::file(&expected.file, error);
+        self.failure.get_or_insert(failure);
     }
 
     /// Prepara il file che riceverà l'oggetto annunciato, accanto a quello da sostituire.
-    fn open(&self) -> Result<State, GitError> {
+    fn open(&mut self) -> Result<State, GitError> {
         let State::Header(line) = &self.state else {
             return Err(unexpected("the content of a file was cut"));
         };
@@ -115,22 +129,33 @@ impl BatchWriter {
             return Err(unexpected(&format!("unexpected object {line:?}")));
         };
         let folder = expected.file.parent().unwrap_or(&expected.file);
-        let file = NamedTempFile::new_in(folder).map_err(|error| GitError::file(folder, error))?;
+        let file = match NamedTempFile::new_in(folder) {
+            Ok(file) => Some(file),
+            Err(error) => {
+                self.fail(error);
+                None
+            }
+        };
         Ok(State::Content { file, left })
     }
 
-    fn close_if_complete(&mut self) -> Result<(), GitError> {
+    fn close_if_complete(&mut self) {
         if !matches!(self.state, State::Content { left: 0, .. }) {
-            return Ok(());
+            return;
         }
-        if let State::Content { file, .. } = std::mem::replace(&mut self.state, State::Newline) {
+        let complete = std::mem::replace(&mut self.state, State::Newline);
+        if let State::Content {
+            file: Some(file), ..
+        } = complete
+        {
             let expected = &self.expected[self.done];
-            set_permissions(file.as_file(), expected.is_executable)
-                .and_then(|()| file.persist(&expected.file).map_err(|error| error.error))
-                .map_err(|error| GitError::file(&expected.file, error))?;
-            self.done += 1;
+            let written = set_permissions(file.as_file(), expected.is_executable)
+                .and_then(|()| file.persist(&expected.file).map_err(|error| error.error));
+            if let Err(error) = written {
+                self.fail(error);
+            }
         }
-        Ok(())
+        self.done += 1;
     }
 }
 
@@ -144,6 +169,7 @@ fn unexpected(reason: &str) -> GitError {
 #[cfg(test)]
 mod tests {
     use super::BatchWriter;
+    use crate::error::GitError;
     use crate::object_id::ObjectId;
 
     /// L'output arriva a pezzi qualsiasi, anche nel mezzo di un'intestazione.
@@ -171,6 +197,26 @@ mod tests {
                 let written = std::fs::read(folder.path().join(index.to_string()));
                 assert_eq!(written.unwrap(), *content);
             }
+        }
+    }
+
+    /// Succede su Windows, quando un altro programma tiene aperto uno dei file.
+    #[test]
+    fn a_file_that_cannot_be_written_does_not_stop_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let object = ObjectId::parse(&"a1".repeat(20)).unwrap();
+        let mut writer = BatchWriter::default();
+        // Al posto del secondo c'è una cartella con qualcosa dentro.
+        std::fs::create_dir_all(folder.path().join("b/inside")).unwrap();
+        for name in ["a", "b", "missing folder/c", "d"] {
+            writer.expect(object, folder.path().join(name), false);
+        }
+        let answer = format!("{object} blob 2\nx\n\n").repeat(4);
+        writer.receive(answer.as_bytes()).unwrap();
+        let failure = writer.finish().unwrap_err();
+        assert!(matches!(failure, GitError::File { file, .. } if file.ends_with("b")));
+        for name in ["a", "d"] {
+            assert_eq!(std::fs::read(folder.path().join(name)).unwrap(), b"x\n");
         }
     }
 

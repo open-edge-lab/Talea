@@ -62,6 +62,21 @@ export function AbandonPausedQuestion({ question, close }: Asked<'abandon_paused
   );
 }
 
+export function SkipPausedQuestion({ close }: Asked<'skip_paused'>) {
+  const { skipPaused } = useMessages().changing.questions;
+  return (
+    <QuestionForm
+      title={skipPaused.title}
+      yes={skipPaused.yes}
+      no={skipPaused.no}
+      isDangerous
+      onClose={close}
+    >
+      <p>{skipPaused.explanation}</p>
+    </QuestionForm>
+  );
+}
+
 /** Quello scelto in git manca, o si apre solo in un terminale. */
 export function EditorQuestion({ question, close }: Asked<'editor'>) {
   const { editor: messages } = useMessages().changing.questions;

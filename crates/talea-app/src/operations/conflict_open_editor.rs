@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{OperationError, RepositoryId, RepositoryPath, Risk};
 
-use crate::changes::reopen_if_resolved;
+use crate::changes::reopen_if_chosen;
 use crate::operation::Operation;
 use crate::state::AppState;
 
@@ -12,7 +12,8 @@ use crate::state::AppState;
 #[serde(deny_unknown_fields)]
 pub struct ConflictOpenEditorInput {
     pub repository: RepositoryId,
-    /// Se era già risolto torna in conflitto, con tutte e due le versioni.
+    /// Se era risolto scegliendo una versione torna in conflitto, con tutte e due. Se era risolto a mano si
+    /// apre com'è.
     pub path: RepositoryPath,
 }
 
@@ -26,7 +27,7 @@ impl Operation for ConflictOpenEditorInput {
         let turn = state.change(&self.repository).await?;
         // Prima l'editor: senza, riaprire il conflitto non servirebbe.
         let editor = state.editor_for(turn.git().reader(), turn.layout()).await?;
-        reopen_if_resolved(&turn, &self.path).await?;
+        reopen_if_chosen(&turn, &self.path).await?;
         let file = turn.layout().root().join(self.path.as_str());
         // L'editor può metterci un po' ad aprirsi: intanto il repository si può leggere.
         drop(turn);

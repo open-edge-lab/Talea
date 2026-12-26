@@ -9,8 +9,8 @@ use talea_git::{Arrival, GitError, Rewrite, find_overwritten, read_head, read_st
 
 use super::ChangeTurn;
 use super::attempt::{attempt, refuse_if_paused};
-use super::local_work::changed_files;
-use super::parking::{LocalChanges, Parked};
+use super::local_work::ChangedFiles;
+use super::parking::{LocalChanges, Parked, Reason};
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Com'è andata un'operazione che riscrive dei file di lavoro.
@@ -50,6 +50,8 @@ pub struct Relocation {
     pub label: UndoLabel,
     pub arrivals: Vec<Arrival>,
     pub local_changes: LocalChanges,
+    /// Come si riconoscerà l'operazione, se si ferma.
+    pub reason: Reason,
 }
 
 /// Esegue `work` e prepara il ritorno, che `back` ricava da dove si è arrivati e da dove si era. Ciò che
@@ -67,6 +69,7 @@ pub async fn relocate<P>(
         label,
         arrivals,
         local_changes,
+        reason,
     } = relocation;
     let (git, layout) = (turn.git(), turn.layout());
     let (before, in_the_way, prepared) = tokio::join!(
@@ -88,7 +91,7 @@ pub async fn relocate<P>(
     let prepared = prepared?;
     let parked = match local_changes {
         LocalChanges::Keep => None,
-        LocalChanges::PutAside => Parked::put_aside(turn, &before).await?,
+        LocalChanges::PutAside => Parked::put_everything_aside(turn, &before, reason).await?,
     };
     if parked.is_some() {
         before = read_status(git.reader(), layout).await?;
@@ -111,8 +114,12 @@ pub async fn relocate<P>(
     };
     if after == before.head {
         let was_put_aside = parked.is_some();
-        if let Some(parked) = parked {
-            parked.give_back(turn).await;
+        if let Some(parked) = parked
+            && let Err(error) = parked.give_back(turn).await
+        {
+            // Che siano rimaste nello stash conta più del motivo per cui l'operazione non è riuscita.
+            tracing::warn!(?outcome, "the operation failed too");
+            return Err(error);
         }
         return match outcome? {
             Rewrite::Blocked { files } if was_put_aside => Err(still_in_the_way(&files)),
@@ -120,7 +127,7 @@ pub async fn relocate<P>(
                 files: or_every_change(files, &before),
             }),
             Rewrite::Refused { output } => Ok(ChangeOutcome::Refused { output }),
-            Rewrite::Done | Rewrite::Nothing | Rewrite::Conflicts => Ok(ChangeOutcome::Unchanged),
+            _ => Ok(ChangeOutcome::Unchanged),
         };
     }
     let actions = back(after, before.head).await?;
@@ -139,18 +146,26 @@ pub async fn complete(
 ) -> Result<ChangeOutcome, OperationError> {
     let mut is_work_stashed = false;
     if let Some(parked) = parked {
-        let restored = parked.restore(turn, actions).await?;
-        actions = restored.actions;
-        is_work_stashed = restored.is_work_stashed;
+        match parked.restore(turn).await {
+            Ok(restored) => {
+                actions.extend(restored.actions);
+                is_work_stashed = restored.is_work_stashed;
+            }
+            Err(error) => {
+                // L'operazione è riuscita e si può annullare: le modifiche sono nello stash.
+                tracing::error!(%error, "the local changes stay in a stash");
+                is_work_stashed = true;
+            }
+        }
     }
     turn.journal().record(UndoStep::new(label, actions));
     Ok(ChangeOutcome::Done { is_work_stashed })
 }
 
-/// I file ignorati non si possono mettere da parte: `git stash` li lascia dove sono. Se sono d'intralcio
+/// I file ignorati non si possono mettere da parte: di solito sono tanti, o segreti. Se sono d'intralcio
 /// decide l'utente dove spostarli.
 fn refuse_ignored(in_the_way: &[String], status: &WorkTreeStatus) -> Result<(), OperationError> {
-    let known = changed_files(status);
+    let known = ChangedFiles::of(status).all();
     let ignored = in_the_way.iter().filter(|name| !is_among(name, &known));
     let ignored: Vec<_> = ignored.cloned().collect();
     if ignored.is_empty() {

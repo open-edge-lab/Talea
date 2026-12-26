@@ -1,9 +1,12 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
+mod abandoning;
 mod bench;
 mod branches;
 mod choices;
+mod closed;
 mod commits;
+mod continuing;
 mod discards;
 mod editors;
 mod lines;
@@ -11,6 +14,10 @@ mod merges;
 mod paused;
 mod replays;
 mod stashes;
+mod trust;
+mod undoing;
+mod untouched;
+mod waiting;
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
@@ -139,8 +146,10 @@ async fn filters_run_only_in_a_trusted_repository() {
     assert_eq!(asleep["isTrusted"], false);
     // Prima di decidere, l'utente vede il comando che partirebbe.
     let command = json!({
+        "kind": "program",
         "origin": "filter.upper.clean",
         "command": "tr a-z A-Z",
+        "version": null,
         "isFromRepository": true,
     });
     assert_eq!(asleep["programs"][0], command);

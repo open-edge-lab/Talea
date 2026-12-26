@@ -62,7 +62,7 @@ async fn linked_paths(common_dir: &Path) -> Vec<PathBuf> {
 /// Accade solo su Windows, con percorsi come `\\server\cartella`. Le forme sono molte e Rust non le legge
 /// tutte come Windows: due separatori all'inizio, o un `?` dopo il primo, vanno bene solo se si
 /// riconosce un disco o lo stesso server. I dischi di rete con una lettera li ha collegati l'utente.
-fn is_on_another_computer(path: &Path, from: &Path) -> bool {
+pub fn is_on_another_computer(path: &Path, from: &Path) -> bool {
     let is_special = matches!(
         path.as_os_str().as_encoded_bytes(),
         [b'/' | b'\\', b'/' | b'\\' | b'?', ..]

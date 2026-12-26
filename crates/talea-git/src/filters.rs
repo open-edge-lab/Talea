@@ -9,15 +9,15 @@ use std::collections::BTreeSet;
 use talea_core::{Program, RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
-use crate::program_settings::{filter_name, read_program_settings};
 use crate::runner::{ConfigOverride, Git};
+use crate::settings::{filter_name, read_settings};
 
 /// Impostazioni da aggiungere a un comando perché non avvii alcun filtro.
 pub(crate) async fn disable_filters(
     git: &Git,
     repository: &RepositoryLayout,
 ) -> Result<Vec<ConfigOverride>, GitError> {
-    let settings = read_program_settings(git, repository).await?;
+    let settings = read_settings(git, repository).await?;
     let names = settings.iter().map(|setting| setting.key.as_str());
     let names: BTreeSet<_> = names.filter_map(filter_name).collect();
     Ok(names.into_iter().flat_map(disabled).collect())

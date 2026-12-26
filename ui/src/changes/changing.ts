@@ -27,6 +27,8 @@ export interface Changing {
   ) => Promise<void>;
   /** Mostra le modifiche locali, dove si trovano i conflitti da risolvere. */
   readonly showChanges: () => void;
+  /** Vero se c'è un'operazione ferma a metà. */
+  readonly isPaused: () => boolean;
 }
 
 export interface ChangingParts extends WorkspaceParts {
@@ -118,6 +120,10 @@ export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesSt
     ask,
     call,
     showChanges: parts.showChanges,
+    isPaused: () => {
+      const { status } = parts.state.getState();
+      return status?.kind === 'ready' && status.value.paused !== null;
+    },
     settle: async (result, refresh, change) => {
       if (result?.ok === false) {
         changes.setState({ notice: { kind: 'failed', failure: result.failure } });
