@@ -17,6 +17,9 @@ const NAME: &str = "talea-waiting-stashes";
 /// Più di così non lo ha scritto Talea.
 const LONGEST_BYTES: u64 = 16 * 1024;
 
+/// Di quelli più vecchi l'utente avrà ormai deciso, magari eliminando gli stash dal terminale.
+const MOST_NOTES: usize = 50;
+
 /// Operazione per cui le modifiche sono da parte. Si riconosce da ciò che unisce o riapplica, che non
 /// cambia mentre è in pausa.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +80,8 @@ impl Note {
     pub fn write(&self, layout: &RepositoryLayout) -> io::Result<()> {
         let mut notes = read_all(layout);
         notes.push(self.clone());
-        write_all(layout, &notes)
+        let oldest = notes.len().saturating_sub(MOST_NOTES);
+        write_all(layout, &notes[oldest..])
     }
 
     pub fn remove(&self, layout: &RepositoryLayout) {

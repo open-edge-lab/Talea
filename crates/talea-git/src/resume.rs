@@ -3,9 +3,10 @@
 use talea_core::{PausedOperation, RepositoryLayout};
 use tokio_util::sync::CancellationToken;
 
+use crate::discard::is_stage_empty;
 use crate::error::GitError;
 use crate::rewrite::Rewrite;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::ChangingGit;
 use crate::series::Series;
 
 /// Che cosa fare di un'operazione in pausa.
@@ -81,13 +82,6 @@ pub async fn resume(
         }
     }
     Rewrite::read(answer, command)
-}
-
-/// Vero se un commit non cambierebbe nulla. Falso se non si riesce a saperlo.
-pub async fn is_stage_empty(git: &Git, repository: &RepositoryLayout) -> bool {
-    let arguments = ["--cached", "--quiet", "HEAD", "--"];
-    let reading = git.reading(repository, "diff-index", arguments);
-    reading.output().await.is_ok()
 }
 
 /// Dimentica un'operazione in pausa senza toccare branch, stage e file.

@@ -3,6 +3,7 @@
 // Anche le funzioni di appoggio fanno parte del test: se falliscono deve fallire.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+mod authorship;
 mod commits;
 mod differences;
 mod discovery;

@@ -110,7 +110,7 @@ async fn change_conflict(
         }
         return Err(error.into());
     }
-    let back = WorkReturn::prepare(turn, contents, None).await?;
+    let back = WorkReturn::after_git(turn, contents, None).await?;
     let after = StagedFile::read(git.reader(), layout, path).await?;
     let actions = vec![
         Inverse::RestoreWork(Box::new(back)),

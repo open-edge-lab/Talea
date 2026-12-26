@@ -9,7 +9,7 @@ use talea_git::{
 };
 
 use super::ChangeTurn;
-use super::half_written::HalfWritten;
+use super::half_written::{HalfWritten, LeftStage};
 use super::work_return::changed_since;
 
 /// Rifiuta un'operazione se ce n'è un'altra in pausa, o se restano dei conflitti.
@@ -56,8 +56,9 @@ where
             Ok(Rewrite::Done)
         };
     }
+    let is_refused = matches!(outcome, Ok(Rewrite::Blocked { .. }));
     if !matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
-        && let Err(problem) = repair(turn, before, arrivals, stage).await
+        && let Err(problem) = repair(turn, before, arrivals, stage, is_refused).await
     {
         tracing::error!(%problem, "a failed change could not be examined");
     }
@@ -80,6 +81,8 @@ async fn is_half_done(
         return Ok(false);
     };
     let (from, to) = match (before.head.commit(), now.head.commit()) {
+        // Su un altro branch con gli stessi file: non ce n'erano da cambiare.
+        (Some(from), Some(to)) if from == to && now.head != before.head => return Ok(false),
         (Some(from), Some(to)) if from != to && is_one_step => (from, to),
         _ => return Ok(true),
     };
@@ -88,17 +91,23 @@ async fn is_half_done(
 }
 
 /// Dopo lo stage, ogni passo si tenta anche se il precedente non è riuscito: conta avvicinarsi il più possibile a
-/// prima.
+/// prima. `is_refused` è vero se git ha detto quali file glielo impedivano.
 async fn repair(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,
     arrivals: &[Arrival],
     stage: SavedStage,
+    is_refused: bool,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let failed = read_status(git.reader(), layout).await?;
     if failed == *before {
         // Il rifiuto è arrivato prima di toccare qualcosa: succede quasi sempre.
+        return Ok(());
+    }
+    let left = LeftStage::read(turn, before, &failed).await;
+    if is_refused && left == LeftStage::Untouched && failed.paused == before.paused {
+        // Lo stesso, ma intanto l'utente ha salvato qualcosa: può essere proprio ciò che lo ha impedito.
         return Ok(());
     }
     if let Some(paused) = failed.paused.as_ref().filter(|_| before.paused.is_none()) {
@@ -124,6 +133,7 @@ async fn repair(
         turn,
         before,
         failed: &failed,
+        stage: left,
         arrivals,
     };
     report(half_written.put_files_back().await);

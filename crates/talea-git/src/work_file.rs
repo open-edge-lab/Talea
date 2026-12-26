@@ -1,9 +1,11 @@
 //! Che cosa si trova sul disco al posto di un file del repository, senza seguire collegamenti.
 
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use talea_core::{RepositoryLayout, RepositoryPath};
+use tempfile::{Builder, NamedTempFile};
 
 /// Che cosa c'è in un percorso della cartella di lavoro.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +70,11 @@ pub fn is_work_file(repository: &RepositoryLayout, path: &RepositoryPath) -> boo
     )
 }
 
+/// Falso se un altro programma tiene il file tutto per sé.
+pub fn is_readable(repository: &RepositoryLayout, path: &RepositoryPath) -> bool {
+    File::open(repository.root().join(path.as_str())).is_ok()
+}
+
 /// Vero per un altro repository che si trova in questo, registrato come submodule o no.
 pub fn is_repository(work_tree: &Path, path: &RepositoryPath) -> bool {
     let is_folder = WorkFile::find(work_tree, path) == WorkFile::Folder;
@@ -86,6 +93,16 @@ fn is_junction(found: &std::fs::Metadata, target: &Path) -> bool {
 #[cfg(not(windows))]
 fn is_junction(_: &std::fs::Metadata, _: &Path) -> bool {
     false
+}
+
+/// Vero se sul disco c'è proprio questo nome, maiuscole comprese.
+pub fn is_exact_name(work_tree: &Path, path: &RepositoryPath) -> bool {
+    let mut folder = work_tree.to_owned();
+    path.as_str().split('/').all(|part| {
+        let entries = folder.read_dir();
+        folder.push(part);
+        entries.is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name() == part))
+    })
 }
 
 /// Nome com'è per il sistema: su Windows e macOS di solito `README` e `readme` sono lo stesso file.
@@ -142,18 +159,37 @@ pub fn link(target: &Path, path: &Path) -> io::Result<()> {
     }
 }
 
-/// Un file temporaneo lo può leggere solo l'utente: quello definitivo deve essere come lo creerebbe git.
+/// File accanto a quello che sostituirà una volta completo. Nasce come uno qualsiasi: su Unix con i permessi che
+/// l'utente ha scelto per i file nuovi, su Windows senza gli attributi di quelli temporanei.
+pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
+    Builder::new().make_in(folder, |path| File::create_new(path))
+}
+
+/// Come `NamedTempFile::persist`, che però su Windows non accetta i percorsi oltre i 260 caratteri.
+pub fn replace_with(file: NamedTempFile<File>, place: &Path) -> io::Result<()> {
+    let (file, path) = file.into_parts();
+    // Su Windows un file aperto non cambia nome.
+    drop(file);
+    std::fs::rename(&path, place)
+}
+
+/// Permessi di un file appena creato, che ha già quelli scelti dall'utente per i file nuovi. Come fa git, uno
+/// eseguibile lo può eseguire chi lo può leggere.
 #[cfg(unix)]
-pub fn set_permissions(file: &std::fs::File, is_executable: bool) -> io::Result<()> {
+pub fn set_permissions(file: &File, is_executable: bool) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let mode = if is_executable { 0o755 } else { 0o644 };
+    if !is_executable {
+        return Ok(());
+    }
+    let mode = file.metadata()?.permissions().mode();
+    let mode = mode | ((mode & 0o444) >> 2);
     file.set_permissions(std::fs::Permissions::from_mode(mode))
 }
 
 /// Su Windows non c'è nulla da impostare: la firma è quella che serve altrove.
 #[cfg(not(unix))]
 #[expect(clippy::unnecessary_wraps)]
-pub fn set_permissions(_: &std::fs::File, _: bool) -> io::Result<()> {
+pub fn set_permissions(_: &File, _: bool) -> io::Result<()> {
     Ok(())
 }
 

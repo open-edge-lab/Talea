@@ -4,13 +4,13 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChangeKind, ChosenFiles, CommitId, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    Rewrite, apply_stash, clear_files, drop_stash, read_references, read_status, registered_names,
-    stash_files, write_from_stash, written_from,
+    Rewrite, apply_stash, clear_files, drop_stash, is_work_file, known_contents, read_references,
+    read_status, registered_names, staged_as_in, stash_files, write_from_stash, written_from,
 };
 
 use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
-use super::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
+use super::local_work::{ChangedFiles, LocalWork, Scope, announced_files, choose, parse_all};
 use super::moving::ChangeOutcome;
 use super::parking::{self, forget_left_behind};
 use super::work_return::{WorkReturn, changed_since};
@@ -32,11 +32,11 @@ pub async fn stash_everything(
     let stashed = parking::stash_files(turn, &status, files, message).await?;
     let (files, before, stash) = stashed.ok_or_else(nothing)?;
     if let Err(error) = clear_files(git, layout, &files, Some(before.stamps())).await {
-        before.put_back_cleared(turn).await?;
+        before.put_back_over(turn).await?;
         drop_stash(git, layout, stash).await?;
         return Err(error.into());
     }
-    let back = WorkReturn::prepare(turn, before, None).await?;
+    let back = WorkReturn::after_git(turn, before, None).await?;
     let actions = vec![
         Inverse::RestoreWork(Box::new(back)),
         Inverse::DropStash { stash },
@@ -117,7 +117,7 @@ async fn apply(
     };
     let actions = match applied.before {
         Some(before) => {
-            let back = WorkReturn::prepare(turn, before, applied.also_changed).await?;
+            let back = WorkReturn::after_git(turn, before, applied.also_changed).await?;
             vec![Inverse::RestoreWork(Box::new(back))]
         }
         None => Vec::new(),
@@ -156,7 +156,7 @@ pub async fn apply_on_top(
         Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(status)).await?),
         None => None,
     };
-    make_way_for(turn, stash, both).await?;
+    make_way_for(turn, status, stash, both).await?;
     let (mut outcome, mut is_whole) = match apply_stash(git, layout, stash).await {
         Ok(reapplied) => (Ok(reapplied.rewrite), reapplied.is_whole),
         Err(error) => (Err(OperationError::from(error)), true),
@@ -179,12 +179,33 @@ pub async fn apply_on_top(
         work.put_exact_back(turn, &versions_in(stash)).await;
     }
     let known = before.as_ref().map(LocalWork::files);
+    let also_changed = changed_since(&after, status, known)?;
     Ok(Applied {
         outcome,
         is_whole,
-        also_changed: changed_since(&after, status, known)?,
+        also_changed: written_by_git(turn, &after, also_changed).await?,
         before,
     })
+}
+
+/// Fra i file cambiati mentre git rimetteva uno stash, quelli che può aver cambiato lui: se nel frattempo hanno preso
+/// un altro nome le modifiche vanno lì. Quelli nuovi, e quelli con un contenuto che non conosce, sono dell'utente.
+async fn written_by_git(
+    turn: &ChangeTurn,
+    after: &WorkTreeStatus,
+    files: Option<ChosenFiles>,
+) -> Result<Option<ChosenFiles>, OperationError> {
+    let Some(files) = files else {
+        return Ok(None);
+    };
+    let (git, layout) = (turn.git(), turn.layout());
+    let new = ChangedFiles::of(after).new;
+    let tracked = files.iter().filter(|path| !new.contains(path.as_str()));
+    let (present, missing): (Vec<_>, Vec<_>) = tracked
+        .cloned()
+        .partition(|path| is_work_file(layout, path));
+    let known = known_contents(git, layout, present).await?;
+    Ok(ChosenFiles::try_from(known.into_iter().chain(missing).collect::<Vec<_>>()).ok())
 }
 
 /// Commit con i contenuti di uno stash. Il secondo c'è solo se fra le modifiche ci sono dei file nuovi.
@@ -196,11 +217,16 @@ fn versions_in(stash: CommitId) -> [String; 2] {
 /// scriverci sopra. Succede se Talea si è chiusa mentre metteva da parte delle modifiche.
 async fn make_way_for(
     turn: &ChangeTurn,
+    status: &WorkTreeStatus,
     stash: CommitId,
     files: BTreeSet<&str>,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let mut files = parse_all(files)?;
+    // In stage può esserci una versione che nello stash manca: allora decide l'utente.
+    let staged = staged_as_in(git.reader(), layout, &format!("{stash}^2"), &files).await?;
+    let announced = announced_files(&status.unstaged);
+    files.retain(|path| staged.contains(path) || announced.contains(path.as_str()));
     let mut same = Vec::new();
     for commit in versions_in(stash) {
         if files.is_empty() {
@@ -243,7 +269,7 @@ impl Applied {
             clear_files(turn.git(), turn.layout(), files, None).await?;
         }
         match &self.before {
-            Some(before) => before.put_back(turn).await,
+            Some(before) => before.put_back_over(turn).await,
             None => Ok(()),
         }
     }

@@ -245,6 +245,13 @@ impl Bench {
         Some(String::from_utf8_lossy(&content).into_owned())
     }
 
+    /// Nomi dei file finiti nel cestino, separati da una virgola.
+    pub fn trashed(&self) -> String {
+        let files = std::fs::read_dir(self.test.parent().join("trash")).unwrap();
+        let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+        names.collect::<Vec<_>>().join(", ")
+    }
+
     pub fn stashes(&self) -> usize {
         self.test.git(&["stash", "list"]).lines().count()
     }

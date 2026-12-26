@@ -16,7 +16,7 @@ use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::ChangingGit;
 use crate::stage::{stage_files, unstage_files};
-use crate::work_file::{WorkFile, set_permissions};
+use crate::work_file::{WorkFile, create_beside, replace_with};
 
 /// Righe scelte in una differenza che l'utente ha davanti.
 #[derive(Debug, Clone, Copy)]
@@ -259,15 +259,12 @@ pub fn write_work_file(
     let write = || {
         std::fs::create_dir_all(folder)?;
         // Prima si scrive accanto, poi si sostituisce: il file non resta mai a metà.
-        let mut temporary = tempfile::NamedTempFile::new_in(folder)?;
-        temporary.write_all(content)?;
-        match permissions {
-            Some(permissions) => temporary.as_file().set_permissions(permissions)?,
-            None => set_permissions(temporary.as_file(), false)?,
+        let mut beside = create_beside(folder)?;
+        beside.write_all(content)?;
+        if let Some(permissions) = permissions {
+            beside.as_file().set_permissions(permissions)?;
         }
-        temporary.persist(&file).map_err(|error| error.error)
+        replace_with(beside, &file)
     };
-    write()
-        .map(drop)
-        .map_err(|error| GitError::file(&file, error))
+    write().map_err(|error| GitError::file(&file, error))
 }

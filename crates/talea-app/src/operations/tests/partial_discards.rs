@@ -70,6 +70,25 @@ async fn a_failed_hard_reset_gives_the_work_back() {
     assert_eq!(bench.text("README.md").unwrap(), "a day of work\n");
 }
 
+/// Lo scarto non riesce: il file grande, che non ha una copia, non deve essere già nel cestino.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_failed_discard_leaves_a_large_new_file_there() {
+    let test = with_topic();
+    test.write("shared.txt", "a day of work\n");
+    test.write("small.txt", "small\n");
+    large_file(&test, "video.bin");
+    let bench = Bench::new(test).await;
+    let before = bench.test.git(&["status", "--porcelain"]);
+    let held = bench.hold("shared.txt");
+    let refused = bench.try_call("discard.all", json!({})).await;
+    drop(held);
+    assert_eq!(refused, Err(ErrorCode::FileNotWritable));
+    assert_eq!(bench.test.git(&["status", "--porcelain"]), before);
+    assert_eq!(bench.text("shared.txt").unwrap(), "a day of work\n");
+    assert_eq!(bench.trashed(), "");
+}
+
 /// Un submodule fermo su un altro commit: le sue modifiche si scartano da lì.
 #[tokio::test]
 async fn a_submodule_is_not_discarded() {

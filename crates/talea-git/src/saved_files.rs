@@ -6,7 +6,7 @@
 
 mod batch;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
@@ -16,7 +16,8 @@ use crate::error::GitError;
 use crate::hashing::{Purpose, hash_files};
 use crate::object_id::ObjectId;
 use crate::runner::ChangingGit;
-use crate::work_file::{self, WorkFile};
+use crate::stamps::{Stamp, Stamps, is_saved_since};
+use crate::work_file::{self, WorkFile, folded, is_exact_name, is_readable};
 
 /// Alcuni file di lavoro com'erano in un certo momento, compresi quelli che mancavano.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +34,8 @@ enum Content {
     Link {
         target: PathBuf,
     },
+    /// Un altro programma non lo lascia leggere: non si può confrontare.
+    Unreadable,
 }
 
 impl SavedFiles {
@@ -47,15 +50,14 @@ impl SavedFiles {
         Self::read_all(git, repository, paths, purpose).await
     }
 
-    /// Vero se ogni file è come in uno dei due momenti: per esempio dopo un ritorno indietro che si è
-    /// fermato a metà, e che si può ripetere.
-    pub fn is_between(&self, one: &Self, other: &Self) -> bool {
-        let mut files = self.0.iter();
-        files.all(|(path, content)| {
-            [one, other]
-                .iter()
-                .any(|moment| moment.0.get(path) == Some(content))
-        })
+    /// File che non sono come in nessuno dei due momenti.
+    pub fn unlike(&self, one: &Self, other: &Self) -> Vec<RepositoryPath> {
+        let files = self.0.iter();
+        let unlike = files.filter(|(path, content)| {
+            let mut moments = [one, other].into_iter();
+            !moments.any(|moment| moment.0.get(path) == Some(content))
+        });
+        unlike.map(|(path, _)| path.clone()).collect()
     }
 
     /// Dei soli file indicati.
@@ -84,18 +86,24 @@ impl SavedFiles {
         purpose: Purpose,
     ) -> Result<Self, GitError> {
         let work_tree = work_tree(repository)?;
-        let found: Vec<_> = paths
-            .into_iter()
-            .map(|path| (WorkFile::find(work_tree, &path), path))
-            .collect();
-        let regular = found
-            .iter()
-            .filter(|(file, _)| matches!(file, WorkFile::File { .. }));
-        let names: Vec<_> = regular.map(|(_, path)| path.to_string()).collect();
+        // Se serve una copia, un file che non si legge è un errore. Se no gli altri si confrontano lo stesso.
+        let is_unreadable = |file: &WorkFile, path: &RepositoryPath| {
+            purpose == Purpose::Recognise
+                && matches!(file, WorkFile::File { .. })
+                && !is_readable(repository, path)
+        };
+        let found = find_all(work_tree, paths).into_iter();
+        let found = found.map(|(file, path)| (is_unreadable(&file, &path), file, path));
+        let found: Vec<_> = found.collect();
+        let regular = found.iter().filter(|(is_unreadable, file, _)| {
+            !is_unreadable && matches!(file, WorkFile::File { .. })
+        });
+        let names: Vec<_> = regular.map(|(_, _, path)| path.to_string()).collect();
         let objects = hash_files(git.reader(), repository, &names, purpose).await?;
         let mut objects = objects.into_iter();
-        let saved = found.into_iter().map(|(file, path)| {
+        let saved = found.into_iter().map(|(is_unreadable, file, path)| {
             let content = match file {
+                _ if is_unreadable => Content::Unreadable,
                 WorkFile::Missing | WorkFile::Folder | WorkFile::Obstructed => Content::Absent,
                 WorkFile::Link { target } => Content::Link { target },
                 WorkFile::File { is_executable } => Content::File {
@@ -114,12 +122,14 @@ impl SavedFiles {
 
     /// Riscrive i file com'erano, solo dove sono diversi. Quelli che mancavano vengono tolti.
     ///
-    /// Se uno non si può riscrivere, per esempio perché un altro programma lo tiene aperto, gli altri
-    /// tornano comunque. L'errore è il primo che si è incontrato.
+    /// Se uno non si può riscrivere, per esempio perché un altro programma lo tiene aperto o lo ha appena salvato,
+    /// gli altri tornano comunque. L'errore è il primo che si è incontrato. `seen` è da prima di aver controllato
+    /// che i file si possano sostituire: ciò che qualcuno salva dopo resta.
     pub async fn restore(
         &self,
         git: &ChangingGit,
         repository: &RepositoryLayout,
+        seen: &Stamps,
     ) -> Result<(), GitError> {
         let work_tree = work_tree(repository)?;
         let paths = self.0.keys().cloned().collect();
@@ -132,7 +142,8 @@ impl SavedFiles {
         let (missing, written): (Vec<_>, Vec<_>) =
             changed.partition(|(_, content)| **content == Content::Absent);
         for (path, content) in missing.into_iter().chain(written) {
-            outcome = outcome.and(content.put_back(work_tree, path, &mut writer));
+            let seen = seen.of_file(path);
+            outcome = outcome.and(content.put_back(work_tree, path, seen, &mut writer));
         }
         if writer.is_empty() {
             return outcome;
@@ -154,11 +165,12 @@ impl SavedFiles {
 
 impl Content {
     /// Rimette subito un file che si può scrivere senza git. Gli altri li scriverà `writer`, quando il
-    /// contenuto arriva.
+    /// contenuto arriva. `seen` è quando è stato scritto ciò che si sostituisce.
     fn put_back(
         &self,
         work_tree: &Path,
         path: &RepositoryPath,
+        seen: Stamp,
         writer: &mut BatchWriter,
     ) -> Result<(), GitError> {
         let file = work_tree.join(path.as_str());
@@ -168,7 +180,14 @@ impl Content {
             let reason = format!("a folder with other files is in the place of {path}");
             return Err(GitError::Outdated { reason });
         }
+        if !is_folder && is_saved_since(&file, seen) {
+            return Err(saved_meanwhile(&file));
+        }
         match self {
+            Self::Unreadable => {
+                let reason = format!("there is no copy of {path}");
+                Err(GitError::Outdated { reason })
+            }
             Self::Absent => {
                 work_file::remove(&file).map_err(failure)?;
                 work_file::remove_empty_folders(work_tree, &file);
@@ -185,7 +204,7 @@ impl Content {
                 is_executable,
             } => {
                 make_folder_for(&file)?;
-                writer.expect(*object, file, *is_executable);
+                writer.expect(*object, file, *is_executable, seen);
                 Ok(())
             }
         }
@@ -198,6 +217,39 @@ fn work_tree(repository: &RepositoryLayout) -> Result<&Path, GitError> {
         .ok_or_else(|| GitError::WithoutWorkTree {
             directory: repository.root().to_owned(),
         })
+}
+
+/// Dove il sistema non distingue le maiuscole due nomi possono portare allo stesso file, per esempio dopo una rinomina
+/// che cambia solo quelle. Conta il nome che ha davvero: con l'altro, il file manca.
+fn find_all(work_tree: &Path, paths: Vec<RepositoryPath>) -> Vec<(WorkFile, RepositoryPath)> {
+    let mut names: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for path in &paths {
+        names.entry(folded(path.as_str())).or_default().push(path);
+    }
+    let mut aliases = BTreeSet::new();
+    for group in names.into_values().filter(|group| group.len() > 1) {
+        let (exact, others): (Vec<_>, Vec<_>) = group
+            .into_iter()
+            .partition(|path| is_exact_name(work_tree, path));
+        if !exact.is_empty() {
+            aliases.extend(others.into_iter().cloned());
+        }
+    }
+    let found = paths.into_iter().map(|path| {
+        let file = if aliases.contains(&path) {
+            WorkFile::Missing
+        } else {
+            WorkFile::find(work_tree, &path)
+        };
+        (file, path)
+    });
+    found.collect()
+}
+
+fn saved_meanwhile(file: &Path) -> GitError {
+    GitError::Outdated {
+        reason: format!("{} was saved in the meantime", file.display()),
+    }
 }
 
 fn make_folder_for(file: &Path) -> Result<(), GitError> {

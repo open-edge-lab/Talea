@@ -40,7 +40,7 @@ pub async fn stash_files(
     let work = LocalWork::keep(turn, files.clone(), Scope::FilesAndStage(status)).await?;
     // Di solito in stage non c'è nulla, o solo il nome di un file nuovo, che uno stash non può ricordare.
     let staged = match (work.stage(), ChosenFiles::try_from(tracked.clone())) {
-        (Some(stage), Ok(tracked)) if !status.staged.is_empty() => Some(stage.only(&tracked)),
+        (Some(stage), Ok(tracked)) if !status.staged.is_empty() => Some(stage.only(tracked.iter())),
         _ => None,
     };
     let content = StashContent {

@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::answer::Answer;
 use super::change_settings::{OPTIONS, VARIABLES};
-use super::invocation::{ConfigOverride, Variable, location_variables, override_variables};
+use super::invocation::{ConfigOverride, Variable, listed, location_if_needed, override_variables};
 use super::locks::{index_lock, possible_locks, remove_lock_left_behind, wait_until_free};
 use super::protections::{Protections, REPOSITORY_VARIABLES};
 use super::{ChangingGit, Git};
@@ -17,7 +17,6 @@ use crate::error::GitError;
 use crate::filters::disable_filters;
 use crate::nested::ignore_nested;
 use crate::process::{Bond, Console, ProcessLimits, ProcessRequest, run_change};
-use crate::work_file::is_link;
 
 /// Un hook può impiegare molto, e chi aspetta può fermarlo: il limite serve solo per quelli dimenticati.
 const LIMITS: ProcessLimits = ProcessLimits {
@@ -117,6 +116,16 @@ impl Change<'_> {
     pub(crate) fn with_stage(mut self, stage: &Path) -> Self {
         self.variables
             .push(("GIT_INDEX_FILE".into(), stage.as_os_str().to_owned()));
+        self
+    }
+
+    /// Scrive in una cartella a parte gli oggetti che il repository non ha ancora.
+    pub(crate) fn with_new_objects_in(mut self, folder: &Path) -> Self {
+        let known = self.repository.common_dir().join("objects");
+        self.variables.extend([
+            ("GIT_OBJECT_DIRECTORY".into(), folder.as_os_str().to_owned()),
+            ("GIT_ALTERNATE_OBJECT_DIRECTORIES".into(), listed(&known)),
+        ]);
         self
     }
 
@@ -249,34 +258,4 @@ fn can_be_silenced(command: &str, arguments: &[OsString]) -> bool {
         "worktree" => first == Some("remove"),
         _ => false,
     }
-}
-
-/// Di solito git trova da sé le cartelle, come dal terminale. Indicargliele sarebbe più prudente, ma le
-/// erediterebbero gli hook, e i comandi di git che lanciano in altri repository sbaglierebbero posto.
-fn location_if_needed(repository: &RepositoryLayout) -> Vec<Variable> {
-    let is_found = repository
-        .work_tree()
-        .is_some_and(|work_tree| is_found_as_it_is(&work_tree.join(".git")));
-    if is_found {
-        Vec::new()
-    } else {
-        location_variables(repository)
-    }
-}
-
-/// Falso se `.git` manca, o se porta ai dati di git attraverso un collegamento. Su Windows un percorso come
-/// `../altro` partirebbe allora dal collegamento, invece che da dove si trovano davvero: git includerebbe
-/// delle impostazioni diverse da quelle che l'utente ha visto.
-fn is_found_as_it_is(place: &Path) -> bool {
-    let Ok(found) = place.symlink_metadata() else {
-        return false;
-    };
-    if !cfg!(windows) || found.is_dir() {
-        return true;
-    }
-    // In una cartella collegata è un file, che dice dove sono.
-    let content = std::fs::read_to_string(place).unwrap_or_default();
-    let target = content.trim_end().strip_prefix("gitdir: ");
-    let folder = place.parent().unwrap_or(place);
-    target.is_some_and(|target| !folder.join(target).ancestors().any(is_link))
 }

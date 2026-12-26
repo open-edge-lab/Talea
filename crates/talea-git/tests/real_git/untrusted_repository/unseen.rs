@@ -1,12 +1,14 @@
 //! Programmi che compaiono dopo che l'utente ha approvato gli altri: fra un comando e il successivo, o
 //! durante lo stesso comando.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout};
+use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout, RepositoryPath};
 use talea_git::{
-    ChangingGit, Consent, GitError, Pick, Reach, apply_stash, discover_repository, merge, pick,
-    read_programs, read_status, restore_from_stage, save_stage, stage_files,
+    ChangingGit, Consent, GitError, Pick, Reach, apply_stash, discover_repository, is_stage_of_git,
+    known_contents, merge, moved_from, pick, read_programs, read_status, restore_from_stage,
+    save_stage, stage_files, written_from,
 };
 
 use super::super::isolated_git;
@@ -59,6 +61,18 @@ fn write_evil_settings(trap: &Trap) {
     trap.test.write("README.md", "changed\n");
 }
 
+/// Rimediando a un comando non riuscito si guarda chi ha scritto i file: git o l'utente.
+async fn find_who_wrote(git: &ChangingGit, layout: &RepositoryLayout) {
+    let files = || vec![RepositoryPath::parse("README.md").unwrap()];
+    assert!(is_stage_of_git(git, layout).await.unwrap());
+    let known = known_contents(git, layout, files()).await;
+    assert_eq!(known.unwrap(), BTreeSet::new());
+    let written = written_from(git, layout, "HEAD", files()).await;
+    assert_eq!(written.unwrap(), BTreeSet::new());
+    let moved = moved_from(git, layout, "HEAD", files()).await;
+    assert_eq!(moved.unwrap(), BTreeSet::new());
+}
+
 /// Compaiono fra un comando e il successivo, qualunque sia.
 #[tokio::test]
 async fn settings_that_appear_between_two_commands_start_nothing() {
@@ -67,6 +81,7 @@ async fn settings_that_appear_between_two_commands_start_nothing() {
         "stage_files",
         "restore_from_stage",
         "save_stage",
+        "who_wrote",
     ] {
         let trap = including_settings();
         let (git, layout) = trusting(&trap).await;
@@ -77,7 +92,8 @@ async fn settings_that_appear_between_two_commands_start_nothing() {
             "read_status" => drop(read_status(git.reader(), &layout).await.unwrap()),
             "stage_files" => stage_files(&git, &layout, &readme).await.unwrap(),
             "restore_from_stage" => restore_from_stage(&git, &layout, &readme).await.unwrap(),
-            _ => drop(save_stage(&git, &layout).await.unwrap()),
+            "save_stage" => drop(save_stage(&git, &layout).await.unwrap()),
+            _ => find_who_wrote(&git, &layout).await,
         }
         trap.assert_not_run(step);
         assert!(!git.is_trusted(&layout).await, "{step}");

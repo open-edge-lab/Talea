@@ -10,9 +10,25 @@ use super::bench::{
 use super::trust::switch_to_topic;
 use super::waiting::stashed;
 
-const WRITTEN: &str = "written while the hook was running\n";
+pub const WRITTEN: &str = "written while the hook was running\n";
 /// Ciò che fa un hook per aspettare che l'utente abbia scritto.
-const WAIT: &str = "touch ../running; while [ ! -e ../written ]; do sleep 0.05; done";
+pub const WAIT: &str = "touch ../running; while [ ! -e ../written ]; do sleep 0.05; done";
+
+/// Fa partire un'operazione e, mentre l'hook aspetta, ciò che fa l'utente.
+pub async fn call_and_act(
+    bench: &Bench,
+    operation: &str,
+    input: Value,
+    act: impl FnOnce(),
+) -> Result<Value, ErrorCode> {
+    let act = async {
+        bench.test.wait_for("running").await;
+        act();
+        std::fs::write(bench.test.parent().join("written"), "").unwrap();
+    };
+    let (outcome, ()) = tokio::join!(bench.try_call(operation, input), act);
+    outcome
+}
 
 /// Scrive un file mentre l'hook lavora, poi lo lascia finire.
 async fn write_meanwhile(bench: &Bench, name: &str) {

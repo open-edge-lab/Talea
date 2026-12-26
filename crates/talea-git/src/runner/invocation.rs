@@ -8,6 +8,7 @@ use std::time::Duration;
 use talea_core::{CommitId, RepositoryLayout};
 
 use crate::process::ProcessLimits;
+use crate::work_file::is_link;
 
 pub const READ_LIMITS: ProcessLimits = ProcessLimits {
     time: Duration::from_secs(30),
@@ -114,6 +115,48 @@ pub fn location_variables(repository: &RepositoryLayout) -> Vec<Variable> {
             ("GIT_COMMON_DIR".into(), common_dir.into()),
             (WORK_TREE.into(), work_tree.into()),
         ],
+    }
+}
+
+/// Di solito git trova da sé le cartelle, come dal terminale. Indicargliele sarebbe più prudente, ma le
+/// erediterebbero gli hook, e i comandi di git che lanciano in altri repository sbaglierebbero posto.
+pub fn location_if_needed(repository: &RepositoryLayout) -> Vec<Variable> {
+    let is_found = repository
+        .work_tree()
+        .is_some_and(|work_tree| is_found_as_it_is(&work_tree.join(".git")));
+    if is_found {
+        Vec::new()
+    } else {
+        location_variables(repository)
+    }
+}
+
+/// Falso se `.git` manca, o se porta ai dati di git attraverso un collegamento. Su Windows un percorso come
+/// `../altro` partirebbe allora dal collegamento, invece che da dove si trovano davvero: git includerebbe
+/// delle impostazioni diverse da quelle che l'utente ha visto.
+fn is_found_as_it_is(place: &Path) -> bool {
+    let Ok(found) = place.symlink_metadata() else {
+        return false;
+    };
+    if !cfg!(windows) || found.is_dir() {
+        return true;
+    }
+    // In una cartella collegata è un file, che dice dove sono.
+    let content = std::fs::read_to_string(place).unwrap_or_default();
+    let target = content.trim_end().strip_prefix("gitdir: ");
+    let folder = place.parent().unwrap_or(place);
+    target.is_some_and(|target| !folder.join(target).ancestors().any(is_link))
+}
+
+/// Come va scritta una cartella dove git se ne aspetta un elenco, separato da `:` o, su Windows, da `;`.
+pub fn listed(folder: &Path) -> OsString {
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    match folder.to_str() {
+        Some(name) if name.contains(separator) => {
+            let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("\"{escaped}\"").into()
+        }
+        _ => folder.into(),
     }
 }
 

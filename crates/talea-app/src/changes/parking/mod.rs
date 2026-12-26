@@ -6,7 +6,6 @@
 mod note;
 mod record;
 
-use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
 use schemars::JsonSchema;
@@ -14,7 +13,7 @@ use serde::Deserialize;
 use talea_core::{
     ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
 };
-use talea_git::{Reach, Rewrite, clear_files, drop_stash, list_stashes, read_status};
+use talea_git::{Reach, Rewrite, Stamps, clear_files, drop_stash, list_stashes, read_status};
 
 use self::note::Note;
 pub use self::note::{Reason, forget_left_behind, read_left_behind};
@@ -22,7 +21,7 @@ pub use self::record::stash_files;
 use super::ChangeTurn;
 use super::local_work::{ChangedFiles, LocalWork, choose};
 use super::stash::{Applied, apply_on_top};
-use super::work_return::WorkReturn;
+use super::work_return::{WorkReturn, are_free};
 use crate::undo::Inverse;
 
 /// Come compare nell'elenco degli stash, se le modifiche ci restano.
@@ -44,8 +43,6 @@ pub struct Parked {
     stash: CommitId,
     /// Copia esatta, per tornare indietro. Manca se le ha messe da parte un altro processo.
     work: Option<LocalWork>,
-    /// Commit a cui appartengono quei file: con un altro sotto, la copia esatta non va bene.
-    base: Option<CommitId>,
     /// Manca se a ricordarsene basta chi le ha messe da parte.
     note: Option<Note>,
 }
@@ -100,12 +97,11 @@ impl Parked {
         let cleared = clear_files(git, layout, &files, Some(work.stamps())).await;
         let put_back = match cleared {
             Ok(()) => Ok(()),
-            Err(_) => work.put_back_cleared(turn).await,
+            Err(_) => work.put_back_over(turn).await,
         };
         let parked = Self {
             stash,
             work: Some(work),
-            base: status.head.commit(),
             note,
         };
         if let Err(error) = put_back {
@@ -149,22 +145,22 @@ impl Parked {
             return Ok(None);
         }
         let known = known.filter(|known| known.stash == note.stash);
-        let (work, base) = known.map_or((None, None), |known| (known.work, known.base));
         Ok(Some(Self {
             stash: note.stash,
-            work,
-            base,
+            work: known.and_then(|known| known.work),
             note: Some(note),
         }))
     }
 
     /// L'operazione non è riuscita: le modifiche tornano com'erano, o restano tutte nello stash.
     pub async fn give_back(self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        let files = self.work.iter().flat_map(|work| work.files().iter());
+        let seen = Stamps::of(turn.layout(), files);
         let status = read_status(turn.git().reader(), turn.layout()).await?;
-        let changed = ChangedFiles::of(&status).all();
         // Se l'operazione si è fermata a metà, e non si è potuto rimediare, si è ancora su un altro commit.
-        if self.base == status.head.commit() && self.is_free(&changed) {
-            return self.put_back_exactly(turn).await;
+        let base = self.work.as_ref().and_then(LocalWork::head);
+        if base == status.head.commit() && self.is_free(turn, &status).await? {
+            return self.put_back_exactly(turn, &seen).await;
         }
         match self.apply(turn, &status).await? {
             Some(_) => {
@@ -175,19 +171,29 @@ impl Parked {
         }
     }
 
-    /// Vero se c'è la copia esatta, e nessuno dei suoi file ha altre modifiche: riscriverli le perderebbe.
-    fn is_free(&self, changed: &BTreeSet<&str>) -> bool {
-        let work = self.work.as_ref();
-        work.is_some_and(|work| !work.files().names().any(|name| changed.contains(name)))
+    /// Vero se c'è la copia esatta, e al posto dei suoi file non c'è altro: riscriverli lo perderebbe.
+    async fn is_free(
+        &self,
+        turn: &ChangeTurn,
+        status: &WorkTreeStatus,
+    ) -> Result<bool, OperationError> {
+        match &self.work {
+            Some(work) => are_free(turn, status, work.files().names()).await,
+            None => Ok(false),
+        }
     }
 
     /// Rimette le modifiche identiche, senza passare dallo stash. Se un file non si può riscrivere restano
     /// tutte lì: metà nella cartella e metà nello stash non servirebbero a nessuno.
-    async fn put_back_exactly(self, turn: &ChangeTurn) -> Result<(), OperationError> {
+    async fn put_back_exactly(
+        self,
+        turn: &ChangeTurn,
+        seen: &Stamps,
+    ) -> Result<(), OperationError> {
         let Some(work) = &self.work else {
             return Err(stashed("there is no exact copy"));
         };
-        if let Err(error) = work.put_back(turn).await {
+        if let Err(error) = work.put_back(turn, seen).await {
             if let Err(problem) = clear_files(turn.git(), turn.layout(), work.files(), None).await {
                 tracing::error!(%problem, "some of the local changes are both here and in a stash");
             }
@@ -206,7 +212,7 @@ impl Parked {
                 // Tornando indietro si riscrive la copia esatta, al posto di ciò che ne è derivato.
                 Some(work) => {
                     let also = applied.also_changed;
-                    let back = WorkReturn::prepare(turn, work.clone(), also).await?;
+                    let back = WorkReturn::after_git(turn, work.clone(), also).await?;
                     vec![Inverse::RestoreWork(Box::new(back))]
                 }
                 None => Vec::new(),
@@ -221,7 +227,7 @@ impl Parked {
         // Se durante la pausa l'utente ha modificato gli stessi file, tornando indietro li perderebbe: allora
         // si annulla solo l'operazione.
         if let Some(work) = &self.work
-            && self.is_free(&ChangedFiles::of(&status).all())
+            && self.is_free(turn, &status).await?
         {
             let back = WorkReturn::prepare(turn, work.clone(), None).await?;
             actions.push(Inverse::RestoreWork(Box::new(back)));

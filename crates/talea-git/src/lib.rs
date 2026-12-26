@@ -1,6 +1,7 @@
 //! Avvia il `git` installato e trasforma il suo output in tipi di dominio.
 
 mod arrivals;
+mod authorship;
 mod branches;
 mod changes;
 mod commit;
@@ -30,6 +31,7 @@ mod paused;
 mod process;
 mod programs;
 mod references;
+mod registered;
 mod replay;
 mod resume;
 mod rewrite;
@@ -51,6 +53,7 @@ mod work_file;
 mod work_trees;
 
 pub use arrivals::{Arrival, read_arriving};
+pub use authorship::{is_stage_of_git, known_contents, moved_from, staged_as_in, written_from};
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
     delete_branch, read_branch_settings, rename_branch, restore_branch,
@@ -66,8 +69,8 @@ pub use difference::{
     stage_lines, unstage_lines, write_work_file,
 };
 pub use discard::{
-    SavedStage, StagePicture, clear_files, find_obstructed, picture_stage, remove_files,
-    restore_from_stage, restore_stage, save_stage,
+    SavedStage, StagePicture, clear_files, find_obstructed, is_stage, is_stage_empty,
+    picture_stage, remove_files, restore_from_stage, restore_stage, save_stage,
 };
 pub use discover::discover_repository;
 pub use editor::read_editor;
@@ -77,7 +80,7 @@ pub use hashing::Purpose;
 pub use head::{move_head, read_head};
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
-pub use leftovers::{read_current, read_incoming, registered_in, registered_names, written_from};
+pub use leftovers::{read_current, read_incoming};
 pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use merge::{fast_forward, merge, propose_merge_message, read_merge_base};
@@ -89,12 +92,13 @@ pub use paused::{read_autostashes, read_paused, read_start};
 pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
 pub use references::read_references;
+pub use registered::registered_names;
 pub use replay::{Pick, pick, rebase};
-pub use resume::{Step, forget_leftovers, forget_paused, is_stage_empty, resume};
+pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use rewrite::Rewrite;
 pub use runner::{ChangingGit, Consent, Git, Reach, Reading};
 pub use saved_files::SavedFiles;
-pub use stage::{stage_files, unstage_files};
+pub use stage::{announce_again, stage_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles, read_hidden};
 pub use stamps::Stamps;
 pub use stash::{

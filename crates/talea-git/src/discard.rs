@@ -57,6 +57,22 @@ pub async fn picture_stage(
         .map(|output| StagePicture(version_of(&output)))
 }
 
+/// Vero se un commit non cambierebbe nulla. Falso se non si riesce a saperlo.
+pub async fn is_stage_empty(git: &Git, repository: &RepositoryLayout) -> bool {
+    is_stage_as_in(git, repository, "HEAD").await
+}
+
+/// Vero se lo stage è proprio quello conservato. Falso se non si riesce a saperlo.
+pub async fn is_stage(git: &Git, repository: &RepositoryLayout, stage: SavedStage) -> bool {
+    is_stage_as_in(git, repository, &stage.0.to_string()).await
+}
+
+async fn is_stage_as_in(git: &Git, repository: &RepositoryLayout, tree: &str) -> bool {
+    let arguments = ["--cached", "--quiet", tree, "--"];
+    let reading = git.reading(repository, "diff-index", arguments);
+    reading.output().await.is_ok()
+}
+
 /// Riporta i file di lavoro alla versione in stage.
 pub async fn restore_from_stage(
     git: &ChangingGit,

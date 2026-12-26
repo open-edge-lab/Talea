@@ -7,7 +7,7 @@ mod inverse;
 mod journal;
 mod label;
 
-use talea_core::{ErrorCode, OperationError, WorkTreeStatus};
+use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
     Arrival, Rewrite, clear_files, find_overwritten, read_status, restore_stage, save_stage,
 };
@@ -126,8 +126,10 @@ async fn clear_half_written(
 ) -> Result<(), OperationError> {
     let now = read_status(turn.git().reader(), turn.layout()).await?;
     let known = ChangedFiles::of(before).all();
-    let written = work.derived(&now).into_iter();
-    if let Some(written) = choose(written.filter(|name| !known.contains(name)))? {
+    let changed = work.derived(&now);
+    let mut written = work.already_back(turn).await?;
+    written.retain(|path| changed.contains(path.as_str()) && !known.contains(path.as_str()));
+    if let Ok(written) = ChosenFiles::try_from(written) {
         clear_files(turn.git(), turn.layout(), &written, None).await?;
     }
     Ok(())

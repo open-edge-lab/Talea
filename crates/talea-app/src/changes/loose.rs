@@ -5,15 +5,22 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{OperationError, WorkTreeStatus};
-use talea_git::read_status;
+use talea_core::{ChangeKind, OperationError, WorkTreeStatus};
+use talea_git::{StagedFiles, Stamps, read_status};
 
 use super::ChangeTurn;
 use super::local_work::{LocalWork, Scope, choose};
 
 /// Copia delle modifiche non in stage. Manca se non ce ne sono, o se non può partire nessun hook.
 #[derive(Debug)]
-pub struct LooseChanges(Option<LocalWork>);
+pub struct LooseChanges(Option<Loose>);
+
+#[derive(Debug)]
+struct Loose {
+    work: LocalWork,
+    /// Ciò che lo stage conteneva degli stessi file.
+    staged: StagedFiles,
+}
 
 impl LooseChanges {
     pub async fn keep(turn: &ChangeTurn) -> Result<Self, OperationError> {
@@ -31,24 +38,34 @@ impl LooseChanges {
     ) -> Result<Self, OperationError> {
         let names = status.unstaged.iter().map(|file| file.path.as_str());
         let files = choose(names.filter(|_| turn.git().may_run_hooks()))?;
-        Ok(Self(match files {
-            Some(files) => Some(LocalWork::keep(turn, files, Scope::Files).await?),
-            None => None,
-        }))
+        let Some(files) = files else {
+            return Ok(Self(None));
+        };
+        let staged = StagedFiles::read(turn.git().reader(), turn.layout(), &files).await?;
+        let work = LocalWork::keep(turn, files, Scope::Files).await?;
+        Ok(Self(Some(Loose { work, staged })))
     }
 
-    /// Da chiamare se il commit non è stato creato. Tornano solo quelle che non ci sono più: le altre può
-    /// averle cambiate ancora l'utente.
+    /// Da chiamare se il commit non è stato creato. Tornano solo dove il file contiene ciò che era in stage allora:
+    /// le altre può averle cambiate ancora l'utente, o messe in stage.
     pub async fn put_missing_back(&self, turn: &ChangeTurn) {
-        let Some(work) = &self.0 else {
+        let Some(Loose { work, staged }) = &self.0 else {
             return;
         };
+        let (git, layout) = (turn.git().reader(), turn.layout());
         let put_back = async {
-            let status = read_status(turn.git().reader(), turn.layout()).await?;
-            let changed = status.unstaged.iter().map(|file| file.path.as_str());
-            let changed: BTreeSet<_> = changed.collect();
-            work.put_back_only(turn, |name| !changed.contains(name))
-                .await
+            let seen = Stamps::of(layout, work.files().iter());
+            let status = read_status(git, layout).await?;
+            // Dove il file manca non c'è nulla da perdere.
+            let changed = status.unstaged.iter();
+            let changed = changed.filter(|file| file.change != ChangeKind::Deleted);
+            let changed: BTreeSet<_> = changed.map(|file| file.path.as_str()).collect();
+            let now = StagedFiles::read(git, layout, work.files()).await?;
+            let missing = work
+                .files()
+                .iter()
+                .filter(|path| !changed.contains(path.as_str()) && now.is_same_for(path, staged));
+            work.put_these_back(turn, missing, &seen).await
         };
         if let Err(error) = put_back.await {
             tracing::error!(%error, "a hook took some changes away, and they could not be put back");

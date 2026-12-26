@@ -1,15 +1,16 @@
 //! Quando sono stati scritti dei file di lavoro, per accorgersi senza rileggerli che qualcuno li ha cambiati.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::time::SystemTime;
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stamps(BTreeMap<RepositoryPath, Option<Stamp>>);
+pub struct Stamps(BTreeMap<RepositoryPath, Stamp>);
 
 /// Data dell'ultima modifica e dimensione. Manca se manca il file.
-type Stamp = (SystemTime, u64);
+pub type Stamp = Option<(SystemTime, u64)>;
 
 impl Stamps {
     /// Da prendere prima di leggere i file: ciò che cambia dopo si nota.
@@ -18,21 +19,36 @@ impl Stamps {
         files: impl IntoIterator<Item = &'a RepositoryPath>,
     ) -> Self {
         let files = files.into_iter();
-        let stamps = files.map(|path| (path.clone(), read_stamp(repository, path)));
+        let place = |path: &RepositoryPath| repository.root().join(path.as_str());
+        let stamps = files.map(|path| (path.clone(), read_stamp(&place(path))));
         Self(stamps.collect())
     }
 
-    /// Vero se nessuno dei file indicati è cambiato da allora. Quelli che non si conoscono non contano.
+    /// Vero se nessuno dei file indicati è stato salvato da allora. Quelli che non si conoscono non contano.
     pub fn are_current(&self, repository: &RepositoryLayout, files: &ChosenFiles) -> bool {
-        files.iter().all(|path| {
-            let known = self.0.get(path);
-            known.is_none_or(|known| *known == read_stamp(repository, path))
-        })
+        files.iter().all(|path| self.is_current(repository, path))
+    }
+
+    /// Come [`Self::are_current`], per un file solo.
+    pub fn is_current(&self, repository: &RepositoryLayout, path: &RepositoryPath) -> bool {
+        let file = repository.root().join(path.as_str());
+        let known = self.0.get(path);
+        known.is_none_or(|known| !is_saved_since(&file, *known))
+    }
+
+    pub fn of_file(&self, path: &RepositoryPath) -> Stamp {
+        self.0.get(path).copied().flatten()
     }
 }
 
-fn read_stamp(repository: &RepositoryLayout, path: &RepositoryPath) -> Option<Stamp> {
-    let file = repository.root().join(path.as_str());
+/// Vero se nel file c'è qualcosa di più nuovo. Se manca non c'è nulla da perdere, e può averlo tolto Talea: dove il
+/// sistema non distingue le maiuscole due nomi possono essere lo stesso file.
+pub fn is_saved_since(file: &Path, seen: Stamp) -> bool {
+    let now = read_stamp(file);
+    now.is_some() && now != seen
+}
+
+pub fn read_stamp(file: &Path) -> Stamp {
     let found = file.symlink_metadata().ok()?;
     Some((found.modified().ok()?, found.len()))
 }

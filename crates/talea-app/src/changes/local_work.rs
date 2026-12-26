@@ -3,10 +3,12 @@
 use std::collections::BTreeSet;
 
 use talea_core::{
-    ChangeKind, ChosenFiles, ErrorCode, FileChange, OperationError, RepositoryPath, WorkTreeStatus,
+    ChangeKind, ChosenFiles, CommitId, ErrorCode, FileChange, OperationError, RepositoryPath,
+    WorkTreeStatus,
 };
 use talea_git::{
-    GitError, Purpose, SavedFiles, StagedFiles, Stamps, is_work_file, read_head, written_from,
+    GitError, Purpose, SavedFiles, StagedFiles, Stamps, is_work_file, known_contents, read_head,
+    written_from,
 };
 
 use super::ChangeTurn;
@@ -20,6 +22,8 @@ pub struct LocalWork {
     stage: Option<StagedFiles>,
     /// Quando sono stati scritti i file copiati.
     stamps: Stamps,
+    /// Ultimo commit in quel momento.
+    head: Option<CommitId>,
 }
 
 /// Che cosa cambierà l'operazione.
@@ -72,12 +76,14 @@ impl LocalWork {
             })
         };
         let contents = SavedFiles::read(git, layout, &files, purpose);
-        let (contents, stage) = tokio::try_join!(contents, stage)?;
+        let head = read_head(git.reader(), layout);
+        let (contents, stage, head) = tokio::try_join!(contents, stage, head)?;
         Ok(Self {
             files,
             contents,
             stage,
             stamps,
+            head: head.commit(),
         })
     }
 
@@ -89,43 +95,58 @@ impl LocalWork {
         self.stage.as_ref()
     }
 
+    /// Commit a cui appartengono le modifiche: con un altro sotto, la copia esatta può non andare bene.
+    pub fn head(&self) -> Option<CommitId> {
+        self.head
+    }
+
     /// Per accorgersi se un altro programma salva un file dopo che è stato copiato.
     pub fn stamps(&self) -> &Stamps {
         &self.stamps
     }
 
-    /// Vero se ogni file è come in uno dei due momenti: per esempio dopo un ritorno indietro che si è
-    /// fermato a metà, e che si può ripetere.
-    pub fn is_between(&self, one: &Self, other: &Self) -> bool {
-        let is_same_stage = match (&self.stage, &one.stage, &other.stage) {
-            (Some(stage), Some(one), Some(other)) => stage.is_between(one, other),
-            _ => true,
+    /// File che non sono come in nessuno dei due momenti: per esempio, dopo un ritorno indietro che si è fermato a
+    /// metà, quelli che ha cambiato qualcun altro.
+    pub fn unlike(&self, one: &Self, other: &Self) -> BTreeSet<RepositoryPath> {
+        let contents = self.contents.unlike(&one.contents, &other.contents);
+        let staged = match (&self.stage, &one.stage, &other.stage) {
+            (Some(stage), Some(one), Some(other)) => stage.unlike(one, other),
+            _ => Vec::new(),
         };
-        is_same_stage && self.contents.is_between(&one.contents, &other.contents)
+        contents.into_iter().chain(staged).collect()
     }
 
-    /// Rimette tutto com'era. Se un file non si può riscrivere, gli altri tornano comunque.
-    pub async fn put_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+    /// Dimentica com'erano gli altri file.
+    pub fn remember_only(&mut self, is_wanted: impl Fn(&RepositoryPath) -> bool) {
+        let wanted: Vec<_> = self.files.iter().filter(|path| is_wanted(path)).collect();
+        self.contents = self.contents.only(wanted.iter().copied());
+        self.stage = self.stage.take().map(|stage| stage.only(wanted));
+    }
+
+    /// Rimette tutto com'era. Se un file non si può riscrivere, gli altri tornano comunque. `seen` è da prima di aver
+    /// controllato che si possano sostituire.
+    pub async fn put_back(&self, turn: &ChangeTurn, seen: &Stamps) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        let mut outcome = self.contents.restore(git, layout).await;
+        let mut outcome = self.contents.restore(git, layout, seen).await;
         if let Some(stage) = &self.stage {
             outcome = outcome.and(stage.restore(git, layout).await);
         }
         Ok(outcome?)
     }
 
-    /// Come [`Self::put_back`], dopo che i file sono stati tolti dalla cartella, anche solo in parte. Uno
-    /// salvato nel frattempo da un altro programma resta com'è adesso.
-    pub async fn put_back_cleared(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+    /// Come [`Self::put_back`], dopo che ha lavorato git. Un file con un contenuto che git non conosce lo ha salvato
+    /// nel frattempo un altro programma, e resta com'è adesso.
+    pub async fn put_back_over(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        let head = read_head(git.reader(), layout).await?.commit();
-        let head: Vec<_> = head.iter().map(ToString::to_string).collect();
-        // Quelli che mancano li ha tolti il comando.
-        let mut outcome = match self.changed_by_git(turn, &head).await {
-            Ok((written, missing)) => {
-                self.put_these_back(turn, written.iter().chain(&missing))
-                    .await
-            }
+        let seen = Stamps::of(layout, self.files.iter());
+        let known = async {
+            let (present, missing) = self.changed(turn).await?;
+            let mut known = known_contents(git, layout, present).await?;
+            known.extend(missing);
+            Ok::<_, OperationError>(known)
+        };
+        let mut outcome = match known.await {
+            Ok(known) => self.put_these_back(turn, &known, &seen).await,
             Err(error) => Err(error),
         };
         if let Some(stage) = &self.stage {
@@ -134,46 +155,37 @@ impl LocalWork {
         outcome
     }
 
-    /// Fra i file diversi dalla copia, quelli che per git contengono ciò che registra uno dei commit indicati, e che
-    /// può quindi aver scritto solo un comando; poi quelli che mancano.
-    async fn changed_by_git(
+    /// File diversi dalla copia: quelli che ci sono, e quelli che mancano.
+    async fn changed(
         &self,
         turn: &ChangeTurn,
-        versions: &[String],
     ) -> Result<(Vec<RepositoryPath>, Vec<RepositoryPath>), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let now = SavedFiles::read(git, layout, &self.files, Purpose::Recognise).await?;
         let changed = self.contents.changed_in(&now).into_iter();
-        let (mut present, missing): (Vec<_>, Vec<_>) =
-            changed.partition(|path| is_work_file(layout, path));
-        let mut written = Vec::new();
-        for commit in versions {
-            // Uno stash ha un commit per i file nuovi solo se ce ne sono: se manca, non se ne sa nulla.
-            let known = written_from(git, layout, commit, present.clone()).await;
-            let known = known.unwrap_or_default();
-            present.retain(|path| !known.contains(path));
-            written.extend(known);
-        }
-        Ok((written, missing))
+        Ok(changed.partition(|path| is_work_file(layout, path)))
     }
 
-    async fn put_these_back<'a>(
+    /// File che contengono proprio la copia.
+    pub async fn unchanged(
+        &self,
+        turn: &ChangeTurn,
+    ) -> Result<Vec<RepositoryPath>, OperationError> {
+        let (present, missing) = self.changed(turn).await?;
+        let files = self.files.iter();
+        let same = files.filter(|path| !present.contains(path) && !missing.contains(path));
+        Ok(same.cloned().collect())
+    }
+
+    /// Come [`Self::put_back`], ma solo questi file e senza lo stage.
+    pub async fn put_these_back<'a>(
         &self,
         turn: &ChangeTurn,
         files: impl IntoIterator<Item = &'a RepositoryPath>,
+        seen: &Stamps,
     ) -> Result<(), OperationError> {
         let contents = self.contents.only(files);
-        Ok(contents.restore(turn.git(), turn.layout()).await?)
-    }
-
-    /// Rimette solo i file scelti da `is_wanted`.
-    pub async fn put_back_only(
-        &self,
-        turn: &ChangeTurn,
-        is_wanted: impl Fn(&str) -> bool,
-    ) -> Result<(), OperationError> {
-        let wanted = self.files.iter().filter(|path| is_wanted(path.as_str()));
-        self.put_these_back(turn, wanted).await
+        Ok(contents.restore(turn.git(), turn.layout(), seen).await?)
     }
 
     /// Rimette i byte esatti dei file che per git sono già tornati, cioè che contengono ciò che registra uno
@@ -181,18 +193,27 @@ impl LocalWork {
     /// comunque quello che git conosce.
     pub async fn put_exact_back(&self, turn: &ChangeTurn, versions: &[String]) {
         let put_back = async {
-            let (written, _) = self.changed_by_git(turn, versions).await?;
-            self.put_these_back(turn, &written).await
+            let seen = Stamps::of(turn.layout(), self.files.iter());
+            let (mut present, _) = self.changed(turn).await?;
+            let mut written = Vec::new();
+            for commit in versions {
+                // Uno stash ha un commit per i file nuovi solo se ce ne sono: se manca, non se ne sa nulla.
+                let known = written_from(turn.git(), turn.layout(), commit, present.clone()).await;
+                let known = known.unwrap_or_default();
+                present.retain(|path| !known.contains(path));
+                written.extend(known);
+            }
+            self.put_these_back(turn, &written, &seen).await
         };
         if let Err(error) = put_back.await {
             tracing::warn!(%error, "some files came back as git knows them, not as they were");
         }
     }
 
-    /// Come [`Self::put_back`], dopo un'operazione non riuscita: all'utente interessa perché non è
+    /// Come [`Self::put_back_over`], dopo un'operazione non riuscita: all'utente interessa perché non è
     /// riuscita, e un altro errore qui finisce solo nei log.
     pub async fn try_to_put_back(&self, turn: &ChangeTurn) {
-        if let Err(error) = self.put_back(turn).await {
+        if let Err(error) = self.put_back_over(turn).await {
             tracing::error!(%error, "the local changes could not be put back");
         }
     }
@@ -205,7 +226,7 @@ impl Scope<'_> {
 }
 
 /// File di cui lo stage conosce solo il nome (`git add -N`).
-fn announced_files(unstaged: &[FileChange]) -> BTreeSet<&str> {
+pub fn announced_files(unstaged: &[FileChange]) -> BTreeSet<&str> {
     let announced = unstaged.iter().filter(|file| {
         matches!(
             file.change,

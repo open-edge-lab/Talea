@@ -2,9 +2,10 @@
 
 mod plan;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
+use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
     Reach, clear_files, find_obstructed, is_repository, is_work_file, read_status,
     restore_from_stage, unstage_files,
@@ -30,7 +31,7 @@ pub async fn discard_files(turn: &ChangeTurn, files: &ChosenFiles) -> Result<(),
         .map_err(|name| outdated(format!("{name} has no change to discard")))?;
     let discard = Discard::prepare(turn, &plan, Scope::Files).await?;
     let work = async {
-        discard.move_to_trash().await?;
+        discard.move_to_trash(HasCopy::Yes).await?;
         // Un file di cui lo stage conosce solo il nome (`add -N`) resterebbe come eliminato.
         if let Some(announced) = choose(plan.announced.iter().copied())? {
             unstage_files(git, layout, &announced).await?;
@@ -38,7 +39,7 @@ pub async fn discard_files(turn: &ChangeTurn, files: &ChosenFiles) -> Result<(),
         if let Some(rewritten) = choose(&plan.changed | &plan.missing)? {
             restore_from_stage(git, layout, &rewritten).await?;
         }
-        Ok(())
+        discard.move_to_trash(HasCopy::No).await
     };
     let done = work.await;
     discard.finish(done).await
@@ -59,10 +60,20 @@ pub async fn discard_everything(turn: &ChangeTurn) -> Result<(), OperationError>
 pub struct Discard<'a> {
     turn: &'a ChangeTurn,
     files: ChosenFiles,
-    /// File da mettere nel cestino.
-    new: Vec<PathBuf>,
-    /// Senza i file nuovi, se sono troppo grandi: allora restano solo nel cestino.
+    /// Fra questi, quelli nuovi: vanno nel cestino.
+    new: BTreeSet<RepositoryPath>,
+    /// Quelli che git deve riscrivere. Uno tolto dallo stage ma ancora sul disco è anche fra i nuovi.
+    rewritten: BTreeSet<RepositoryPath>,
+    /// Se quelli nuovi si sono potuti copiare, o sono troppo grandi.
+    has_copy: HasCopy,
+    /// Copia di tutti gli altri e, se c'è, di quelli nuovi.
     before: Option<LocalWork>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HasCopy {
+    Yes,
+    No,
 }
 
 impl<'a> Discard<'a> {
@@ -85,15 +96,19 @@ impl<'a> Discard<'a> {
 
     /// Vero se il file sta per finire nel cestino, e lascerà libero il suo posto.
     pub fn includes(&self, name: &str) -> bool {
-        self.new.contains(&self.turn.layout().root().join(name))
+        self.new.iter().any(|path| path.as_str() == name)
     }
 
     /// Scarta tutto. Se non riesce rimette tutto com'era.
     pub async fn run(&self) -> Result<(), OperationError> {
+        let (git, layout) = (self.turn.git(), self.turn.layout());
         let work = async {
-            self.move_to_trash().await?;
-            clear_files(self.turn.git(), self.turn.layout(), &self.files, None).await?;
-            Ok(())
+            self.clear_new(HasCopy::Yes).await?;
+            if let Some(others) = chosen(&self.rewritten - &self.new) {
+                let seen = self.before.as_ref().map(LocalWork::stamps);
+                clear_files(git, layout, &others, seen).await?;
+            }
+            self.clear_new(HasCopy::No).await
         };
         let done = work.await;
         if done.is_err() {
@@ -104,18 +119,18 @@ impl<'a> Discard<'a> {
 
     pub async fn put_back(&self) {
         if let Some(before) = &self.before
-            && let Err(error) = before.put_back_cleared(self.turn).await
+            && let Err(error) = before.put_back_over(self.turn).await
         {
             tracing::error!(%error, "the discarded changes could not be put back");
         }
     }
 
     /// Come rimettere ciò che è stato scartato. Niente se erano solo file nuovi troppo grandi.
-    pub async fn way_back(self) -> Result<Option<Inverse>, OperationError> {
-        let Some(before) = self.before else {
+    pub async fn way_back(&self) -> Result<Option<Inverse>, OperationError> {
+        let Some(before) = self.before.clone() else {
             return Ok(None);
         };
-        let back = WorkReturn::prepare(self.turn, before, None).await?;
+        let back = WorkReturn::after_git(self.turn, before, None).await?;
         Ok(Some(Inverse::RestoreWork(Box::new(back))))
     }
 
@@ -132,23 +147,18 @@ impl<'a> Discard<'a> {
             ));
         }
         let files = choose(plan.files())?.ok_or_else(|| outdated("there is nothing to discard"))?;
-        // Una cartella è un altro repository: come fa `git clean`, non si tocca. E ciò che si raggiunge
-        // attraverso un collegamento sta altrove: non appartiene a questo.
-        let new = parse_all(plan.new.iter().copied())?.into_iter();
-        let found = new
-            .filter(|path| is_work_file(layout, path))
-            .filter_map(|path| {
-                let path = layout.root().join(path.as_str());
-                let found = path.symlink_metadata().ok()?;
-                Some((path, found.len()))
-            });
-        let (new, sizes): (Vec<_>, Vec<_>) = found.unzip();
-        let copied = if sizes.iter().sum::<u64>() <= LARGEST_COPY_BYTES {
-            Some(files.clone())
-        } else {
-            // Quelli nuovi restano nel cestino. Gli altri no: la copia è l'unico modo di riaverli.
-            choose(&plan.files() - &plan.new)?
-        };
+        let new: BTreeSet<_> = parse_all(plan.new.iter().copied())?.into_iter().collect();
+        let sizes = new.iter().filter_map(|path| {
+            let found = layout.root().join(path.as_str()).symlink_metadata();
+            found.ok().filter(|_| is_work_file(layout, path))
+        });
+        let (copied, has_copy) =
+            if sizes.map(|found| found.len()).sum::<u64>() <= LARGEST_COPY_BYTES {
+                (Some(files.clone()), HasCopy::Yes)
+            } else {
+                // Quelli nuovi restano nel cestino. Gli altri no: la copia è l'unico modo di riaverli.
+                (choose(&plan.files() - &plan.new)?, HasCopy::No)
+            };
         let before = match copied {
             Some(copied) => Some(LocalWork::keep(turn, copied, scope).await?),
             None => None,
@@ -157,35 +167,72 @@ impl<'a> Discard<'a> {
             turn,
             files,
             new,
+            rewritten: parse_all(&plan.changed | &plan.missing)?
+                .into_iter()
+                .collect(),
+            has_copy,
             before,
         })
     }
 
-    async fn move_to_trash(&self) -> Result<(), OperationError> {
+    /// Mette nel cestino i file nuovi. Quelli senza una copia vanno per ultimi: se poi il
+    /// resto non riuscisse, non si potrebbero rimettere al loro posto.
+    async fn move_to_trash(&self, moment: HasCopy) -> Result<(), OperationError> {
         let layout = self.turn.layout();
         let mut copies = self.before.iter().map(LocalWork::stamps);
-        if copies.any(|stamps| !stamps.are_current(layout, &self.files)) {
+        if moment == HasCopy::Yes && copies.any(|copies| !copies.are_current(layout, &self.files)) {
             return Err(outdated("a file was saved in the meantime"));
         }
-        if self.new.is_empty() {
+        if moment != self.has_copy {
             return Ok(());
         }
-        let root = self.turn.layout().root();
-        self.turn.trash().take(root, self.new.clone()).await
+        // Una cartella è un altro repository: come fa `git clean`, non si tocca. E ciò che si raggiunge
+        // attraverso un collegamento sta altrove: non appartiene a questo.
+        let present = self.new.iter().filter(|path| is_work_file(layout, path));
+        let present: Vec<PathBuf> = present
+            .map(|path| layout.root().join(path.as_str()))
+            .collect();
+        if !present.is_empty() {
+            self.turn.trash().take(layout.root(), present).await?;
+        }
+        Ok(())
+    }
+
+    /// Come [`Self::move_to_trash`], togliendoli anche dallo stage. Quelli che l'ultimo commit contiene tornano com'erano
+    /// lì.
+    async fn clear_new(&self, moment: HasCopy) -> Result<(), OperationError> {
+        let (git, layout) = (self.turn.git(), self.turn.layout());
+        self.move_to_trash(moment).await?;
+        if moment != self.has_copy {
+            return Ok(());
+        }
+        if let Some(new) = chosen(self.new.clone()) {
+            unstage_files(git, layout, &new).await?;
+        }
+        if let Some(known) = chosen(&self.new & &self.rewritten) {
+            restore_from_stage(git, layout, &known).await?;
+        }
+        Ok(())
     }
 
     /// Rende annullabile lo scarto o, se si è fermato a metà, rimette tutto com'era.
     async fn finish(self, done: Result<(), OperationError>) -> Result<(), OperationError> {
-        if done.is_err() {
-            self.put_back().await;
-            return done;
-        }
+        let back = match done {
+            Ok(()) => self.way_back().await,
+            Err(error) => Err(error),
+        };
+        let back = match back {
+            Ok(back) => back,
+            Err(error) => {
+                self.put_back().await;
+                return Err(error);
+            }
+        };
         let label = UndoLabel::Discard {
             files: self.files.iter().count(),
         };
-        let turn = self.turn;
-        match self.way_back().await? {
-            Some(back) => turn.journal().record(UndoStep::new(label, vec![back])),
+        match back {
+            Some(back) => self.turn.journal().record(UndoStep::new(label, vec![back])),
             None => {
                 tracing::info!(
                     "the new files are too large to be copied: they are only in the trash"
@@ -209,6 +256,10 @@ fn without_repositories(
         let detail = "another repository is in the place of the chosen files";
         OperationError::new(ErrorCode::FileObstructed, detail)
     })
+}
+
+fn chosen(files: BTreeSet<RepositoryPath>) -> Option<ChosenFiles> {
+    ChosenFiles::try_from(files.into_iter().collect::<Vec<_>>()).ok()
 }
 
 fn outdated(detail: impl Into<String>) -> OperationError {

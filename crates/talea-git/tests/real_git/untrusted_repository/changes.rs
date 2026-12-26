@@ -1,7 +1,7 @@
 //! Modifiche: partono solo i programmi che l'utente ha visto. Questi non comparirebbero fra quelli.
 
 use talea_core::{ChosenFiles, CommitId, ReferenceName, RepositoryPath};
-use talea_git::{Destination, Purpose, Rewrite, SavedFiles, rebase, switch};
+use talea_git::{Destination, Purpose, Rewrite, SavedFiles, Stamps, rebase, switch};
 use talea_testkit::TestRepository;
 
 use super::super::changing_git;
@@ -98,6 +98,7 @@ async fn saved_files_come_back_as_they_were() {
     let saved = SavedFiles::read(&git, &layout, &files, Purpose::Keep);
     let saved = saved.await.unwrap();
     test.write("README.md", "something else\n");
-    saved.restore(&git, &layout).await.unwrap();
+    let seen = Stamps::of(&layout, files.iter());
+    saved.restore(&git, &layout, &seen).await.unwrap();
     assert_eq!(test.read("README.md").unwrap(), b"mine\n");
 }

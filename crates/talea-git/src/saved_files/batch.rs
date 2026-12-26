@@ -1,14 +1,15 @@
 //! Scrive su disco gli oggetti mentre arrivano da `git cat-file --batch`, uno dopo l'altro.
 
-use std::fs::File;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use tempfile::{Builder, NamedTempFile};
+use tempfile::NamedTempFile;
 
+use super::saved_meanwhile;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
-use crate::work_file::set_permissions;
+use crate::stamps::{Stamp, is_saved_since};
+use crate::work_file::{create_beside, replace_with, set_permissions};
 
 /// Per ogni oggetto git scrive una riga con identificatore, tipo e dimensione, poi il contenuto e un a
 /// capo.
@@ -27,6 +28,8 @@ struct Expected {
     object: ObjectId,
     file: PathBuf,
     is_executable: bool,
+    /// Quando è stato scritto il file da sostituire.
+    seen: Stamp,
 }
 
 #[derive(Debug)]
@@ -48,11 +51,12 @@ impl Default for State {
 }
 
 impl BatchWriter {
-    pub fn expect(&mut self, object: ObjectId, file: PathBuf, is_executable: bool) {
+    pub fn expect(&mut self, object: ObjectId, file: PathBuf, is_executable: bool, seen: Stamp) {
         self.expected.push(Expected {
             object,
             file,
             is_executable,
+            seen,
         });
     }
 
@@ -130,8 +134,7 @@ impl BatchWriter {
             return Err(unexpected(&format!("unexpected object {line:?}")));
         };
         let folder = expected.file.parent().unwrap_or(&expected.file);
-        // Senza gli attributi con cui Windows segna i file temporanei: resterebbero a quello definitivo.
-        let file = match Builder::new().make_in(folder, |path| File::create_new(path)) {
+        let file = match create_beside(folder) {
             Ok(file) => Some(file),
             Err(error) => {
                 self.fail(error);
@@ -151,22 +154,19 @@ impl BatchWriter {
         } = complete
         {
             let expected = &self.expected[self.done];
-            let written = set_permissions(file.as_file(), expected.is_executable)
-                .and_then(|()| replace(file, &expected.file));
-            if let Err(error) = written {
-                self.fail(error);
+            // Con molti file possono passare dei secondi da quando si sono guardati.
+            if is_saved_since(&expected.file, expected.seen) {
+                self.failure.get_or_insert(saved_meanwhile(&expected.file));
+            } else {
+                let written = set_permissions(file.as_file(), expected.is_executable)
+                    .and_then(|()| replace_with(file, &expected.file));
+                if let Err(error) = written {
+                    self.fail(error);
+                }
             }
         }
         self.done += 1;
     }
-}
-
-/// Come `NamedTempFile::persist`, che però su Windows non accetta i percorsi oltre i 260 caratteri.
-fn replace(file: NamedTempFile<File>, place: &Path) -> io::Result<()> {
-    let (file, path) = file.into_parts();
-    // Su Windows un file aperto non cambia nome.
-    drop(file);
-    std::fs::rename(&path, place)
 }
 
 fn unexpected(reason: &str) -> GitError {
@@ -181,6 +181,7 @@ mod tests {
     use super::BatchWriter;
     use crate::error::GitError;
     use crate::object_id::ObjectId;
+    use crate::stamps::read_stamp;
 
     /// L'output arriva a pezzi qualsiasi, anche nel mezzo di un'intestazione.
     #[test]
@@ -197,7 +198,7 @@ mod tests {
             let folder = tempfile::tempdir().unwrap();
             let mut writer = BatchWriter::default();
             for index in 0..contents.len() {
-                writer.expect(object, folder.path().join(index.to_string()), false);
+                writer.expect(object, folder.path().join(index.to_string()), false, None);
             }
             for part in answer.chunks(size) {
                 writer.receive(part).unwrap();
@@ -219,7 +220,9 @@ mod tests {
         // Al posto del secondo c'è una cartella con qualcosa dentro.
         std::fs::create_dir_all(folder.path().join("b/inside")).unwrap();
         for name in ["a", "b", "missing folder/c", "d"] {
-            writer.expect(object, folder.path().join(name), false);
+            let file = folder.path().join(name);
+            let seen = read_stamp(&file);
+            writer.expect(object, file, false, seen);
         }
         let answer = format!("{object} blob 2\nx\n\n").repeat(4);
         writer.receive(answer.as_bytes()).unwrap();
@@ -231,11 +234,25 @@ mod tests {
     }
 
     #[test]
+    fn a_file_saved_in_the_meantime_is_not_replaced() {
+        let folder = tempfile::tempdir().unwrap();
+        let object = ObjectId::parse(&"a1".repeat(20)).unwrap();
+        let file = folder.path().join("a");
+        let mut writer = BatchWriter::default();
+        writer.expect(object, file.clone(), false, None);
+        std::fs::write(&file, "just saved").unwrap();
+        let answer = format!("{object} blob 2\nx\n\n");
+        writer.receive(answer.as_bytes()).unwrap();
+        assert!(matches!(writer.finish(), Err(GitError::Outdated { .. })));
+        assert_eq!(std::fs::read(&file).unwrap(), b"just saved");
+    }
+
+    #[test]
     fn a_missing_object_is_an_error() {
         let folder = tempfile::tempdir().unwrap();
         let object = ObjectId::parse(&"a1".repeat(20)).unwrap();
         let mut writer = BatchWriter::default();
-        writer.expect(object, folder.path().join("a"), false);
+        writer.expect(object, folder.path().join("a"), false, None);
         let answer = format!("{object} missing\n");
         assert!(writer.receive(answer.as_bytes()).is_err());
         assert!(writer.finish().is_err());

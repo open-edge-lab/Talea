@@ -164,8 +164,9 @@ impl StagedFiles {
 
     /// Solo le voci dei file indicati.
     #[must_use]
-    pub fn only(&self, files: &ChosenFiles) -> Self {
-        let known = files.iter().filter_map(|path| self.0.get_key_value(path));
+    pub fn only<'a>(&self, files: impl IntoIterator<Item = &'a RepositoryPath>) -> Self {
+        let files = files.into_iter();
+        let known = files.filter_map(|path| self.0.get_key_value(path));
         let known = known.map(|(path, entries)| (path.clone(), entries.clone()));
         Self(known.collect())
     }
@@ -175,14 +176,19 @@ impl StagedFiles {
         self.0.get(path).is_some_and(|entries| !entries.is_empty())
     }
 
-    /// Vero se ogni file è come in uno dei due momenti.
-    pub fn is_between(&self, one: &Self, other: &Self) -> bool {
-        let mut files = self.0.iter();
-        files.all(|(path, entries)| {
-            [one, other]
-                .iter()
-                .any(|moment| moment.0.get(path) == Some(entries))
-        })
+    /// Vero se di un file contengono la stessa cosa.
+    pub fn is_same_for(&self, path: &RepositoryPath, other: &Self) -> bool {
+        self.0.get(path) == other.0.get(path)
+    }
+
+    /// File che non sono come in nessuno dei due momenti.
+    pub fn unlike(&self, one: &Self, other: &Self) -> Vec<RepositoryPath> {
+        let files = self.0.keys();
+        let unlike = files.filter(|path| {
+            let mut moments = [one, other].into_iter();
+            !moments.any(|moment| self.is_same_for(path, moment))
+        });
+        unlike.cloned().collect()
     }
 
     /// Rimette nello stage proprio queste voci. Gli altri file restano come sono.
@@ -191,6 +197,9 @@ impl StagedFiles {
         git: &ChangingGit,
         repository: &RepositoryLayout,
     ) -> Result<(), GitError> {
+        if self.0.is_empty() {
+            return Ok(());
+        }
         restore_all(git, repository, self.0.iter()).await
     }
 

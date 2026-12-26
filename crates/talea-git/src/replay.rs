@@ -2,8 +2,9 @@
 
 use talea_core::{CommitId, RepositoryLayout};
 
+use crate::discard::is_stage_empty;
 use crate::error::GitError;
-use crate::resume::{forget_leftovers, is_stage_empty};
+use crate::resume::forget_leftovers;
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
 

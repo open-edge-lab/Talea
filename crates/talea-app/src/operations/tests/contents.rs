@@ -150,26 +150,35 @@ async fn every_content_comes_back() {
     assert_eq!(modes(&bench), known_modes);
 }
 
-/// Rinomina che cambia solo le maiuscole, messa da parte e ripresa.
+/// Rinomina che cambia solo le maiuscole, messa da parte e ripresa: anche sul disco resta il nome nuovo.
 #[tokio::test]
 async fn a_rename_that_only_changes_case_comes_back() {
-    let test = with_two_stories();
-    test.git(&["mv", "README.md", "readme.tmp"]);
-    test.git(&["mv", "readme.tmp", "readme.md"]);
-    test.write("readme.md", "first\nmine\n");
-    let bench = Bench::new(test).await;
-    let before = bench.test.git(&["ls-files", "--stage"]);
-    let outcome = bench.call("merge.start", merge("put_aside")).await;
-    assert_eq!(outcome, done(false));
-    assert_eq!(bench.text("readme.md").unwrap(), "first\nmine\n");
-    let names = bench.test.git(&["ls-files"]);
-    assert!(
-        names.contains("readme.md") && !names.contains("README.md"),
-        "{names}"
-    );
-    bench.call("undo.last", json!({})).await;
-    assert_eq!(bench.test.git(&["ls-files", "--stage"]), before);
-    assert_eq!(bench.text("readme.md").unwrap(), "first\nmine\n");
+    for (from, to) in [("README.md", "readme.md"), ("notes.txt", "Notes.txt")] {
+        let test = with_two_stories();
+        test.write("notes.txt", "first\n");
+        test.commit("Notes");
+        test.git(&["mv", from, "moving"]);
+        test.git(&["mv", "moving", to]);
+        test.write(to, "first\nmine\n");
+        let bench = Bench::new(test).await;
+        let has_new_name = || {
+            let files = std::fs::read_dir(bench.test.work_tree()).unwrap();
+            let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+            let names = names.filter(|name| [from, to].contains(&name.as_str()));
+            names.collect::<Vec<_>>() == [to]
+        };
+        let before = bench.test.git(&["ls-files", "--stage"]);
+        let outcome = bench.call("merge.start", merge("put_aside")).await;
+        assert_eq!(outcome, done(false));
+        assert_eq!(bench.text(to).unwrap(), "first\nmine\n");
+        let names = bench.test.git(&["ls-files"]);
+        assert!(names.contains(to) && !names.contains(from), "{names}");
+        assert!(has_new_name(), "{to}");
+        bench.call("undo.last", json!({})).await;
+        assert_eq!(bench.test.git(&["ls-files", "--stage"]), before);
+        assert_eq!(bench.text(to).unwrap(), "first\nmine\n");
+        assert!(has_new_name(), "{to}");
+    }
 }
 
 /// `topic` dà un altro nome a un file che l'utente ha modificato: le modifiche vanno lì, e il vecchio non torna.
@@ -214,6 +223,19 @@ async fn a_changed_file_whose_name_changes_case() {
     bench.call("undo.last", json!({})).await;
     assert!(bench.text("Notes.txt").unwrap().ends_with("mine\n"));
     assert_eq!(bench.test.git(&["ls-files", "--stage"]), before);
+}
+
+/// Lo stesso, quando a cambiare nome è l'utente, che poi ci ripensa.
+#[tokio::test]
+async fn a_new_case_can_be_discarded() {
+    let test = TestRepository::with_commit();
+    test.git(&["mv", "README.md", "readme.tmp"]);
+    test.git(&["mv", "readme.tmp", "readme.md"]);
+    let bench = Bench::new(test).await;
+    bench.there_and_back("discard.all", json!({})).await;
+    bench.call("discard.all", json!({})).await;
+    assert_eq!(bench.text("README.md").as_deref(), Some("first\n"));
+    assert_eq!(bench.test.git(&["status", "--porcelain"]), "");
 }
 
 /// Un file ignorato che si distingue da quello in arrivo solo per le maiuscole.
