@@ -170,7 +170,7 @@ function Heading() {
   const { columns } = messages.graph;
   return (
     <div className="graph-row graph-heading" aria-hidden="true">
-      <span className="pl-3.5">{columns.references}</span>
+      <span className="pr-2 pl-3.5">{columns.references}</span>
       <span>{columns.graph}</span>
       <span>{columns.message}</span>
       <span className="graph-detail graph-author">{columns.author}</span>

@@ -30,9 +30,9 @@ export const questionsIt: QuestionMessages = {
   trust: {
     title: 'Ti fidi di questo repository?',
     explanation:
-      'Finora Talea lo ha solo letto. Modificandolo, Git potrà avviare questi programmi, scelti dal repository:',
-    settings:
-      'Finora Talea lo ha solo letto. Modificandolo, Git userà queste sue impostazioni, che possono avviare altri programmi o farlo lavorare altrove:',
+      'Finora Talea lo ha solo letto. Modificandolo, Git farà anche ciò che ha scelto chi lo ha preparato.',
+    programs: 'Programmi che può avviare',
+    settings: 'Impostazioni che possono avviarne altri, o farlo lavorare altrove',
     areChanged: 'Nel frattempo sono cambiati: ricontrollali prima di decidere.',
     hint: 'Te lo chiedo una volta sola, e di nuovo se qualcosa cambia.',
     moments: {

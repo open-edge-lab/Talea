@@ -36,7 +36,6 @@ export interface Messages {
   readonly trust: {
     readonly sleepingFilters: string;
     /** Precede l'elenco dei comandi. */
-    readonly programsOfRepository: string;
     readonly onlyYourPrograms: string;
     readonly trust: string;
     readonly trusted: string;

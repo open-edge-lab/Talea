@@ -234,6 +234,8 @@ describe('Trust', () => {
     await user.click(button('Metti in stage: notes.txt'));
     const question = await screen.findByRole('dialog', { name: 'Ti fidi di questo repository?' });
     expect(question.textContent).toContain('Prima di ogni commit.husky/pre-commit');
+    // Un Invio premuto per altro non deve bastare a fidarsi.
+    expect(document.activeElement?.textContent).toBe('Non modificare');
     expect(question.textContent).not.toContain('git-lfs');
     await user.click(within(question).getByRole('button', { name: 'Mi fido, procedi' }));
     expect(sent('repo.trust')).toMatchObject({ programs: [hook, installed] });
@@ -274,9 +276,14 @@ describe('Trust', () => {
     const user = await open();
     await user.click(button('Metti in stage: notes.txt'));
     const question = await screen.findByRole('dialog', { name: 'Ti fidi di questo repository?' });
-    expect(within(question).getByText('includeif.onbranch:topic.path = more.config')).toBeDefined();
-    expect(within(question).getByText('.git/hooks/constructor')).toBeDefined();
-    expect(question.textContent).toContain('possono avviare altri programmi');
+    expect(within(question).getByText('includeif.onbranch:topic.path')).toBeDefined();
+    expect(within(question).getByText('more.config')).toBeDefined();
+    expect(within(question).getByText('hooks/constructor')).toBeDefined();
+    const titles = within(question).getAllByRole('heading', { level: 3 });
+    expect(titles.map(({ textContent }) => textContent)).toEqual([
+      'Programmi che può avviare',
+      'Impostazioni che possono avviarne altri, o farlo lavorare altrove',
+    ]);
   });
 
   it('is asked again when the programs change before the answer', async () => {

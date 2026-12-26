@@ -42,8 +42,6 @@ export const en: Messages = {
   trust: {
     sleepingFilters:
       'Some files go through a filter, a program that Git runs to convert them. It stays off until you trust this repository, and meanwhile files can look modified even when they are not.',
-    programsOfRepository:
-      'If you trust it, Git will be able to run these programs, chosen by the repository:',
     onlyYourPrograms:
       'If you trust it, Git will only run programs already set up on this computer: the repository has not chosen any other.',
     trust: 'I trust this repository',
@@ -64,7 +62,7 @@ export const en: Messages = {
   graph: {
     title: 'Commit history',
     columns: {
-      references: 'Branches and tags',
+      references: 'Branches, tags',
       graph: 'Graph',
       message: 'Message',
       author: 'Author',

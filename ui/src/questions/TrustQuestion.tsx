@@ -15,10 +15,12 @@ export function TrustQuestion(props: {
       title={trust.title}
       yes={trust.yes}
       no={trust.no}
+      isFinal
       onConfirm={confirm}
       onClose={props.close}
     >
       {areChanged === true && <p className="notice">{trust.areChanged}</p>}
+      <p>{trust.explanation}</p>
       <ProgramList programs={programs} />
       <p className="text-muted">{trust.hint}</p>
     </QuestionForm>

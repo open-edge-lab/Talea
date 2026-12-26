@@ -27,9 +27,9 @@ export const questionsEn: QuestionMessages = {
   trust: {
     title: 'Do you trust this repository?',
     explanation:
-      'So far Talea has only read it. When changing it, Git may run these programs, chosen by the repository:',
-    settings:
-      'So far Talea has only read it. When changing it, Git will use these settings of its own, which can run other programs or make it work elsewhere:',
+      'So far Talea has only read it. When changing it, Git also does what was chosen by whoever prepared it.',
+    programs: 'Programs it can run',
+    settings: 'Settings that can run others, or make it work elsewhere',
     areChanged: 'They have changed in the meantime: check them again before deciding.',
     hint: 'You will be asked only once, and again if something changes.',
     moments: {

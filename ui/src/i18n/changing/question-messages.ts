@@ -27,7 +27,8 @@ export interface QuestionMessages {
   readonly trust: Answers & {
     readonly title: string;
     readonly explanation: string;
-    /** Prima delle impostazioni che non sono programmi. */
+    /** Titoli dei due elenchi. */
+    readonly programs: string;
     readonly settings: string;
     readonly areChanged: string;
     readonly hint: string;

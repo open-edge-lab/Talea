@@ -55,6 +55,7 @@ export function AbandonPausedQuestion({ question, close }: Asked<'abandon_paused
       yes={abandon[question.paused]}
       no={abandonPaused.no}
       isDangerous
+      isFinal
       onClose={close}
     >
       <p>{abandonPaused.explanation}</p>
@@ -70,6 +71,7 @@ export function SkipPausedQuestion({ close }: Asked<'skip_paused'>) {
       yes={skipPaused.yes}
       no={skipPaused.no}
       isDangerous
+      isFinal
       onClose={close}
     >
       <p>{skipPaused.explanation}</p>

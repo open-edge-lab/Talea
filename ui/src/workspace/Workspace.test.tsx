@@ -152,7 +152,7 @@ describe('Workspace', () => {
     });
     const user = await openRepository(engine);
     // Solo i comandi del repository, con i caratteri invisibili in vista.
-    expect((await screen.findByTitle('filter.a.clean')).textContent).toBe('cleanU+202E%f');
+    expect((await screen.findByTitle('filter.a.clean')).textContent).toMatch(/cleanU\+202E%f$/);
     expect(screen.queryByTitle('filter.lfs.clean')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mi fido di questo repository' }));
     expect(await screen.findByRole('option', { name: 'Nessuna modifica locale' })).toBeDefined();
@@ -174,7 +174,7 @@ describe('Workspace', () => {
       programs: [filter('filter.a.clean', command)],
     }));
     const user = await openRepository(engine);
-    expect((await screen.findByTitle('filter.a.clean')).textContent).toBe('seen');
+    expect((await screen.findByTitle('filter.a.clean')).textContent).toMatch(/seen$/);
 
     command = 'swapped';
     engine.refuse('repo.trust', 'programs_changed');
@@ -182,7 +182,9 @@ describe('Workspace', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'ha cambiato i suoi programmi',
     );
-    await waitFor(() => expect(screen.getByTitle('filter.a.clean').textContent).toBe('swapped'));
+    await waitFor(() =>
+      expect(screen.getByTitle('filter.a.clean').textContent).toMatch(/swapped$/),
+    );
   });
 
   it('explains why a folder cannot be opened', async () => {

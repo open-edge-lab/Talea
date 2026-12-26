@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useId, useRef } from 'react';
+import { ShortenedName } from '../components/ShortenedName';
 import { rowsIn, useVisibleRows } from '../components/use-visible-rows';
 import type { ChangedLines, LineCount } from '../generated/api';
 import { useMessages } from '../i18n/language';
@@ -98,7 +99,6 @@ function FileButton(props: { readonly file: ListedFile }) {
   const messages = useMessages();
   const actions = useActions();
   const { letter, tone } = MARKS[file.mark];
-  const start = file.path.lastIndexOf('/') + 1;
   return (
     <button
       type="button"
@@ -109,9 +109,8 @@ function FileButton(props: { readonly file: ListedFile }) {
       <span className={`w-3 shrink-0 font-bold ${TONES[tone]}`} aria-hidden="true">
         {letter}
       </span>
-      <span className="flex min-w-0 flex-1">
-        <span className="min-w-0 shrink-60 truncate text-muted">{file.path.slice(0, start)}</span>
-        <span className="min-w-0 truncate">{file.path.slice(start)}</span>
+      <span className="min-w-0 flex-1">
+        <ShortenedName name={file.path} isFolderMuted />
       </span>
     </button>
   );

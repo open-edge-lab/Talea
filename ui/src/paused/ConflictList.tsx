@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Icon } from '../components/Icon';
+import { ShortenedName } from '../components/ShortenedName';
 import type { ConflictSide, Resolution, WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useActions, useChanges } from '../workspace/context';
@@ -79,7 +80,6 @@ function ConflictRow(props: { readonly conflict: Conflict; readonly sides: Sides
   const { paused: messages } = useMessages().changing;
   const actions = useActions();
   const changes = useChanges();
-  const start = path.lastIndexOf('/') + 1;
   const isResolved = resolution !== null;
   return (
     <li className="conflict">
@@ -93,10 +93,7 @@ function ConflictRow(props: { readonly conflict: Conflict; readonly sides: Sides
         <span className={isResolved === true ? 'text-added' : 'text-removed'}>
           <Icon name={isResolved === true ? 'check' : 'warning'} isSmall />
         </span>
-        <span className="flex min-w-0">
-          <span className="min-w-0 shrink-60 truncate text-muted">{path.slice(0, start)}</span>
-          <span className="min-w-0 truncate">{path.slice(start)}</span>
-        </span>
+        <ShortenedName name={path} isFolderMuted />
       </button>
       <p className="pl-6 text-muted">{about}</p>
       <div className="flex min-w-0 items-center gap-2 pl-6 whitespace-nowrap">

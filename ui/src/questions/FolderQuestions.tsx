@@ -66,6 +66,7 @@ export function RemoveFolderQuestion({ question, close }: Asked<'remove_folder'>
       yes={removeFolder.yes}
       no={removeFolder.no}
       isDangerous
+      isFinal
       onClose={close}
     >
       <p className="wrap-anywhere">{question.folder}</p>

@@ -43,7 +43,6 @@ export const it: Messages = {
   trust: {
     sleepingFilters:
       'Alcuni file passano da un filtro, cioè da un programma che Git avvia per convertirli. Resta spento finché non ti fidi di questo repository, e nel frattempo i file possono sembrare modificati anche se non lo sono.',
-    programsOfRepository: 'Se ti fidi, Git potrà avviare questi programmi, scelti dal repository:',
     onlyYourPrograms:
       'Se ti fidi, Git avvierà solo programmi già configurati su questo PC: il repository non ne ha scelti altri.',
     trust: 'Mi fido di questo repository',

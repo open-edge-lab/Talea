@@ -15,6 +15,8 @@ export function QuestionForm(props: {
   readonly yes: string;
   readonly no: string;
   readonly isDangerous?: boolean;
+  /** Vero se ciò che succede accettando non si può annullare: Invio, premuto per altro, allora rinuncia. */
+  readonly isFinal?: boolean;
   /** Falso se non c'è nulla fra cui scegliere: resta solo da chiudere. */
   readonly canConfirm?: boolean;
   /**
@@ -25,20 +27,21 @@ export function QuestionForm(props: {
   readonly onClose: (isDone: boolean) => void;
   readonly children: ReactNode;
 }) {
-  const { title, yes, no, isDangerous, canConfirm = true, onConfirm, onClose, children } = props;
+  const { title, yes, no, isDangerous, isFinal, canConfirm = true } = props;
+  const { onConfirm, onClose, children } = props;
   const { notices } = useMessages().changing;
   const changes = useChanges();
   const dialog = useRef<HTMLDialogElement>(null);
-  const accept = useRef<HTMLButtonElement>(null);
+  const start = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [isRunning, setIsRunning] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
-    // Prima ciò che va scritto; se non c'è, Invio accetta.
+    // Prima ciò che va scritto; se non c'è nulla, il pulsante a cui risponde Invio.
     const field = dialog.current?.querySelector<HTMLInputElement>('input:not([type="checkbox"])');
-    (field ?? accept.current)?.focus();
+    (field ?? start.current)?.focus();
     field?.select();
   }, []);
 
@@ -78,12 +81,17 @@ export function QuestionForm(props: {
           {isRunning === true && (
             <span className="appear-late mr-auto text-muted">{notices.busy}</span>
           )}
-          <button type="button" onClick={() => onClose(false)} className="button">
+          <button
+            ref={isFinal === true ? start : undefined}
+            type="button"
+            onClick={() => onClose(false)}
+            className="button"
+          >
             {no}
           </button>
           {canConfirm === true && (
             <button
-              ref={accept}
+              ref={isFinal === true ? undefined : start}
               type="submit"
               disabled={isRunning}
               className={isDangerous === true ? 'button button-danger' : 'button button-primary'}
