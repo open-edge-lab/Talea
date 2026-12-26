@@ -46,3 +46,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-25] features/ingest | Storia, riferimenti e differenze di un repository
 ## [2026-12-25] roadmap/update | Fase 1 — Lettura: in corso
 ## [2026-12-25] roadmap/update | Fase 5 — MCP: la fiducia resta fuori dagli strumenti
+## [2026-12-26] decisions/update | 0008 — Leggere un repository non avvia mai i suoi programmi: revisione della Fase 1
+## [2026-12-26] decisions/ingest | 0012 — Licenza Apache 2.0
+## [2026-12-26] roadmap/update | Fase 6 — Distribuzione v1: licenza decisa, progetto su GitHub

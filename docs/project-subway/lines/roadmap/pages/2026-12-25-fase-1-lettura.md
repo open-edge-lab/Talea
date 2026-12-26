@@ -24,7 +24,7 @@ tempo reale.
 ## Acceptance criteria
 
 - [x] Prototipo della schermata principale approvato prima di scrivere la UI
-- [ ] Un repository da 13.600 commit appare in meno di 1 s e scorre fluido
+- [x] Un repository da 13.600 commit appare in meno di 1 s e scorre fluido
 - [x] Filtri per testo, autore, SHA, data, percorso e branch; branch nascosti o isolati
 - [x] Un commit fatto da terminale compare da solo
 - [x] Si può dichiarare fidato un repository, per riattivare i suoi filtri

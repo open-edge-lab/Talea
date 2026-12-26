@@ -30,5 +30,5 @@ Verificare subito, su una funzione piccola, tutte le parti che reggeranno le alt
 ## Notes / open questions
 
 - Obiettivi: servizio sotto 30 MB di memoria a riposo, eseguibile `talea` sotto 15 MB.
-- La pipeline `.gitlab-ci.yml` non è ancora stata eseguita: manca un progetto remoto. Sarà lei la
-  prima prova completa su Linux e macOS.
+- La pipeline `.gitlab-ci.yml` non è mai stata eseguita: dal 26 dicembre 2026 il progetto è su GitHub, che
+  usa un altro formato. Portarla lì darebbe la prima prova completa su Linux e macOS.

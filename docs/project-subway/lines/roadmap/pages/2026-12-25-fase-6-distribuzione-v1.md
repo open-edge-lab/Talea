@@ -7,7 +7,7 @@ priority: medium
 owner: Andrea
 tags: [v1]
 status: planned
-links: { related: [decisions/0007-nome-talea] }
+links: { related: [decisions/0007-nome-talea, decisions/0012-licenza-apache-2-0] }
 ---
 
 # Fase 6 — Distribuzione v1
@@ -27,4 +27,5 @@ Trasforma il progetto in un prodotto installabile da altri.
 
 ## Notes / open questions
 
-Da decidere prima di pubblicare: licenza, hosting su GitLab o GitHub, controllo dei marchi.
+Da fare prima di pubblicare: controllo dei marchi. La licenza è decisa (decisione 0012) e il progetto è
+su GitHub: i controlli automatici, oggi scritti per GitLab, vanno portati lì.

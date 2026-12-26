@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [prodotto, marchio]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-6-distribuzione-v1] }
+links: { related: [decisions/0012-licenza-apache-2-0, roadmap/2026-12-25-fase-6-distribuzione-v1] }
 ---
 
 # 0007 — Il prodotto si chiama Talea

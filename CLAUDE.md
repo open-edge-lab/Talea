@@ -18,6 +18,8 @@ il piano.**
 - I testi dell'interfaccia stanno solo in `ui/src/i18n/`, sempre in italiano e in inglese. Il
   motore restituisce codici di errore, mai frasi da mostrare.
 - La riga di comando `talea` parla inglese, come le sue opzioni.
+- `README.md` è in inglese per chi arriva da fuori, `README.it.md` è la versione italiana: si aggiornano
+  insieme.
 
 ### 2. Atomicità
 

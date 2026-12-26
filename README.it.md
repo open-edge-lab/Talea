@@ -1,0 +1,89 @@
+<h1 align="center">
+  <img src="ui/public/talea.svg" width="72" alt=""><br>
+  Talea
+</h1>
+
+<p align="center">
+  Un client Git leggero con grafo ad albero, sul desktop o nel browser.<br>
+  <a href="README.md">Read in English</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/graph-dark.png">
+  <img src="docs/images/graph-light.png" alt="La storia di un repository: a sinistra i branch, al centro il grafo, a destra il commit scelto">
+</picture>
+
+Talea è open source ed è ancora giovane. **Oggi legge i repository e non li modifica mai**: stage e commit
+sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
+
+## Che cosa fa
+
+- Disegna la storia come un albero. Il branch su cui lavori è sempre la linea dritta a sinistra.
+- Nasconde un branch o lo mostra da solo, e cerca per testo, autore, SHA, data e percorso.
+- Mostra le modifiche di un commit, o le tue ancora locali, unificate o affiancate.
+- Si aggiorna da solo: un commit fatto dal terminale compare subito.
+- Apre repository di cui non ti fidi senza avviare i programmi che indicano, come hook e filtri.
+
+## Perché un altro client Git
+
+- **Leggero.** Il motore è scritto in Rust e la finestra usa il componente web del sistema, invece di
+  portarsi dietro un browser. Una storia di 13.600 commit mostra le prime righe in 245 ms, e il servizio
+  locale occupa 14 MB di memoria ([come è stato misurato](docs/measurements.md)).
+- **La stessa app in due posti.** La finestra sul desktop, oppure una pagina che Talea offre in HTTPS solo
+  al tuo computer.
+- **Il tuo Git.** Talea usa il `git` che hai installato, quindi va d'accordo con il terminale.
+
+## Provarlo
+
+Non ci sono ancora programmi di installazione. Per compilarlo servono Git 2.37 o successivo,
+[Rust](https://rustup.rs), Node.js 22 e le
+[librerie di sistema richieste da Tauri](https://tauri.app/start/prerequisites/).
+
+```bash
+git clone https://github.com/open-edge-lab/Talea.git
+cd Talea
+npm install
+npm run desktop          # la finestra, in modalità di sviluppo
+```
+
+Per la versione nel browser:
+
+```bash
+npm run build
+target/release/talea serve --root cartella/dei/tuoi/repository
+```
+
+Il browser si apre con un link di accesso che vale una volta sola. Avviserà del certificato, che Talea crea
+sul tuo computer e che vale solo per `localhost`: `talea cert trust` toglie l'avviso.
+
+Finora Talea è stata usata solo su Windows 11. Su Linux il motore supera le sue prove ma nessuno ha ancora
+aperto la finestra, e macOS non è mai stato provato: se ne hai uno, raccontarci come va è un grande aiuto.
+
+> Tieni aggiornato Git. Prima delle versioni 2.37.5, 2.38.3 e 2.39.1, un difetto di Git stesso può
+> permettere a un repository malevolo di eseguire codice appena lo si apre.
+
+## Che cosa arriva
+
+1. Modifiche locali: stage, commit, branch, merge, rebase e annulla
+2. Remoti: clone, fetch, push, pull request su GitHub e merge request su GitLab
+3. Un editor per i conflitti
+4. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
+5. Programmi di installazione per Windows, macOS e Linux
+
+## Contribuire
+
+Idee, segnalazioni, traduzioni e codice sono tutti benvenuti. Per una piccola correzione apri direttamente
+una pull request. Per qualcosa di più grande apri prima una issue: così ci accordiamo su come farlo prima
+che tu ci dedichi del tempo.
+
+```bash
+npm run check            # formato, lint e tipi
+npm test                 # test del motore e dell'interfaccia
+```
+
+Il codice è in inglese, commenti e documentazione sono in italiano. Se non parli italiano, anche lì va bene
+l'inglese. Le regole del progetto sono in [CLAUDE.md](CLAUDE.md).
+
+## Licenza
+
+[Apache 2.0](LICENSE). I contributi sono accettati con la stessa licenza.

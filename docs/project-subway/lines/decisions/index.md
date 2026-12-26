@@ -18,6 +18,7 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0009 — La storia si legge una volta e resta in memoria](pages/0009-storia-letta-una-volta-e-tenuta-in-memoria.md) — accepted — prime righe mentre il resto arriva, poi solo i commit nuovi
 - [0010 — Le differenze si mostrano senza un editor](pages/0010-differenze-senza-editor.md) — accepted — le calcola `git`, i colori arrivano un linguaggio alla volta
 - [0011 — Tempo reale, ma solo mentre si guarda](pages/0011-tempo-reale-solo-mentre-si-guarda.md) — accepted — avvisi raggruppati, nessuna osservazione a pagina nascosta
+- [0012 — Licenza Apache 2.0](pages/0012-licenza-apache-2-0.md) — accepted — libera, con brevetti e contributi già regolati
 
 ## Proposed
 

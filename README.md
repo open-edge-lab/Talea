@@ -1,59 +1,88 @@
-# Talea
+<h1 align="center">
+  <img src="ui/public/talea.svg" width="72" alt=""><br>
+  Talea
+</h1>
 
-Client Git leggero con grafo ad albero. Un solo motore in Rust, usabile come app desktop o dal
-browser tramite un servizio locale. In arrivo: controllo da LLM esterni via MCP e terminale.
+<p align="center">
+  A light Git client with a tree graph, on your desktop or in your browser.<br>
+  <a href="README.it.md">Leggi in italiano</a>
+</p>
 
-> In sviluppo: oggi Talea legge i repository ma non li modifica. Stage, commit e branch arrivano con la
-> Fase 2. Le fasi sono descritte in
-> [docs/project-subway/lines/roadmap](docs/project-subway/lines/roadmap/index.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/graph-dark.png">
+  <img src="docs/images/graph-light.png" alt="The history of a repository: branches on the left, the graph in the middle, the selected commit on the right">
+</picture>
 
-## Che cosa fa oggi
+Talea is open source and still young. **Today it reads repositories and never changes them**: staging and
+commits come next. If you would like to help, [you are welcome](#contributing).
 
-- Grafo dei commit con branch, tag e stash. Ogni branch si può nascondere o vedere da solo.
-- Dettaglio di un commit e delle modifiche locali, con le differenze unificate o affiancate.
-- Ricerca per testo, autore, SHA, periodo e percorso, e storia di un singolo file.
-- Aggiornamento in tempo reale: un commit fatto dal terminale compare da solo.
-- Aprire un repository ricevuto da altri non avvia mai i suoi programmi. I filtri come Git LFS partono
-  solo se dichiari di fidarti.
+## What it does
 
-Tasti principali: frecce per scorrere, Invio per aprire il primo file, Esc per tornare indietro, `/`
-per cercare.
+- Draws the history as a tree. The branch you are on is always the straight line on the left.
+- Hides a branch or shows it alone, and searches by text, author, SHA, date and path.
+- Shows the changes of a commit, or your local ones, unified or side by side.
+- Stays up to date by itself: a commit made in the terminal shows up right away.
+- Opens repositories you do not trust without running the programs they configure, such as hooks and
+  filters.
 
-## Requisiti
+## Why another Git client
 
-- Git 2.37 o successivo. Conviene tenerlo aggiornato. Con le versioni precedenti alla 2.37.5, 2.38.3 e
-  2.39.1 può bastare aprire un repository preparato da altri per eseguire codice scelto da chi lo ha
-  preparato. Quelle precedenti alla 2.45.1 hanno una vulnerabilità critica nel clone.
-- Per compilare: Rust stabile e Node.js 22. Su Windows servono i build tools di Visual Studio e
-  WebView2, già presente in Windows 11.
+- **Light.** The engine is written in Rust and the window uses the web view of your system instead of
+  shipping a browser. A history of 13,600 commits shows its first rows in 245 ms, and the local service
+  uses 14 MB of memory ([how it was measured](docs/measurements.md)).
+- **The same app in two places.** Use the desktop window, or a page that Talea serves over HTTPS to your
+  computer only.
+- **Your own Git.** Talea runs the `git` you have installed, so it agrees with your terminal.
 
-## Avvio dal sorgente
+## Try it
+
+There are no installers yet. To build it you need Git 2.37 or later, [Rust](https://rustup.rs), Node.js 22
+and the [system libraries that Tauri requires](https://tauri.app/start/prerequisites/).
 
 ```bash
+git clone https://github.com/open-edge-lab/Talea.git
+cd Talea
 npm install
-npm run build          # interfaccia + eseguibile talea
-target/release/talea serve
+npm run desktop          # the window, in development mode
 ```
 
-`talea serve` avvia il servizio su `https://localhost:7420` e apre il browser con un link di
-accesso monouso. `talea open` ne crea un altro quando serve.
-
-Dal browser si possono aprire solo i repository dentro la cartella personale e quella da cui parte
-il comando. Per ammetterne altre si usa `--root`, anche più volte:
+For the browser version:
 
 ```bash
-target/release/talea serve --root D:/Projects
+npm run build
+target/release/talea serve --root path/to/your/repositories
 ```
 
-Il certificato è generato sul PC e vale solo per `localhost`. Per togliere l'avviso del browser:
+The browser opens with a link that signs you in once. It will warn you about the certificate, which Talea
+creates on your computer and which is valid only for `localhost`: `talea cert trust` removes the warning.
+
+So far Talea has only been used on Windows 11. On Linux the engine passes its tests but nobody has opened
+the window yet, and macOS is untested: if you have one of them, telling us what happens is a great help.
+
+> Keep Git up to date. Before 2.37.5, 2.38.3 and 2.39.1, a flaw in Git itself can let a malicious
+> repository run code as soon as it is opened.
+
+## What comes next
+
+1. Local changes: stage, commit, branch, merge, rebase and undo
+2. Remotes: clone, fetch, push, pull requests on GitHub and merge requests on GitLab
+3. An editor for conflicts
+4. An MCP server, to let an external LLM work on a repository within the limits you set
+5. Installers for Windows, macOS and Linux
+
+## Contributing
+
+Ideas, bug reports, translations and code are all welcome. For a small fix just open a pull request. For
+anything bigger open an issue first, so we can agree on how to do it before you spend time on it.
 
 ```bash
-target/release/talea cert trust
+npm run check            # format, lint and types
+npm test                 # tests of the engine and of the interface
 ```
 
-La finestra desktop si avvia in sviluppo con `npm run desktop` e si compila con
-`npm run build:desktop`. Lì le cartelle si scelgono con il selettore del sistema, senza limiti.
+Code is in English, while comments and documentation are in Italian. If you do not speak Italian, English
+is fine there too. The rules of the project are in [CLAUDE.md](CLAUDE.md), in Italian.
 
-## Sviluppo
+## License
 
-Regole, struttura e comandi sono in [CLAUDE.md](CLAUDE.md).
+[Apache 2.0](LICENSE). Contributions are accepted under the same license.
