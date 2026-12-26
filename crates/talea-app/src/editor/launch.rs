@@ -12,6 +12,9 @@ use tokio::process::Command;
 /// aperto e finisce bene.
 const FIRST_LOOK: Duration = Duration::from_millis(700);
 
+/// Variabile con cui un comando riceve il nome del file.
+const FILE: &str = "TALEA_FILE_TO_EDIT";
+
 /// Come avviare un editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Launch {
@@ -70,11 +73,11 @@ impl Launch {
                 path,
                 command: written,
             } => {
-                // Come fa git: il file è un argomento a parte, e il suo nome non viene interpretato.
                 let mut command = Command::new(shell);
-                let script = format!("{written} \"$@\"");
-                command.arg("-c").arg(script).arg(written).arg(file);
-                command.env("PATH", path);
+                // Come fa git, con il nome del file a parte. Fra gli argomenti non va bene: su Windows la
+                // shell di Git interpreta parentesi e asterischi anche lì, e aprirebbe altri file.
+                command.arg("-c").arg(format!("{written} \"${FILE}\""));
+                command.env(FILE, file).env("PATH", path);
                 command
             }
         }
