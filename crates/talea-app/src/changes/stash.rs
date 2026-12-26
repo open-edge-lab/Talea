@@ -91,7 +91,7 @@ async fn apply(
 ) -> Result<(ChangeOutcome, Vec<Inverse>), OperationError> {
     let status = read_status(turn.git().reader(), turn.layout()).await?;
     refuse_if_paused(&status)?;
-    let applied = apply_on_top(turn, stash).await?;
+    let applied = apply_on_top(turn, &status, stash).await?;
     let outcome = match &applied.outcome {
         Ok(Rewrite::Done) => ChangeOutcome::DONE,
         // Restano nella cartella, da risolvere.
@@ -128,15 +128,19 @@ pub struct Applied {
     pub also_changed: Option<ChosenFiles>,
 }
 
-/// Applica uno stash alla cartella di lavoro com'è adesso, anche se ha altre modifiche.
-pub async fn apply_on_top(turn: &ChangeTurn, stash: CommitId) -> Result<Applied, OperationError> {
+/// Applica uno stash alla cartella di lavoro com'è adesso, cioè come dice `status`, anche se ha altre
+/// modifiche.
+pub async fn apply_on_top(
+    turn: &ChangeTurn,
+    status: &WorkTreeStatus,
+    stash: CommitId,
+) -> Result<Applied, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let status = read_status(git.reader(), layout).await?;
     let incoming = stash_files(git.reader(), layout, stash).await?;
-    let mut files = ChangedFiles::of(&status).all();
+    let mut files = ChangedFiles::of(status).all();
     files.extend(incoming.iter().map(String::as_str));
     let before = match choose(files)? {
-        Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(&status)).await?),
+        Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(status)).await?),
         None => None,
     };
     let mut outcome = apply_stash(git, layout, stash)
@@ -151,7 +155,7 @@ pub async fn apply_on_top(turn: &ChangeTurn, stash: CommitId) -> Result<Applied,
     let known = before.as_ref().map(LocalWork::files);
     Ok(Applied {
         outcome,
-        also_changed: changed_since(&after, &status, known)?,
+        also_changed: changed_since(&after, status, known)?,
         before,
     })
 }

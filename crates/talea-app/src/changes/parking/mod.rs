@@ -15,8 +15,8 @@ use talea_core::{
     WorkTreeStatus,
 };
 use talea_git::{
-    Rewrite, StagedFiles, StashContent, clear_files, create_stash, drop_stash, is_work_file,
-    list_stashes, read_status,
+    Rewrite, StashContent, clear_files, create_stash, drop_stash, is_work_file, list_stashes,
+    read_status,
 };
 
 use self::note::Note;
@@ -144,7 +144,7 @@ impl Parked {
         if self.is_free(&changed) {
             return self.put_back_exactly(turn).await;
         }
-        match self.apply(turn).await? {
+        match self.apply(turn, &status).await? {
             Some(_) => {
                 self.forget(turn).await;
                 Ok(())
@@ -179,7 +179,7 @@ impl Parked {
     /// stash, e la cartella rimane com'è.
     pub async fn restore(self, turn: &ChangeTurn) -> Result<Restored, OperationError> {
         let status = read_status(turn.git().reader(), turn.layout()).await?;
-        if let Some(applied) = self.apply(turn).await? {
+        if let Some(applied) = self.apply(turn, &status).await? {
             let actions = match &self.work {
                 // Tornando indietro si riscrive la copia esatta, al posto di ciò che ne è derivato.
                 Some(work) => {
@@ -226,14 +226,19 @@ impl Parked {
         }
     }
 
-    /// Applica lo stash. Se non riesce del tutto rimette ogni cosa com'era, e non restituisce nulla.
-    async fn apply(&self, turn: &ChangeTurn) -> Result<Option<Applied>, OperationError> {
+    /// Applica lo stash alla cartella, che è come dice `status`. Se non riesce del tutto rimette ogni cosa
+    /// com'era, e non restituisce nulla.
+    async fn apply(
+        &self,
+        turn: &ChangeTurn,
+        status: &WorkTreeStatus,
+    ) -> Result<Option<Applied>, OperationError> {
         if !turn.is_still_trusted().await {
             // Per scrivere i file partirebbero programmi che l'utente non ha visto. Li vedrà quando
             // riprenderà le modifiche dallo stash.
             return Ok(None);
         }
-        let applied = apply_on_top(turn, self.stash).await?;
+        let applied = apply_on_top(turn, status, self.stash).await?;
         match &applied.outcome {
             Ok(Rewrite::Done) => return Ok(Some(applied)),
             outcome => tracing::info!(?outcome, "the local changes stay in a stash"),
@@ -271,9 +276,10 @@ pub async fn stash_files(
         return Err(OperationError::new(ErrorCode::NoCommits, detail));
     }
     let work = LocalWork::keep(turn, files.clone(), Scope::FilesAndStage(status)).await?;
+    // Di solito in stage non c'è nulla, o solo il nome di un file nuovo, che uno stash non può ricordare.
     let staged = match (work.stage(), ChosenFiles::try_from(tracked.clone())) {
-        (Some(stage), Ok(tracked)) => stage.only(&tracked),
-        _ => StagedFiles::default(),
+        (Some(stage), Ok(tracked)) if !status.staged.is_empty() => Some(stage.only(&tracked)),
+        _ => None,
     };
     let content = StashContent {
         head: status.head.clone(),

@@ -22,8 +22,8 @@ use crate::staged_file::StagedFiles;
 pub struct StashContent {
     /// Da dove partono: serve un commit.
     pub head: Head,
-    /// Ciò che è in stage, dei file che git conosce.
-    pub staged: StagedFiles,
+    /// Ciò che è in stage, dei file che git conosce. Manca se lo stage è come l'ultimo commit.
+    pub staged: Option<StagedFiles>,
     /// Gli stessi file, compresi quelli che nella cartella di lavoro non ci sono più.
     pub tracked: Vec<RepositoryPath>,
     /// File che git non conosce ancora.
@@ -49,29 +49,31 @@ pub async fn create_stash(
         Head::Branch { name, .. } | Head::Unborn { name } => name,
         Head::Detached { .. } => "(no branch)",
     };
-
-    let stage = folder.path().join("tracked");
-    work.run("read-tree", [base.to_string()], &stage, Vec::new())
-        .await?;
-    let (arguments, input) = content.staged.request();
-    work.run("update-index", arguments, &stage, input).await?;
-    let staged = work.write_tree(&stage).await?;
-    work.add(&content.tracked, &stage).await?;
-    let all = work.write_tree(&stage).await?;
-    let in_stage = format!("index on {branch}: {subject}");
-    let mut parents = vec![base, work.commit(staged, &[base], &in_stage).await?];
-    if !content.new.is_empty() {
+    // Le due parti non hanno nulla in comune: insieme costano la metà del tempo.
+    let tracked = async {
+        let stage = folder.path().join("tracked");
+        let (staged, all) = work.read_tracked(content, base, &stage).await?;
+        let message = format!("index on {branch}: {subject}");
+        let staged = work.commit(&staged, &[base], &message).await?;
+        Ok::<_, GitError>((staged, all))
+    };
+    let new = async {
+        if content.new.is_empty() {
+            return Ok(None);
+        }
         let stage = folder.path().join("new");
         work.add(&content.new, &stage).await?;
         let new = work.write_tree(&stage).await?;
         let message = format!("untracked files on {branch}: {subject}");
-        parents.push(work.commit(new, &[], &message).await?);
-    }
+        work.commit(&new, &[], &message).await.map(Some)
+    };
+    let ((staged, all), new) = tokio::try_join!(tracked, new)?;
+    let parents: Vec<_> = [base, staged].into_iter().chain(new).collect();
     let message = match message {
         Some(message) => format!("On {branch}: {message}"),
         None => format!("WIP on {branch}: {subject}"),
     };
-    let stash = work.commit(all, &parents, &message).await?;
+    let stash = work.commit(&all, &parents, &message).await?;
     store_stash(git, repository, stash, &message).await?;
     Ok(stash)
 }
@@ -82,6 +84,27 @@ struct Work<'a> {
 }
 
 impl Work<'_> {
+    /// Alberi dei file che git conosce: come sono in stage, e come sono nella cartella.
+    async fn read_tracked(
+        &self,
+        content: &StashContent,
+        base: CommitId,
+        stage: &Path,
+    ) -> Result<(String, String), GitError> {
+        let start = self.run("read-tree", [base.to_string()], stage, Vec::new());
+        start.await?;
+        let staged = match &content.staged {
+            Some(staged) => {
+                let (arguments, input) = staged.request();
+                self.run("update-index", arguments, stage, input).await?;
+                self.write_tree(stage).await?
+            }
+            None => format!("{base}^{{tree}}"),
+        };
+        self.add(&content.tracked, stage).await?;
+        Ok((staged, self.write_tree(stage).await?))
+    }
+
     async fn run<I>(
         &self,
         command: &'static str,
@@ -113,14 +136,14 @@ impl Work<'_> {
         added.await.map(drop)
     }
 
-    async fn write_tree(&self, stage: &Path) -> Result<ObjectId, GitError> {
+    async fn write_tree(&self, stage: &Path) -> Result<String, GitError> {
         let output = self.run("write-tree", [""; 0], stage, Vec::new()).await?;
-        parse("write-tree", &output)
+        parse("write-tree", &output).map(|tree| tree.to_string())
     }
 
     async fn commit(
         &self,
-        tree: ObjectId,
+        tree: &str,
         parents: &[CommitId],
         message: &str,
     ) -> Result<CommitId, GitError> {
@@ -128,7 +151,7 @@ impl Work<'_> {
         let parents = parents
             .iter()
             .flat_map(|parent| ["-p".to_owned(), parent.to_string()]);
-        let mut arguments = vec![tree.to_string(), "-m".to_owned(), message.to_owned()];
+        let mut arguments = vec![tree.to_owned(), "-m".to_owned(), message.to_owned()];
         arguments.extend(parents);
         let change = || self.git.change(self.repository, COMMAND, arguments.clone());
         let mut answer = change().answer().await?;

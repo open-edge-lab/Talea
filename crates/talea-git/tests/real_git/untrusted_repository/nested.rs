@@ -70,7 +70,7 @@ async fn programs_of_a_nested_repository_are_not_started() {
     harmless("unstage");
     let content = StashContent {
         head: read_head(git.reader(), layout).await.unwrap(),
-        staged: StagedFiles::default(),
+        staged: Some(StagedFiles::default()),
         tracked: vec![RepositoryPath::parse("README.md").unwrap()],
         new: vec![RepositoryPath::parse("new.txt").unwrap()],
     };
