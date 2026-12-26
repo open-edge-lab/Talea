@@ -1,7 +1,9 @@
 //! Prove sulla storia di repository veri.
 
+mod damaged;
+mod search;
+
 use serde_json::{Value, json};
-use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
 use talea_testkit::TestRepository;
 
@@ -105,20 +107,6 @@ async fn current_branch_is_a_straight_line_and_merges_join_it() {
     assert_eq!(history["headRow"], 0);
 }
 
-/// Un commit fatto con l'orologio indietro di anni resta comunque sopra il suo genitore.
-#[tokio::test]
-async fn wrong_clocks_do_not_turn_history_upside_down() {
-    let test = TestRepository::unborn();
-    commit(&test, "Parent", 1_000_000);
-    commit(&test, "Child", 1_000);
-    test.git(&["checkout", "--quiet", "-b", "other", "HEAD~"]);
-    commit(&test, "Other", 1_000_100);
-
-    let subjects = Opened::new(&test).await.subjects(json!({})).await;
-
-    assert_eq!(subjects, ["Other", "Child", "Parent"]);
-}
-
 #[tokio::test]
 async fn new_commits_appear_and_deleted_branches_disappear() {
     let test = TestRepository::unborn();
@@ -207,71 +195,6 @@ async fn branches_know_the_color_of_their_line() {
 }
 
 #[tokio::test]
-async fn search_marks_rows_or_keeps_only_them() {
-    let test = repository_with_a_merge();
-    let opened = Opened::new(&test).await;
-    let query = json!({ "text": "WORK test" });
-
-    let found = opened.call("history.find", json!({ "query": query })).await;
-    assert_eq!(found["rows"], json!([2, 3]));
-
-    let narrowed = opened.rows(json!({ "only": query })).await;
-    assert_eq!(subjects(&narrowed), ["Main work", "Side work"]);
-    let id = &opened.rows(json!({})).await["rows"][3]["id"];
-    let located = opened
-        .call(
-            "history.locate",
-            json!({ "commit": id, "view": { "only": query } }),
-        )
-        .await;
-    assert_eq!(located["row"], 1);
-
-    // Tre cifre sono troppo poche per essere uno SHA.
-    for (digits, expected) in [(9, json!([3])), (3, json!([]))] {
-        let query = json!({ "text": id.as_str().unwrap()[..digits] });
-        let found = opened.call("history.find", json!({ "query": query })).await;
-        assert_eq!(found["rows"], expected, "{digits} digits");
-    }
-    let recent = json!({ "query": { "since": 400, "author": "Test User" } });
-    let found = opened.call("history.find", recent).await;
-    assert_eq!(found["rows"], json!([0, 1]));
-    let authors = opened.call("history.authors", json!({})).await;
-    assert_eq!(authors, json!(["Test User"]));
-}
-
-/// Più domande sullo stesso percorso arrivano insieme, come fa l'interfaccia.
-#[tokio::test]
-async fn commits_can_be_found_by_the_path_they_change() {
-    let test = repository_with_a_merge();
-    test.write("docs/guida è.md", "text");
-    test.commit_at("Guide", 600);
-    let opened = Opened::new(&test).await;
-
-    let expected = [
-        ("Side work.txt", vec!["Side work"]),
-        ("docs", vec!["Guide"]),
-        ("docs/guida è.md", vec!["Guide"]),
-        ("missing", vec![]),
-        ("../outside", vec![]),
-    ];
-    for (path, subjects) in expected {
-        let query = json!({ "path": path });
-        let find = opened.call("history.find", json!({ "query": query }));
-        let rows = opened.subjects(json!({ "only": query }));
-        let (found, shown) = tokio::join!(find, rows);
-        assert_eq!(found["rows"].as_array().unwrap().len(), subjects.len());
-        assert_eq!(shown, subjects, "{path}");
-    }
-
-    test.write("docs/other.md", "text");
-    test.commit_at("More docs", 700);
-    opened.call("refs.list", json!({})).await;
-    let query = json!({ "path": "docs", "text": "docs" });
-    let shown = opened.subjects(json!({ "only": query })).await;
-    assert_eq!(shown, ["More docs"]);
-}
-
-#[tokio::test]
 async fn distances_compare_each_branch_with_the_one_it_follows() {
     let test = TestRepository::unborn();
     commit(&test, "Start", 100);
@@ -290,52 +213,6 @@ async fn distances_compare_each_branch_with_the_one_it_follows() {
         distances,
         json!([{ "branch": "work", "ahead": 1, "behind": 2 }])
     );
-}
-
-/// Un innesto può rendere un commit antenato di sé stesso. Chi segue i genitori senza accorgersene
-/// non finisce mai, e blocca anche gli altri repository.
-#[tokio::test]
-async fn commits_that_descend_from_themselves_are_all_shown() {
-    let test = repository_with_a_merge();
-    let root = test.git(&["rev-list", "--max-parents=0", "main"]);
-    let head = test.git(&["rev-parse", "main"]);
-    test.write(".git/info/grafts", &format!("{root} {head}\n"));
-
-    let opened = Opened::new(&test).await;
-
-    let mut subjects = opened.subjects(json!({})).await;
-    subjects.sort();
-    assert_eq!(
-        subjects,
-        ["Join", "Latest", "Main work", "Side work", "Start"]
-    );
-    let isolated = json!({ "isolated": "refs/heads/side" });
-    assert_eq!(opened.subjects(isolated).await.len(), 5);
-}
-
-#[tokio::test]
-async fn failed_reading_is_repeated_only_when_asked() {
-    let test = repository_with_a_merge();
-    let root = test.git(&["rev-list", "--max-parents=0", "main"]);
-    let object = test
-        .work_tree()
-        .join(".git/objects")
-        .join(&root[..2])
-        .join(&root[2..]);
-    let aside = test.parent().join("aside");
-    std::fs::rename(&object, &aside).unwrap();
-    let opened = Opened::new(&test).await;
-    let rows = async || {
-        let input = json!({ "repository": opened.id, "from": 0, "count": 100 });
-        let answer = opened.app.call("history.rows", input).await;
-        answer.map_err(|error| error.code)
-    };
-
-    assert_eq!(rows().await.unwrap_err(), ErrorCode::GitCommandFailed);
-    std::fs::rename(&aside, &object).unwrap();
-    assert_eq!(rows().await.unwrap_err(), ErrorCode::GitCommandFailed);
-    opened.call("refs.list", json!({})).await;
-    assert_eq!(subjects(&rows().await.unwrap()).len(), 5);
 }
 
 #[tokio::test]
