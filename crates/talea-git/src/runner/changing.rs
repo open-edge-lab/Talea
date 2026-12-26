@@ -110,6 +110,12 @@ pub(crate) struct Answer {
 }
 
 impl Change<'_> {
+    /// Consegna dei dati al comando.
+    pub(crate) fn about(mut self, input: Vec<u8>) -> Self {
+        self.input = input;
+        self
+    }
+
     /// Limita il comando ai file indicati. I nomi valgono alla lettera: `*` e `:` non hanno un
     /// significato speciale.
     pub(crate) fn on_files<'p>(mut self, paths: impl IntoIterator<Item = &'p str>) -> Self {
@@ -119,6 +125,12 @@ impl Change<'_> {
         self.arguments.extend(options.map(OsString::from));
         self.variables
             .push(("GIT_LITERAL_PATHSPECS".into(), "1".into()));
+        self
+    }
+
+    /// Permette di fermare il comando. Solo per quelli che, fermati a metà, non lasciano tracce.
+    pub(crate) fn interruptible(mut self, interruption: &CancellationToken) -> Self {
+        self.interruption = interruption.clone();
         self
     }
 

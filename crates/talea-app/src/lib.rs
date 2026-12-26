@@ -1,6 +1,7 @@
 //! Le operazioni di Talea e tutto ciò che serve a eseguirle, qualunque sia l'interfaccia.
 
 mod app;
+mod changes;
 mod folder_access;
 mod folders;
 pub mod history;
@@ -12,13 +13,16 @@ mod private_folder;
 mod repo_queue;
 mod settings;
 mod state;
+mod undo;
 mod watch;
 
 pub use app::App;
+pub use changes::{CommitOutcome, TrashCan};
 pub use folder_access::FolderAccess;
 pub use folders::{AppFolders, FoldersError, home_folder};
 pub use logging::{LogGuard, LoggingError, start_logging};
 pub use operation::{Operation, OperationVisitor};
 pub use settings::{RecentRepository, Settings};
-pub use state::AppState;
+pub use state::{AppParts, AppState};
+pub use undo::UndoLabel;
 pub use watch::{RepositoryChange, RepositoryWatch};

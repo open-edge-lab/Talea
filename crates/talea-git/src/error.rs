@@ -1,7 +1,7 @@
 //! Fallimenti previsti quando si lavora con git.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use talea_core::{ErrorCode, OperationError};
@@ -37,6 +37,10 @@ pub enum GitError {
     Interrupted { command: String },
     #[error("another program is changing the repository: {} exists", lock.display())]
     Busy { lock: PathBuf },
+    #[error("git does not know the name and email of the author")]
+    IdentityUnknown,
+    #[error("the commit could not be signed: {reason}")]
+    SigningFailed { reason: String },
     /// La richiesta si basava su qualcosa che nel frattempo è cambiato.
     #[error("the files are no longer as they were shown: {reason}")]
     Outdated { reason: String },
@@ -49,6 +53,12 @@ pub enum GitError {
     MissingDirectory { directory: PathBuf },
     #[error("{} is not a file of the repository", file.display())]
     MissingFile { file: PathBuf },
+    #[error("{} could not be changed", file.display())]
+    File {
+        file: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("no git repository in {}", directory.display())]
     NotARepository { directory: PathBuf },
     #[error("{} belongs to another user and git does not trust it", directory.display())]
@@ -58,6 +68,11 @@ pub enum GitError {
 }
 
 impl GitError {
+    pub(crate) fn file(file: &Path, source: io::Error) -> Self {
+        let file = file.to_owned();
+        Self::File { file, source }
+    }
+
     pub(crate) fn from_process(command: &str, error: ProcessError) -> Self {
         let command = command.to_owned();
         match error {
@@ -76,11 +91,15 @@ impl GitError {
         match self {
             Self::NotFound { .. } | Self::Start(_) => ErrorCode::GitNotFound,
             Self::UnsupportedVersion { .. } => ErrorCode::GitVersionUnsupported,
+            Self::Failed { stderr, .. } if is_about_a_file(stderr) => ErrorCode::FileNotWritable,
             Self::Communication(_) | Self::Failed { .. } => ErrorCode::GitCommandFailed,
             Self::TimedOut { .. } => ErrorCode::GitTimedOut,
             Self::Interrupted { .. } => ErrorCode::ChangeInterrupted,
             Self::Busy { .. } => ErrorCode::RepositoryBusy,
             Self::Outdated { .. } => ErrorCode::FilesChanged,
+            Self::File { .. } => ErrorCode::FileNotWritable,
+            Self::IdentityUnknown => ErrorCode::IdentityUnknown,
+            Self::SigningFailed { .. } => ErrorCode::SigningFailed,
             Self::OutputTooLarge { .. } | Self::InvalidOutput { .. } => ErrorCode::GitOutputInvalid,
             Self::MissingDirectory { .. } | Self::MissingFile { .. } => ErrorCode::PathNotFound,
             Self::NotARepository { .. } => ErrorCode::RepositoryNotFound,
@@ -90,8 +109,23 @@ impl GitError {
     }
 }
 
+/// Vero se git si è fermato perché il sistema non gli ha lasciato sostituire un file di lavoro.
+fn is_about_a_file(stderr: &str) -> bool {
+    let reasons = [
+        "unable to unlink old",
+        "unable to create file",
+        "unable to write file",
+    ];
+    reasons.iter().any(|reason| stderr.contains(reason))
+}
+
 impl From<GitError> for OperationError {
     fn from(error: GitError) -> Self {
-        Self::new(error.code(), error.to_string())
+        let mut detail = error.to_string();
+        // La causa la conosce solo il sistema: "accesso negato", "disco pieno".
+        if let GitError::File { source, .. } = &error {
+            detail = format!("{detail}: {source}");
+        }
+        Self::new(error.code(), detail)
     }
 }

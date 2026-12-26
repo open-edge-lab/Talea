@@ -50,6 +50,13 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::ProgramsChanged
         | ErrorCode::ChangeInterrupted
         | ErrorCode::FilesChanged
+        | ErrorCode::FileNotWritable
+        | ErrorCode::FileObstructed
+        | ErrorCode::IdentityUnknown
+        | ErrorCode::SigningFailed
+        | ErrorCode::OperationPaused
+        | ErrorCode::NothingToUndo
+        | ErrorCode::UndoNotPossible
         | ErrorCode::RepositoryBusy
         | ErrorCode::RepositoryNotTrusted
         | ErrorCode::RepositoryNotWatchable

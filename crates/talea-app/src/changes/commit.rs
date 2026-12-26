@@ -1,0 +1,159 @@
+//! Creazione di un commit, con ciò che serve per annullarla.
+
+use std::sync::{MutexGuard, PoisonError};
+
+use schemars::JsonSchema;
+use serde::Serialize;
+use talea_core::{ChosenFiles, CommitId, CommitMessage, ErrorCode, OperationError, RepositoryPath};
+use talea_git::{
+    CommitAnswer, amend_commit, create_commit, read_head, read_paused, read_status, stage_files,
+    unstage_files,
+};
+use tokio_util::sync::CancellationToken;
+
+use super::ChangeTurn;
+use crate::open_repositories::OpenRepository;
+use crate::undo::{Inverse, UndoLabel, UndoStep};
+
+/// Com'è andato un commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CommitOutcome {
+    Created {
+        commit: CommitId,
+    },
+    /// Un hook del repository lo ha rifiutato, di solito spiegando perché.
+    Refused {
+        output: String,
+    },
+    NothingStaged,
+}
+
+/// Commit da creare.
+#[derive(Debug)]
+pub enum NewCommit {
+    /// `files` si mettono in stage prima, e solo se è vuoto: servono a registrare tutto con un gesto.
+    Next { files: Vec<RepositoryPath> },
+    /// Sostituisce l'ultimo.
+    Amended,
+}
+
+pub async fn commit_changes(
+    turn: &ChangeTurn,
+    message: CommitMessage,
+    new: NewCommit,
+) -> Result<CommitOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    if read_paused(git.reader(), layout).await?.is_some() {
+        // Il commit concluderebbe anche l'operazione in pausa: quello è un altro gesto.
+        return Err(OperationError::new(
+            ErrorCode::OperationPaused,
+            "the paused operation must be completed or abandoned first",
+        ));
+    }
+    let before = read_head(git.reader(), layout).await?;
+    let staged = match &new {
+        NewCommit::Next { files } => stage_everything(turn, files.clone()).await?,
+        NewCommit::Amended => None,
+    };
+    let interruption = turn.repository().interruptible();
+    let answer = match &new {
+        NewCommit::Next { .. } => create_commit(git, layout, &message, &interruption.0).await,
+        NewCommit::Amended => amend_commit(git, layout, &message, &interruption.0).await,
+    };
+    drop(interruption);
+    let after = read_head(git.reader(), layout).await?;
+    // Conta dove si trova il branch: un'interruzione può arrivare a commit già creato, mentre lavora un
+    // hook che non può più rifiutarlo.
+    let created = after.commit().filter(|_| after != before);
+    let Some(commit) = created else {
+        if let Some(files) = &staged {
+            put_back(turn, files).await;
+        }
+        return match answer? {
+            CommitAnswer::Refused { output } => Ok(CommitOutcome::Refused { output }),
+            CommitAnswer::NothingStaged => Ok(CommitOutcome::NothingStaged),
+            CommitAnswer::Created => Err(OperationError::new(
+                ErrorCode::Internal,
+                "git created a commit, but the branch did not move",
+            )),
+        };
+    };
+    let subject = message.subject().to_owned();
+    let label = match new {
+        NewCommit::Next { .. } => UndoLabel::Commit { subject },
+        NewCommit::Amended => UndoLabel::Amend { subject },
+    };
+    let back = Inverse::MoveHead {
+        from: after,
+        to: before.commit(),
+    };
+    turn.journal().record(UndoStep {
+        message: Some(message),
+        ..UndoStep::new(label, vec![back])
+    });
+    Ok(CommitOutcome::Created { commit })
+}
+
+/// Mette in stage i file, se ce ne sono. Restituisce quelli da togliere se il commit non riesce.
+async fn stage_everything(
+    turn: &ChangeTurn,
+    files: Vec<RepositoryPath>,
+) -> Result<Option<ChosenFiles>, OperationError> {
+    let Ok(files) = ChosenFiles::try_from(files) else {
+        return Ok(None);
+    };
+    let (git, layout) = (turn.git(), turn.layout());
+    if !read_status(git.reader(), layout).await?.staged.is_empty() {
+        return Err(OperationError::new(
+            ErrorCode::FilesChanged,
+            "something was staged in the meantime",
+        ));
+    }
+    stage_files(git, layout, &files).await?;
+    Ok(Some(files))
+}
+
+/// Toglie dallo stage i file di un commit non riuscito: correggendoli e riprovando deve entrare la
+/// versione nuova, non quella rifiutata.
+async fn put_back(turn: &ChangeTurn, files: &ChosenFiles) {
+    // All'utente interessa perché il commit non è riuscito, non questo.
+    if let Err(error) = unstage_files(turn.git(), turn.layout(), files).await {
+        tracing::warn!(%error, "the files of the failed commit are still staged");
+    }
+}
+
+/// Commit in corso, che l'utente può fermare. Finisce quando questo valore viene abbandonato.
+#[derive(Debug)]
+struct Interruptible<'a>(CancellationToken, &'a OpenRepository);
+
+impl OpenRepository {
+    fn interruptible(&self) -> Interruptible<'_> {
+        let token = CancellationToken::new();
+        self.set_interruption(Some(token.clone()));
+        Interruptible(token, self)
+    }
+
+    fn set_interruption(&self, token: Option<CancellationToken>) {
+        *self.current_interruption() = token;
+    }
+
+    /// Ferma il commit in corso, se c'è.
+    pub(crate) fn interrupt(&self) {
+        if let Some(token) = &*self.current_interruption() {
+            token.cancel();
+        }
+    }
+
+    fn current_interruption(&self) -> MutexGuard<'_, Option<CancellationToken>> {
+        // Dentro c'è un solo valore, sempre valido.
+        let current = self.interruption().lock();
+        current.unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Drop for Interruptible<'_> {
+    fn drop(&mut self) {
+        self.1.set_interruption(None);
+    }
+}

@@ -2,6 +2,7 @@
 //!
 //! Questo crate non fa I/O: descrive soltanto ciò che gli altri leggono, calcolano e mostrano.
 
+pub mod authoring;
 pub mod commit_details;
 pub mod commit_id;
 pub mod difference;
@@ -16,6 +17,9 @@ pub mod repository_path;
 pub mod risk;
 pub mod status;
 
+pub use authoring::{
+    CommitMessage, Identity, IdentityScope, InvalidIdentity, InvalidMessage, KnownIdentity,
+};
 pub use commit_details::{ChangedLines, CommitDetails, LineCount, Signature};
 pub use commit_id::CommitId;
 pub use difference::{DifferencePart, FileDifference, PartKind};

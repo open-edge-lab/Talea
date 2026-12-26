@@ -4,11 +4,10 @@ use std::time::Duration;
 
 use serde_json::json;
 use talea_core::RepositoryId;
-use talea_git::SearchEnvironment;
 use talea_testkit::TestRepository;
 
 use super::{RepositoryChange, RepositoryWatch};
-use crate::{App, FolderAccess, Settings};
+use crate::{App, AppParts, FolderAccess, Settings};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 /// Abbastanza lungo da raccogliere tutti gli avvisi di ciò che è già successo.
@@ -21,11 +20,10 @@ async fn open(app: &App, test: &TestRepository) -> RepositoryId {
 }
 
 fn app() -> App {
-    App::new(
-        SearchEnvironment::from_process(),
+    App::new(AppParts::of_this_computer(
         FolderAccess::Everywhere,
         Settings::forgetful(),
-    )
+    ))
 }
 
 /// Unisce gli avvisi finché non torna la calma.

@@ -1,7 +1,10 @@
 //! Elenco delle operazioni: per aggiungerne una servono un file e una riga qui sotto.
 
 mod app_info;
+mod commit_amend;
+mod commit_create;
 mod commit_files;
+mod commit_interrupt;
 mod commit_line_counts;
 mod commit_show;
 mod diff_commit;
@@ -9,11 +12,15 @@ mod diff_conflicted;
 mod diff_staged;
 mod diff_unstaged;
 mod diff_untracked;
+mod discard_all;
+mod discard_files;
 mod history_authors;
 mod history_colors;
 mod history_find;
 mod history_locate;
 mod history_rows;
+mod identity_read;
+mod identity_save;
 mod refs_distances;
 mod refs_known;
 mod refs_list;
@@ -25,10 +32,15 @@ mod repo_recent;
 mod repo_status;
 mod repo_trust;
 mod stage_files;
+mod undo_last;
+mod undo_next;
 mod unstage_files;
 
 pub use app_info::{AppInfo, AppInfoInput, GitInfo};
+pub use commit_amend::CommitAmendInput;
+pub use commit_create::CommitCreateInput;
 pub use commit_files::CommitFilesInput;
+pub use commit_interrupt::CommitInterruptInput;
 pub use commit_line_counts::CommitLineCountsInput;
 pub use commit_show::CommitShowInput;
 pub use diff_commit::DiffCommitInput;
@@ -36,11 +48,15 @@ pub use diff_conflicted::DiffConflictedInput;
 pub use diff_staged::DiffStagedInput;
 pub use diff_unstaged::DiffUnstagedInput;
 pub use diff_untracked::DiffUntrackedInput;
+pub use discard_all::DiscardAllInput;
+pub use discard_files::DiscardFilesInput;
 pub use history_authors::HistoryAuthorsInput;
 pub use history_colors::{BranchColor, HistoryColorsInput};
 pub use history_find::{HistoryFindInput, HistoryMatches};
 pub use history_locate::{HistoryLocateInput, HistoryPlace};
 pub use history_rows::HistoryRowsInput;
+pub use identity_read::IdentityReadInput;
+pub use identity_save::IdentitySaveInput;
 pub use refs_distances::{BranchDistance, RefsDistancesInput};
 pub use refs_known::RefsKnownInput;
 pub use refs_list::RefsListInput;
@@ -52,6 +68,8 @@ pub use repo_recent::RepoRecentInput;
 pub use repo_status::RepoStatusInput;
 pub use repo_trust::RepoTrustInput;
 pub use stage_files::StageFilesInput;
+pub use undo_last::{UndoLastInput, Undone};
+pub use undo_next::UndoNextInput;
 pub use unstage_files::UnstageFilesInput;
 
 use crate::operation::OperationVisitor;
@@ -59,7 +77,10 @@ use crate::operation::OperationVisitor;
 /// Presenta tutte le operazioni a chi ne ha bisogno.
 pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<AppInfoInput>();
+    visitor.visit::<CommitAmendInput>();
+    visitor.visit::<CommitCreateInput>();
     visitor.visit::<CommitFilesInput>();
+    visitor.visit::<CommitInterruptInput>();
     visitor.visit::<CommitLineCountsInput>();
     visitor.visit::<CommitShowInput>();
     visitor.visit::<DiffCommitInput>();
@@ -67,11 +88,15 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<DiffStagedInput>();
     visitor.visit::<DiffUnstagedInput>();
     visitor.visit::<DiffUntrackedInput>();
+    visitor.visit::<DiscardAllInput>();
+    visitor.visit::<DiscardFilesInput>();
     visitor.visit::<HistoryAuthorsInput>();
     visitor.visit::<HistoryColorsInput>();
     visitor.visit::<HistoryFindInput>();
     visitor.visit::<HistoryLocateInput>();
     visitor.visit::<HistoryRowsInput>();
+    visitor.visit::<IdentityReadInput>();
+    visitor.visit::<IdentitySaveInput>();
     visitor.visit::<RefsDistancesInput>();
     visitor.visit::<RefsKnownInput>();
     visitor.visit::<RefsListInput>();
@@ -83,6 +108,8 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<RepoStatusInput>();
     visitor.visit::<RepoTrustInput>();
     visitor.visit::<StageFilesInput>();
+    visitor.visit::<UndoLastInput>();
+    visitor.visit::<UndoNextInput>();
     visitor.visit::<UnstageFilesInput>();
 }
 

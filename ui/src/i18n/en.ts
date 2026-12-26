@@ -216,6 +216,17 @@ export const en: Messages = {
     programs_changed:
       'Meanwhile the repository changed its programs. Read them again above before deciding.',
     change_interrupted: 'The operation was interrupted.',
+    file_not_writable:
+      'A file could not be changed. It may be open in another program, or you may not have permission to write it.',
+    file_obstructed:
+      'A folder is in the place of a file to restore, or the other way round. Move it or delete it, then try again.',
+    identity_unknown: 'Creating a commit needs your name and email.',
+    signing_failed:
+      'The commit was not signed, so it was not created. Check signing in your Git configuration.',
+    operation_paused: 'An operation is paused: complete it or abandon it before going on.',
+    nothing_to_undo: 'There is nothing to undo.',
+    undo_not_possible:
+      'This cannot be undone: the repository has changed since then, and work could be lost.',
     settings_not_saved: 'Talea could not save its settings.',
     operation_unknown: 'This feature is not available in the current version.',
     operation_input_invalid: 'The request is not valid.',

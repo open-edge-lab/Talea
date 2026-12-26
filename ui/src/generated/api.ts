@@ -64,6 +64,21 @@ export interface ChangedLines {
  */
 export type ChosenFiles = ReadonlyArray<RepositoryPath>;
 
+export interface CommitAmendInput {
+  readonly message: CommitMessage;
+  readonly repository: RepositoryId;
+}
+
+export interface CommitCreateInput {
+  /**
+   * File da mettere in stage prima, solo se lo stage è vuoto. Se poi il commit non riesce, lo stage
+   * torna vuoto.
+   */
+  readonly files: ReadonlyArray<RepositoryPath>;
+  readonly message: CommitMessage;
+  readonly repository: RepositoryId;
+}
+
 export interface CommitDetails {
   readonly author: Signature;
   /**
@@ -91,10 +106,27 @@ export interface CommitFilesInput {
  */
 export type CommitId = string;
 
+export interface CommitInterruptInput {
+  readonly repository: RepositoryId;
+}
+
 export interface CommitLineCountsInput {
   readonly commit: CommitId;
   readonly repository: RepositoryId;
 }
+
+/**
+ * Messaggio di un commit: ha sempre un titolo.
+ */
+export type CommitMessage = string;
+
+/**
+ * Com'è andato un commit.
+ */
+export type CommitOutcome =
+  | { readonly commit: CommitId; readonly kind: 'created' }
+  | { readonly kind: 'refused'; readonly output: string }
+  | { readonly kind: 'nothing_staged' };
 
 export interface CommitShowInput {
   readonly commit: CommitId;
@@ -178,6 +210,18 @@ export interface DifferencePart {
   readonly lines: ReadonlyArray<string>;
 }
 
+export interface DiscardAllInput {
+  readonly repository: RepositoryId;
+}
+
+export interface DiscardFilesInput {
+  /**
+   * Tornano alla versione in stage. Quelli che git non conosce finiscono nel cestino.
+   */
+  readonly files: ChosenFiles;
+  readonly repository: RepositoryId;
+}
+
 /**
  * Tratto di linea fra una riga e la successiva.
  */
@@ -212,9 +256,16 @@ export type ErrorCode =
   | 'repository_not_watchable'
   | 'repository_busy'
   | 'files_changed'
+  | 'file_not_writable'
+  | 'file_obstructed'
   | 'programs_not_trusted'
   | 'programs_changed'
   | 'change_interrupted'
+  | 'identity_unknown'
+  | 'signing_failed'
+  | 'operation_paused'
+  | 'nothing_to_undo'
+  | 'undo_not_possible'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -404,6 +455,39 @@ export interface HistoryView {
    * Restano solo i commit che corrispondono, collegati all'antenato più vicino.
    */
   readonly only?: HistoryQuery | null;
+}
+
+/**
+ * Nome ed email di chi firma i commit.
+ */
+export interface Identity {
+  readonly email?: string | null;
+  readonly name?: string | null;
+}
+
+export interface IdentityReadInput {
+  readonly repository: RepositoryId;
+}
+
+export interface IdentitySaveInput {
+  readonly identity: Identity;
+  readonly repository: RepositoryId;
+  readonly scope: IdentityScope;
+}
+
+/**
+ * Per quali repository vale un'identità.
+ */
+export type IdentityScope =
+  | 'only_here'
+  | 'everywhere';
+
+/**
+ * Identità come la conosce git: può mancarne una parte.
+ */
+export interface KnownIdentity {
+  readonly email: string | null;
+  readonly name: string | null;
 }
 
 /**
@@ -680,6 +764,33 @@ export interface Tag {
   readonly name: string;
 }
 
+/**
+ * L'interfaccia ne ricava una frase nella lingua dell'utente.
+ */
+export type UndoLabel =
+  | { readonly kind: 'commit'; readonly subject: string }
+  | { readonly kind: 'amend'; readonly subject: string }
+  | { readonly files: number; readonly kind: 'discard' };
+
+export interface UndoLastInput {
+  readonly repository: RepositoryId;
+}
+
+export interface UndoNextInput {
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Modifica annullata.
+ */
+export interface Undone {
+  readonly change: UndoLabel;
+  /**
+   * Messaggio del commit annullato, per poterlo riprendere.
+   */
+  readonly message: CommitMessage | null;
+}
+
 export interface UnstageFilesInput {
   /**
    * Di un file rinominato vanno indicati entrambi i nomi.
@@ -721,7 +832,10 @@ export interface WorkTreeStatus {
 /** Input e output di ogni operazione, per nome. */
 export interface Operations {
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
+  readonly 'commit.amend': { readonly input: CommitAmendInput; readonly output: CommitOutcome };
+  readonly 'commit.create': { readonly input: CommitCreateInput; readonly output: CommitOutcome };
   readonly 'commit.files': { readonly input: CommitFilesInput; readonly output: ReadonlyArray<FileChange> };
+  readonly 'commit.interrupt': { readonly input: CommitInterruptInput; readonly output: null };
   readonly 'commit.line_counts': { readonly input: CommitLineCountsInput; readonly output: ReadonlyArray<LineCount> };
   readonly 'commit.show': { readonly input: CommitShowInput; readonly output: CommitDetails };
   readonly 'diff.commit': { readonly input: DiffCommitInput; readonly output: FileDifference };
@@ -729,11 +843,15 @@ export interface Operations {
   readonly 'diff.staged': { readonly input: DiffStagedInput; readonly output: FileDifference };
   readonly 'diff.unstaged': { readonly input: DiffUnstagedInput; readonly output: FileDifference };
   readonly 'diff.untracked': { readonly input: DiffUntrackedInput; readonly output: FileDifference };
+  readonly 'discard.all': { readonly input: DiscardAllInput; readonly output: null };
+  readonly 'discard.files': { readonly input: DiscardFilesInput; readonly output: null };
   readonly 'history.authors': { readonly input: HistoryAuthorsInput; readonly output: ReadonlyArray<string> };
   readonly 'history.colors': { readonly input: HistoryColorsInput; readonly output: ReadonlyArray<BranchColor> };
   readonly 'history.find': { readonly input: HistoryFindInput; readonly output: HistoryMatches };
   readonly 'history.locate': { readonly input: HistoryLocateInput; readonly output: HistoryPlace };
   readonly 'history.rows': { readonly input: HistoryRowsInput; readonly output: HistoryRows };
+  readonly 'identity.read': { readonly input: IdentityReadInput; readonly output: KnownIdentity };
+  readonly 'identity.save': { readonly input: IdentitySaveInput; readonly output: null };
   readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
@@ -745,6 +863,8 @@ export interface Operations {
   readonly 'repo.status': { readonly input: RepoStatusInput; readonly output: WorkTreeStatus };
   readonly 'repo.trust': { readonly input: RepoTrustInput; readonly output: null };
   readonly 'stage.files': { readonly input: StageFilesInput; readonly output: null };
+  readonly 'undo.last': { readonly input: UndoLastInput; readonly output: Undone };
+  readonly 'undo.next': { readonly input: UndoNextInput; readonly output: UndoLabel | null };
   readonly 'unstage.files': { readonly input: UnstageFilesInput; readonly output: null };
 }
 
@@ -816,6 +936,21 @@ export function isCommitId(value: unknown): value is CommitId {
   return typeof value === 'string';
 }
 
+export function isCommitMessage(value: unknown): value is CommitMessage {
+  return typeof value === 'string';
+}
+
+export function isCommitOutcome(value: unknown): value is CommitOutcome {
+  return ((isRecord(value) &&
+    isCommitId(value.commit) &&
+    value.kind === 'created') ||
+    (isRecord(value) &&
+    value.kind === 'refused' &&
+    typeof value.output === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'nothing_staged'));
+}
+
 export function isConflictKind(value: unknown): value is ConflictKind {
   return ((value === 'both_modified') ||
     (value === 'both_added') ||
@@ -866,9 +1001,16 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'repository_not_watchable') ||
     (value === 'repository_busy') ||
     (value === 'files_changed') ||
+    (value === 'file_not_writable') ||
+    (value === 'file_obstructed') ||
     (value === 'programs_not_trusted') ||
     (value === 'programs_changed') ||
     (value === 'change_interrupted') ||
+    (value === 'identity_unknown') ||
+    (value === 'signing_failed') ||
+    (value === 'operation_paused') ||
+    (value === 'nothing_to_undo') ||
+    (value === 'undo_not_possible') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||
@@ -962,6 +1104,14 @@ export function isHistoryRows(value: unknown): value is HistoryRows {
     typeof value.revision === 'number' &&
     typeof value.rowCount === 'number' &&
     Array.isArray(value.rows) && value.rows.every((item: unknown) => isHistoryRow(item));
+}
+
+export function isKnownIdentity(value: unknown): value is KnownIdentity {
+  return isRecord(value) &&
+    ((typeof value.email === 'string') ||
+    (value.email === null)) &&
+    ((typeof value.name === 'string') ||
+    (value.name === null));
 }
 
 export function isLineCount(value: unknown): value is LineCount {
@@ -1117,6 +1267,25 @@ export function isTag(value: unknown): value is Tag {
     typeof value.name === 'string';
 }
 
+export function isUndoLabel(value: unknown): value is UndoLabel {
+  return ((isRecord(value) &&
+    value.kind === 'commit' &&
+    typeof value.subject === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'amend' &&
+    typeof value.subject === 'string') ||
+    (isRecord(value) &&
+    typeof value.files === 'number' &&
+    value.kind === 'discard'));
+}
+
+export function isUndone(value: unknown): value is Undone {
+  return isRecord(value) &&
+    isUndoLabel(value.change) &&
+    ((isCommitMessage(value.message)) ||
+    (value.message === null));
+}
+
 export function isUpstream(value: unknown): value is Upstream {
   return ((isRecord(value) &&
     typeof value.ahead === 'number' &&
@@ -1147,7 +1316,10 @@ export const outputGuards: {
   readonly [N in keyof Operations]: (value: unknown) => value is Operations[N]['output'];
 } = {
   'app.info': isAppInfo,
+  'commit.amend': isCommitOutcome,
+  'commit.create': isCommitOutcome,
   'commit.files': (value): value is ReadonlyArray<FileChange> => Array.isArray(value) && value.every((item: unknown) => isFileChange(item)),
+  'commit.interrupt': (value): value is null => value === null,
   'commit.line_counts': (value): value is ReadonlyArray<LineCount> => Array.isArray(value) && value.every((item: unknown) => isLineCount(item)),
   'commit.show': isCommitDetails,
   'diff.commit': isFileDifference,
@@ -1155,11 +1327,15 @@ export const outputGuards: {
   'diff.staged': isFileDifference,
   'diff.unstaged': isFileDifference,
   'diff.untracked': isFileDifference,
+  'discard.all': (value): value is null => value === null,
+  'discard.files': (value): value is null => value === null,
   'history.authors': (value): value is ReadonlyArray<string> => Array.isArray(value) && value.every((item: unknown) => typeof item === 'string'),
   'history.colors': (value): value is ReadonlyArray<BranchColor> => Array.isArray(value) && value.every((item: unknown) => isBranchColor(item)),
   'history.find': isHistoryMatches,
   'history.locate': isHistoryPlace,
   'history.rows': isHistoryRows,
+  'identity.read': isKnownIdentity,
+  'identity.save': (value): value is null => value === null,
   'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
   'refs.known': isReferences,
   'refs.list': isReferences,
@@ -1171,5 +1347,8 @@ export const outputGuards: {
   'repo.status': isWorkTreeStatus,
   'repo.trust': (value): value is null => value === null,
   'stage.files': (value): value is null => value === null,
+  'undo.last': isUndone,
+  'undo.next': (value): value is UndoLabel | null => ((isUndoLabel(value)) ||
+    (value === null)),
   'unstage.files': (value): value is null => value === null,
 };

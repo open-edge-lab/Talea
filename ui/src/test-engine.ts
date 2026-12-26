@@ -149,6 +149,15 @@ const ANSWERS: Answers = {
   'diff.untracked': () => difference,
   'stage.files': () => null,
   'unstage.files': () => null,
+  'discard.files': () => null,
+  'discard.all': () => null,
+  'commit.create': () => ({ kind: 'created', commit: commitId('c') }),
+  'commit.amend': () => ({ kind: 'created', commit: commitId('c') }),
+  'commit.interrupt': () => null,
+  'identity.read': () => ({ name: 'Test User', email: 'test@example.com' }),
+  'identity.save': () => null,
+  'undo.last': () => ({ change: { kind: 'commit', subject: 'New' }, message: 'New' }),
+  'undo.next': () => null,
 };
 
 export interface TestEngine {

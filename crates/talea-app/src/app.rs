@@ -8,16 +8,13 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use talea_core::{AppError, ErrorCode, OperationError, RepositoryId, RequestId, Risk};
-use talea_git::SearchEnvironment;
 use tokio::task::{JoinError, JoinHandle};
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
-use crate::folder_access::FolderAccess;
 use crate::operation::{Operation, OperationVisitor};
 use crate::operations;
-use crate::settings::Settings;
-use crate::state::AppState;
+use crate::state::{AppParts, AppState};
 use crate::watch::RepositoryWatch;
 
 /// Punto di ingresso di tutte le interfacce.
@@ -29,12 +26,12 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(search: SearchEnvironment, folder_access: FolderAccess, settings: Settings) -> Self {
+    pub fn new(parts: AppParts) -> Self {
         let mut registry = Registry::default();
         operations::visit_all(&mut registry);
         Self {
             registry,
-            state: Arc::new(AppState::new(search, folder_access, settings)),
+            state: Arc::new(AppState::new(parts)),
             requests: RequestCounter::starting_at(SystemTime::now()),
         }
     }

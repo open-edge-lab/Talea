@@ -1,14 +1,17 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
+mod bench;
+mod commits;
+mod discards;
+
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
-use talea_git::SearchEnvironment;
 use talea_testkit::TestRepository;
 
-use crate::{App, FolderAccess, Settings};
+use crate::{App, AppParts, FolderAccess, Settings};
 
 fn app(access: FolderAccess, settings: &Settings) -> App {
-    App::new(SearchEnvironment::from_process(), access, settings.clone())
+    App::new(AppParts::of_this_computer(access, settings.clone()))
 }
 
 async fn open(app: &App, test: &TestRepository) -> Value {

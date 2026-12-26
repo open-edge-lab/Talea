@@ -13,14 +13,13 @@ use super::App;
 use crate::folder_access::FolderAccess;
 use crate::operation::{Operation, OperationVisitor};
 use crate::settings::Settings;
-use crate::state::AppState;
+use crate::state::{AppParts, AppState};
 
 fn app() -> App {
-    App::new(
-        SearchEnvironment::from_process(),
+    App::new(AppParts::of_this_computer(
         FolderAccess::Everywhere,
         Settings::forgetful(),
-    )
+    ))
 }
 
 async fn open(app: &App, folder: &Path) -> Result<Value, talea_core::AppError> {
@@ -153,11 +152,7 @@ async fn repository_data_outside_the_allowed_folders_is_refused() {
     let access = FolderAccess::within(vec![allowed.path().to_owned()])
         .await
         .unwrap();
-    let app = App::new(
-        SearchEnvironment::from_process(),
-        access,
-        Settings::forgetful(),
-    );
+    let app = App::new(AppParts::of_this_computer(access, Settings::forgetful()));
     let link = format!("gitdir: {}", secret.work_tree().join(".git").display());
     std::fs::write(allowed.path().join(".git"), link).unwrap();
 
@@ -201,7 +196,8 @@ async fn missing_git_is_described_instead_of_failing() {
         known_folders: Vec::new(),
         variables: Vec::new(),
     };
-    let app = App::new(search, FolderAccess::Everywhere, Settings::forgetful());
+    let parts = AppParts::of_this_computer(FolderAccess::Everywhere, Settings::forgetful());
+    let app = App::new(AppParts { search, ..parts });
 
     let info = app.call("app.info", json!({})).await.unwrap();
 

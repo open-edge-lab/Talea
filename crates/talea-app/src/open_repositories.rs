@@ -5,9 +5,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryId, RepositoryLayout};
+use tokio_util::sync::CancellationToken;
 
 use crate::history::History;
 use crate::repo_queue::RepositoryQueue;
+use crate::undo::UndoJournal;
 use crate::watch::WatchSlot;
 
 #[derive(Debug)]
@@ -16,6 +18,9 @@ pub struct OpenRepository {
     queue: RepositoryQueue,
     history: Arc<History>,
     watch: WatchSlot,
+    undo: UndoJournal,
+    /// Con cui fermare il commit in corso, se c'è.
+    interruption: Mutex<Option<CancellationToken>>,
 }
 
 impl OpenRepository {
@@ -33,6 +38,14 @@ impl OpenRepository {
 
     pub fn watch(&self) -> &WatchSlot {
         &self.watch
+    }
+
+    pub fn undo(&self) -> &UndoJournal {
+        &self.undo
+    }
+
+    pub fn interruption(&self) -> &Mutex<Option<CancellationToken>> {
+        &self.interruption
     }
 }
 
@@ -65,6 +78,8 @@ impl OpenRepositories {
             queue,
             history: Arc::default(),
             watch: WatchSlot::default(),
+            undo: UndoJournal::default(),
+            interruption: Mutex::default(),
         };
         inner.by_id.insert(id, Arc::new(opened));
     }

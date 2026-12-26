@@ -1,0 +1,124 @@
+//! Che cosa si trova sul disco al posto di un file del repository, senza seguire collegamenti.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use talea_core::RepositoryPath;
+
+/// Che cosa c'è in un percorso della cartella di lavoro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkFile {
+    Missing,
+    File {
+        is_executable: bool,
+    },
+    /// Collegamento simbolico: conta dove porta, non ciò che c'è là.
+    Link {
+        target: PathBuf,
+    },
+    /// Cartella, per esempio un submodule o un altro repository.
+    Folder,
+    /// Una delle cartelle che lo contengono è in realtà un file o un collegamento: ciò che si
+    /// troverebbe seguendola non appartiene al repository.
+    Obstructed,
+}
+
+impl WorkFile {
+    pub fn find(work_tree: &Path, path: &RepositoryPath) -> Self {
+        let mut folder = work_tree.to_owned();
+        let mut parts = path.as_str().split('/').peekable();
+        while let Some(part) = parts.next() {
+            folder.push(part);
+            let found = folder.symlink_metadata();
+            if parts.peek().is_none() {
+                return found.map_or(Self::Missing, |found| Self::describe(&folder, &found));
+            }
+            match found {
+                Err(_) => return Self::Missing,
+                Ok(found) if found.is_dir() => {}
+                Ok(_) => return Self::Obstructed,
+            }
+        }
+        Self::Missing
+    }
+
+    fn describe(path: &Path, found: &std::fs::Metadata) -> Self {
+        if found.is_symlink() {
+            let target = path.read_link();
+            return target.map_or(Self::Missing, |target| Self::Link { target });
+        }
+        if found.is_dir() {
+            return Self::Folder;
+        }
+        Self::File {
+            is_executable: is_executable(found),
+        }
+    }
+}
+
+/// Toglie un file o un collegamento, se c'è.
+pub fn remove(path: &Path) -> io::Result<()> {
+    let removed = match std::fs::remove_file(path) {
+        // Su Windows un collegamento a una cartella si toglie come una cartella.
+        Err(_) if is_link(path) => std::fs::remove_dir(path),
+        removed => removed,
+    };
+    removed.or_else(|error| match error.kind() {
+        io::ErrorKind::NotFound => Ok(()),
+        _ => Err(error),
+    })
+}
+
+fn is_link(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|found| found.is_symlink())
+}
+
+#[cfg(unix)]
+pub fn link(target: &Path, path: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, path)
+}
+
+#[cfg(windows)]
+pub fn link(target: &Path, path: &Path) -> io::Result<()> {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    let folder = path.parent().unwrap_or(path);
+    if folder.join(target).is_dir() {
+        symlink_dir(target, path)
+    } else {
+        symlink_file(target, path)
+    }
+}
+
+#[cfg(unix)]
+fn is_executable(found: &std::fs::Metadata) -> bool {
+    std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o100 != 0
+}
+
+/// Windows non ha questo permesso: di un file eseguibile lo ricorda solo git.
+#[cfg(not(unix))]
+fn is_executable(_: &std::fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use talea_core::RepositoryPath;
+
+    use super::WorkFile;
+
+    #[test]
+    fn a_file_is_not_looked_for_behind_another_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        std::fs::create_dir(root.join("folder")).unwrap();
+        std::fs::write(root.join("folder/file"), "").unwrap();
+        let find = |path: &str| WorkFile::find(root, &RepositoryPath::parse(path).unwrap());
+        let is_executable = false;
+        assert_eq!(find("folder/file"), WorkFile::File { is_executable });
+        assert_eq!(find("folder"), WorkFile::Folder);
+        assert_eq!(find("folder/other"), WorkFile::Missing);
+        assert_eq!(find("missing/other"), WorkFile::Missing);
+        assert_eq!(find("folder/file/inside"), WorkFile::Obstructed);
+    }
+}

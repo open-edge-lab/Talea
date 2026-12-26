@@ -6,8 +6,7 @@ use axum::http::{Method, Request, StatusCode, header};
 use axum::response::Response;
 use futures_util::StreamExt;
 use serde_json::{Value, json};
-use talea_app::{App, FolderAccess, Settings};
-use talea_git::SearchEnvironment;
+use talea_app::{App, AppParts, FolderAccess, Settings};
 use talea_testkit::TestRepository;
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -26,11 +25,10 @@ impl TestService {
     fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let codes = LoginCodes::in_folder(folder.path().to_owned());
-        let app = App::new(
-            SearchEnvironment::from_process(),
+        let app = App::new(AppParts::of_this_computer(
             FolderAccess::Everywhere,
             Settings::forgetful(),
-        );
+        ));
         let router = router(ServiceState::new(app, codes.clone()));
         Self {
             router,

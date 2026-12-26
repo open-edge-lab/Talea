@@ -12,3 +12,4 @@ workspace = true
 
 [dependencies]
 tempfile.workspace = true
+tokio.workspace = true

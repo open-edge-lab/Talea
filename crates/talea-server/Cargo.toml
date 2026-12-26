@@ -34,6 +34,5 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-talea-git.workspace = true
 talea-testkit.workspace = true
 tower.workspace = true

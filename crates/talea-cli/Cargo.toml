@@ -17,7 +17,6 @@ path = "src/main.rs"
 [dependencies]
 talea-app.workspace = true
 talea-core.workspace = true
-talea-git.workspace = true
 talea-server.workspace = true
 clap.workspace = true
 open.workspace = true

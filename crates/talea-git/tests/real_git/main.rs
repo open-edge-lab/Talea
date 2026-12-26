@@ -9,6 +9,7 @@ mod discovery;
 mod history;
 mod inherited_environment;
 mod installation;
+mod new_commit;
 mod paused;
 mod programs;
 mod references;

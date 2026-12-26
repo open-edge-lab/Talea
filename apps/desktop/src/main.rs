@@ -8,9 +8,8 @@ mod watching;
 use std::error::Error;
 
 use serde_json::Value;
-use talea_app::{App, AppFolders, FolderAccess, Settings, start_logging};
+use talea_app::{App, AppFolders, AppParts, FolderAccess, Settings, start_logging};
 use talea_core::{AppError, product};
-use talea_git::SearchEnvironment;
 use tauri::{AppHandle, Manager, State};
 
 const MAIN_WINDOW: &str = "main";
@@ -23,11 +22,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             show_window(handle);
         }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(App::new(
-            SearchEnvironment::from_process(),
+        .manage(App::new(AppParts::of_this_computer(
             FolderAccess::Everywhere,
             Settings::in_folder(folders.settings()),
-        ))
+        )))
         .manage(watching::CurrentWatch::default())
         .invoke_handler(tauri::generate_handler![
             call_operation,

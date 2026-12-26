@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use tempfile::TempDir;
 
@@ -100,6 +101,18 @@ impl TestRepository {
             .status()
             .expect("git must be installed");
         assert!(status.success(), "the commit {message:?} failed");
+    }
+
+    /// Aspetta che un programma avviato da git crei un file accanto alla cartella di lavoro.
+    pub async fn wait_for(&self, name: &str) {
+        let file = self.parent().join(name);
+        for _ in 0..600 {
+            if file.exists() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{} never appeared", file.display());
     }
 
     /// Contenuto di un file di lavoro, o `None` se manca.

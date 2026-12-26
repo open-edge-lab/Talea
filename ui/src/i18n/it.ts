@@ -215,6 +215,17 @@ export const it: Messages = {
     programs_changed:
       'Nel frattempo il repository ha cambiato i suoi programmi. Rileggili qui sopra prima di decidere.',
     change_interrupted: 'Operazione interrotta.',
+    file_not_writable:
+      'Non riesco a modificare un file. Forse è aperto in un altro programma, oppure non hai il permesso di scriverlo.',
+    file_obstructed:
+      'Al posto di un file da ripristinare c’è una cartella, o viceversa. Spostala o eliminala, poi riprova.',
+    identity_unknown: 'Per creare un commit servono il tuo nome e la tua email.',
+    signing_failed:
+      'Il commit non è stato firmato, quindi non è stato creato. Controlla la firma nella configurazione di Git.',
+    operation_paused: 'C’è un’operazione in pausa: completala o abbandonala prima di continuare.',
+    nothing_to_undo: 'Non c’è nulla da annullare.',
+    undo_not_possible:
+      'Non posso annullare: dopo quella modifica il repository è cambiato, e rischierei di perdere lavoro.',
     settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',
     operation_unknown: 'Questa funzione non è disponibile nella versione in uso.',
     operation_input_invalid: 'La richiesta non è valida.',

@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use talea_core::RepositoryLayout;
 
+pub(crate) use self::changing::Answer;
 pub use self::changing::ChangingGit;
 pub(crate) use self::invocation::ConfigOverride;
 use self::invocation::{Invocation, Programs};

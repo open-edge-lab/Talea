@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use talea_core::Risk;
-use tokio::sync::RwLock;
+use tokio::sync::{OwnedRwLockWriteGuard, RwLock};
 
 /// Coda di un repository: una modifica alla volta, letture insieme.
 ///
@@ -26,6 +26,11 @@ impl RepositoryQueue {
                 work.await
             }
         }
+    }
+
+    /// Turno per una modifica composta da più passi: dura finché il valore restituito esiste.
+    pub async fn change_turn(&self) -> OwnedRwLockWriteGuard<()> {
+        Arc::clone(&self.0).write_owned().await
     }
 }
 

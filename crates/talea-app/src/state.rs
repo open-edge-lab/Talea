@@ -6,10 +6,32 @@ use talea_core::{ErrorCode, OperationError, Program, RepositoryId, Risk};
 use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
+use crate::changes::TrashCan;
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
 use crate::settings::{Settings, chosen_by_repository};
+
+/// Ciò che un'interfaccia sceglie quando avvia il motore.
+#[derive(Debug)]
+pub struct AppParts {
+    pub search: SearchEnvironment,
+    pub folder_access: FolderAccess,
+    pub settings: Settings,
+    pub trash: TrashCan,
+}
+
+impl AppParts {
+    /// Con il git e il cestino di questo PC.
+    pub fn of_this_computer(folder_access: FolderAccess, settings: Settings) -> Self {
+        Self {
+            search: SearchEnvironment::from_process(),
+            folder_access,
+            settings,
+            trash: TrashCan::System,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct AppState {
@@ -18,20 +40,24 @@ pub struct AppState {
     repositories: OpenRepositories,
     folder_access: FolderAccess,
     settings: Settings,
+    trash: TrashCan,
 }
 
 impl AppState {
-    pub(crate) fn new(
-        search: SearchEnvironment,
-        folder_access: FolderAccess,
-        settings: Settings,
-    ) -> Self {
+    pub(crate) fn new(parts: AppParts) -> Self {
+        let AppParts {
+            search,
+            folder_access,
+            settings,
+            trash,
+        } = parts;
         Self {
             search,
             git: OnceCell::new(),
             repositories: OpenRepositories::default(),
             folder_access,
             settings,
+            trash,
         }
     }
 
@@ -144,5 +170,9 @@ impl AppState {
 
     pub(crate) fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    pub(crate) fn trash(&self) -> &TrashCan {
+        &self.trash
     }
 }
