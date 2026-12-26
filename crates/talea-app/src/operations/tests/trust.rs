@@ -149,6 +149,23 @@ async fn settings_that_wait_for_a_condition_are_shown() {
     }
 }
 
+/// Leggere solo i primi file inclusi nasconderebbe ciò che c'è negli altri: allora non si modifica nulla.
+#[tokio::test]
+async fn too_many_included_files_are_refused() {
+    let test = with_topic();
+    let settings = test.work_tree().join(".git/config");
+    let written = std::fs::read_to_string(&settings).unwrap();
+    let includes = (0..65)
+        .map(|number| format!("[includeIf \"onbranch:x{number}\"]\n\tpath = {number}.config\n"));
+    let includes: Vec<_> = includes.collect();
+    std::fs::write(&settings, written + &includes.concat()).unwrap();
+    let bench = Bench::new(test).await;
+    let refused = bench
+        .try_call("branch.switch", switch_to_topic("keep"))
+        .await;
+    assert_eq!(refused, Err(ErrorCode::GitOutputInvalid));
+}
+
 /// Un file di impostazioni registrato nel repository è diverso su ogni branch. Ciò che porta non parte, e le
 /// modifiche messe da parte aspettano nello stash.
 #[tokio::test]

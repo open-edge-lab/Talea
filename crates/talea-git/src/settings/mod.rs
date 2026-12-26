@@ -16,8 +16,8 @@ use crate::work_trees::is_on_another_computer;
 
 const COMMAND: &str = "config";
 
-/// Un file ne può includere un altro, e così via. Git si ferma a dieci.
-const MOST_INCLUDED: usize = 32;
+/// File inclusi oltre i quali Talea rinuncia. Leggerne solo una parte nasconderebbe ciò che c'è negli altri.
+const MOST_INCLUDED: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setting {
@@ -51,8 +51,14 @@ pub async fn read_possible_settings(
         let Some(file) = file else {
             continue;
         };
-        if included.len() == MOST_INCLUDED || !included.insert(file.clone()) {
+        if !included.insert(file.clone()) {
             continue;
+        }
+        if included.len() > MOST_INCLUDED {
+            return Err(GitError::InvalidOutput {
+                command: COMMAND,
+                reason: "the configuration includes too many files".to_owned(),
+            });
         }
         found.extend(read_file(git, repository, &file).await?);
     }
