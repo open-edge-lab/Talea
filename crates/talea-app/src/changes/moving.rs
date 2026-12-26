@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
-use talea_git::{Arrival, GitError, Rewrite, find_overwritten, read_head, read_status};
+use talea_git::{
+    Arrival, GitError, Rewrite, can_follow_folders, find_overwritten, read_head, read_status,
+};
 
 use super::ChangeTurn;
 use super::attempt::{attempt, refuse_if_paused};
@@ -72,13 +74,18 @@ pub async fn relocate<P>(
         reason,
     } = relocation;
     let (git, layout) = (turn.git(), turn.layout());
-    let (before, in_the_way, prepared) = tokio::join!(
+    let (before, in_the_way, can_follow, prepared) = tokio::join!(
         read_status(git.reader(), layout),
         find_overwritten(git.reader(), layout, &arrivals),
+        can_follow_folders(git.reader(), layout, &arrivals),
         prepare,
     );
     let mut before = before?;
     refuse_if_paused(&before)?;
+    // Se non si riesce a saperlo i file nuovi restano nella loro cartella, ed è la scelta più prudente.
+    if matches!(can_follow, Ok(true)) {
+        git.follow_folders();
+    }
     let is_reversible = before.head.commit().is_some();
     // Senza commit non c'è nulla da confrontare: si può solo passare a un altro branch, e di quello che
     // si perderebbe si accorge git.

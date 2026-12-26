@@ -88,6 +88,15 @@ fn is_junction(_: &std::fs::Metadata, _: &Path) -> bool {
     false
 }
 
+/// Nome com'è per il sistema: su Windows e macOS di solito `README` e `readme` sono lo stesso file.
+pub fn folded(name: &str) -> String {
+    if cfg!(any(windows, target_os = "macos")) {
+        name.to_lowercase()
+    } else {
+        name.to_owned()
+    }
+}
+
 /// Toglie un file o un collegamento, se c'è.
 pub fn remove(path: &Path) -> io::Result<()> {
     let removed = match std::fs::remove_file(path) {

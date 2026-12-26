@@ -32,6 +32,7 @@ pub async fn rebase_onto(
             },
             Arrival::Replay {
                 onto: onto.to_string(),
+                tip: "HEAD".to_owned(),
             },
         ],
         local_changes,

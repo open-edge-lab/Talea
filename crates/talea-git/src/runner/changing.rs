@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::answer::Answer;
 use super::change_settings::{OPTIONS, VARIABLES};
-use super::invocation::{Variable, location_variables, override_variables};
+use super::invocation::{ConfigOverride, Variable, location_variables, override_variables};
 use super::locks::{index_lock, possible_locks, remove_lock_left_behind, wait_until_free};
 use super::protections::{Protections, REPOSITORY_VARIABLES};
 use super::{Git, Permissions};
@@ -37,6 +37,7 @@ impl Git {
         let permissions = Permissions {
             filters: true.into(),
             hooks: true.into(),
+            ..Permissions::default()
         };
         ChangingGit(self.with(permissions))
     }
@@ -59,6 +60,13 @@ impl ChangingGit {
         self.0.permissions.filters.store(false, Ordering::Relaxed);
     }
 
+    /// Da qui in poi le unioni portano i file nuovi nelle cartelle che l'altro branch ha rinominato, come
+    /// chiede la configurazione dell'utente. Solo dopo aver controllato che lì non ne coprano altri.
+    pub fn follow_folders(&self) {
+        let permissions = &self.0.permissions;
+        permissions.followed_folders.store(true, Ordering::Relaxed);
+    }
+
     pub(crate) fn change<'a, I>(
         &'a self,
         repository: &'a RepositoryLayout,
@@ -79,6 +87,7 @@ impl ChangingGit {
             interruption: CancellationToken::new(),
             runs_hooks: true,
             looks_into_nested: true,
+            follows_folders: false,
         }
     }
 }
@@ -96,6 +105,7 @@ pub(crate) struct Change<'a> {
     interruption: CancellationToken,
     runs_hooks: bool,
     looks_into_nested: bool,
+    follows_folders: bool,
 }
 
 impl Change<'_> {
@@ -135,6 +145,12 @@ impl Change<'_> {
     /// dentro i repository che si trovano in questo.
     pub(crate) fn leaving_nested_alone(mut self) -> Self {
         self.looks_into_nested = false;
+        self
+    }
+
+    /// Per le unioni: possono seguire le cartelle rinominate, se è stato controllato.
+    pub(crate) fn following_folders(mut self) -> Self {
+        self.follows_folders = true;
         self
     }
 
@@ -193,6 +209,12 @@ impl Change<'_> {
         }
         if !self.looks_into_nested {
             overrides.extend(ignore_nested(git, repository).await?);
+        }
+        if !(self.follows_folders && git.follows_folders()) {
+            overrides.push(ConfigOverride {
+                key: "merge.directoryRenames".to_owned(),
+                value: "false",
+            });
         }
         let request = ProcessRequest {
             program: git.installation.executable(),

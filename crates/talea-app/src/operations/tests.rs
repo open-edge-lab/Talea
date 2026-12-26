@@ -12,6 +12,7 @@ mod editors;
 mod lines;
 mod merges;
 mod paused;
+mod renamed_folders;
 mod replays;
 mod stashes;
 mod trust;

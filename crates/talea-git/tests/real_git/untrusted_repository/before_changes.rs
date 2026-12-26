@@ -2,9 +2,9 @@
 
 use talea_core::{AnyBranch, CommitId, ReferenceName, RepositoryPath};
 use talea_git::{
-    Arrival, StagedFile, count_only_in_branch, count_published, discover_repository,
-    find_overwritten, list_stashes, propose_merge_message, read_branch_settings, read_editor,
-    read_merge_base, read_status, stash_files,
+    Arrival, StagedFile, can_follow_folders, count_only_in_branch, count_published,
+    discover_repository, find_overwritten, list_stashes, propose_merge_message,
+    read_branch_settings, read_editor, read_merge_base, read_status, stash_files,
 };
 
 use super::super::installed_git;
@@ -78,12 +78,15 @@ async fn nothing_is_started_while_preparing_a_change() {
         },
         Arrival::Replay {
             onto: commit(topic),
+            tip: "HEAD".to_owned(),
         },
         Arrival::Merge { commit: topic },
     ];
     // L'unione in conflitto ha già scritto il file nuovo.
     let overwritten = find_overwritten(&git, &repository, &arrivals).await;
     assert_eq!(overwritten.unwrap(), ["added.md"]);
+    let can_follow = can_follow_folders(&git, &repository, &arrivals).await;
+    assert!(can_follow.unwrap());
     let conflict = StagedFile::read_conflict(&git, &repository, &readme).await;
     assert_eq!(conflict.unwrap().path(), &readme);
     let status = read_status(&git, &repository).await.unwrap();

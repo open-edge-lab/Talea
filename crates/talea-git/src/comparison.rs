@@ -1,4 +1,4 @@
-//! Nomi dei file diversi fra due commit.
+//! Nomi dei file cambiati: fra due commit, o da una serie di commit.
 
 use std::collections::BTreeSet;
 
@@ -42,4 +42,34 @@ pub(crate) async fn compare(
         };
     }
     Ok(comparison)
+}
+
+/// File scritti, uno alla volta, dai commit che portano da `onto` a `tip`.
+pub(crate) async fn read_replayed(
+    git: &Git,
+    repository: &RepositoryLayout,
+    onto: &str,
+    tip: &str,
+) -> Result<BTreeSet<String>, GitError> {
+    let range = format!("{onto}..{tip}");
+    let arguments = ["--no-merges", &range, "--"];
+    let reading = git.reading(repository, "rev-list", arguments);
+    let commits = reading.output().await?;
+    if commits.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let options = [
+        "--stdin",
+        "-r",
+        "--root",
+        "--no-commit-id",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=AMT",
+        "-z",
+    ];
+    let reading = git.reading(repository, COMPARE, options).about(commits);
+    let output = reading.output().await?;
+    let output = String::from_utf8_lossy(&output);
+    Ok(output.split_terminator('\0').map(str::to_owned).collect())
 }

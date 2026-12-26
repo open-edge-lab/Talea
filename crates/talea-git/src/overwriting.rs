@@ -9,12 +9,11 @@ use std::path::Path;
 
 use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
-use crate::commit::COMPARE;
-use crate::comparison::{Comparison, compare};
+use crate::comparison::{Comparison, compare, read_replayed};
 use crate::error::GitError;
 use crate::merge::read_merge_base;
 use crate::runner::Git;
-use crate::work_file::WorkFile;
+use crate::work_file::{WorkFile, folded};
 
 /// File che un comando porterà nella cartella di lavoro. I commit si possono indicare anche con il nome
 /// completo di un riferimento.
@@ -26,8 +25,8 @@ pub enum Arrival {
     Merge { commit: CommitId },
     /// Solo quelli cambiati fra due commit.
     Change { from: String, to: String },
-    /// Quelli cambiati, uno alla volta, dai commit del branch corrente che si riapplicano su un altro.
-    Replay { onto: String },
+    /// Quelli cambiati, uno alla volta, dai commit che portano a `tip` e si riapplicano su un altro.
+    Replay { onto: String, tip: String },
 }
 
 impl Arrival {
@@ -53,7 +52,9 @@ pub async fn find_overwritten(
             Arrival::Whole { commit } => in_the_way_of(git, repository, commit).await?,
             Arrival::Merge { commit } => in_the_way_of_merge(git, repository, *commit).await?,
             Arrival::Change { from, to } => in_the_way_of_change(git, repository, from, to).await?,
-            Arrival::Replay { onto } => in_the_way_of_replay(git, repository, onto).await?,
+            Arrival::Replay { onto, tip } => {
+                in_the_way_of_replay(git, repository, onto, tip).await?
+            }
         });
     }
     Ok(found.into_iter().collect())
@@ -106,30 +107,11 @@ async fn in_the_way_of_replay(
     git: &Git,
     repository: &RepositoryLayout,
     onto: &str,
+    tip: &str,
 ) -> Result<Vec<String>, GitError> {
-    let range = format!("{onto}..HEAD");
-    let arguments = ["--no-merges", &range, "--"];
-    let reading = git.reading(repository, "rev-list", arguments);
-    let commits = reading.output().await?;
-    if commits.is_empty() {
-        return Ok(Vec::new());
-    }
-    let options = [
-        "--stdin",
-        "-r",
-        "--root",
-        "--no-commit-id",
-        "--name-only",
-        "--no-renames",
-        "--diff-filter=AMT",
-        "-z",
-    ];
-    let reading = git.reading(repository, COMPARE, options).about(commits);
-    let output = reading.output().await?;
-    let output = String::from_utf8_lossy(&output);
-    let names: BTreeSet<_> = output.split_terminator('\0').collect();
-    let is_present = |name: &&str| {
-        let path = RepositoryPath::parse(*name);
+    let names = read_replayed(git, repository, onto, tip).await?;
+    let is_present = |name: &String| {
+        let path = RepositoryPath::parse(name.as_str());
         let found = path.map(|path| WorkFile::find(repository.root(), &path));
         matches!(found, Some(WorkFile::File { .. } | WorkFile::Link { .. }))
     };
@@ -141,7 +123,7 @@ async fn in_the_way_of_replay(
     let tracked = String::from_utf8_lossy(&tracked);
     let tracked: BTreeSet<_> = tracked.split_terminator('\0').map(folded).collect();
     present.retain(|name| !tracked.contains(&folded(name)));
-    Ok(present.into_iter().map(str::to_owned).collect())
+    Ok(present)
 }
 
 /// File che se ne vanno insieme all'operazione, e lasciano libero il loro posto.
@@ -185,15 +167,6 @@ impl Removed<'_> {
                 !self.0.contains(&inside)
             }
         })
-    }
-}
-
-/// Nome com'è per il sistema: su Windows e macOS di solito `README` e `readme` sono lo stesso file.
-fn folded(name: &str) -> String {
-    if cfg!(any(windows, target_os = "macos")) {
-        name.to_lowercase()
-    } else {
-        name.to_owned()
     }
 }
 

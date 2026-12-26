@@ -9,8 +9,8 @@ mod own_changes;
 
 use talea_core::{ErrorCode, Head, OperationError, PausedOperation, References, WorkTreeStatus};
 use talea_git::{
-    Arrival, GitError, Rewrite, Step, read_incoming, read_references, read_start, read_status,
-    remove_files, restore_from_stage, resume, written_from,
+    Arrival, GitError, Rewrite, Step, can_follow_folders, read_incoming, read_references,
+    read_start, read_status, remove_files, restore_from_stage, resume, written_from,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -113,12 +113,22 @@ async fn advance(
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let known = read_references(git.reader(), layout).await?;
-    if let (PausedOperation::Rebase { .. }, Some(start)) = (
+    if let (PausedOperation::Rebase { onto, .. }, Some(start)) = (
         &suspended.paused,
         suspended.start.as_ref().and_then(Head::commit),
     ) {
         // Alla fine ci saranno i file di allora, uno alla volta.
         let commit = start.to_string();
+        let replay = [Arrival::Replay {
+            onto: onto.to_string(),
+            tip: commit.clone(),
+        }];
+        if matches!(
+            can_follow_folders(git.reader(), layout, &replay).await,
+            Ok(true)
+        ) {
+            git.follow_folders();
+        }
         turn.beware_of_hooks(&[Arrival::Whole { commit }]).await?;
     }
     let mut rewrite = {

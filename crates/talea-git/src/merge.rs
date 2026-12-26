@@ -55,6 +55,7 @@ pub async fn merge(
     let change = git.change(repository, COMMAND, arguments);
     let answer = change
         .leaving_nested_alone()
+        .following_folders()
         .recorded_as(format!("merge {branch}"))
         .answer()
         .await?;

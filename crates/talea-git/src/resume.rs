@@ -60,7 +60,8 @@ pub async fn resume(
     let is_one_commit = is_going_on && series.is_none() && (is_merge || is_picking);
     let mut change = git
         .change(repository, command, [option])
-        .leaving_nested_alone();
+        .leaving_nested_alone()
+        .following_folders();
     if is_one_commit {
         change = change.interruptible(interruption);
     }

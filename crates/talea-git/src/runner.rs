@@ -35,11 +35,14 @@ pub struct Git {
     permissions: Arc<Permissions>,
 }
 
-/// Programmi del repository che possono partire. Si possono solo togliere: le copie se ne accorgono.
+/// Che cosa possono fare i comandi. Se cambia, le copie se ne accorgono.
 #[derive(Debug, Default)]
 struct Permissions {
+    /// Programmi del repository che possono partire. Si possono solo togliere.
     filters: AtomicBool,
     hooks: AtomicBool,
+    /// Vero dopo aver controllato che seguire le cartelle rinominate non copre altri file.
+    followed_folders: AtomicBool,
 }
 
 impl Git {
@@ -63,7 +66,7 @@ impl Git {
     pub fn running_filters(&self) -> Self {
         let permissions = Permissions {
             filters: true.into(),
-            hooks: false.into(),
+            ..Permissions::default()
         };
         self.with(permissions)
     }
@@ -87,6 +90,10 @@ impl Git {
 
     fn runs_hooks(&self) -> bool {
         self.permissions.hooks.load(Ordering::Relaxed)
+    }
+
+    fn follows_folders(&self) -> bool {
+        self.permissions.followed_folders.load(Ordering::Relaxed)
     }
 
     pub fn version(&self) -> GitVersion {

@@ -181,8 +181,8 @@ impl HooksPlace {
         };
         for arrival in arrivals {
             let changes = match arrival {
-                Arrival::Replay { onto } => {
-                    let range = format!("{onto}..HEAD");
+                Arrival::Replay { onto, tip } => {
+                    let range = format!("{onto}..{tip}");
                     let arguments = ["--max-count=1", &range, "--", folder];
                     git.reading(repository, "rev-list", arguments)
                 }

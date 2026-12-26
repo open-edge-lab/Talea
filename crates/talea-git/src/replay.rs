@@ -19,7 +19,8 @@ pub async fn rebase(
     let arguments = ["--no-autostash".to_owned(), onto.to_string()];
     let change = git
         .change(repository, REBASE, arguments)
-        .leaving_nested_alone();
+        .leaving_nested_alone()
+        .following_folders();
     let answer = change.answer().await?;
     if answer.stderr.contains("hook refused to rebase") {
         return Ok(answer.into_refusal());
@@ -58,7 +59,8 @@ pub async fn pick(
     let arguments = arguments.chain([commit.to_string()]);
     let change = git
         .change(repository, command, arguments)
-        .leaving_nested_alone();
+        .leaving_nested_alone()
+        .following_folders();
     let answer = change.answer().await?;
     if answer.is_unexplained() && is_stage_empty(git.reader(), repository).await {
         // Il branch contiene già quelle modifiche. Git aspetta di sapere che cosa fare di un commit vuoto:
