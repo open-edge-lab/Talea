@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, type TreeNode } from './tree';
+import { buildTree, pathOf, type TreeNode } from './tree';
 
 function outline(nodes: readonly TreeNode<number>[]): readonly unknown[] {
   return nodes.map((node) =>
@@ -16,6 +16,13 @@ describe('reference tree', () => {
       { 'feature/': ['one', { 'feature/ui/': ['two'] }] },
       { 'fix/': ['one'] },
     ]);
+  });
+
+  it('does not go deeper than a panel can show', () => {
+    expect(pathOf('feature/ui/colors')).toEqual(['feature', 'ui', 'colors']);
+    const deep = pathOf('b/'.repeat(12_000).concat('end'));
+    expect(deep.length).toBe(20);
+    expect(deep.join('/')).toBe('b/'.repeat(12_000).concat('end'));
   });
 
   it('keeps on one row the folders that contain only another folder', () => {

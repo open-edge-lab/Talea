@@ -1,6 +1,6 @@
 import type { BranchDistance, CommitId, References } from '../generated/api';
 import { localReference, remoteReference } from '../graph/labels';
-import { buildTree, type TreeNode } from './tree';
+import { buildTree, pathOf, type TreeNode } from './tree';
 
 export type SectionKind = 'branches' | 'remotes' | 'workTrees' | 'stashes' | 'tags';
 
@@ -116,7 +116,7 @@ function sections(
     {
       kind: 'branches',
       entries: branches.map(({ name, commit }) => ({
-        path: name.split('/'),
+        path: pathOf(name),
         value: {
           ...item({ section: 'branches', name, commit }),
           branch: localReference(name),
@@ -128,7 +128,7 @@ function sections(
     {
       kind: 'remotes',
       entries: remoteBranches.map(({ remote, name, commit }) => ({
-        path: [remote, ...name.split('/')],
+        path: [remote, ...pathOf(name)],
         value: {
           ...item({ section: 'remotes', name: `${remote}/${name}`, commit }),
           branch: remoteReference(remote, name),
@@ -156,7 +156,7 @@ function sections(
     {
       kind: 'tags',
       entries: tags.map(({ name, commit }) => ({
-        path: name.split('/'),
+        path: pathOf(name),
         value: item({ section: 'tags', name, commit }),
       })),
     },
