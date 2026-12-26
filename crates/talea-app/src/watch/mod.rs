@@ -120,8 +120,11 @@ fn start(layout: &RepositoryLayout) -> notify::Result<SharedWatcher> {
             counter.send_modify(|counts| counts.add(change));
         }
     };
-    // Senza le aperture dei file: altrimenti ogni lettura di git sembrerebbe una modifica.
-    let config = Config::default().with_event_kinds(EventKindMask::CORE);
+    let config = Config::default()
+        // Senza le aperture dei file: altrimenti ogni lettura di git sembrerebbe una modifica.
+        .with_event_kinds(EventKindMask::CORE)
+        // Un collegamento fra i dati di git farebbe osservare qualsiasi altra parte del disco.
+        .with_follow_symlinks(false);
     let mut watcher = RecommendedWatcher::new(report, config)?;
     for (folder, mode) in watched_folders(layout) {
         watcher.watch(&folder, mode)?;
@@ -155,7 +158,7 @@ fn watched_folders(layout: &RepositoryLayout) -> Vec<(PathBuf, RecursiveMode)> {
                 let own = [(folder.clone(), RecursiveMode::NonRecursive)];
                 own.into_iter().chain(inside(folder))
             })
-            .filter(|(folder, _)| folder.is_dir())
+            .filter(|(folder, _)| is_real_folder(folder))
             .collect();
     }
     let mut folders: Vec<PathBuf> = Vec::new();
@@ -172,6 +175,11 @@ fn watched_folders(layout: &RepositoryLayout) -> Vec<(PathBuf, RecursiveMode)> {
         .into_iter()
         .map(|folder| (folder, RecursiveMode::Recursive))
         .collect()
+}
+
+/// Falso anche per un collegamento a una cartella.
+fn is_real_folder(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|kind| kind.is_dir())
 }
 
 fn not_watchable(error: &dyn std::error::Error) -> OperationError {
