@@ -26,5 +26,7 @@ pub use logging::{LogGuard, LoggingError, start_logging};
 pub use operation::{Operation, OperationVisitor};
 pub use settings::{RecentRepository, Settings};
 pub use state::{AppParts, AppState};
+/// Da chiamare un istante prima di chiudere Talea, dopo [`App::finish_changes`].
+pub use talea_git::stop_starting_programs;
 pub use undo::UndoLabel;
 pub use watch::{RepositoryChange, RepositoryWatch};

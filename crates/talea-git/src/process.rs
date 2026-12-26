@@ -1,6 +1,7 @@
 //! Avvio di un processo con limiti di tempo e di output.
 
 mod change;
+mod starting;
 
 use std::borrow::Cow;
 use std::ffi::OsString;
@@ -14,6 +15,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::ChildStdin;
 
 pub(crate) use self::change::run_change;
+pub use self::starting::stop_starting_programs;
 
 /// Quanto basta per un messaggio di errore; il resto viene letto e scartato.
 const STDERR_LIMIT_BYTES: u64 = 64 * 1024;
@@ -156,7 +158,7 @@ impl RunningProcess {
         }
         prepare_for_platform(&mut command, request.console);
         Ok(Self {
-            child: command.spawn()?,
+            child: starting::start(|| command.spawn())?,
             bond: request.bond,
             finished: false,
         })

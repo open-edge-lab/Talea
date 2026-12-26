@@ -84,6 +84,7 @@ pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
 pub use overwriting::find_overwritten;
 pub use paused::{read_autostashes, read_paused, read_start};
+pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
 pub use references::read_references;
 pub use replay::{Pick, pick, rebase};

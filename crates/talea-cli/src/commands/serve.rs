@@ -3,7 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use clap::Args;
-use talea_app::{App, AppFolders, AppParts, FolderAccess, Settings, home_folder, start_logging};
+use talea_app::{
+    App, AppFolders, AppParts, FolderAccess, Settings, home_folder, start_logging,
+    stop_starting_programs,
+};
 use talea_core::product;
 use talea_server::{LocalCertificate, LoginCodes, Service, TrustStore};
 use time::OffsetDateTime;
@@ -62,8 +65,9 @@ async fn serve(arguments: ServeArguments, folders: &AppFolders) -> Result<(), Cl
         open::in_browser(&login_codes, port)?;
     }
     println!("Press Ctrl+C to stop.");
-    service.run(stop_requested()).await?;
-    Ok(())
+    let stopped = service.run(stop_requested()).await;
+    stop_starting_programs();
+    Ok(stopped?)
 }
 
 fn default_roots() -> Vec<PathBuf> {
