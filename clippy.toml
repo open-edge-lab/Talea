@@ -4,4 +4,4 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 
 # Nomi propri che nei commenti non vanno scritti come codice; ".." conserva quelli già previsti.
-doc-valid-idents = ["..", "Open2Bill", "WebView2"]
+doc-valid-idents = ["..", "WebView2"]

@@ -22,8 +22,7 @@ Anche in ascolto solo locale, qualsiasi pagina aperta nel browser può provare a
   al server e che non finisce nei log.
 - La pagina scambia il codice con un token di sessione, tenuto nella scheda e inviato
   nell'header `Authorization`.
-- Prima dell'accesso valgono i controlli su `Host`, `Origin` e `Sec-Fetch-Site`, gli stessi già
-  usati in Open2Bill.
+- Prima dell'accesso valgono i controlli su `Host`, `Origin` e `Sec-Fetch-Site`.
 
 ## Alternatives considered
 

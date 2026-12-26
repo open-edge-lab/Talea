@@ -1,7 +1,5 @@
 //! Difese che valgono per ogni richiesta, prima di qualunque altro controllo.
 //!
-//! Le stesse regole di Open2Bill:
-//!
 //! - **DNS rebinding**: un sito malevolo può far puntare il proprio dominio a 127.0.0.1 e parlare
 //!   con il servizio come se fosse la stessa origine. L'host della richiesta resta però il suo
 //!   dominio, quindi si accettano solo quelli di loopback.
