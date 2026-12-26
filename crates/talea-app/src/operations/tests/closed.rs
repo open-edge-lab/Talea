@@ -6,7 +6,9 @@ use serde_json::{Value, json};
 use talea_testkit::TestRepository;
 use tokio::runtime::Runtime;
 
-use super::bench::{Bench, done, merge_topic as merge, rebase_topic as rebase, with_two_stories};
+use super::bench::{
+    Bench, abandoned, done, merge_topic as merge, rebase_topic as rebase, with_two_stories,
+};
 
 /// Chiude Talea appena parte un hook dell'operazione, che git porta comunque a termine.
 fn closed_during(
@@ -50,13 +52,21 @@ fn work_in_progress() -> TestRepository {
 }
 
 /// Le modifiche sono nello stash, e Talea propone di riprenderle.
+///
+/// Fuori da Windows git può fermarsi alla prima riga che scrive, perché nessuno la legge più. Allora tornano
+/// quando si abbandona l'operazione rimasta in pausa.
 fn assert_work_is_offered(test: TestRepository) {
     Runtime::new().unwrap().block_on(async {
         let bench = Bench::new(test).await;
-        assert_eq!(bench.status().await["paused"], Value::Null);
         assert_eq!(bench.text("new.txt"), None);
         let left = bench.call("waiting.read", json!({})).await;
-        assert_eq!(bench.call("stash.pop", left).await, done(false));
+        if cfg!(unix) && bench.status().await["paused"] != Value::Null {
+            assert_eq!(left, Value::Null);
+            let outcome = bench.call("paused.abort", json!({})).await;
+            assert_eq!(outcome, abandoned(false));
+        } else {
+            assert_eq!(bench.call("stash.pop", left).await, done(false));
+        }
         assert_eq!(bench.text("README.md").unwrap(), "mine\n");
         assert_eq!(bench.text("new.txt").unwrap(), "new\n");
         assert_eq!(bench.call("waiting.read", json!({})).await, Value::Null);

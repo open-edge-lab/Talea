@@ -1,12 +1,9 @@
 //! Modifiche locali messe da parte: non vanno mai perse, qualunque cosa succeda prima che tornino.
 
 use serde_json::{Value, json};
-use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::{
-    Bench, abandoned, conflicts, done, merge_topic as merge, side, with_conflict, with_two_stories,
-};
+use super::bench::{Bench, abandoned, conflicts, done, merge_topic as merge, side, with_conflict};
 
 /// Unione in pausa, con `README.md` messo da parte.
 async fn paused_with_work_aside() -> Bench {
@@ -19,7 +16,7 @@ async fn paused_with_work_aside() -> Bench {
     bench
 }
 
-fn stashed(bench: &Bench, name: &str) -> String {
+pub fn stashed(bench: &Bench, name: &str) -> String {
     bench.test.git(&["show", &format!("stash@{{0}}:{name}")])
 }
 
@@ -88,67 +85,6 @@ async fn work_done_during_a_pause_is_kept_when_it_is_abandoned() {
         assert_eq!(bench.text("new.txt").unwrap(), "new\n");
         assert_eq!(stashed(&bench, "README.md"), "mine");
     }
-}
-
-/// Se un file non si può riscrivere, le modifiche restano tutte nello stash e Talea lo dice.
-#[cfg(windows)]
-#[tokio::test]
-async fn work_stays_in_the_stash_while_its_file_is_in_use() {
-    let test = with_conflict();
-    test.write("README.md", "mine\n");
-    test.write("zzz.txt", "a new file\n");
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    bench.call("merge.start", merge("put_aside")).await;
-    let held = bench.hold("README.md");
-    assert_eq!(bench.call("paused.abort", json!({})).await, abandoned(true));
-    drop(held);
-    assert_eq!(bench.text("zzz.txt"), None, "half of the work came back");
-    let left = bench.call("waiting.read", json!({})).await;
-    assert_eq!(bench.call("stash.pop", left).await, done(false));
-    assert_eq!(bench.picture(), before);
-}
-
-/// Lo stesso, quando l'operazione non riesce subito.
-#[cfg(windows)]
-#[tokio::test]
-async fn a_failure_says_that_the_work_is_in_the_stash() {
-    let test = with_two_stories();
-    test.write("README.md", "mine\n");
-    let bench = Bench::new(test).await;
-    let script = "touch ../running; while [ ! -e ../held ]; do sleep 0.05; done; exit 1";
-    bench.user_hook("pre-merge-commit", script);
-    let holding = async {
-        bench.test.wait_for("running").await;
-        let held = bench.hold("README.md");
-        std::fs::write(bench.test.parent().join("held"), "").unwrap();
-        held
-    };
-    let merging = bench.try_call("merge.start", merge("put_aside"));
-    let (outcome, held) = tokio::join!(merging, holding);
-    assert_eq!(outcome, Err(ErrorCode::LocalChangesStashed));
-    drop(held);
-    assert_eq!(stashed(&bench, "README.md"), "mine");
-    assert_eq!(bench.status().await["paused"], Value::Null);
-}
-
-/// L'operazione è riuscita, ma le modifiche non possono tornare: annullandola tornano.
-#[cfg(windows)]
-#[tokio::test]
-async fn work_that_cannot_come_back_returns_with_undo() {
-    let test = with_conflict();
-    test.write("README.md", "mine\n");
-    test.write("new.txt", "new\n");
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    bench.call("merge.start", merge("put_aside")).await;
-    bench.call("conflict.choose", side("ours")).await;
-    let held = bench.hold("README.md");
-    assert_eq!(bench.call("paused.continue", json!({})).await, done(true));
-    drop(held);
-    assert_eq!(bench.text("new.txt"), None, "half of the work came back");
-    bench.call("undo.last", json!({})).await;
-    assert_eq!(bench.picture(), before);
 }
 
 /// L'operazione che le modifiche aspettavano può finire altrove: Talea le propone ancora.

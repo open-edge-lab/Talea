@@ -2,7 +2,6 @@
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
-use talea_testkit::TestRepository;
 
 use super::bench::{
     Bench, conflicts, merge_topic as merge, rebase_topic as rebase, side, with_conflict,
@@ -63,36 +62,6 @@ async fn choices_are_forgotten_even_below_other_changes() {
     bench.call("undo.last", json!({})).await;
     assert_eq!(bench.next_undo().await, Value::Null);
     assert_eq!(bench.status().await["conflicted"], json!([]));
-}
-
-/// Un file tenuto chiuso a chiave da un altro programma, come Word o un antivirus, è un ostacolo di un
-/// momento.
-#[cfg(windows)]
-#[tokio::test]
-async fn an_undo_can_be_tried_again() {
-    use std::os::windows::fs::OpenOptionsExt;
-
-    let test = TestRepository::with_commit();
-    test.write("README.md", "mine\n");
-    test.write("other.txt", "other\n");
-    let bench = Bench::new(test).await;
-    for name in ["other.txt", "README.md"] {
-        bench
-            .call("discard.files", json!({ "files": [name] }))
-            .await;
-    }
-    let mut options = std::fs::File::options();
-    let options = options.read(true).write(true).share_mode(0);
-    let locked = options
-        .open(bench.test.work_tree().join("README.md"))
-        .unwrap();
-    bench.try_call("undo.last", json!({})).await.unwrap_err();
-    drop(locked);
-    for (name, content) in [("README.md", "mine\n"), ("other.txt", "other\n")] {
-        assert_eq!(bench.next_undo().await, "discard");
-        bench.call("undo.last", json!({})).await;
-        assert_eq!(bench.text(name).unwrap(), content);
-    }
 }
 
 /// Dopo una correzione a mano la scelta non si annulla più, ma il commit di prima sì.

@@ -9,6 +9,8 @@ mod commits;
 mod continuing;
 mod discards;
 mod editors;
+#[cfg(windows)]
+mod files_in_use;
 mod lines;
 mod merges;
 mod paused;

@@ -161,68 +161,6 @@ async fn nothing_brought_by_a_merge_is_left_out() {
     assert_eq!(bench.test.git(&["show", "HEAD:topic.txt"]), "topic");
 }
 
-/// Un file del commit successivo è aperto in un altro programma. Chiuso quello, si continua.
-#[cfg(windows)]
-#[tokio::test]
-async fn a_rebase_stopped_by_a_file_in_use_goes_on() {
-    let test = with_conflict();
-    test.write("later.txt", "later\n");
-    test.write("README.md", "changed by the second commit\n");
-    test.commit("Second of main");
-    test.write("last.txt", "last\n");
-    test.commit("Third of main");
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    bench.call("rebase.start", rebase("keep")).await;
-    bench.call("conflict.choose", side("theirs")).await;
-    let held = bench.hold("README.md");
-    let refused = bench.try_call("paused.continue", json!({})).await;
-    assert_eq!(refused, Err(ErrorCode::FileNotWritable));
-    drop(held);
-    assert_eq!(bench.status().await["untracked"], json!([]));
-    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
-    let expected = "Third of main, Second of main, Main, Topic, Second, First commit";
-    assert_eq!(bench.subjects(), expected);
-    bench.call("undo.last", json!({})).await;
-    assert_eq!(bench.picture(), before);
-}
-
-/// Con `rebase.updateRefs` si spostano più branch insieme: se non riesce tornano tutti.
-#[cfg(windows)]
-#[tokio::test]
-async fn every_branch_goes_back_when_a_rebase_fails() {
-    let test = TestRepository::with_commit();
-    test.write("old.txt", "old\n");
-    test.commit("Second");
-    test.git(&["switch", "--quiet", "--create", "topic"]);
-    test.write("topic.txt", "topic\n");
-    test.commit("Topic");
-    test.git(&["switch", "--quiet", "main"]);
-    test.write("main.txt", "main\n");
-    test.commit("Main");
-    test.git(&["branch", "middle"]);
-    test.git(&["rm", "--quiet", "old.txt"]);
-    test.git(&["commit", "--quiet", "--message", "Drop"]);
-    test.git(&["config", "rebase.updateRefs", "true"]);
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    let script = "touch ../running; while [ ! -e ../held ]; do sleep 0.05; done; exit 0";
-    bench.user_hook("post-checkout", script);
-    let holding = async {
-        bench.test.wait_for("running").await;
-        let held = bench.hold("old.txt");
-        std::fs::write(bench.test.parent().join("held"), "").unwrap();
-        held
-    };
-    let rebasing = bench.try_call("rebase.start", rebase("keep"));
-    let (refused, held) = tokio::join!(rebasing, holding);
-    drop(held);
-    assert_eq!(refused, Err(ErrorCode::FileNotWritable));
-    // Finché era aperto non si poteva eliminare: resta come un file nuovo.
-    std::fs::remove_file(bench.test.work_tree().join("old.txt")).unwrap();
-    assert_eq!(bench.picture(), before);
-}
-
 /// Una patch che non cambia più nulla non si salta da sola: è arrivata per posta, e decide l'utente.
 #[tokio::test]
 async fn an_empty_patch_waits_for_the_user() {

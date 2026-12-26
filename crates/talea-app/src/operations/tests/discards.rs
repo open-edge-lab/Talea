@@ -1,6 +1,6 @@
 //! Scarti, e il loro ritorno indietro.
 
-use serde_json::{Value, json};
+use serde_json::json;
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
@@ -198,41 +198,4 @@ async fn undo_does_not_overwrite_a_new_stage() {
     assert_eq!(bench.text("README.md").unwrap(), "discarded\n");
     let staged = bench.test.git(&["show", ":other.txt"]);
     assert_eq!(staged, "only in the stage");
-}
-
-/// Su Windows un file aperto in un altro programma non si può sostituire: git si ferma dopo averne già
-/// riscritti altri.
-#[cfg(windows)]
-#[tokio::test]
-async fn a_file_in_use_leaves_everything_as_it_was() {
-    use std::os::windows::fs::OpenOptionsExt;
-
-    /// Permette agli altri di leggere e scrivere, ma non di eliminare: fanno così molti editor.
-    const SHARE_READ_AND_WRITE: u32 = 3;
-
-    let test = TestRepository::with_commit();
-    for name in ["a.txt", "z.txt"] {
-        test.write(name, "first\n");
-    }
-    test.commit("Second");
-    for name in ["README.md", "a.txt", "new.txt", "z.txt"] {
-        test.write(name, "changed\n");
-    }
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    let held = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(SHARE_READ_AND_WRITE)
-        .open(bench.test.work_tree().join("README.md"))
-        .unwrap();
-
-    let files = json!({ "files": ["README.md", "a.txt", "new.txt", "z.txt"] });
-    for (operation, input) in [("discard.files", files), ("discard.all", json!({}))] {
-        let refused = bench.try_call(operation, input).await;
-        assert_eq!(refused, Err(ErrorCode::FileNotWritable), "{operation}");
-        assert_eq!(bench.picture(), before, "{operation}");
-        assert_eq!(bench.next_undo().await, Value::Null);
-    }
-    drop(held);
-    bench.call("discard.all", json!({})).await;
 }

@@ -25,7 +25,7 @@ fn with_deletion() -> TestRepository {
 }
 
 /// Le tre operazioni che possono fermarsi, partendo da `main`.
-fn every_operation(test: &TestRepository) -> [(&'static str, Value); 3] {
+pub fn every_operation(test: &TestRepository) -> [(&'static str, Value); 3] {
     let topic = test.git(&["rev-parse", "topic"]);
     let copy = json!({ "commit": topic, "localChanges": "put_aside" });
     [
@@ -60,43 +60,6 @@ async fn a_new_file_in_the_way_is_named() {
             abandoned(false)
         );
         assert_eq!(bench.picture(), before, "{operation}");
-    }
-}
-
-/// Un file aperto in un altro programma: si può riprovare, e alla fine non manca nulla.
-#[cfg(windows)]
-#[tokio::test]
-async fn a_file_in_use_does_not_lose_anything() {
-    for (index, held) in [
-        (0, "shared.txt"),
-        (1, "shared.txt"),
-        (2, "shared.txt"),
-        (0, "topic.txt"),
-    ] {
-        let test = with_conflict();
-        test.write("README.md", "mine\n");
-        let (operation, input) = every_operation(&test)[index].clone();
-        let bench = Bench::new(test).await;
-        let before = bench.picture();
-        bench.call(operation, input).await;
-        let file = bench.hold(held);
-        let first = bench.try_call("paused.abort", json!({})).await;
-        drop(file);
-        if bench.status().await["paused"] != Value::Null {
-            assert_eq!(bench.stashes(), 1, "{operation}: {first:?}");
-            assert_eq!(
-                bench.call("paused.abort", json!({})).await,
-                abandoned(false)
-            );
-        }
-        assert_eq!(
-            bench.text("README.md").unwrap(),
-            "mine\n",
-            "{operation}: {first:?}"
-        );
-        if bench.text("topic.txt").is_none() {
-            assert_eq!(bench.picture(), before, "{operation}: {first:?}");
-        }
     }
 }
 

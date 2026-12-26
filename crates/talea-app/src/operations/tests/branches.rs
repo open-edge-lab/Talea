@@ -173,33 +173,3 @@ async fn tags_are_created_and_deleted_reversibly() {
         bench.call("tag.delete", json!({ "name": "v1" })).await;
     }
 }
-
-/// Su Windows git cambia branch anche se non riesce a sostituire un file, e risponde che va tutto bene.
-#[cfg(windows)]
-#[tokio::test]
-async fn a_file_in_use_does_not_leave_a_switch_half_done() {
-    use std::os::windows::fs::OpenOptionsExt;
-
-    /// Permette agli altri di leggere e scrivere, ma non di eliminare: fanno così molti editor.
-    const SHARE_READ_AND_WRITE: u32 = 3;
-
-    let test = with_topic();
-    test.write("README.md", "mine\n");
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    let held = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(SHARE_READ_AND_WRITE)
-        .open(bench.test.work_tree().join("shared.txt"))
-        .unwrap();
-    for local_changes in ["keep", "put_aside"] {
-        let input = json!({ "name": "topic", "localChanges": local_changes });
-        let refused = bench.try_call("branch.switch", input).await;
-        assert_eq!(refused, Err(ErrorCode::FileNotWritable), "{local_changes}");
-        assert_eq!(bench.picture(), before, "{local_changes}");
-        assert_eq!(bench.test.git(&["stash", "list"]), "");
-    }
-    drop(held);
-    let input = json!({ "name": "topic", "localChanges": "keep" });
-    assert_eq!(bench.call("branch.switch", input).await, done(false));
-}
