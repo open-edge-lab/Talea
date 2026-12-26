@@ -33,7 +33,7 @@ export const it: Messages = {
     forget: 'Togli dall’elenco',
   },
   hiddenCharacter:
-    'Carattere invisibile che cambia l’ordine di lettura: può nascondere ciò che il testo dice davvero.',
+    'Carattere che di solito non si vede: può nascondere ciò che il testo dice davvero.',
   crash: {
     title: 'Questa schermata non si può mostrare',
     explanation:

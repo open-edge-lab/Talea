@@ -32,8 +32,7 @@ export const en: Messages = {
     title: 'Recently opened',
     forget: 'Remove from the list',
   },
-  hiddenCharacter:
-    'Invisible character that changes the reading order: it can hide what the text really says.',
+  hiddenCharacter: 'Character that is usually invisible: it can hide what the text really says.',
   crash: {
     title: 'This screen cannot be shown',
     explanation: 'Talea stopped at something it did not expect. Your files were not touched.',
