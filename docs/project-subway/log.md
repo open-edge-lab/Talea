@@ -71,3 +71,12 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-26] features/update | Modifiche locali, branch e storia: fiducia e modifiche rimaste indietro
 ## [2026-12-26] decisions/update | 0014 — Le modifiche si comportano come dal terminale, dopo la fiducia: il controllo si ripete prima di ogni comando
 ## [2026-12-26] lessons/ingest | I programmi di un repository possono cambiare mentre git lavora
+## [2026-12-26] lessons/ingest | Un hook che fallisce alla fine fa sembrare fallito un comando riuscito
+## [2026-12-26] lessons/ingest | Uno stash non contiene sempre tutto ciò che si è messo da parte
+## [2026-12-26] lessons/ingest | Rimediando a un'operazione fallita si perdeva ciò che l'utente aveva scritto intanto
+## [2026-12-26] decisions/update | 0015 — Annulla torna a copie esatte, o si rifiuta: passi numerati, e niente si toglie se non si può riavere
+## [2026-12-26] decisions/update | 0016 — Un'operazione in pausa si legge dal repository: modifiche dell'utente e commit fra due passi
+## [2026-12-26] features/update | Modifiche locali, branch e storia: avvisi su ciò che resta indietro, limiti misurati
+## [2026-12-26] decisions/update | 0014, 0015 e 0016: chi ha scritto un file lo dice il contenuto; che cosa resta abbandonando
+## [2026-12-26] lessons/add | Quindici correzioni provate una per una hanno creato sette problemi nuovi
+## [2026-12-26] lessons/add | Su Windows una rinomina di sole maiuscole è un file solo con due nomi

@@ -32,6 +32,9 @@ Se delle modifiche locali sono d'intralcio, Talea propone di metterle da parte e
 alla fine. Se si scontrano con quelle arrivate, restano fra gli stash. Se Talea si chiude a metà, alla
 prossima apertura propone di riprenderle.
 
+Se crei dei commit senza essere su un branch e poi passi altrove, nel grafo non si vedono più: Talea te lo dice,
+e Annulla ti riporta lì.
+
 ## Conflitti
 
 Quando due versioni di un file si scontrano, una striscia in alto dice che cosa manca. Per ogni file:
@@ -43,6 +46,9 @@ Puoi cambiare idea premendo di nuovo la versione scelta. Alla fine completi l'op
 e il branch torna com'era prima di cominciare: le altre modifiche locali restano. Funziona anche per
 un'unione iniziata dal terminale.
 
+Un rebase iniziato dal terminale può fermarsi fra un commit e l'altro, per esempio perché un controllo non
+riesce. Allora correggi, crea un commit e continua. Se invece lo abbandoni, Annulla ti riporta a quel commit.
+
 L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale usare fra quelli che trova.
 
 ## Annulla
@@ -51,7 +57,8 @@ L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale
 
 - Se nel frattempo è cambiato qualcosa proprio lì, Talea si rifiuta invece di sovrascriverlo.
 - Vale finché Talea resta aperta, e solo per ciò che hai fatto con lei.
-- I file nuovi che scarti finiscono anche nel cestino.
+- Durante un'unione o un rebase in pausa vale per le scelte sui conflitti e per i file scartati.
+- I file nuovi che scarti finiscono anche nel cestino. Se insieme superano 100 MB li ritrovi solo lì.
 
 ## Tasti
 

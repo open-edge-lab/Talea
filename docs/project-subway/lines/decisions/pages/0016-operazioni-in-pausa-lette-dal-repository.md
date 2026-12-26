@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [git, conflitti]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, roadmap/2026-12-25-fase-4-conflitti, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-git-sovrascrive-i-file-ignorati, lessons/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate, lessons/2026-12-26-una-serie-di-commit-salta-quello-bloccato], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, roadmap/2026-12-25-fase-4-conflitti, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-git-sovrascrive-i-file-ignorati, lessons/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate, lessons/2026-12-26-una-serie-di-commit-salta-quello-bloccato, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0016 — Un'operazione in pausa si legge dal repository
@@ -25,20 +25,30 @@ essere d'intralcio.
 - **Si conclude ciò che l'utente vede.** Continuare, saltare e abbandonare ricevono la pausa mostrata: se
   nel frattempo è un'altra, non succede nulla.
 - **Le modifiche d'intralcio** le mette da parte Talea in uno stash, per tutte le operazioni, file nuovi
-  compresi. `.git/talea-waiting-stash` dice quale stash aspetta e quale operazione, da prima di cominciare.
-  Lo stash si elimina solo quando tutto è tornato al suo posto; se andrebbe in conflitto resta lì, e la
-  cartella rimane pulita.
+  compresi. `.git/talea-waiting-stashes` dice quali stash aspettano e quale operazione, da prima di cominciare.
+  Uno stash si elimina solo quando tutto è tornato al suo posto, anche ciò che era in stage; se andrebbe in
+  conflitto resta lì, e la cartella rimane pulita.
 - **Le modifiche rimaste indietro**, perché Talea si è chiusa a metà o l'operazione è finita dal terminale,
   si propongono con `waiting.read`: l'utente le riprende o le lascia nello stash.
 - **Un file portato dall'operazione e poi cambiato** o tolto dallo stage resterebbe fuori dal suo commit:
   continuando, Talea lo nomina e aspetta.
-- **Abbandonando** tornano il branch e i file dell'operazione. Le modifiche fatte durante la pausa restano, e
-  se qualcosa è finito in uno stash o il branch ha dei commit in più, lo si dice.
+- **Abbandonando, o saltando un commit,** tornano il branch e i file dell'operazione. Si rinuncia alle scelte sui
+  conflitti e a nient'altro: ciò che si è fatto durante la pausa resta, con le stesse versioni in stage. Anche in un file
+  che l'operazione aveva unito da sé, dove restano allora anche le righe arrivate dall'altro branch. Che cosa ha messo in
+  stage l'operazione, submodule compresi, lo dice il confronto con il risultato di `git` (`AUTO_MERGE`); i nomi dei file
+  servono solo con le strategie che non lo registrano.
+- I file annunciati (`git add -N`) e i submodule fermi su un altro commit non impediscono di abbandonare o di andare
+  avanti: `git` si fermerebbe davanti ai primi senza dire perché.
+- Se qualcosa è finito in uno stash, o dei commit sono rimasti senza branch, lo si dice. Se un ritorno coprirebbe un file
+  dell'utente, Talea lo nomina e aspetta.
 - **I file ignorati** che verrebbero sovrascritti si cercano prima di partire, e l'operazione si rifiuta. Se
   uno si trova dove `git` potrebbe portare un file nuovo seguendo una cartella rinominata, quel file resta
   nella sua cartella.
 - **Le due versioni** portano il nome dei branch, mai "nostro" e "loro", che in un rebase sono scambiati.
-- Durante una pausa non parte nient'altro. Annulla vale solo per le scelte sui conflitti.
+- **Fra un commit e l'altro di un rebase**, per esempio dopo un controllo (`--exec`) non riuscito, si può creare un
+  commit: è l'unico modo di correggere qualcosa e andare avanti.
+- Durante una pausa non parte nient'altro. Annulla vale per le scelte sui conflitti e per ciò che riguarda solo dei
+  file, come uno scarto.
 
 ## Alternatives considered
 
@@ -55,6 +65,7 @@ essere d'intralcio.
 - Chi conclude dal terminale un'operazione iniziata con Talea vede una striscia che propone di riprendere le
   modifiche. Sono anche nell'elenco degli stash, con il nome "Talea: local changes put aside".
 - Una serie di copie iniziata dal terminale (`cherry-pick a b c`) si può continuare, saltando un commit alla
-  volta, ma non interrompere: fermandola resterebbe a metà.
+  volta, ma non interrompere: fermandola resterebbe a metà. Se comprende un'unione, che git non sa copiare, va
+  avanti solo saltandola.
 - Un rebase con `rebase.updateRefs` sposta anche altri branch: Annulla riporta indietro anche quelli.
 - Un'unione costa due letture in più, circa 70 ms, fatte insieme alle altre.

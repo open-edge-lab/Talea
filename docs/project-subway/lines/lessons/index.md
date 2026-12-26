@@ -16,10 +16,15 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [I programmi di un repository possono cambiare mentre git lavora](pages/2026-12-26-i-programmi-cambiano-durante-il-comando.md) — git, sicurezza — parte un hook che nessuno ha approvato, e i controlli prima e dopo sono a posto
 - [Seguendo una cartella rinominata git copre un file ignorato](pages/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate.md) — git, perdita-di-dati — `CONFLICT (file location)`, o un file che nessuno dei due branch contiene
 - [Continuando una serie di cherry-pick git salta il commit che si era fermato](pages/2026-12-26-una-serie-di-commit-salta-quello-bloccato.md) — git, perdita-di-dati — `.git/sequencer` senza `CHERRY_PICK_HEAD`
+- [Un hook che fallisce alla fine fa sembrare fallito un comando riuscito](pages/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito.md) — git, hook — un codice di errore senza messaggi di git, con il repository già a posto
+- [Uno stash non contiene sempre tutto ciò che si è messo da parte](pages/2026-12-26-uno-stash-non-contiene-tutto.md) — git, perdita-di-dati — uno stash eliminato subito dopo `apply`
+- [Su Windows una rinomina di sole maiuscole è un file solo con due nomi](pages/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo.md) — git, windows, macos, perdita-di-dati — due nomi uguali senza le maiuscole nello stesso elenco
+- [Rimediando a un'operazione fallita si perdeva ciò che l'utente aveva scritto intanto](pages/2026-12-26-un-operazione-fallita-non-e-sola.md) — git, perdita-di-dati, concorrenza — un ritorno che guarda che cosa è cambiato, e non chi lo ha cambiato
 
 ## hardware
 
 ## process
+- [Quindici correzioni provate una per una hanno creato sette problemi nuovi](pages/2026-12-26-le-correzioni-vanno-riviste.md) — revisione, prove — una correzione che introduce un criterio nuovo
 
 ## decision
 

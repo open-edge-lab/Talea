@@ -1,0 +1,40 @@
+---
+title: Quindici correzioni provate una per una hanno creato sette problemi nuovi
+date: 2026-12-26
+categories: [process]
+tags: [revisione, prove]
+status: active
+links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo] }
+---
+
+# Quindici correzioni provate una per una hanno creato sette problemi nuovi
+
+## Symptom
+
+La revisione della Fase 2 trova quindici modi di perdere lavoro. Si correggono tutti, ognuno con la sua prova, e oltre
+500 prove passano con due versioni di `git`. La revisione delle correzioni ne trova altri ventinove: sette funzionavano
+prima di correggere. Corretti anche quelli, un terzo giro ne trova diciassette, dieci dei quali nuovi; il quarto tre, e
+l'unico grave nasce da una comodità aggiunta per un difetto minore.
+
+## Root cause
+
+1. Ogni correzione era stata provata sul caso da cui nasceva, non su ciò che dava per scontato. "È in stage, quindi lo ha
+   messo git" chiudeva un caso e ne apriva altri tre.
+2. La stessa domanda, chi ha scritto questo file, aveva una risposta diversa in cinque punti del codice.
+3. Chi corregge scrive anche le prove, e ripete nelle prove le stesse supposizioni.
+4. Le regole generose, come "non c'è nulla da perdere" o "questo passo non serve più", sbagliavano dove la fonte tace:
+   file nascosti a `git`, submodule, filtri che non si ripetono, due antenati comuni.
+
+## How to recognize it in the future
+
+Una correzione che introduce un criterio nuovo, o un commento che comincia con "se è così, allora è stato…". Una regola
+che permette di togliere, sovrascrivere o dimenticare qualcosa.
+
+## Fix
+
+- Le correzioni estese si fanno rivedere come codice nuovo, da chi non le ha scritte e può inventare i propri casi.
+- Un criterio vive in un posto solo, con un nome, e lì si discute.
+- I casi della revisione diventano prove permanenti con l'esito esatto, e non un generico "non si perde nulla".
+- Per una regola generosa si elenca prima che cosa la fonte non dice. Se il dubbio resta, si rifiuta.
+- Un difetto minore non vale una regola che può far perdere qualcosa: si scrive fra i limiti.
+- Si ripete il giro finché la revisione non trova più nulla di grave, e ogni volta solo su ciò che è cambiato.

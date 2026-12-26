@@ -33,8 +33,10 @@ il piano.**
   `crates/talea-app/src/changes/`, che controlla la fiducia, mette da parte le modifiche d'intralcio e
   registra come annullarla (decisioni 0014, 0015 e 0016).
 - Il lavoro locale non si perde mai: prima di togliere un file lo si copia (`LocalWork`), uno stash si
-  elimina solo quando tutto è tornato al suo posto, `reset --hard` non si usa. Com'è andata si legge dal
-  repository, non dal testo di `git`: lì può scrivere anche un hook.
+  elimina solo quando tutto è tornato al suo posto, `reset --hard` non si usa. Mentre un hook lavora l'utente
+  continua a scrivere: si rimette solo ciò che ha scritto `git`, e chi ha scritto un file lo dice il contenuto
+  (`talea-git/src/authorship.rs`), mai il momento. Com'è andata si legge dal repository, non dal testo di
+  `git` o dal suo codice di uscita: lì può metterci del suo anche un hook.
 - Commit piccoli e autonomi: a ogni commit la build e i test passano.
 
 ### 3. Errori e log
@@ -97,6 +99,7 @@ il piano.**
 | esito di una modifica | `ChangeOutcome`: `done`, `unchanged`, `blocked`, `conflicts`, `refused` |
 | modifiche locali messe da parte, che aspettano la fine di un'operazione | `Parked`, `WaitingChanges` |
 | modifiche rimaste indietro, che nessuno ha rimesso a posto | `LeftBehind` |
+| commit rimasti senza branch, che nella storia non si vedono più | `strayCommits` |
 | copia esatta di file e stage, ritorno a quella copia | `LocalWork`, `WorkReturn` |
 | annulla, passo per tornare indietro, nome di ciò che si annulla | `undo`, `Inverse`, `UndoLabel` |
 | operazione in pausa: unione, rebase, copia, commit contrario, patch | `PausedOperation`: `merge`, `rebase`, `cherry_pick`, `revert`, `apply_patches` |

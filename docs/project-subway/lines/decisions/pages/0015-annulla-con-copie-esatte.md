@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [git, annulla]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0015 — Annulla torna a copie esatte, o si rifiuta
@@ -18,12 +18,28 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
 
 - Prima di toccare dei file Talea ne conserva i **byte esatti** fra gli oggetti di `git`
   (`hash-object --no-filters`), e dello stage l'albero (`write-tree`).
+- **Un file di lavoro si sovrascrive o si toglie solo se il suo contenuto si può riavere**: è in un commit o nello
+  stage, Talea ne ha una copia esatta, o prima va nel cestino. Vale anche per rimediare a un'operazione non
+  riuscita: ciò che l'utente ha salvato mentre un hook lavorava resta com'è.
+- **Chi ha scritto un file lo dice il contenuto**, non il momento in cui è cambiato. Prima di scrivere un file `git` ce
+  l'ha già fra i suoi oggetti, anche quando unisce due versioni; ciò che un editor ha appena salvato non lo conosce.
+  Le regole stanno tutte in `talea-git/src/authorship.rs`.
+- Un attimo prima di sostituire ogni file si controlla che nessuno lo abbia salvato da quando lo si è letto.
 - Ogni operazione registra come tornare indietro e com'era il repository **subito dopo**. Se nel frattempo
-  è cambiato qualcosa proprio lì, Annulla si rifiuta e lo dice: non sovrascrive mai lavoro nuovo.
+  è cambiato qualcosa proprio lì, Annulla si rifiuta e lo dice: non sovrascrive mai lavoro nuovo. Se l'utente ha
+  riportato il file all'ultimo commit non c'è nulla da perdere, e si torna indietro: purché di quel file il commit dica
+  ancora ciò che diceva allora. Se intanto ne è arrivato uno che lo cambia, rimettendo quello di prima sparirebbe.
+- Un passo che l'utente ha già annullato da sé, per esempio eliminando dal terminale il branch appena creato, conta come
+  fatto: se si rifiutasse, bloccherebbe per sempre quelli prima. Ma nessun passo si dimentica da solo: può essere l'unico
+  modo di riavere ciò che si è scartato.
 - Per tornare a un commit si usa `git switch -C <branch>`, che conserva le modifiche locali e si rifiuta
   se sono d'intralcio. `git reset --keep` toglie i file dallo stage e sovrascrive quelli ignorati.
 - Se un ritorno si ferma a metà, per esempio per un file aperto in un altro programma, tutto torna com'era
-  e si può riprovare: un passo esce dal registro solo dopo essere riuscito.
+  e si può riprovare: un passo esce dal registro solo dopo essere riuscito. Per questo i nomi dei branch
+  cambiano per ultimi.
+- Ogni passo ha un numero, e Annulla riceve quello che l'utente vede: con un doppio clic la seconda richiesta
+  viene rifiutata, invece di annullare anche la modifica precedente.
+- Annullare l'apertura di una cartella collegata la elimina, ma non se contiene file che nessun commit registra.
 - Talea non usa mai `reset --hard`. Anche per scartare tutto toglie solo i file che ha appena copiato: uno
   comparso nel frattempo, o che `git` ha l'ordine di non guardare, resta dov'è.
 - Ciò che si trova dietro una giunzione di Windows, o dentro un altro repository, non è del repository: non
@@ -42,6 +58,14 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
 ## Consequences
 
 - Le copie occupano spazio finché `git` non pulisce gli oggetti che nessuno usa, dopo due settimane. Oltre
-  100 MB di file nuovi si usa solo il cestino.
+  100 MB i file nuovi vanno solo nel cestino; quelli che `git` conosce si copiano sempre.
+- Un commit creato fra un commit e l'altro di un rebase non entra nel registro: si torna indietro abbandonando il
+  rebase. Allora nessun branch lo contiene più: Talea lo dice, e Annulla ci torna.
+- I file li riscrive `git`, che non guarda se qualcuno li sta salvando. Con pochi file è un attimo; con mille sono
+  secondi, e un salvataggio proprio in quel momento e in uno di quei file si può perdere.
+- Se dal terminale si torna indietro di più passi in una volta, Annulla aspetta: riprende quando il branch è di nuovo
+  dov'era.
+- Un filtro può dare ogni volta un risultato diverso, come una cifratura con un sale casuale: per `git` il file è sempre
+  modificato, e dal contenuto non si sa chi lo ha scritto. Se può essere partito un hook, Annulla si rifiuta.
 - Un nome solo annunciato (`git add -N`) torna come file nuovo: `git` non sa conservarlo.
 - Su macOS i file finiti nel cestino si recuperano a mano, se Talea è stata chiusa.

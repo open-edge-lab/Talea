@@ -23,7 +23,8 @@ links: { implements: [roadmap/2026-12-25-fase-2-modifiche-locali], decided_by: [
 - **Merge, rebase, cherry-pick, revert e reset**, dal menu o trascinando un branch su un altro. Il menu
   propone solo ciò che cambierebbe qualcosa.
 - **Conflitti**: per ogni file una delle due versioni, o l'editor esterno. Una striscia dice che cosa manca.
-- **Annulla** per ognuna di queste modifiche.
+- **Annulla** per ognuna di queste modifiche, un passo per volta.
+- **Avvisi** quando qualcosa resta indietro: modifiche finite in uno stash, commit rimasti senza branch.
 - **Fiducia**: prima della prima modifica, i programmi e le impostazioni con cui il repository può avviarne.
 - **Modifiche rimaste indietro**: se Talea si è chiusa a metà, propone di riprenderle.
 
@@ -48,6 +49,11 @@ links: { implements: [roadmap/2026-12-25-fase-2-modifiche-locali], decided_by: [
 ## Constraints / limits
 
 - Annulla vale finché Talea resta aperta.
+- Uno stash contiene i file come li registra `git`. Se un filtro toglie qualcosa, come i risultati di un notebook,
+  riprendendolo dopo aver riaperto Talea non torna.
+- Mettere da parte e riprendere le modifiche richiede circa dieci secondi ogni mille file.
+- Chiudendo Talea si aspetta fino a 30 secondi la modifica in corso; poi ciò che era da parte viene proposto alla
+  prossima apertura.
 - Rebase interattivo e contenuto dei submodule: dopo la v1. Un `rebase -i` iniziato dal terminale si può
   comunque continuare o abbandonare da qui.
 - L'editor dei conflitti integrato è la Fase 4.

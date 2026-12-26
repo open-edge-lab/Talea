@@ -58,6 +58,9 @@ quello fatto dal terminale.
 - **Se cambierebbero delle impostazioni a metà del lavoro**, perché altri processi le rileggerebbero, Talea si
   rifiuta (`settings_would_change`). Succede con uno stash che contiene il file incluso, o se quel file ha
   modifiche locali da mettere da parte.
+- **Con impostazioni che non sono più quelle approvate** partono solo i comandi in cui tutto si riesce a spegnere:
+  hook, filtri e `core.fsmonitor`. Quelli che possono firmare, o unire due versioni con un altro programma, si
+  rifiutano.
 
 ### Che cosa non parte mai
 
@@ -65,6 +68,8 @@ quello fatto dal terminale.
   versioni recenti di `git` ci entrano perfino durante un'unione.
 - Un programma indicato come indirizzo da cui scaricare gli oggetti mancanti.
 - Un hook scritto in `.git` da un file del repository con un nome come `git~1`.
+- Un programma dopo la chiusura di Talea. Su Windows nascono sospesi, per legarli alla sua vita: chiudendo si aspettano
+  quelli che stanno nascendo, o resterebbero lì per sempre.
 
 ## Alternatives considered
 

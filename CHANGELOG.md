@@ -14,9 +14,13 @@ Talea now changes local repositories. Cloning, fetching and pushing come next.
 - When two versions of a file clash, choose one or open your editor. A bar says what is still missing, also
   for a merge that was started in the terminal.
 - Undo with `Ctrl Z`: branches, staged files and the exact contents of your files come back. If something
-  changed in the meantime, Talea refuses instead of overwriting it.
+  changed in the meantime, Talea refuses instead of overwriting it. Commits left without a branch are mentioned,
+  and Undo takes you back to them.
 - Local changes that are in the way are put aside and brought back at the end. If Talea closes halfway, it
   offers to take them back the next time. Files ignored by git, such as `.env`, are never overwritten.
+- What you write while a hook runs, or while a merge is paused, stays: if something goes wrong Talea puts back
+  only what git wrote. When you abandon a merge you give up your choices on the conflicts, and nothing else.
+- A rebase that stops between two commits, for example after a failed check, can go on after you commit a fix.
 - Before the first change, Talea lists what the repository could run, hooks and settings, and asks whether you
   trust it. What a branch brings along stays off until you have seen it.
 - A folder linked to another branch is deleted without touching what its links lead to: Git 2.37 on Windows

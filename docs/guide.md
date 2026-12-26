@@ -32,6 +32,9 @@ If some local changes are in the way, Talea offers to put them aside and brings 
 clash with what arrived, they stay among the stashes. If Talea closes halfway, it offers to take them back the
 next time.
 
+If you create commits while you are on no branch and then switch away, the graph no longer shows them: Talea
+tells you, and Undo takes you back there.
+
 ## Conflicts
 
 When two versions of a file clash, a bar on top says what is missing. For each file:
@@ -43,6 +46,9 @@ You can change your mind by pressing the chosen version again. In the end you co
 abandon it and the branch goes back to how it was before starting: your other local changes stay. This also
 works for a merge you started in the terminal.
 
+A rebase you started in the terminal can stop between two commits, for example because a check fails. Then fix
+it, create a commit and continue. If you abandon it instead, Undo takes you back to that commit.
+
 The editor is the one you chose in Git. If it runs in a terminal, Talea asks which one to use among those it
 finds.
 
@@ -52,7 +58,8 @@ finds.
 
 - If something changed there in the meantime, Talea refuses instead of overwriting it.
 - It works while Talea stays open, and only for what you did with it.
-- New files that you discard also go to the trash.
+- While a merge or a rebase is paused, it works for the choices on conflicts and for discarded files.
+- New files that you discard also go to the trash. If together they exceed 100 MB, you find them only there.
 
 ## Keys
 
