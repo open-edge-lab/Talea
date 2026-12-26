@@ -122,7 +122,8 @@ async fn commits_made_during_a_pause_are_mentioned() {
     bench.test.write("shared.txt", "both\n");
     bench.terminal(&["commit", "--quiet", "--all", "--no-edit"]);
     let outcome = bench.call("paused.abort", json!({})).await;
-    let kept = json!({ "kind": "done", "isWorkStashed": false, "isBranchBack": false });
+    let mut kept = abandoned(false);
+    kept["isBranchBack"] = json!(false);
     assert_eq!(outcome, kept);
     assert_eq!(bench.subjects(), "Topic, Main, Second, First commit");
     assert_eq!(bench.status().await["paused"], Value::Null);

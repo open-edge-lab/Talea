@@ -2,11 +2,11 @@
 
 use talea_core::{AnyBranch, CommitId, ReferenceName, RepositoryPath};
 use talea_git::{
-    Arrival, StagedFile, can_follow_folders, count_only_in_branch, count_published,
-    count_unreachable, discover_repository, find_overwritten, find_overwritten_by_first,
-    list_stashes, propose_merge_message, read_branch_settings, read_difference, read_editor,
-    read_hidden, read_merge_base, read_patched, read_status, read_touched, read_unregistered,
-    registered_names, staged_as_in, stash_files,
+    Arrival, Replayed, StagedFile, can_follow_folders, count_only_in_branch, count_own_commits,
+    count_published, count_unreachable, discover_repository, find_overwritten,
+    find_overwritten_by_first, list_stashes, propose_merge_message, read_branch_settings,
+    read_difference, read_editor, read_hidden, read_merge_base, read_patched, read_status,
+    read_touched, read_unregistered, registered_names, staged_as_in, stash_files,
 };
 
 use super::super::installed_git;
@@ -100,6 +100,13 @@ async fn nothing_is_started_while_looking_for_local_work() {
     assert_eq!(known.unwrap(), ["added.md"]);
     let alone = count_unreachable(&git, &repository, topic).await;
     assert_eq!(alone.unwrap(), 0);
+    let replayed = Replayed {
+        start: topic,
+        onto: main,
+        head: main,
+    };
+    let own = count_own_commits(&git, &repository, replayed).await;
+    assert_eq!(own.unwrap(), 0);
     let added = RepositoryPath::parse("added.md").unwrap();
     let staged = staged_as_in(&git, &repository, "topic", std::slice::from_ref(&added)).await;
     assert_eq!(staged.unwrap(), [added].into());

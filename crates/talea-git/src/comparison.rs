@@ -18,9 +18,12 @@ pub(crate) struct Comparison {
     pub added: BTreeSet<String>,
     pub changed: BTreeSet<String>,
     pub removed: BTreeSet<String>,
+    /// Submodule aggiunti o passati a un altro commit. I loro file li cambia solo chi ci entra.
+    pub submodules: BTreeSet<String>,
 }
 
 impl Comparison {
+    /// File da scrivere o da togliere.
     pub fn into_names(self) -> BTreeSet<String> {
         let names = self.added.into_iter().chain(self.changed);
         names.chain(self.removed).collect()
@@ -68,7 +71,7 @@ pub(crate) async fn compare(
         let name = name.to_owned();
         match description.chars().next_back() {
             Some('D') => comparison.removed.insert(name),
-            _ if is_submodule => false,
+            _ if is_submodule => comparison.submodules.insert(name),
             Some('A') => comparison.added.insert(name),
             _ => comparison.changed.insert(name),
         };

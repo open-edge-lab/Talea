@@ -73,8 +73,10 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
     }
     await settle(result, EVERYTHING);
     if (result?.ok === true && result.value.kind === 'done') {
-      const { isWorkStashed, isBranchBack } = result.value;
-      changes.setState({ notice: { kind: 'abandoned', isWorkStashed, isBranchBack } });
+      const { isWorkStashed, isBranchBack, strayCommits } = result.value;
+      changes.setState({
+        notice: { kind: 'abandoned', isWorkStashed, isBranchBack, strayCommits },
+      });
     }
   }
 

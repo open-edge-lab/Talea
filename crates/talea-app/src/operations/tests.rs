@@ -1,6 +1,9 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
 mod abandoning;
+mod abandoning_renames;
+mod abandoning_shapes;
+mod abandoning_work;
 mod bench;
 mod between_commits;
 mod branches;
@@ -26,6 +29,7 @@ mod parking;
 mod parking_twice;
 mod partial_discards;
 mod paused;
+mod pausing_around;
 mod renamed_folders;
 mod replays;
 mod rewritten_files;

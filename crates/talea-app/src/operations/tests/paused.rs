@@ -51,7 +51,7 @@ async fn a_merge_is_completed_and_undone_as_a_whole() {
     assert_eq!(bench.next_undo().await, Value::Null);
 }
 
-/// Tutto torna com'era, anche se nel frattempo si sono modificati dei file già uniti.
+/// Tutto torna com'era.
 async fn abandon(operation: &str, input: Value) {
     let test = with_conflict();
     if input["localChanges"] == "put_aside" {
@@ -64,9 +64,6 @@ async fn abandon(operation: &str, input: Value) {
     let before = bench.picture();
     assert_eq!(bench.call(operation, input).await, conflicts());
     bench.call("conflict.choose", side("theirs")).await;
-    if operation == "merge.start" {
-        bench.test.write("topic.txt", "changed while merging\n");
-    }
     bench.call("paused.abort", json!({})).await;
     assert_eq!(bench.picture(), before);
     assert_eq!(bench.next_undo().await, Value::Null);

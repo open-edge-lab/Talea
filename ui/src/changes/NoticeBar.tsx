@@ -54,13 +54,22 @@ export function NoticeBar() {
     <div role="status" className={notice === null && isBusy === false ? 'sr-only' : 'toast'}>
       {notice !== null && textOf(notice, messages)}
       {notice === null && isBusy === true && notices.busy}
-      {canUndo === true && (notice?.kind === 'done' || notice?.kind === 'done_with_remains') && (
+      {canUndo === true && notice !== null && canBeUndone(notice) === true && (
         <button type="button" onClick={() => void changes.undo()}>
           <Icon name="undo" />
           {undo.button}
         </button>
       )}
     </div>
+  );
+}
+
+/** Vero se accanto all'avviso ha senso proporre di tornare indietro. */
+function canBeUndone(notice: Notice): boolean {
+  return (
+    notice.kind === 'done' ||
+    notice.kind === 'done_with_remains' ||
+    (notice.kind === 'abandoned' && notice.strayCommits > 0)
   );
 }
 
@@ -98,9 +107,11 @@ function textOf(
         : notices.conflicts;
     case 'abandoned': {
       const text = notice.isBranchBack === true ? notices.abandoned : notices.abandonedWithCommits;
-      return notice.isWorkStashed === true
-        ? `${text.replace(/\.$/, '')}. ${notices.workStashed}`
-        : text;
+      const remains = [
+        ...(notice.isWorkStashed === true ? [notices.workStashed] : []),
+        ...(notice.strayCommits > 0 ? [notices.strayCommits(notice.strayCommits)] : []),
+      ];
+      return remains.length === 0 ? text : `${text.replace(/\.$/, '')}. ${remains.join(' ')}`;
     }
     case 'drag_hint':
       return notices.dragHint;

@@ -60,7 +60,7 @@ pub fn done(is_work_stashed: bool) -> Value {
 
 /// Risposta di un'operazione abbandonata.
 pub fn abandoned(is_work_stashed: bool) -> Value {
-    json!({ "kind": "done", "isWorkStashed": is_work_stashed, "isBranchBack": true })
+    json!({ "kind": "done", "isWorkStashed": is_work_stashed, "isBranchBack": true, "strayCommits": 0 })
 }
 
 pub fn conflicts() -> Value {

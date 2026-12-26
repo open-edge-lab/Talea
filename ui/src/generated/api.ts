@@ -5,7 +5,7 @@
  * Com'è andato l'abbandono di un'operazione in pausa.
  */
 export type Abandonment =
-  | { readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly kind: 'done' }
+  | { readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly kind: 'done'; readonly strayCommits: number }
   | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' };
 
 /**
@@ -1420,7 +1420,8 @@ export function isAbandonment(value: unknown): value is Abandonment {
   return ((isRecord(value) &&
     typeof value.isBranchBack === 'boolean' &&
     typeof value.isWorkStashed === 'boolean' &&
-    value.kind === 'done') ||
+    value.kind === 'done' &&
+    typeof value.strayCommits === 'number') ||
     (isRecord(value) &&
     Array.isArray(value.files) && value.files.every((item: unknown) => typeof item === 'string') &&
     value.kind === 'blocked'));

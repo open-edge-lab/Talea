@@ -2,6 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Serialize;
+use talea_core::{CommitId, Head};
 
 /// L'interfaccia ne ricava una frase nella lingua dell'utente.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -78,4 +79,22 @@ pub enum UndoLabel {
     ConflictReopened {
         path: String,
     },
+}
+
+impl UndoLabel {
+    pub fn switched_to(place: &Head) -> Self {
+        Self::Switched {
+            to: match place {
+                Head::Branch { name, .. } | Head::Unborn { name } => name.clone(),
+                Head::Detached { commit } => short(*commit),
+            },
+        }
+    }
+}
+
+/// Come si mostra un commit senza un nome.
+pub fn short(commit: CommitId) -> String {
+    let mut name = commit.to_string();
+    name.truncate(7);
+    name
 }

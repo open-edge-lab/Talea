@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use talea_core::{CommitId, RepositoryLayout};
 
-use crate::commit::{COMPARE, read_commit};
+use crate::commit::COMPARE;
 use crate::comparison::{Comparison, compare};
 use crate::error::GitError;
 use crate::runner::Git;
@@ -12,7 +12,7 @@ use crate::runner::Git;
 /// File che può aver cambiato un'operazione in pausa.
 #[derive(Debug, Default)]
 pub struct Touched {
-    /// Aggiunti o modificati.
+    /// Aggiunti o modificati, submodule compresi.
     pub brought: BTreeSet<String>,
     pub removed: BTreeSet<String>,
 }
@@ -23,8 +23,18 @@ impl Touched {
     }
 }
 
+impl From<Comparison> for Touched {
+    fn from(change: Comparison) -> Self {
+        let brought = change.added.into_iter().chain(change.changed);
+        Self {
+            brought: brought.chain(change.submodules).collect(),
+            removed: change.removed,
+        }
+    }
+}
+
 /// File che può aver cambiato un'operazione che applica al commit corrente ciò che è cambiato fra `from` e
-/// `to`. Senza `from` sono i cambiamenti di `to`.
+/// `to`. Senza `from` sono tutti quelli di `to`: comincia lì, o non ha una storia in comune.
 ///
 /// Se nel branch corrente un file ha preso un altro nome, i cambiamenti finiscono lì.
 pub async fn read_touched(
@@ -33,29 +43,16 @@ pub async fn read_touched(
     from: Option<CommitId>,
     to: CommitId,
 ) -> Result<Touched, GitError> {
-    let from = match from {
-        Some(from) => Some(from),
-        None => read_commit(git, repository, to)
-            .await?
-            .parents
-            .first()
-            .copied(),
-    };
     let to = to.to_string();
     let Some(from) = from else {
-        // Il primo commit di una storia porta tutti i suoi file.
-        let Comparison { added, changed, .. } = compare(git, repository, "HEAD", &to).await?;
+        let all = Touched::from(compare(git, repository, "HEAD", &to).await?);
         return Ok(Touched {
-            brought: added.into_iter().chain(changed).collect(),
             removed: BTreeSet::new(),
+            ..all
         });
     };
     let from = from.to_string();
-    let change = compare(git, repository, &from, &to).await?;
-    let mut touched = Touched {
-        brought: change.added.into_iter().chain(change.changed).collect(),
-        removed: change.removed,
-    };
+    let mut touched = Touched::from(compare(git, repository, &from, &to).await?);
     for (old, new) in read_renames(git, repository, &from).await? {
         if touched.contains(&old) {
             touched.brought.insert(new);

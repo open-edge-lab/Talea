@@ -160,11 +160,14 @@ async fn a_file_in_use_does_not_lose_anything() {
         let bench = Bench::new(test).await;
         let before = bench.picture();
         bench.call(operation, input).await;
+        let paused = bench.picture();
         let file = bench.hold(held);
         let first = bench.try_call("paused.abort", json!({})).await;
         drop(file);
         if bench.status().await["paused"] != Value::Null {
             assert_eq!(bench.stashes(), 1, "{operation}: {first:?}");
+            // Git può averne già tolti alcuni: concludendo l'operazione mancherebbero.
+            assert_eq!(bench.picture(), paused, "{operation}, {held}");
             assert_eq!(
                 bench.call("paused.abort", json!({})).await,
                 abandoned(false)

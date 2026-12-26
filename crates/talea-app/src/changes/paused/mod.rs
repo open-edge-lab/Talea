@@ -4,6 +4,7 @@
 //! chiuso nel frattempo.
 
 mod abandon;
+mod announced;
 mod label;
 mod own_changes;
 mod stale_files;
@@ -11,18 +12,20 @@ mod stale_files;
 use std::collections::BTreeSet;
 
 use talea_core::{
-    ChosenFiles, ErrorCode, Head, OperationError, PausedOperation, References, WorkTreeStatus,
+    ErrorCode, FileChange, Head, OperationError, PausedOperation, References, RepositoryPath,
+    WorkTreeStatus,
 };
 use talea_git::{
-    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, read_paused,
-    read_references, read_remaining, read_start, read_status, resume,
+    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, is_repository,
+    read_paused, read_references, read_remaining, read_start, read_status, resume,
 };
 use tokio_util::sync::CancellationToken;
 
 pub use self::abandon::{Abandonment, abandon_paused};
+use self::announced::without_announced;
 use self::label::label_of;
 use self::own_changes::{
-    changed_twice, keep_hidden, left_out_of_commit, recreated, staged_by_user, take_out,
+    OwnChanges, changed_twice, keep_hidden, left_out_of_commit, recreated, take_out,
 };
 use self::stale_files::replace_stale_files;
 use super::ChangeTurn;
@@ -44,7 +47,7 @@ struct Suspended {
 impl Suspended {
     /// `expected` è ciò che l'utente vede: se nel frattempo si è passati ad altro, la sua scelta non vale più.
     async fn read(turn: &ChangeTurn, expected: &PausedOperation) -> Result<Self, OperationError> {
-        let status = read_status(turn.git().reader(), turn.layout()).await?;
+        let mut status = read_status(turn.git().reader(), turn.layout()).await?;
         let paused = status.paused.clone().ok_or_else(|| {
             let detail = "there is no paused operation";
             OperationError::new(ErrorCode::NothingPaused, detail)
@@ -54,6 +57,13 @@ impl Suspended {
             return Err(OperationError::new(ErrorCode::FilesChanged, detail));
         }
         let start = read_start(turn.layout(), &paused, &status.head).await;
+        // Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso.
+        let root = turn.layout().root();
+        let is_file = |file: &FileChange| {
+            let path = RepositoryPath::parse(file.path.as_str());
+            path.is_none_or(|path| !is_repository(root, &path))
+        };
+        status.unstaged.retain(is_file);
         Ok(Self {
             paused,
             start,
@@ -102,7 +112,11 @@ pub async fn skip_paused(
     turn: &ChangeTurn,
     paused: &PausedOperation,
 ) -> Result<ChangeOutcome, OperationError> {
-    let suspended = Suspended::read(turn, paused).await?;
+    without_announced(turn, paused, async |suspended| skip(turn, suspended).await).await
+}
+
+async fn skip(turn: &ChangeTurn, suspended: Suspended) -> Result<ChangeOutcome, OperationError> {
+    let paused = suspended.paused.clone();
     if matches!(suspended.paused, PausedOperation::Merge { .. }) {
         let detail = "a merge has no commits to skip";
         return Err(OperationError::new(ErrorCode::NothingPaused, detail));
@@ -111,15 +125,15 @@ pub async fn skip_paused(
         return Ok(blocked);
     }
     let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
-    let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
-    let mut files = recreated(turn, &suspended.status, own.as_ref());
+    let own = OwnChanges::read(turn, &suspended.paused, &suspended.status).await?;
+    let mut files = changed_twice(&suspended.status);
+    files.extend(recreated(turn, &suspended.status, &own));
     if is_rebase {
         // Un rebase butterebbe via anche queste.
-        files.extend(own.iter().flat_map(ChosenFiles::names).map(str::to_owned));
-    } else {
-        files.extend(changed_twice(&suspended.status, own.as_ref()));
+        files.extend(own.names().map(str::to_owned));
     }
     if !files.is_empty() {
+        let files = files.into_iter().collect();
         return Ok(ChangeOutcome::Blocked { files });
     }
     // Saltando, i file di questo commit tornano com'erano prima: può averlo applicato chi ha preparato il
@@ -131,19 +145,15 @@ pub async fn skip_paused(
     } else {
         None
     };
-    let own = match &own {
-        Some(own) => Some(take_out(turn, own).await?),
-        None => None,
-    };
+    let own = take_out(turn, own.staged.as_ref()).await?;
     let outcome = advance(turn, suspended, Step::Skip).await;
     if let Some(hidden) = &hidden {
         hidden.try_to_put_back(turn).await;
     }
     let (git, layout) = (turn.git(), turn.layout());
-    if let Some(own) = own
-        && read_paused(git.reader(), layout).await?.as_ref() == Some(paused)
-    {
-        // Non è andata avanti: ciò che era in stage ci torna.
+    let after = read_paused(git.reader(), layout).await?;
+    if after.is_none() || after.as_ref() == Some(&paused) {
+        // Ciò che era in stage ci torna. Non sul commit successivo: finirebbe lì dentro.
         own.restore(git, layout).await?;
     }
     outcome

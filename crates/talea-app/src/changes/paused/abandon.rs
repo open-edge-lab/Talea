@@ -4,18 +4,24 @@ use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
+use talea_core::{CommitId, ErrorCode, Head, OperationError, PausedOperation};
 use talea_git::{
-    Arrival, GitError, Rewrite, Step, find_overwritten, read_autostashes, read_head, read_paused,
-    read_status, restore_from_stage, resume,
+    Arrival, GitError, Replayed, Rewrite, StagedFiles, Step, count_own_commits, count_unreachable,
+    find_overwritten, read_autostashes, read_head, read_paused, read_status, restore_from_stage,
+    resume,
 };
 use tokio_util::sync::CancellationToken;
 
 use super::Suspended;
-use super::own_changes::{keep_hidden, recreated, staged_by_user, take_out};
+use super::announced::without_announced;
+use super::own_changes::{
+    OwnChanges, changed_twice, keep_hidden, only_staged, recreated, take_out,
+};
+use super::stale_files::replace_abandoned_files;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason};
+use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Com'è andato l'abbandono di un'operazione in pausa.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -30,6 +36,8 @@ pub enum Abandonment {
         is_work_stashed: bool,
         /// Falso se durante la pausa sono stati creati dei commit: git li lascia dove sono.
         is_branch_back: bool,
+        /// Commit creati dall'utente fra un passo e l'altro di un rebase, e che non sono in nessun branch.
+        stray_commits: usize,
     },
     /// L'operazione è ancora in pausa: questi file andrebbero persi.
     Blocked { files: Vec<String> },
@@ -41,39 +49,49 @@ pub async fn abandon_paused(
     turn: &ChangeTurn,
     paused: &PausedOperation,
 ) -> Result<Abandonment, OperationError> {
+    without_announced(turn, paused, async |suspended| {
+        abandon(turn, suspended).await
+    })
+    .await
+}
+
+async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let suspended = Suspended::read(turn, paused).await?;
     let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
     if let Some(files) = lost_by_rebase(turn, &suspended).await? {
         return Ok(Abandonment::Blocked { files });
     }
     // Prima di spostare qualcosa: se non si può tornare indietro, non deve cambiare nulla.
     beware_of_going_back(turn, &suspended).await?;
-    let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
-    let files = recreated(turn, &suspended.status, own.as_ref());
+    let own = OwnChanges::read(turn, &suspended.paused, &suspended.status).await?;
+    let mut files = recreated(turn, &suspended.status, &own);
+    if matches!(suspended.status.head, Head::Unborn { .. }) {
+        // Senza un commit non si sa che cosa fosse dell'operazione: ciò che è cambiato dopo si perderebbe.
+        files.extend(changed_twice(&suspended.status));
+    }
     if !is_rebase && !files.is_empty() {
         return Ok(Abandonment::Blocked { files });
     }
+    let own_commits = OwnCommits::read(turn, &suspended).await;
     let hidden = if is_rebase {
         keep_hidden(turn).await?
     } else {
         None
     };
-    let own = match &own {
-        Some(files) => Some(take_out(turn, files).await?),
-        None => None,
-    };
-    let aside = if is_rebase {
-        put_others_aside(turn).await
+    // In stage c'è la versione dell'operazione: tolta quella, nella cartella resta ciò che ha scritto l'utente.
+    let edited = take_out(turn, own.edited.as_ref()).await?;
+    let others = if is_rebase {
+        let aside = put_others_aside(turn, &own).await;
+        aside.map(|aside| (StagedFiles::default(), aside))
     } else {
-        Ok(None)
+        let staged = take_out(turn, own.staged.as_ref()).await;
+        staged.map(|staged| (staged, None))
     };
-    let aside = match aside {
-        Ok(aside) => aside,
+    let (staged, aside) = match others {
+        Ok(others) => others,
         Err(error) => {
-            if let Some(own) = &own {
-                own.restore(git, layout).await?;
-            }
+            // Concludendo l'operazione, nel commit mancherebbe ciò che ha portato in questi file.
+            edited.restore(git, layout).await?;
             return Err(error);
         }
     };
@@ -81,13 +99,16 @@ pub async fn abandon_paused(
     if let Some(hidden) = &hidden {
         hidden.try_to_put_back(turn).await;
     }
+    // Queste versioni sono dell'utente, e tornano in stage in ogni caso.
+    staged.restore(git, layout).await?;
     if read_paused(git.reader(), layout).await?.is_some() {
         let given_back = match aside {
             Some(aside) => aside.give_back(turn).await,
             None => Ok(()),
         };
-        if let Some(own) = &own {
-            own.restore(git, layout).await?;
+        edited.restore(git, layout).await?;
+        if outcome.is_err() {
+            replace_abandoned_files(turn, &suspended).await?;
         }
         given_back?;
         return match outcome? {
@@ -119,18 +140,71 @@ pub async fn abandon_paused(
     Ok(Abandonment::Done {
         is_work_stashed,
         is_branch_back,
+        stray_commits: match own_commits {
+            Some(own_commits) => own_commits.leave(turn).await,
+            None => 0,
+        },
     })
 }
 
+/// Commit creati dall'utente fra un passo e l'altro di un rebase: abbandonandolo non sono più in nessun branch.
+struct OwnCommits {
+    count: usize,
+    start: Head,
+    /// Dove si trovano.
+    last: CommitId,
+}
+
+impl OwnCommits {
+    /// Niente se non ce ne sono. Non sapere quanti sono non impedisce di abbandonare.
+    async fn read(turn: &ChangeTurn, suspended: &Suspended) -> Option<Self> {
+        let PausedOperation::Rebase { onto, .. } = suspended.paused else {
+            return None;
+        };
+        let start = suspended.start.clone()?;
+        let last = suspended.status.head.commit()?;
+        let replayed = Replayed {
+            start: start.commit()?,
+            onto,
+            head: last,
+        };
+        match count_own_commits(turn.git().reader(), turn.layout(), replayed).await {
+            Ok(0) => None,
+            Ok(count) => Some(Self { count, start, last }),
+            Err(error) => {
+                tracing::warn!(%error, "the commits created during a rebase are unknown");
+                None
+            }
+        }
+    }
+
+    /// Se non sono anche altrove, Annulla ci può tornare.
+    async fn leave(self, turn: &ChangeTurn) -> usize {
+        let Self { count, start, last } = self;
+        let unreachable = count_unreachable(turn.git().reader(), turn.layout(), last).await;
+        if matches!(unreachable, Ok(0)) {
+            return 0;
+        }
+        let label = UndoLabel::switched_to(&start);
+        let back = Inverse::GoBack {
+            from: start,
+            to: Head::Detached { commit: last },
+        };
+        turn.journal().record(UndoStep::new(label, vec![back]));
+        count
+    }
+}
+
 /// Tornando indietro un rebase riscrive tutto: le modifiche che non ha portato lui aspettano da parte.
-async fn put_others_aside(turn: &ChangeTurn) -> Result<Option<Parked>, OperationError> {
+async fn put_others_aside(
+    turn: &ChangeTurn,
+    own: &OwnChanges,
+) -> Result<Option<Parked>, OperationError> {
     let status = read_status(turn.git().reader(), turn.layout()).await?;
-    let staged = status.staged.iter().map(|file| &file.path);
-    let of_rebase: BTreeSet<_> = staged
-        .chain(status.conflicted.iter().map(|file| &file.path))
-        .map(String::as_str)
-        .collect();
-    let others = &ChangedFiles::of(&status).tracked - &of_rebase;
+    let of_rebase = only_staged(&status);
+    let of_rebase = ChangedFiles::of(&of_rebase).tracked;
+    let mut others = &ChangedFiles::of(&status).tracked - &of_rebase;
+    others.extend(own.names());
     let reason = Some(Reason::abandoning());
     Parked::put_aside(turn, &status, choose(others)?, reason).await
 }

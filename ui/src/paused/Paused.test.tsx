@@ -103,13 +103,19 @@ describe('Paused operations', () => {
     engine.answer('paused.abort', () => ({ kind: 'blocked', files: ['notes.txt'] }));
     await abandon();
     await screen.findByText(/ancora in pausa\. .*notes\.txt/);
-    engine.answer('paused.abort', () => ({
+    const done = {
       kind: 'done',
       isWorkStashed: true,
       isBranchBack: false,
-    }));
+      strayCommits: 0,
+    } as const;
+    engine.answer('paused.abort', () => done);
     await abandon();
     await screen.findByText(/sono rimasti nel branch\. .*le trovi in Stash\.$/);
+    // Fra un passo e l'altro di un rebase l'utente può aver creato dei commit suoi.
+    engine.answer('paused.abort', () => ({ ...done, isBranchBack: true, strayCommits: 2 }));
+    await abandon();
+    await screen.findByText(/2 commit sono rimasti senza branch/);
   });
 
   it('name the files that would be left out of the commit', async () => {

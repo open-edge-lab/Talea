@@ -10,7 +10,7 @@ use super::ChangeTurn;
 use super::attempt::{attempt, refuse_if_paused};
 use super::discard::Discard;
 use super::moving::{complete, still_in_the_way};
-use crate::undo::{Inverse, UndoLabel, UndoStep};
+use crate::undo::{Inverse, UndoLabel, UndoStep, short};
 
 /// Riporta il branch a un commit. I file restano come sono: ciò che stava nei commit successivi torna fra
 /// le modifiche locali.
@@ -95,10 +95,4 @@ pub async fn reset_to_and_discard(
     }
     let label = UndoLabel::Reset { to: short(commit) };
     complete(turn, label, actions, None).await.map(drop)
-}
-
-fn short(commit: CommitId) -> String {
-    let mut name = commit.to_string();
-    name.truncate(7);
-    name
 }

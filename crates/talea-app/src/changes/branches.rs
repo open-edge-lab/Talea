@@ -87,9 +87,7 @@ pub async fn detach_head(
     commit: CommitId,
     local_changes: LocalChanges,
 ) -> Result<ChangeOutcome, OperationError> {
-    let mut to = commit.to_string();
-    to.truncate(7);
-    let label = UndoLabel::Switched { to };
+    let label = UndoLabel::switched_to(&Head::Detached { commit });
     go(turn, Destination::Commit(commit), label, local_changes).await
 }
 

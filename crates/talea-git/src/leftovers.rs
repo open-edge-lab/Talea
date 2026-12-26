@@ -1,7 +1,10 @@
-//! Commit che un'operazione in pausa sta applicando.
+//! Commit che un'operazione in pausa sta applicando, e quelli che durante la pausa ha creato l'utente.
+
+use std::collections::HashSet;
 
 use talea_core::{CommitId, RepositoryLayout};
 
+use crate::error::GitError;
 use crate::runner::Git;
 use crate::steps::{OF_REBASE, OF_SERIES, read_list};
 
@@ -47,4 +50,78 @@ pub async fn read_incoming(git: &Git, repository: &RepositoryLayout) -> Option<C
         }
     }
     None
+}
+
+/// Commit fra cui si trova un rebase in pausa.
+#[derive(Debug, Clone, Copy)]
+pub struct Replayed {
+    /// Dov'era il branch.
+    pub start: CommitId,
+    pub onto: CommitId,
+    /// Dove si è arrivati.
+    pub head: CommitId,
+}
+
+/// Quanti commit di un rebase in pausa ha creato l'utente: non sono copie di quelli di partenza.
+pub async fn count_own_commits(
+    git: &Git,
+    repository: &RepositoryLayout,
+    replayed: Replayed,
+) -> Result<usize, GitError> {
+    let Replayed { start, onto, head } = replayed;
+    // Una copia si riconosce anche dal registro del rebase: risolvendo un conflitto diventa diversa.
+    let mut copies = String::new();
+    for name in ["rebase-merge/rewritten-list", "rebase-apply/rewritten"] {
+        copies.extend(read_list(repository.git_dir(), name).await?);
+    }
+    let copies = copies.lines().filter_map(|line| line.split(' ').nth(1));
+    let copies: HashSet<_> = copies.collect();
+    let (both, base) = (format!("{start}...{head}"), format!("^{onto}"));
+    let options = ["--right-only", "--cherry-pick", "--no-merges"];
+    let arguments = options
+        .into_iter()
+        .chain([both.as_str(), base.as_str(), "--"]);
+    let output = git
+        .reading(repository, "rev-list", arguments)
+        .output()
+        .await?;
+    let output = String::from_utf8_lossy(&output);
+    let mut commits: Vec<_> = output.lines().collect();
+    commits.retain(|commit| !copies.contains(commit));
+    if commits.contains(&head.to_string().as_str()) && is_fixup(git, repository, head).await? {
+        commits.pop();
+    }
+    Ok(commits.len())
+}
+
+/// Vero se un commit lo ha creato il rebase, che ci sta ancora unendo altri (`fixup`, `squash`): nel registro
+/// comparirà solo alla fine. L'autore e la data sono quelli del primo.
+async fn is_fixup(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: CommitId,
+) -> Result<bool, GitError> {
+    let pending = read_list(repository.git_dir(), "rebase-merge/rewritten-pending").await?;
+    let first = pending.as_ref().and_then(|pending| pending.lines().next());
+    // Quel file può averlo scritto chiunque: solo il nome di un commit arriva a git.
+    let Some(first) = first.and_then(CommitId::parse) else {
+        return Ok(false);
+    };
+    let (first, commit) = (first.to_string(), commit.to_string());
+    let format = "--format=%an%x00%ae%x00%at";
+    let arguments = [
+        "--no-walk",
+        "--no-commit-header",
+        format,
+        &first,
+        &commit,
+        "--",
+    ];
+    let output = git
+        .reading(repository, "rev-list", arguments)
+        .output()
+        .await?;
+    let output = String::from_utf8_lossy(&output);
+    let mut authors = output.lines();
+    Ok(authors.next() == authors.next())
 }

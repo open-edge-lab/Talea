@@ -14,7 +14,7 @@ use talea_git::{
 
 pub use self::inverse::Inverse;
 pub use self::journal::{Moment, UndoJournal, UndoStep};
-pub use self::label::UndoLabel;
+pub use self::label::{UndoLabel, short};
 use crate::changes::{
     ChangeTurn, ChangedFiles, LocalWork, Parked, Reason, Scope, WorkReturn, attempt, choose,
 };

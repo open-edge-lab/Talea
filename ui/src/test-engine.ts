@@ -186,7 +186,12 @@ const ANSWERS: Answers = {
   'branch.reset_hard': () => null,
   'paused.continue': () => DONE,
   'paused.skip': () => DONE,
-  'paused.abort': () => ({ kind: 'done', isWorkStashed: false, isBranchBack: true }),
+  'paused.abort': () => ({
+    kind: 'done',
+    isWorkStashed: false,
+    isBranchBack: true,
+    strayCommits: 0,
+  }),
   'conflict.choose': () => null,
   'conflict.resolve': () => null,
   'conflict.reopen': () => null,

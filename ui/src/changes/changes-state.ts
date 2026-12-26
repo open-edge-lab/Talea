@@ -49,6 +49,8 @@ export type Notice =
       readonly isWorkStashed: boolean;
       /** Falso se durante la pausa sono stati creati dei commit, che restano. */
       readonly isBranchBack: boolean;
+      /** Commit creati durante un rebase in pausa, che ora nessun branch contiene. */
+      readonly strayCommits: number;
     }
   | { readonly kind: 'drag_hint' }
   /** Non c'era nulla da fare. */
