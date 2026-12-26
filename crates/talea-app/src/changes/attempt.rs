@@ -1,17 +1,15 @@
 //! Comandi che riscrivono molti file, e che possono fermarsi a metà.
 
-use std::collections::BTreeSet;
 use std::fmt::Display;
 
-use talea_core::{ErrorCode, Head, OperationError, RepositoryPath, WorkTreeStatus};
+use talea_core::{ChosenFiles, ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, Rewrite, SavedStage, find_overwritten, forget_leftovers, forget_paused, move_head,
-    point_head, read_head, read_status, remove_files, restore_from_stage, restore_stage,
-    save_stage, written_from,
+    Arrival, Rewrite, SavedStage, forget_leftovers, forget_paused, move_head, point_head,
+    read_difference, read_head, read_status, restore_stage, save_stage,
 };
 
 use super::ChangeTurn;
-use super::local_work::{choose, parse_all};
+use super::half_written::HalfWritten;
 use super::work_return::changed_since;
 
 /// Rifiuta un'operazione se ce n'è un'altra in pausa, o se restano dei conflitti.
@@ -29,11 +27,13 @@ pub fn refuse_if_paused(status: &WorkTreeStatus) -> Result<(), OperationError> {
 ///
 /// Succede per esempio su Windows, quando un altro programma tiene aperto uno dei file. `before` è la
 /// cartella prima di cominciare. Chi chiama ha già controllato con `find_overwritten` che i file in
-/// arrivo non ne sovrascrivano altri: quelli che si trovano dopo li ha quindi scritti il comando.
+/// arrivo non ne sovrascrivano altri: quelli che si trovano dopo li ha quindi scritti il comando. `rewritten`
+/// sono i file che `work` cambia di proposito, oltre a quelli in arrivo.
 pub async fn attempt<E>(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,
     arrivals: &[Arrival],
+    rewritten: Option<&ChosenFiles>,
     work: impl Future<Output = Result<Rewrite, E>>,
 ) -> Result<Rewrite, OperationError>
 where
@@ -48,11 +48,12 @@ where
     let mut outcome = work.await.map_err(OperationError::from);
     if let Ok(Rewrite::Unsure { reason }) = outcome {
         let now = read_status(turn.git().reader(), turn.layout()).await?;
-        // Un file non sostituito sembra una modifica locale che prima non c'era.
-        outcome = if changed_since(&now, before, None)?.is_none() {
-            Ok(Rewrite::Done)
-        } else {
+        let is_one_step = arrivals.iter().all(|arrival| arrival.commit().is_some());
+        let changed = changed_since(&now, before, rewritten)?;
+        outcome = if is_half_done(turn, before, &now, changed, is_one_step).await? {
             Err(OperationError::new(ErrorCode::FileNotWritable, reason))
+        } else {
+            Ok(Rewrite::Done)
         };
     }
     if !matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
@@ -63,7 +64,31 @@ where
     outcome
 }
 
-/// Ogni passo si tenta anche se il precedente non è riuscito: conta avvicinarsi il più possibile a prima.
+/// Vero se un comando non ha sostituito un file che doveva cambiare: sembra una modifica locale che prima non
+/// c'era. Quelli che non doveva toccare li ha salvati l'utente nel frattempo.
+///
+/// Quali doveva cambiare lo si sa solo se ha fatto un passo solo: applicando più commit, uno può aver tolto un file
+/// che alla fine c'è di nuovo.
+async fn is_half_done(
+    turn: &ChangeTurn,
+    before: &WorkTreeStatus,
+    now: &WorkTreeStatus,
+    changed: Option<ChosenFiles>,
+    is_one_step: bool,
+) -> Result<bool, OperationError> {
+    let Some(changed) = changed else {
+        return Ok(false);
+    };
+    let (from, to) = match (before.head.commit(), now.head.commit()) {
+        (Some(from), Some(to)) if from != to && is_one_step => (from, to),
+        _ => return Ok(true),
+    };
+    let moved = read_difference(turn.git().reader(), turn.layout(), from, to).await?;
+    Ok(changed.names().any(|name| moved.contains(name)))
+}
+
+/// Dopo lo stage, ogni passo si tenta anche se il precedente non è riuscito: conta avvicinarsi il più possibile a
+/// prima.
 async fn repair(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,
@@ -71,14 +96,17 @@ async fn repair(
     stage: SavedStage,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let now = read_status(git.reader(), layout).await?;
-    if now == *before {
+    let failed = read_status(git.reader(), layout).await?;
+    if failed == *before {
         // Il rifiuto è arrivato prima di toccare qualcosa: succede quasi sempre.
         return Ok(());
     }
-    if let Some(paused) = now.paused.filter(|_| before.paused.is_none()) {
-        report(forget_paused(git, layout, &paused).await);
+    if let Some(paused) = failed.paused.as_ref().filter(|_| before.paused.is_none()) {
+        report(forget_paused(git, layout, paused).await);
     }
+    // Se un altro programma lo tiene occupato non si possono rimettere nemmeno i file: meglio restare dove si è
+    // arrivati, che tornare al branch di prima con i file dell'altro.
+    restore_stage(git, layout, stage).await?;
     let head = read_head(git.reader(), layout).await?;
     match (&head, &before.head) {
         (Head::Branch { name, .. }, Head::Branch { name: known, .. }) if name == known => {
@@ -89,42 +117,17 @@ async fn repair(
         _ if head != before.head => report(point_head(git, layout, &before.head).await),
         _ => {}
     }
-    report(restore_stage(git, layout, stage).await);
     if before.paused.is_none() {
         report(forget_leftovers(git, layout).await);
     }
-    // Ora ogni differenza dipende dai file: quelle che prima non c'erano le ha lasciate il comando.
-    let now = read_status(git.reader(), layout).await?;
-    let known: BTreeSet<_> = before.unstaged.iter().map(|file| &file.path).collect();
-    let changed = now.unstaged.iter().map(|file| &file.path);
-    let changed = changed.filter(|path| !known.contains(path));
-    if let Some(changed) = choose(changed.map(String::as_str))? {
-        report(restore_from_stage(git, layout, &changed).await);
-    }
-    let written = find_overwritten(git.reader(), layout, arrivals).await?;
-    let written = parse_all(written.iter().map(String::as_str))?;
-    report(remove_arrived(turn, arrivals, written).await);
+    let half_written = HalfWritten {
+        turn,
+        before,
+        failed: &failed,
+        arrivals,
+    };
+    report(half_written.put_files_back().await);
     Ok(())
-}
-
-/// Toglie i file portati da un comando che poi si è fermato. Se il contenuto non è quello che doveva
-/// arrivare può averlo scritto qualcun altro nello stesso momento: allora finiscono nel cestino.
-async fn remove_arrived(
-    turn: &ChangeTurn,
-    arrivals: &[Arrival],
-    mut written: Vec<RepositoryPath>,
-) -> Result<(), OperationError> {
-    let layout = turn.layout();
-    for commit in arrivals.iter().filter_map(Arrival::commit) {
-        let expected = written_from(turn.git(), layout, &commit, written.clone()).await?;
-        remove_files(layout, &expected)?;
-        written.retain(|path| !expected.contains(path));
-    }
-    if written.is_empty() {
-        return Ok(());
-    }
-    let files = written.iter().map(|path| layout.root().join(path.as_str()));
-    turn.trash().take(layout.root(), files.collect()).await
 }
 
 fn report<E: Display>(outcome: Result<(), E>) {

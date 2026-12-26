@@ -6,20 +6,24 @@
 mod abandon;
 mod label;
 mod own_changes;
+mod stale_files;
 
-use talea_core::{ErrorCode, Head, OperationError, PausedOperation, References, WorkTreeStatus};
+use talea_core::{
+    ChosenFiles, ErrorCode, Head, OperationError, PausedOperation, References, WorkTreeStatus,
+};
 use talea_git::{
-    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, read_incoming,
-    read_paused, read_references, read_remaining, read_start, read_status, remove_files,
-    restore_from_stage, resume, written_from,
+    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, read_paused,
+    read_references, read_remaining, read_start, read_status, resume,
 };
 use tokio_util::sync::CancellationToken;
 
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::label::label_of;
-use self::own_changes::{left_out_of_commit, staged_by_user, take_out};
+use self::own_changes::{keep_hidden, left_out_of_commit, recreated, staged_by_user, take_out};
+use self::stale_files::replace_stale_files;
 use super::ChangeTurn;
-use super::local_work::{ChangedFiles, choose, parse_all};
+use super::local_work::ChangedFiles;
+use super::loose::LooseChanges;
 use super::moving::{ChangeOutcome, complete, refuse_ignored};
 use super::parking::Parked;
 use super::replaying::other_branches_moved;
@@ -97,22 +101,37 @@ pub async fn skip_paused(
     if let Some(blocked) = suspended.in_the_way() {
         return Ok(blocked);
     }
+    let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
+    let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
+    let mut files = recreated(turn, &suspended.status, own.as_ref());
+    if is_rebase {
+        // Un rebase butterebbe via anche queste.
+        files.extend(own.iter().flat_map(ChosenFiles::names).map(str::to_owned));
+    }
+    if !files.is_empty() {
+        return Ok(ChangeOutcome::Blocked { files });
+    }
     // Saltando, i file di questo commit tornano com'erano prima: può averlo applicato chi ha preparato il
     // repository.
     let returning = ChangedFiles::of(&suspended.status).all();
     turn.git().beware_of_files(returning, Reach::ManyCommands)?;
-    let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
-    let Some(own) = own else {
-        return advance(turn, suspended, Step::Skip).await;
+    let hidden = if is_rebase {
+        keep_hidden(turn).await?
+    } else {
+        None
     };
-    if matches!(suspended.paused, PausedOperation::Rebase { .. }) {
-        let files = own.names().map(str::to_owned).collect();
-        return Ok(ChangeOutcome::Blocked { files });
-    }
-    let own = take_out(turn, &own).await?;
+    let own = match &own {
+        Some(own) => Some(take_out(turn, own).await?),
+        None => None,
+    };
     let outcome = advance(turn, suspended, Step::Skip).await;
+    if let Some(hidden) = &hidden {
+        hidden.try_to_put_back(turn).await;
+    }
     let (git, layout) = (turn.git(), turn.layout());
-    if read_paused(git.reader(), layout).await?.as_ref() == Some(paused) {
+    if let Some(own) = own
+        && read_paused(git.reader(), layout).await?.as_ref() == Some(paused)
+    {
         // Non è andata avanti: ciò che era in stage ci torna.
         own.restore(git, layout).await?;
     }
@@ -156,6 +175,7 @@ async fn advance(
     if let Some(blocked) = make_way(turn, &suspended.status, &arrivals).await? {
         return Ok(blocked);
     }
+    let loose = LooseChanges::keep_known(turn, &suspended.status).await?;
     let mut rewrite = {
         let interruption = turn.repository().interruptible();
         resume(git, layout, &suspended.paused, step, &interruption.token).await
@@ -168,6 +188,9 @@ async fn advance(
         // Risolto tenendo tutto com'era: il commit sarebbe vuoto, e git aspetta che lo si salti.
         let never = CancellationToken::new();
         rewrite = resume(git, layout, &suspended.paused, Step::Skip, &never).await;
+    }
+    if matches!(rewrite, Err(_) | Ok(Rewrite::Refused { .. })) {
+        loose.put_missing_back(turn).await;
     }
     let after = read_status(git.reader(), layout).await?;
     if after.paused.is_none() {
@@ -187,30 +210,6 @@ async fn advance(
         _ if after.conflicted.is_empty() => ChangeOutcome::Paused,
         _ => ChangeOutcome::Conflicts,
     })
-}
-
-/// Rimedia a ciò che git lascia a metà se il sistema non gli fa sostituire un file, per esempio perché un
-/// altro programma lo tiene aperto: file con il vecchio contenuto, che sembrano modificati, e file nuovi di
-/// un commit non ancora applicato, che gli impedirebbero di riprovare.
-async fn replace_stale_files(
-    turn: &ChangeTurn,
-    before: &WorkTreeStatus,
-    after: &WorkTreeStatus,
-) -> Result<(), OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
-    let known = ChangedFiles::of(before).all();
-    let is_unknown = |name: &&str| !known.contains(name);
-    let now = ChangedFiles::of(after);
-    let stale = after.unstaged.iter().map(|file| file.path.as_str());
-    if let Some(stale) = choose(stale.filter(is_unknown))? {
-        restore_from_stage(git, layout, &stale).await?;
-    }
-    if let Some(commit) = read_incoming(git.reader(), layout).await {
-        let new = parse_all(now.new.into_iter().filter(is_unknown))?;
-        let written = written_from(git, layout, &commit.to_string(), new).await?;
-        remove_files(layout, &written)?;
-    }
-    Ok(())
 }
 
 /// L'operazione non è più in pausa. Se qualcosa è andato storto conta comunque dove si trova il branch:
@@ -249,9 +248,8 @@ async fn finish(
             Some(parked) => Some(parked.restore(turn).await?),
             None => None,
         };
-        return Ok(ChangeOutcome::Done {
-            is_work_stashed: restored.is_some_and(|restored| restored.is_work_stashed),
-        });
+        let is_work_stashed = restored.is_some_and(|restored| restored.is_work_stashed);
+        return Ok(ChangeOutcome::done(is_work_stashed));
     };
     let label = label_of(turn, &paused, after, known).await?;
     let mut actions = vec![Inverse::GoBack {

@@ -6,6 +6,7 @@
 
 mod batch;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
@@ -19,17 +20,12 @@ use crate::work_file::{self, WorkFile};
 
 /// Alcuni file di lavoro com'erano in un certo momento, compresi quelli che mancavano.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SavedFiles(Vec<SavedFile>);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct SavedFile {
-    path: RepositoryPath,
-    content: Content,
-}
+pub struct SavedFiles(BTreeMap<RepositoryPath, Content>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Content {
-    Missing,
+    /// Non c'è nessun file: può esserci una cartella, o un file al posto di una sua cartella.
+    Absent,
     File {
         object: ObjectId,
         is_executable: bool,
@@ -37,8 +33,6 @@ enum Content {
     Link {
         target: PathBuf,
     },
-    /// Non è un file: non se ne occupa chi salva dei file.
-    Other,
 }
 
 impl SavedFiles {
@@ -57,7 +51,30 @@ impl SavedFiles {
     /// fermato a metà, e che si può ripetere.
     pub fn is_between(&self, one: &Self, other: &Self) -> bool {
         let mut files = self.0.iter();
-        files.all(|file| one.0.contains(file) || other.0.contains(file))
+        files.all(|(path, content)| {
+            [one, other]
+                .iter()
+                .any(|moment| moment.0.get(path) == Some(content))
+        })
+    }
+
+    /// Dei soli file indicati.
+    #[must_use]
+    pub fn only<'a>(&self, chosen: impl IntoIterator<Item = &'a RepositoryPath>) -> Self {
+        let chosen = chosen.into_iter();
+        let known = chosen.filter_map(|path| self.0.get_key_value(path));
+        Self(
+            known
+                .map(|(path, content)| (path.clone(), content.clone()))
+                .collect(),
+        )
+    }
+
+    /// File che in un altro momento hanno un contenuto diverso, o non ci sono.
+    pub fn changed_in(&self, other: &Self) -> Vec<RepositoryPath> {
+        let changed = self.0.iter();
+        let changed = changed.filter(|(path, content)| other.0.get(path) != Some(content));
+        changed.map(|(path, _)| path.clone()).collect()
     }
 
     async fn read_all(
@@ -79,17 +96,16 @@ impl SavedFiles {
         let mut objects = objects.into_iter();
         let saved = found.into_iter().map(|(file, path)| {
             let content = match file {
-                WorkFile::Missing => Content::Missing,
-                WorkFile::Folder | WorkFile::Obstructed => Content::Other,
+                WorkFile::Missing | WorkFile::Folder | WorkFile::Obstructed => Content::Absent,
                 WorkFile::Link { target } => Content::Link { target },
                 WorkFile::File { is_executable } => Content::File {
                     object: objects.next()?,
                     is_executable,
                 },
             };
-            Some(SavedFile { path, content })
+            Some((path, content))
         });
-        let saved: Option<Vec<_>> = saved.collect();
+        let saved: Option<BTreeMap<_, _>> = saved.collect();
         saved.map(Self).ok_or_else(|| GitError::InvalidOutput {
             command: "hash-object",
             reason: "some files have no identifier".to_owned(),
@@ -106,18 +122,17 @@ impl SavedFiles {
         repository: &RepositoryLayout,
     ) -> Result<(), GitError> {
         let work_tree = work_tree(repository)?;
-        let paths = self.0.iter().map(|file| file.path.clone()).collect();
+        let paths = self.0.keys().cloned().collect();
         let Self(current) = Self::read_all(git, repository, paths, Purpose::Recognise).await?;
-        let changed = self.0.iter().zip(&current);
-        let changed = changed.filter(|(saved, current)| saved != current);
+        let changed = self.0.iter();
+        let changed = changed.filter(|(path, content)| current.get(path) != Some(content));
         let mut writer = BatchWriter::default();
         let mut outcome = Ok(());
         // Prima i file da togliere: il posto di uno può servire alla cartella di un altro.
         let (missing, written): (Vec<_>, Vec<_>) =
-            changed.partition(|(saved, _)| saved.content == Content::Missing);
-        for (saved, current) in missing.into_iter().chain(written) {
-            let done = saved.put_back(work_tree, &current.content, &mut writer);
-            outcome = outcome.and(done);
+            changed.partition(|(_, content)| **content == Content::Absent);
+        for (path, content) in missing.into_iter().chain(written) {
+            outcome = outcome.and(content.put_back(work_tree, path, &mut writer));
         }
         if writer.is_empty() {
             return outcome;
@@ -137,35 +152,35 @@ impl SavedFiles {
     }
 }
 
-impl SavedFile {
-    /// Rimette subito ciò che non ha un contenuto. Gli altri li scriverà `writer`, quando arriva da git.
+impl Content {
+    /// Rimette subito un file che si può scrivere senza git. Gli altri li scriverà `writer`, quando il
+    /// contenuto arriva.
     fn put_back(
         &self,
         work_tree: &Path,
-        current: &Content,
+        path: &RepositoryPath,
         writer: &mut BatchWriter,
     ) -> Result<(), GitError> {
-        let Self { path, content } = self;
         let file = work_tree.join(path.as_str());
         let failure = |error| GitError::file(&file, error);
-        if *current == Content::Other && *content != Content::Other {
-            let reason = format!("something else is in the place of {path}");
+        let is_folder = WorkFile::find(work_tree, path) == WorkFile::Folder;
+        if is_folder && *self != Self::Absent && std::fs::remove_dir(&file).is_err() {
+            let reason = format!("a folder with other files is in the place of {path}");
             return Err(GitError::Outdated { reason });
         }
-        match content {
-            Content::Other => Ok(()),
-            Content::Missing => {
+        match self {
+            Self::Absent => {
                 work_file::remove(&file).map_err(failure)?;
                 work_file::remove_empty_folders(work_tree, &file);
                 Ok(())
             }
-            Content::Link { target } => {
+            Self::Link { target } => {
                 make_folder_for(&file)?;
                 let removed = work_file::remove(&file);
                 let linked = removed.and_then(|()| work_file::link(target, &file));
                 linked.map_err(failure)
             }
-            Content::File {
+            Self::File {
                 object,
                 is_executable,
             } => {

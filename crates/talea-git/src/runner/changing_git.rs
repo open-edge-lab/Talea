@@ -60,6 +60,11 @@ impl ChangingGit {
         self.0.runs_filters()
     }
 
+    /// Vero se un commit può avviare degli hook.
+    pub fn may_run_hooks(&self) -> bool {
+        self.0.runs_hooks() && self.0.watch.as_ref().is_some_and(|watch| watch.has_hooks())
+    }
+
     /// File di lavoro da cui dipende che cosa può partire. Niente se non ce ne sono: è così quasi sempre.
     pub(crate) fn sources(&self) -> Option<ProgramSources> {
         let sources = self.0.watch.as_ref()?.sources();

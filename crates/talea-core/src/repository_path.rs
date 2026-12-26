@@ -11,7 +11,9 @@ use thiserror::Error;
 ///
 /// Un commit può contenere nomi che non sono file del repository: `..`, oppure su Windows
 /// `\\server\cartella`. Usarli sul disco porterebbe altrove, fino a contattare quel server.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(try_from = "String", into = "String")]
 pub struct RepositoryPath(String);
 

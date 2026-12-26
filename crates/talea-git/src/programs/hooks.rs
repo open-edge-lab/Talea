@@ -14,11 +14,22 @@ use crate::work_file::is_link;
 
 const FOLDER: &str = "core.hookspath";
 
+/// Hook che git può trovare.
+#[derive(Debug, Default)]
+pub struct Hooks {
+    /// Quelli scelti dal repository.
+    pub list: Vec<Program>,
+    /// Da dove vengono, per la parte che i file di lavoro possono cambiare.
+    pub places: Vec<SourcePlace>,
+    /// Vero se stanno in una cartella scelta dall'utente, fuori dal repository. Quali siano lo sa lui.
+    pub is_own_folder: bool,
+}
+
 pub async fn read_hooks(
     git: &Git,
     repository: &RepositoryLayout,
     settings: &[Setting],
-) -> Result<(Vec<Program>, Vec<SourcePlace>), GitError> {
+) -> Result<Hooks, GitError> {
     let chosen = settings
         .iter()
         .rfind(|setting| setting.key == FOLDER && !setting.value.is_empty());
@@ -34,10 +45,17 @@ pub async fn read_hooks(
                 let shown = program("core.hookspath", setting.value.clone(), None);
                 let is_listed = setting.is_from_repository;
                 let shown = (!is_listed).then_some(shown).into_iter().collect();
-                return Ok((shown, vec![SourcePlace::Unknown]));
+                return Ok(Hooks {
+                    list: shown,
+                    places: vec![SourcePlace::Unknown],
+                    is_own_folder: false,
+                });
             } else {
                 // Quelli di una cartella scelta dall'utente sono i suoi.
-                return Ok((Vec::new(), Vec::new()));
+                return Ok(Hooks {
+                    is_own_folder: true,
+                    ..Hooks::default()
+                });
             }
         }
     };
@@ -48,7 +66,11 @@ pub async fn read_hooks(
     let mut places: Vec<_> = SourcePlace::of(repository, &folder).into_iter().collect();
     let Some(names) = list(&folder).await else {
         // C'è, ma non dice che cosa contiene. Git gli hook li chiama per nome, senza elencarli.
-        return Ok((vec![program("hooks", shown, None)], places));
+        return Ok(Hooks {
+            list: vec![program("hooks", shown, None)],
+            places,
+            is_own_folder: false,
+        });
     };
     let files = names.iter().map(|name| folder.join(name));
     let linked = files.filter(|file| is_link(file));
@@ -68,7 +90,11 @@ pub async fn read_hooks(
         let origin = format!("hooks/{name}");
         program(&origin, format!("{shown}/{name}"), version_of(name))
     });
-    Ok((hooks.collect(), places))
+    Ok(Hooks {
+        list: hooks.collect(),
+        places,
+        is_own_folder: false,
+    })
 }
 
 fn program(origin: &str, command: String, version: Option<String>) -> Program {

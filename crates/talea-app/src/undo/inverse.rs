@@ -1,12 +1,13 @@
 //! Le mosse di cui è fatto un ritorno indietro.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
     Arrival, BranchSettings, Destination, NamedReference, Rewrite, SavedStage, StagePicture,
-    StagedFile, add_work_tree, delete_branch, drop_stash, list_stashes, move_head, picture_stage,
-    read_head, rename_branch, restore_branch, restore_stage, store_stash, switch,
+    StagedFile, add_work_tree, delete_branch, drop_stash, is_stage_empty, list_stashes, move_head,
+    picture_stage, read_head, read_unregistered, rename_branch, restore_branch, restore_stage,
+    store_stash, switch,
 };
 
 use crate::changes::{ChangeTurn, WorkReturn, remove_folder};
@@ -19,6 +20,9 @@ pub enum Inverse {
     MoveHead {
         from: Head,
         to: Option<CommitId>,
+        /// Vero se il commit aveva messo in stage tutto da sé: se da allora non ci è finito altro, lo stage
+        /// torna vuoto.
+        was_stage_empty: bool,
     },
     /// Torna dove si era, sullo stesso branch o su un altro. Le modifiche locali restano, e se sono
     /// d'intralcio non cambia nulla.
@@ -77,6 +81,11 @@ pub enum Inverse {
 }
 
 impl Inverse {
+    /// Vero se cambia solo un nome, senza toccare branch corrente, stage e file.
+    pub fn is_about_a_name(&self) -> bool {
+        matches!(self, Self::DeleteBranch { .. } | Self::SetReference { .. })
+    }
+
     /// Modifiche locali che rimette com'erano.
     pub fn work(&self) -> Option<&WorkReturn> {
         match self {
@@ -130,7 +139,17 @@ impl Inverse {
             Ok::<_, OperationError>(stashes.contains(stash))
         };
         match self {
-            Self::MoveHead { from, to } => move_head(git, layout, from, *to).await?,
+            Self::MoveHead {
+                from,
+                to,
+                was_stage_empty,
+            } => {
+                let is_clean = *was_stage_empty && is_stage_empty(git.reader(), layout).await;
+                move_head(git, layout, from, *to).await?;
+                if let Some(to) = to.filter(|_| is_clean) {
+                    restore_stage(git, layout, SavedStage::of_commit(to)).await?;
+                }
+            }
             Self::GoBack { from, to } => return go_back(turn, from, to).await,
             Self::RestoreWork(work) => work.apply(turn).await?,
             Self::RestoreStage { before, .. } => restore_stage(git, layout, *before).await?,
@@ -153,7 +172,10 @@ impl Inverse {
                     store_stash(git, layout, *stash, message).await?;
                 }
             }
-            Self::RemoveWorkTree { folder } => remove_folder(turn, folder).await?,
+            Self::RemoveWorkTree { folder } => {
+                refuse_losing_files(turn, folder).await?;
+                remove_folder(turn, folder).await?;
+            }
             Self::AddWorkTree { folder, head } => {
                 let name = named(head)?;
                 let destination = destination(head, name.as_ref())?;
@@ -193,6 +215,21 @@ async fn go_back(turn: &ChangeTurn, from: &Head, to: &Head) -> Result<Rewrite, O
         ))),
         _ => Err(is_blocked("git did not go back")),
     }
+}
+
+/// Chi elimina una cartella di proposito sa che cosa contiene, chi annulla no: i file che nessun commit
+/// registra possono essere nati dopo.
+async fn refuse_losing_files(turn: &ChangeTurn, folder: &Path) -> Result<(), OperationError> {
+    if !folder.exists() {
+        return Ok(());
+    }
+    let git = turn.git().reader().without_filters();
+    let files = read_unregistered(&git, folder).await?;
+    if files.is_empty() {
+        return Ok(());
+    }
+    let detail = format!("these files would be lost: {}", files.join(", "));
+    Err(OperationError::new(ErrorCode::UndoBlocked, detail))
 }
 
 fn named(head: &Head) -> Result<Option<ReferenceName>, OperationError> {

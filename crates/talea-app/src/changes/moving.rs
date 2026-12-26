@@ -6,7 +6,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, GitError, Rewrite, can_follow_folders, find_overwritten, read_head, read_status,
+    Arrival, GitError, Rewrite, can_follow_folders, find_overwritten, find_overwritten_by_first,
+    read_head, read_status,
 };
 
 use super::ChangeTurn;
@@ -41,9 +42,11 @@ pub enum ChangeOutcome {
 }
 
 impl ChangeOutcome {
-    pub const DONE: Self = Self::Done {
-        is_work_stashed: false,
-    };
+    pub const DONE: Self = Self::done(false);
+
+    pub const fn done(is_work_stashed: bool) -> Self {
+        Self::Done { is_work_stashed }
+    }
 }
 
 /// Spostamento da eseguire.
@@ -87,12 +90,10 @@ pub async fn relocate<P>(
         git.follow_folders();
     }
     let is_reversible = before.head.commit().is_some();
-    // Senza commit non c'è nulla da confrontare: si può solo passare a un altro branch, e di quello che
-    // si perderebbe si accorge git.
     let mut in_the_way = if is_reversible {
         in_the_way?
     } else {
-        Vec::new()
+        find_overwritten_by_first(git.reader(), layout, &arrivals).await?
     };
     refuse_ignored(&in_the_way, &before)?;
     let prepared = prepared?;
@@ -102,10 +103,11 @@ pub async fn relocate<P>(
     };
     if parked.is_some() {
         before = read_status(git.reader(), layout).await?;
-        in_the_way.clear();
+        // Ciò che è ignorato non si mette da parte, e può trovarsi accanto a ciò che lo è stato.
+        in_the_way = find_overwritten(git.reader(), layout, &arrivals).await?;
     }
     let outcome = if in_the_way.is_empty() {
-        attempt(turn, &before, &arrivals, work(prepared)).await
+        attempt(turn, &before, &arrivals, None, work(prepared)).await
     } else {
         Ok(Rewrite::Blocked { files: in_the_way })
     };
@@ -165,8 +167,10 @@ pub async fn complete(
             }
         }
     }
+    // I nomi per ultimi: se i file non tornano al loro posto, non si possono più rimettere com'erano.
+    actions.sort_by_key(Inverse::is_about_a_name);
     turn.journal().record(UndoStep::new(label, actions));
-    Ok(ChangeOutcome::Done { is_work_stashed })
+    Ok(ChangeOutcome::done(is_work_stashed))
 }
 
 /// I file ignorati non si possono mettere da parte: di solito sono tanti, o segreti. Se sono d'intralcio

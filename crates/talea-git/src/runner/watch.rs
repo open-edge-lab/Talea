@@ -27,6 +27,7 @@ pub(super) struct Watch {
 struct Seen {
     sources: ProgramSources,
     picture: Option<Picture>,
+    has_hooks: bool,
     /// Nomi degli hook definiti nella configurazione, che git avvia anche se non ne trova altri.
     configured_hooks: Vec<String>,
 }
@@ -37,6 +38,7 @@ impl Seen {
         Self {
             sources: programs.sources.clone(),
             picture: programs.sources.picture(repository),
+            has_hooks: programs.has_hooks,
             configured_hooks: origins.filter_map(hook_name).map(str::to_owned).collect(),
         }
     }
@@ -59,6 +61,10 @@ impl Watch {
 
     pub fn sources(&self) -> ProgramSources {
         self.seen().sources.clone()
+    }
+
+    pub fn has_hooks(&self) -> bool {
+        self.seen().has_hooks
     }
 
     fn configured_hooks(&self) -> Vec<String> {

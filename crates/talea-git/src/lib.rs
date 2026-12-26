@@ -39,6 +39,7 @@ mod series;
 mod settings;
 mod stage;
 mod staged_file;
+mod stamps;
 mod stash;
 mod status;
 mod steps;
@@ -49,12 +50,13 @@ mod version;
 mod work_file;
 mod work_trees;
 
-pub use arrivals::Arrival;
+pub use arrivals::{Arrival, read_arriving};
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, create_branch, delete_branch,
     read_branch_settings, rename_branch, restore_branch,
 };
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
+pub use comparison::read_difference;
 pub use conflicts::{
     choose_side, has_conflict_markers, mark_resolved, read_resolved, reopen_conflict,
 };
@@ -75,31 +77,33 @@ pub use hashing::Purpose;
 pub use head::{move_head, read_head};
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
-pub use leftovers::{read_incoming, written_from};
-pub use linked_folders::{add_work_tree, remove_work_tree};
+pub use leftovers::{read_current, read_incoming, registered_in, registered_names, written_from};
+pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use merge::{fast_forward, merge, propose_merge_message, read_merge_base};
 pub use moved_folders::can_follow_folders;
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
-pub use overwriting::find_overwritten;
+pub use overwriting::{find_overwritten, find_overwritten_by_first};
 pub use paused::{read_autostashes, read_paused, read_start};
 pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
 pub use references::read_references;
 pub use replay::{Pick, pick, rebase};
-pub use resume::{Step, forget_leftovers, forget_paused, resume};
+pub use resume::{Step, forget_leftovers, forget_paused, is_stage_empty, resume};
 pub use rewrite::Rewrite;
 pub use runner::{ChangingGit, Consent, Git, Reach, Reading};
 pub use saved_files::SavedFiles;
 pub use stage::{stage_files, unstage_files};
-pub use staged_file::{StagedFile, StagedFiles};
+pub use staged_file::{StagedFile, StagedFiles, read_hidden};
+pub use stamps::Stamps;
 pub use stash::{
-    StashContent, apply_stash, create_stash, drop_stash, list_stashes, stash_files, store_stash,
+    Reapplied, StashContent, apply_stash, create_stash, drop_stash, list_stashes, stash_files,
+    store_stash, write_from_stash,
 };
 pub use status::read_status;
 pub use steps::read_remaining;
 pub use switching::{Destination, point_head, reset_branch, switch};
-pub use touched::{Touched, read_touched};
+pub use touched::{Touched, read_patched, read_touched};
 pub use version::GitVersion;
-pub use work_file::{is_work_file, remove_empty_folders};
+pub use work_file::{is_repository, is_work_file, remove_empty_folders};

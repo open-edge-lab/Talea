@@ -44,6 +44,8 @@ pub struct Parked {
     stash: CommitId,
     /// Copia esatta, per tornare indietro. Manca se le ha messe da parte un altro processo.
     work: Option<LocalWork>,
+    /// Commit a cui appartengono quei file: con un altro sotto, la copia esatta non va bene.
+    base: Option<CommitId>,
     /// Manca se a ricordarsene basta chi le ha messe da parte.
     note: Option<Note>,
 }
@@ -94,13 +96,25 @@ impl Parked {
             // Restano comunque nell'elenco degli stash.
             tracing::warn!(%error, "the waiting stash was not written down");
         }
-        let work = Some(work);
-        let parked = Self { stash, work, note };
         // Solo ora che sono al sicuro.
-        match clear_files(git, layout, &files).await {
+        let cleared = clear_files(git, layout, &files, Some(work.stamps())).await;
+        let put_back = match cleared {
+            Ok(()) => Ok(()),
+            Err(_) => work.put_back_cleared(turn).await,
+        };
+        let parked = Self {
+            stash,
+            work: Some(work),
+            base: status.head.commit(),
+            note,
+        };
+        if let Err(error) = put_back {
+            return Err(stashed(&error.to_string()));
+        }
+        match cleared {
             Ok(()) => Ok(Some(parked)),
             Err(error) => {
-                parked.put_back_exactly(turn).await?;
+                parked.forget(turn).await;
                 Err(error.into())
             }
         }
@@ -118,10 +132,14 @@ impl Parked {
     ) -> Result<Option<Self>, OperationError> {
         let known = turn.repository().waiting().replace(None);
         let layout = turn.layout();
-        // Un appunto rimasto da un'altra operazione non riguarda questa.
-        let note =
-            Note::read(layout).filter(|note| Reason::of(paused).as_ref() == Some(&note.reason));
-        let Some(note) = note else {
+        let Some(reason) = Reason::of(paused) else {
+            return Ok(None);
+        };
+        // Un appunto rimasto da un'altra operazione non riguarda questa. E se non si è riusciti a scriverlo,
+        // chi ha messo da parte le modifiche se ne ricorda.
+        let remembered = known.as_ref().and_then(|known| known.note.clone());
+        let remembered = remembered.filter(|note| note.reason == reason);
+        let Some(note) = Note::find(layout, &reason).or(remembered) else {
             return Ok(None);
         };
         let stashes = list_stashes(turn.git().reader(), layout).await?;
@@ -131,9 +149,11 @@ impl Parked {
             return Ok(None);
         }
         let known = known.filter(|known| known.stash == note.stash);
+        let (work, base) = known.map_or((None, None), |known| (known.work, known.base));
         Ok(Some(Self {
             stash: note.stash,
-            work: known.and_then(|known| known.work),
+            work,
+            base,
             note: Some(note),
         }))
     }
@@ -142,7 +162,8 @@ impl Parked {
     pub async fn give_back(self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let status = read_status(turn.git().reader(), turn.layout()).await?;
         let changed = ChangedFiles::of(&status).all();
-        if self.is_free(&changed) {
+        // Se l'operazione si è fermata a metà, e non si è potuto rimediare, si è ancora su un altro commit.
+        if self.base == status.head.commit() && self.is_free(&changed) {
             return self.put_back_exactly(turn).await;
         }
         match self.apply(turn, &status).await? {
@@ -167,7 +188,7 @@ impl Parked {
             return Err(stashed("there is no exact copy"));
         };
         if let Err(error) = work.put_back(turn).await {
-            if let Err(problem) = clear_files(turn.git(), turn.layout(), work.files()).await {
+            if let Err(problem) = clear_files(turn.git(), turn.layout(), work.files(), None).await {
                 tracing::error!(%problem, "some of the local changes are both here and in a stash");
             }
             return Err(stashed(&error.to_string()));
@@ -241,7 +262,7 @@ impl Parked {
         }
         let applied = apply_on_top(turn, status, self.stash).await?;
         match &applied.outcome {
-            Ok(Rewrite::Done) => return Ok(Some(applied)),
+            Ok(Rewrite::Done) if applied.is_whole => return Ok(Some(applied)),
             outcome => tracing::info!(?outcome, "the local changes stay in a stash"),
         }
         applied.take_away(turn).await?;

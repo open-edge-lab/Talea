@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    Reach, clear_files, find_obstructed, is_work_file, read_status, restore_from_stage,
-    unstage_files,
+    Reach, clear_files, find_obstructed, is_repository, is_work_file, read_status,
+    restore_from_stage, unstage_files,
 };
 
 use self::plan::DiscardPlan;
@@ -24,8 +24,9 @@ const LARGEST_COPY_BYTES: u64 = 100 * 1024 * 1024;
 /// Scarta ciò che non è in stage. I file nuovi finiscono nel cestino.
 pub async fn discard_files(turn: &ChangeTurn, files: &ChosenFiles) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
+    let files = without_repositories(turn, files)?;
     let status = read_status(git.reader(), layout).await?;
-    let plan = DiscardPlan::of_files(&status, files)
+    let plan = DiscardPlan::of_files(&status, &files)
         .map_err(|name| outdated(format!("{name} has no change to discard")))?;
     let discard = Discard::prepare(turn, &plan, Scope::Files).await?;
     let work = async {
@@ -60,7 +61,7 @@ pub struct Discard<'a> {
     files: ChosenFiles,
     /// File da mettere nel cestino.
     new: Vec<PathBuf>,
-    /// Manca se i file nuovi sono troppo grandi: allora restano solo nel cestino.
+    /// Senza i file nuovi, se sono troppo grandi: allora restano solo nel cestino.
     before: Option<LocalWork>,
 }
 
@@ -91,7 +92,7 @@ impl<'a> Discard<'a> {
     pub async fn run(&self) -> Result<(), OperationError> {
         let work = async {
             self.move_to_trash().await?;
-            clear_files(self.turn.git(), self.turn.layout(), &self.files).await?;
+            clear_files(self.turn.git(), self.turn.layout(), &self.files, None).await?;
             Ok(())
         };
         let done = work.await;
@@ -102,12 +103,14 @@ impl<'a> Discard<'a> {
     }
 
     pub async fn put_back(&self) {
-        if let Some(before) = &self.before {
-            before.try_to_put_back(self.turn).await;
+        if let Some(before) = &self.before
+            && let Err(error) = before.put_back_cleared(self.turn).await
+        {
+            tracing::error!(%error, "the discarded changes could not be put back");
         }
     }
 
-    /// Come rimettere ciò che è stato scartato. Niente se i file nuovi erano troppo grandi.
+    /// Come rimettere ciò che è stato scartato. Niente se erano solo file nuovi troppo grandi.
     pub async fn way_back(self) -> Result<Option<Inverse>, OperationError> {
         let Some(before) = self.before else {
             return Ok(None);
@@ -140,10 +143,15 @@ impl<'a> Discard<'a> {
                 Some((path, found.len()))
             });
         let (new, sizes): (Vec<_>, Vec<_>) = found.unzip();
-        let before = if sizes.iter().sum::<u64>() <= LARGEST_COPY_BYTES {
-            Some(LocalWork::keep(turn, files.clone(), scope).await?)
+        let copied = if sizes.iter().sum::<u64>() <= LARGEST_COPY_BYTES {
+            Some(files.clone())
         } else {
-            None
+            // Quelli nuovi restano nel cestino. Gli altri no: la copia è l'unico modo di riaverli.
+            choose(&plan.files() - &plan.new)?
+        };
+        let before = match copied {
+            Some(copied) => Some(LocalWork::keep(turn, copied, scope).await?),
+            None => None,
         };
         Ok(Self {
             turn,
@@ -154,6 +162,11 @@ impl<'a> Discard<'a> {
     }
 
     async fn move_to_trash(&self) -> Result<(), OperationError> {
+        let layout = self.turn.layout();
+        let mut copies = self.before.iter().map(LocalWork::stamps);
+        if copies.any(|stamps| !stamps.are_current(layout, &self.files)) {
+            return Err(outdated("a file was saved in the meantime"));
+        }
         if self.new.is_empty() {
             return Ok(());
         }
@@ -181,6 +194,21 @@ impl<'a> Discard<'a> {
         }
         Ok(())
     }
+}
+
+/// Di un altro repository, come un submodule, qui si conosce solo il commit: le sue modifiche si scartano da lì.
+/// Insieme ad altri file resta com'è, e continua a comparire nell'elenco.
+fn without_repositories(
+    turn: &ChangeTurn,
+    files: &ChosenFiles,
+) -> Result<ChosenFiles, OperationError> {
+    let root = turn.layout().root();
+    let files = files.iter().filter(|path| !is_repository(root, path));
+    let files: Vec<_> = files.cloned().collect();
+    ChosenFiles::try_from(files).map_err(|_| {
+        let detail = "another repository is in the place of the chosen files";
+        OperationError::new(ErrorCode::FileObstructed, detail)
+    })
 }
 
 fn outdated(detail: impl Into<String>) -> OperationError {

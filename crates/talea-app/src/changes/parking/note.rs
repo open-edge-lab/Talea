@@ -1,7 +1,8 @@
-//! Appunto fra i dati di git: quale stash contiene delle modifiche che Talea deve rimettere a posto.
+//! Appunti fra i dati di git: quali stash contengono delle modifiche che Talea deve rimettere a posto.
 //!
-//! Resta lì finché non sono tornate. Così si ritrovano anche se nel frattempo Talea è stata chiusa, o se
-//! l'operazione è stata conclusa da un altro programma.
+//! Restano lì finché non sono tornate. Così si ritrovano anche se nel frattempo Talea è stata chiusa, o se
+//! l'operazione è stata conclusa da un altro programma. Di solito non ce n'è nessuno; più di uno se l'utente
+//! continua a lavorare senza decidere che cosa fare dei primi.
 
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -11,10 +12,10 @@ use talea_core::{CommitId, PausedOperation, RepositoryLayout};
 use talea_git::{Git, GitError, list_stashes, read_paused};
 use tempfile::NamedTempFile;
 
-const NAME: &str = "talea-waiting-stash";
+const NAME: &str = "talea-waiting-stashes";
 
 /// Più di così non lo ha scritto Talea.
-const LONGEST_BYTES: u64 = 1024;
+const LONGEST_BYTES: u64 = 16 * 1024;
 
 /// Operazione per cui le modifiche sono da parte. Si riconosce da ciò che unisce o riapplica, che non
 /// cambia mentre è in pausa.
@@ -25,6 +26,11 @@ impl Reason {
     /// Per le operazioni che finiscono subito.
     pub fn moving() -> Self {
         Self("moving".to_owned())
+    }
+
+    /// Per ciò che aspetta mentre si abbandona un'operazione in pausa.
+    pub fn abandoning() -> Self {
+        Self("abandon".to_owned())
     }
 
     pub fn merging(commit: CommitId) -> Self {
@@ -62,58 +68,87 @@ pub struct Note {
 }
 
 impl Note {
-    /// Niente se manca, o se non è scritto come lo scrive Talea.
-    pub fn read(layout: &RepositoryLayout) -> Option<Self> {
-        let mut text = String::new();
-        let file = File::open(place(layout)).ok()?;
-        file.take(LONGEST_BYTES).read_to_string(&mut text).ok()?;
-        let mut lines = text.lines();
-        let stash = CommitId::parse(lines.next()?)?;
-        let reason = Reason(lines.next()?.to_owned());
-        Some(Self { stash, reason })
+    /// Quello di un'operazione, il più recente.
+    pub fn find(layout: &RepositoryLayout, reason: &Reason) -> Option<Self> {
+        let mut notes = read_all(layout).into_iter();
+        notes.rfind(|note| note.reason == *reason)
     }
 
-    /// Sostituisce il file tutto in una volta, senza scriverci dentro: potrebbe essere un collegamento a un
-    /// file che non c'entra.
     pub fn write(&self, layout: &RepositoryLayout) -> io::Result<()> {
-        let mut file = NamedTempFile::new_in(layout.git_dir())?;
-        writeln!(file, "{}\n{}", self.stash, self.reason.0)?;
-        file.persist(place(layout))?;
-        Ok(())
+        let mut notes = read_all(layout);
+        notes.push(self.clone());
+        write_all(layout, &notes)
     }
 
     pub fn remove(&self, layout: &RepositoryLayout) {
-        // Nel frattempo può averne preso il posto un altro.
-        if Self::read(layout).as_ref() == Some(self)
-            && let Err(error) = std::fs::remove_file(place(layout))
-        {
-            tracing::warn!(%error, "the note about a waiting stash was not removed");
-        }
+        forget_left_behind(layout, self.stash);
     }
 }
 
+/// Dal più vecchio. Manca ciò che non è scritto come lo scrive Talea.
+fn read_all(layout: &RepositoryLayout) -> Vec<Note> {
+    let mut text = String::new();
+    let Ok(file) = File::open(place(layout)) else {
+        return Vec::new();
+    };
+    if file.take(LONGEST_BYTES).read_to_string(&mut text).is_err() {
+        return Vec::new();
+    }
+    let notes = text.lines().filter_map(|line| {
+        let (stash, reason) = line.split_once(' ')?;
+        Some(Note {
+            stash: CommitId::parse(stash)?,
+            reason: Reason(reason.to_owned()),
+        })
+    });
+    notes.collect()
+}
+
+/// Sostituisce il file tutto in una volta, senza scriverci dentro: potrebbe essere un collegamento a un file
+/// che non c'entra.
+fn write_all(layout: &RepositoryLayout, notes: &[Note]) -> io::Result<()> {
+    let mut file = NamedTempFile::new_in(layout.git_dir())?;
+    for Note { stash, reason } in notes {
+        writeln!(file, "{stash} {}", reason.0)?;
+    }
+    file.persist(place(layout))?;
+    Ok(())
+}
+
 /// Stash con delle modifiche che nessuno rimetterà a posto da solo: l'operazione che aspettavano non è più
-/// in pausa.
+/// in pausa. Se sono più di uno, il più recente.
 pub async fn read_left_behind(
     git: &Git,
     layout: &RepositoryLayout,
 ) -> Result<Option<CommitId>, GitError> {
-    // Quasi sempre non c'è, e basta guardare un file.
-    let Some(note) = Note::read(layout) else {
-        return Ok(None);
-    };
-    let paused = read_paused(git, layout).await?;
-    if paused.and_then(|paused| Reason::of(&paused)) == Some(note.reason) {
+    let mut notes = read_all(layout);
+    // Quasi sempre non ce ne sono, e basta guardare un file.
+    if notes.is_empty() {
         return Ok(None);
     }
+    let paused = read_paused(git, layout).await?;
+    let paused = paused.as_ref().and_then(Reason::of);
+    notes.retain(|note| paused.as_ref() != Some(&note.reason));
     let stashes = list_stashes(git, layout).await?;
-    Ok(stashes.contains(&note.stash).then_some(note.stash))
+    let known = notes.into_iter().map(|note| note.stash);
+    Ok(known.rev().find(|stash| stashes.contains(stash)))
 }
 
 /// Dimentica che uno stash aspettava di tornare al suo posto.
 pub fn forget_left_behind(layout: &RepositoryLayout, stash: CommitId) {
-    if let Some(note) = Note::read(layout).filter(|note| note.stash == stash) {
-        note.remove(layout);
+    let mut notes = read_all(layout);
+    let count = notes.len();
+    notes.retain(|note| note.stash != stash);
+    if notes.len() == count {
+        return;
+    }
+    let forgotten = if notes.is_empty() {
+        std::fs::remove_file(place(layout))
+    } else {
+        write_all(layout, &notes)
+    };
+    if let Err(error) = forgotten {
+        tracing::warn!(%error, "the note about a waiting stash was not removed");
     }
 }
 

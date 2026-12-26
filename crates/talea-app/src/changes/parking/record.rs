@@ -50,5 +50,7 @@ pub async fn stash_files(
         new,
     };
     let stash = create_stash(git, layout, &content, message).await?;
+    let copies = turn.repository().exact_copies();
+    copies.remember(stash, work.clone());
     Ok(Some((files, work, stash)))
 }

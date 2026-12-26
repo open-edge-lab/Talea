@@ -3,13 +3,16 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChosenFiles, OperationError, PausedOperation, WorkTreeStatus};
+use talea_core::{
+    ChangeKind, ChosenFiles, OperationError, PausedOperation, RepositoryPath, WorkTreeStatus,
+};
 use talea_git::{
-    StagedFiles, Touched, read_commit, read_incoming, read_merge_base, read_touched, unstage_files,
+    StagedFiles, Touched, is_work_file, read_commit, read_current, read_hidden, read_merge_base,
+    read_patched, read_touched, unstage_files,
 };
 
 use crate::changes::ChangeTurn;
-use crate::changes::local_work::{ChangedFiles, choose};
+use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
 
 /// Modifiche in stage che l'operazione non ha portato: git le toglierebbe insieme alle sue.
 pub async fn staged_by_user(
@@ -21,10 +24,7 @@ pub async fn staged_by_user(
     if status.staged.is_empty() || status.head.commit().is_none() {
         return Ok(None);
     }
-    let Some(touched) = touched_by(turn, paused).await? else {
-        // Non si sa che cosa stesse applicando: tutto può venire da lì.
-        return Ok(None);
-    };
+    let touched = touched_by(turn, paused).await?;
     let staged = WorkTreeStatus {
         unstaged: Vec::new(),
         untracked: Vec::new(),
@@ -44,45 +44,88 @@ pub async fn left_out_of_commit(
     paused: &PausedOperation,
     status: &WorkTreeStatus,
 ) -> Result<Vec<String>, OperationError> {
-    let loose = status.unstaged.iter().map(|file| &file.path);
-    let loose: Vec<_> = loose.chain(&status.untracked).collect();
-    if loose.is_empty() || status.head.commit().is_none() {
+    if (status.unstaged.is_empty() && status.untracked.is_empty()) || status.head.commit().is_none()
+    {
         return Ok(Vec::new());
     }
-    let Some(touched) = touched_by(turn, paused).await? else {
+    if matches!(paused, PausedOperation::ApplyPatches { .. }) {
+        // Quali file riguardi una patch lo si sa solo dai loro nomi: a rifiutarsi ci pensa git.
         return Ok(Vec::new());
-    };
-    let left_out = loose
-        .into_iter()
-        .filter(|name| touched.brought.contains(*name));
-    Ok(left_out.cloned().collect())
+    }
+    let touched = touched_by(turn, paused).await?;
+    // Di un file eliminato lo stage non sa più nulla: se ne esiste uno nuovo con quel nome è dell'utente.
+    let changed = status.unstaged.iter().map(|file| &file.path);
+    let changed = changed.filter(|name| touched.contains(name));
+    let new = status.untracked.iter();
+    let new = new.filter(|name| touched.brought.contains(*name));
+    Ok(changed.chain(new).cloned().collect())
 }
 
+/// File che l'operazione ha eliminato e che nel frattempo qualcuno ha riscritto. Tornando indietro git li
+/// sostituirebbe, e se sono ignorati lo farebbe in silenzio.
+pub fn recreated(
+    turn: &ChangeTurn,
+    status: &WorkTreeStatus,
+    own: Option<&ChosenFiles>,
+) -> Vec<String> {
+    let own: BTreeSet<_> = own.into_iter().flat_map(ChosenFiles::names).collect();
+    let deleted = status.staged.iter().filter_map(|file| match &file.change {
+        ChangeKind::Deleted => Some(&file.path),
+        ChangeKind::Renamed { from } => Some(from),
+        _ => None,
+    });
+    let is_there = |name: &&String| {
+        let path = RepositoryPath::parse(name.as_str());
+        !own.contains(name.as_str()) && path.is_some_and(|path| is_work_file(turn.layout(), &path))
+    };
+    deleted.filter(is_there).cloned().collect()
+}
+
+/// Copia dei file di cui git non mostra le modifiche: un rebase abbandonato, o un commit saltato, li
+/// riscrive senza avvisare.
+pub async fn keep_hidden(turn: &ChangeTurn) -> Result<Option<LocalWork>, OperationError> {
+    let hidden = read_hidden(turn.git().reader(), turn.layout()).await?;
+    let hidden = parse_all(hidden.iter().map(String::as_str))?.into_iter();
+    let present = hidden.filter(|path| is_work_file(turn.layout(), path));
+    match ChosenFiles::try_from(present.collect::<Vec<_>>()) {
+        Ok(files) => Ok(Some(LocalWork::keep(turn, files, Scope::Files).await?)),
+        Err(_) => Ok(None),
+    }
+}
+
+/// File che l'operazione può aver cambiato nel punto in cui si è fermata. Nessuno, se non stava applicando
+/// nulla: allora ciò che è in stage lo ha messo l'utente.
 async fn touched_by(
     turn: &ChangeTurn,
     paused: &PausedOperation,
-) -> Result<Option<Touched>, OperationError> {
+) -> Result<Touched, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
-    Ok(match paused {
+    let commit = match paused {
         PausedOperation::Merge { commit, .. } => {
             let base = read_merge_base(git, layout, *commit).await?;
-            Some(read_touched(git, layout, base, *commit).await?)
+            return Ok(read_touched(git, layout, base, *commit).await?);
         }
-        PausedOperation::Revert {
-            commit: Some(commit),
-            ..
-        } => {
+        PausedOperation::ApplyPatches { .. } => {
+            return Ok(read_patched(git, layout).await.unwrap_or_default());
+        }
+        PausedOperation::Revert { commit, .. } => {
+            let Some(commit) = commit else {
+                return Ok(Touched::default());
+            };
             // Le stesse modifiche, al contrario: ciò che aveva tolto torna.
             let details = read_commit(git, layout, *commit).await?;
-            match details.parents.first() {
-                Some(parent) => Some(read_touched(git, layout, Some(*commit), *parent).await?),
-                None => None,
+            if let Some(parent) = details.parents.first() {
+                return Ok(read_touched(git, layout, Some(*commit), *parent).await?);
             }
+            Some(*commit)
         }
-        _ => match read_incoming(git, layout).await {
-            Some(commit) => Some(read_touched(git, layout, None, commit).await?),
-            None => None,
-        },
+        PausedOperation::CherryPick { .. } | PausedOperation::Rebase { .. } => {
+            read_current(git, layout).await
+        }
+    };
+    Ok(match commit {
+        Some(commit) => read_touched(git, layout, None, commit).await?,
+        None => Touched::default(),
     })
 }
 

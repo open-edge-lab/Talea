@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::Bench;
+use super::bench::{Bench, done, with_topic};
 
 /// Modifiche di ogni tipo, anche con fine riga diversi.
 fn with_changes() -> TestRepository {
@@ -152,4 +152,22 @@ async fn a_branch_is_opened_in_another_folder_and_closed_again() {
     let own = json!({ "folder": bench.test.work_tree() });
     let refused = bench.try_call("worktree.remove", own).await;
     assert_eq!(refused, Err(ErrorCode::PathNotFound));
+}
+
+/// Se una versione in stage non può tornarci, lo stash resta: è l'unico posto in cui si trova.
+#[tokio::test]
+async fn a_staged_version_that_cannot_come_back_stays_in_the_stash() {
+    let test = with_topic();
+    test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nready to commit\n");
+    test.git(&["add", "shared.txt"]);
+    test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nan experiment\n");
+    let bench = Bench::new(test).await;
+    bench.call("stash.push", json!({ "message": null })).await;
+    bench.test.write("shared.txt", "a\nb\nc\nd\ne\nF\ng\nh\n");
+    bench.test.commit("Near");
+    let stash = bench.test.git(&["rev-parse", "stash@{0}"]);
+    let outcome = bench.call("stash.pop", json!({ "stash": stash })).await;
+    assert_eq!(outcome, done(true));
+    let staged = bench.test.git(&["show", "stash@{0}^2:shared.txt"]);
+    assert!(staged.ends_with("ready to commit"), "{staged}");
 }

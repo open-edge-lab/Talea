@@ -12,6 +12,7 @@ use talea_git::{
 use tokio_util::sync::CancellationToken;
 
 use super::ChangeTurn;
+use super::loose::LooseChanges;
 use crate::open_repositories::OpenRepository;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
@@ -56,6 +57,7 @@ pub async fn commit_changes(
         NewCommit::Next { files } => stage_everything(turn, files.clone()).await?,
         NewCommit::Amended => None,
     };
+    let loose = LooseChanges::keep(turn).await?;
     let interruption = turn.repository().interruptible();
     let answer = match &new {
         NewCommit::Next { .. } => create_commit(git, layout, &message, &interruption.token).await,
@@ -67,6 +69,7 @@ pub async fn commit_changes(
     // hook che non può più rifiutarlo.
     let created = after.commit().filter(|_| after != before);
     let Some(commit) = created else {
+        loose.put_missing_back(turn).await;
         if let Some(files) = &staged {
             put_back(turn, files).await;
         }
@@ -87,6 +90,7 @@ pub async fn commit_changes(
     let back = Inverse::MoveHead {
         from: after,
         to: before.commit(),
+        was_stage_empty: staged.is_some(),
     };
     let step = UndoStep::new(label, vec![back]).with_message(message);
     turn.journal().record(step);

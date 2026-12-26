@@ -10,7 +10,7 @@ use std::path::Path;
 use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::arrivals::Arrival;
-use crate::comparison::{Comparison, compare, read_replayed, read_written};
+use crate::comparison::{Comparison, compare, read_all, read_replayed, read_written};
 use crate::error::GitError;
 use crate::merge::read_merge_base;
 use crate::runner::Git;
@@ -46,6 +46,28 @@ pub async fn find_overwritten(
         });
     }
     Ok(found.into_iter().collect())
+}
+
+/// Come [`find_overwritten`], per un branch che non ha ancora commit: non c'è nulla con cui confrontare, e ogni
+/// file in arrivo è nuovo.
+pub async fn find_overwritten_by_first(
+    git: &Git,
+    repository: &RepositoryLayout,
+    arrivals: &[Arrival],
+) -> Result<Vec<String>, GitError> {
+    let mut names = BTreeSet::new();
+    for arrival in arrivals {
+        if let Arrival::Change { from, to } = arrival {
+            // Quelli modificati vanno in conflitto, ma git li scrive comunque.
+            let Comparison { added, changed, .. } = compare(git, repository, from, to).await?;
+            names.extend(added.into_iter().chain(changed));
+        } else if let Some(commit) = arrival.commit() {
+            names.extend(read_all(git, repository, &commit).await?);
+        }
+    }
+    let nothing = BTreeSet::new();
+    names.retain(|name| Removed(&nothing).leaves_no_room_for(repository.root(), name));
+    without_tracked(git, repository, names).await
 }
 
 async fn in_the_way_of(
@@ -101,15 +123,25 @@ async fn in_the_way_of_each(
         let found = path.map(|path| WorkFile::find(repository.root(), &path));
         matches!(found, Some(WorkFile::File { .. } | WorkFile::Link { .. }))
     };
-    let mut present: Vec<_> = names.into_iter().filter(is_present).collect();
-    if present.is_empty() {
+    let present = names.into_iter().filter(is_present).collect();
+    without_tracked(git, repository, present).await
+}
+
+/// Fra i nomi indicati, quelli che lo stage non conosce.
+async fn without_tracked(
+    git: &Git,
+    repository: &RepositoryLayout,
+    names: BTreeSet<String>,
+) -> Result<Vec<String>, GitError> {
+    if names.is_empty() {
         return Ok(Vec::new());
     }
     let tracked = git.reading(repository, "ls-files", ["-z"]).output().await?;
     let tracked = String::from_utf8_lossy(&tracked);
     let tracked: BTreeSet<_> = tracked.split_terminator('\0').map(folded).collect();
-    present.retain(|name| !tracked.contains(&folded(name)));
-    Ok(present)
+    let unknown = names.into_iter();
+    let unknown = unknown.filter(|name| !tracked.contains(&folded(name)));
+    Ok(unknown.collect())
 }
 
 /// File che se ne vanno insieme all'operazione, e lasciano libero il loro posto.

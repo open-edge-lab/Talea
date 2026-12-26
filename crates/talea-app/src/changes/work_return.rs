@@ -61,7 +61,7 @@ impl WorkReturn {
 
     pub async fn apply(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         if let Some((files, _)) = &self.also_changed {
-            clear_files(turn.git(), turn.layout(), files).await?;
+            clear_files(turn.git(), turn.layout(), files, None).await?;
         }
         self.before.put_back(turn).await
     }

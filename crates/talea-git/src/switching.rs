@@ -5,6 +5,7 @@ use std::fmt;
 use talea_core::{CommitId, Head, ReferenceName, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::head::read_head;
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
@@ -43,6 +44,24 @@ impl Destination<'_> {
             | Self::Moved { commit, .. }
             | Self::Commit(commit) => commit.to_string(),
             Self::Tracking { upstream, .. } => (*upstream).to_owned(),
+        }
+    }
+
+    fn is_reached_by(&self, head: &Head) -> bool {
+        match (self, head) {
+            (Self::Commit(wanted), Head::Detached { commit }) => wanted == commit,
+            (
+                Self::Moved { name, commit },
+                Head::Branch {
+                    name: current,
+                    commit: reached,
+                },
+            ) => name.to_string() == *current && commit == reached,
+            (
+                Self::Branch(name) | Self::NewBranch { name, .. } | Self::Tracking { name, .. },
+                Head::Branch { name: current, .. },
+            ) => name.to_string() == *current,
+            _ => false,
         }
     }
 }
@@ -101,6 +120,13 @@ pub async fn switch(
     {
         let name = name.to_string();
         return Err(GitError::NameTaken { name });
+    }
+    if answer.is_unexplained()
+        && destination.is_reached_by(&read_head(git.reader(), repository).await?)
+    {
+        // Un hook ha risposto con un errore quando git aveva già finito: dal terminale il branch cambia.
+        let reason = answer.stderr;
+        return Ok(Rewrite::Unsure { reason });
     }
     Rewrite::read(answer, COMMAND)
 }

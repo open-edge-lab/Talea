@@ -5,7 +5,7 @@ use std::fmt;
 use talea_core::CommitId;
 
 /// Ha la stessa forma di quello di un commit, ma non lo è: i due non si possono scambiare.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ObjectId(CommitId);
 
 impl ObjectId {

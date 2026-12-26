@@ -77,14 +77,12 @@ async fn programs_of_a_nested_repository_are_not_started() {
     };
     let stash = create_stash(git, layout, &content, None).await.unwrap();
     harmless("stash");
-    clear_files(git, layout, &all).await.unwrap();
+    clear_files(git, layout, &all, None).await.unwrap();
     harmless("clear");
-    assert_eq!(
-        apply_stash(git, layout, stash).await.unwrap(),
-        Rewrite::Done
-    );
+    let reapplied = apply_stash(git, layout, stash).await.unwrap();
+    assert_eq!(reapplied.rewrite, Rewrite::Done);
     harmless("apply");
-    clear_files(git, layout, &all).await.unwrap();
+    clear_files(git, layout, &all, None).await.unwrap();
     restore_from_stage(git, layout, &chosen(&["README.md"]))
         .await
         .unwrap();

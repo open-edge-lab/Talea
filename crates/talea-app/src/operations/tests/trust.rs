@@ -46,7 +46,7 @@ impl Bench {
             .collect()
     }
 
-    async fn trust(&self) {
+    pub async fn trust(&self) {
         let seen = self.call("repo.programs", json!({ "paths": [] })).await;
         let programs = json!({ "programs": seen["programs"] });
         self.call("repo.trust", programs).await;

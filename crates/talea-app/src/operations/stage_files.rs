@@ -5,6 +5,7 @@ use serde::Deserialize;
 use talea_core::{ChosenFiles, OperationError, RepositoryId, Risk};
 use talea_git::stage_files;
 
+use crate::changes::refuse_open_conflicts;
 use crate::operation::Operation;
 use crate::state::AppState;
 
@@ -24,6 +25,7 @@ impl Operation for StageFilesInput {
 
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
         let turn = state.change(&self.repository).await?;
+        refuse_open_conflicts(&turn, &self.files).await?;
         Ok(stage_files(turn.git(), turn.layout(), &self.files).await?)
     }
 }

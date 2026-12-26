@@ -4,28 +4,38 @@ mod create;
 
 use std::collections::BTreeSet;
 
-use talea_core::{CommitId, RepositoryLayout};
+use talea_core::{ChosenFiles, CommitId, RepositoryLayout};
 
 pub use self::create::{StashContent, create_stash};
 use crate::arrivals::Arrival;
 use crate::commit::read_commit;
+use crate::comparison::compare;
 use crate::conflicts::has_conflicts;
 use crate::error::GitError;
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::{ChangingGit, Git, Reach};
 
 const COMMAND: &str = "stash";
 const LATEST: &str = "refs/stash";
 
+/// Com'è andato il ritorno di uno stash.
+#[derive(Debug)]
+pub struct Reapplied {
+    pub rewrite: Rewrite,
+    /// Falso se di un file era in stage una versione diversa da quella sul disco, e non ci è tornata: resta
+    /// solo nello stash.
+    pub is_whole: bool,
+}
+
 /// Rimette nella cartella di lavoro delle modifiche messe da parte, che restano comunque nell'elenco.
 ///
-/// Se può rimette in stage ciò che lo era. Se no lo stage non cambia, ma il contenuto torna tutto.
+/// Se può rimette in stage ciò che lo era. Se no lo stage non cambia.
 pub async fn apply_stash(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     stash: CommitId,
-) -> Result<Rewrite, GitError> {
+) -> Result<Reapplied, GitError> {
     git.beware_of(repository, &[Arrival::Stash { stash }])
         .await?;
     let apply = async |options: &[&str]| {
@@ -37,21 +47,57 @@ pub async fn apply_stash(
         git.change(repository, COMMAND, arguments).answer().await
     };
     let mut answer = apply(&["--index"]).await?;
+    let mut is_whole = true;
     if answer.stderr.contains("Try without --index") {
         answer = apply(&[]).await?;
+        is_whole = !has_two_versions(git.reader(), repository, stash).await?;
     }
     // Un file nuovo al posto di uno che ora esiste: git lo scrive solo così.
     let taken = answer.stderr.lines();
     let taken = taken.filter_map(|line| line.strip_suffix(" already exists, no checkout"));
     let files: Vec<_> = taken.map(str::to_owned).collect();
-    if !files.is_empty() {
-        return Ok(Rewrite::Blocked { files });
-    }
-    // Non scrive nemmeno se qualcosa è andato in conflitto.
-    if answer.exit_code != Some(0) && has_conflicts(git.reader(), repository).await? {
-        return Ok(Rewrite::Conflicts);
-    }
-    Rewrite::read(answer, COMMAND)
+    let rewrite = if !files.is_empty() {
+        Rewrite::Blocked { files }
+    } else if answer.exit_code != Some(0) && has_conflicts(git.reader(), repository).await? {
+        // Non scrive nemmeno se qualcosa è andato in conflitto.
+        Rewrite::Conflicts
+    } else {
+        Rewrite::read(answer, COMMAND)?
+    };
+    Ok(Reapplied { rewrite, is_whole })
+}
+
+/// Vero se di un file lo stash contiene due versioni: quella in stage e, diversa, quella sul disco.
+async fn has_two_versions(
+    git: &Git,
+    repository: &RepositoryLayout,
+    stash: CommitId,
+) -> Result<bool, GitError> {
+    let (base, staged) = (format!("{stash}^1"), format!("{stash}^2"));
+    let ready = compare(git, repository, &base, &staged).await?.into_names();
+    let changed = compare(git, repository, &staged, &stash.to_string()).await?;
+    Ok(!ready.is_disjoint(&changed.into_names()))
+}
+
+/// Riscrive dei file come li contiene uno stash, senza passare da un'unione. Anche quelli che uno sparse
+/// checkout tiene fuori dal disco: git li toglie proprio mentre dovrebbe rimetterli.
+pub async fn write_from_stash(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    stash: CommitId,
+    files: &ChosenFiles,
+) -> Result<(), GitError> {
+    const COMMAND: &str = "restore";
+    git.beware_of_files(files.names(), Reach::OneCommand)?;
+    let source = format!("--source={stash}");
+    let options = [
+        "--quiet",
+        "--worktree",
+        "--ignore-skip-worktree-bits",
+        &source,
+    ];
+    let change = git.change(repository, COMMAND, options);
+    change.on_files(files.names()).run().await.map(drop)
 }
 
 /// Toglie delle modifiche dall'elenco.

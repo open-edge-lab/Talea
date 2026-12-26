@@ -1,0 +1,36 @@
+//! File rimasti indietro quando il sistema non lascia lavorare git.
+
+use talea_core::{Head, OperationError, WorkTreeStatus};
+use talea_git::{read_incoming, remove_files, written_from};
+
+use crate::changes::ChangeTurn;
+use crate::changes::half_written::put_back_written;
+use crate::changes::local_work::{ChangedFiles, parse_all};
+
+/// Rimedia a ciò che git lascia a metà se il sistema non gli fa sostituire un file, per esempio perché un
+/// altro programma lo tiene aperto: file con il vecchio contenuto, che sembrano modificati, e file nuovi di
+/// un commit non ancora applicato, che gli impedirebbero di riprovare.
+pub async fn replace_stale_files(
+    turn: &ChangeTurn,
+    before: &WorkTreeStatus,
+    after: &WorkTreeStatus,
+) -> Result<(), OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let known = ChangedFiles::of(before).all();
+    let is_unknown = |name: &&str| !known.contains(name);
+    let now = ChangedFiles::of(after);
+    let stale = after.unstaged.iter().map(|file| file.path.as_str());
+    let versions = [&before.head, &after.head].map(Head::commit);
+    let versions: Vec<_> = versions
+        .into_iter()
+        .flatten()
+        .map(|it| it.to_string())
+        .collect();
+    put_back_written(turn, parse_all(stale.filter(is_unknown))?, &versions).await?;
+    if let Some(commit) = read_incoming(git.reader(), layout).await {
+        let new = parse_all(now.new.into_iter().filter(is_unknown))?;
+        let written = written_from(git, layout, &commit.to_string(), new).await?;
+        remove_files(layout, &written)?;
+    }
+    Ok(())
+}

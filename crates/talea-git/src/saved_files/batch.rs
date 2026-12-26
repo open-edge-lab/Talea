@@ -1,9 +1,10 @@
 //! Scrive su disco gli oggetti mentre arrivano da `git cat-file --batch`, uno dopo l'altro.
 
+use std::fs::File;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use tempfile::NamedTempFile;
+use tempfile::{Builder, NamedTempFile};
 
 use crate::error::GitError;
 use crate::object_id::ObjectId;
@@ -129,7 +130,8 @@ impl BatchWriter {
             return Err(unexpected(&format!("unexpected object {line:?}")));
         };
         let folder = expected.file.parent().unwrap_or(&expected.file);
-        let file = match NamedTempFile::new_in(folder) {
+        // Senza gli attributi con cui Windows segna i file temporanei: resterebbero a quello definitivo.
+        let file = match Builder::new().make_in(folder, |path| File::create_new(path)) {
             Ok(file) => Some(file),
             Err(error) => {
                 self.fail(error);
@@ -150,13 +152,21 @@ impl BatchWriter {
         {
             let expected = &self.expected[self.done];
             let written = set_permissions(file.as_file(), expected.is_executable)
-                .and_then(|()| file.persist(&expected.file).map_err(|error| error.error));
+                .and_then(|()| replace(file, &expected.file));
             if let Err(error) = written {
                 self.fail(error);
             }
         }
         self.done += 1;
     }
+}
+
+/// Come `NamedTempFile::persist`, che però su Windows non accetta i percorsi oltre i 260 caratteri.
+fn replace(file: NamedTempFile<File>, place: &Path) -> io::Result<()> {
+    let (file, path) = file.into_parts();
+    // Su Windows un file aperto non cambia nome.
+    drop(file);
+    std::fs::rename(&path, place)
 }
 
 fn unexpected(reason: &str) -> GitError {

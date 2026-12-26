@@ -75,31 +75,38 @@ impl ChangingGit {
         let Some(sources) = self.sources() else {
             return Ok(());
         };
-        let mut names = BTreeSet::new();
-        let mut are_known = true;
-        for arrival in arrivals {
-            match names_of(self.reader(), repository, arrival).await {
-                Ok(Some(found)) => names.extend(found),
-                Ok(None) => are_known = false,
-                Err(error) => {
-                    tracing::warn!(%error, ?arrival, "the arriving files are unknown");
-                    are_known = false;
-                }
-            }
-        }
-        let affected = if are_known {
-            sources.affected_by(names.iter().map(String::as_str))
-        } else {
-            sources.affected_by_anything()
+        let names = read_arriving(self.reader(), repository, arrivals).await;
+        let affected = match &names {
+            Some(names) => sources.affected_by(names.iter().map(String::as_str)),
+            None => sources.affected_by_anything(),
         };
         let mut reaches = arrivals.iter().map(|arrival| arrival.reach(&sources));
-        let reach = if are_known && reaches.all(|reach| reach == Reach::OneCommand) {
+        let reach = if names.is_some() && reaches.all(|reach| reach == Reach::OneCommand) {
             Reach::OneCommand
         } else {
             Reach::ManyCommands
         };
         self.beware_of_changes(affected, reach)
     }
+}
+
+/// Nomi di tutti i file che possono cambiare. Niente se non si riesce a saperlo.
+pub async fn read_arriving(
+    git: &Git,
+    repository: &RepositoryLayout,
+    arrivals: &[Arrival],
+) -> Option<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    for arrival in arrivals {
+        match names_of(git, repository, arrival).await {
+            Ok(found) => names.extend(found?),
+            Err(error) => {
+                tracing::warn!(%error, ?arrival, "the arriving files are unknown");
+                return None;
+            }
+        }
+    }
+    Some(names)
 }
 
 /// Nomi che possono cambiare, compresi quelli di una cartella rinominata, dove git porta i cambiamenti fatti a

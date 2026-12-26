@@ -8,7 +8,9 @@ mod journal;
 mod label;
 
 use talea_core::{ErrorCode, OperationError, WorkTreeStatus};
-use talea_git::{Arrival, Rewrite, clear_files, find_overwritten, read_status};
+use talea_git::{
+    Arrival, Rewrite, clear_files, find_overwritten, read_status, restore_stage, save_stage,
+};
 
 pub use self::inverse::Inverse;
 pub use self::journal::{Moment, UndoJournal, UndoStep};
@@ -87,7 +89,9 @@ async fn run(
         }
         Ok::<_, OperationError>(rewrite)
     };
-    let done = attempt(turn, &status, &arrivals, work).await;
+    let rewritten = actions.iter().filter_map(Inverse::work);
+    let rewritten = choose(rewritten.flat_map(WorkReturn::files))?;
+    let done = attempt(turn, &status, &arrivals, rewritten.as_ref(), work).await;
     if done.is_err()
         && let Some(work) = actions.iter().find_map(Inverse::work)
     {
@@ -117,7 +121,7 @@ async fn clear_half_written(
     let known = ChangedFiles::of(before).all();
     let written = work.derived(&now).into_iter();
     if let Some(written) = choose(written.filter(|name| !known.contains(name)))? {
-        clear_files(turn.git(), turn.layout(), &written).await?;
+        clear_files(turn.git(), turn.layout(), &written, None).await?;
     }
     Ok(())
 }
@@ -134,8 +138,19 @@ async fn run_in_place(
         Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(status)).await?),
         None => None,
     };
+    let has_stage = |action: &Inverse| matches!(action, Inverse::RestoreStage { .. });
+    let stage = if actions.iter().any(has_stage) {
+        Some(save_stage(turn.git(), turn.layout()).await?)
+    } else {
+        None
+    };
     for action in actions {
         if let Err(error) = action.apply(turn).await {
+            if let Some(stage) = stage
+                && let Err(problem) = restore_stage(turn.git(), turn.layout(), stage).await
+            {
+                tracing::error!(%problem, "a failed undo left the stage half way");
+            }
             if let Some(now) = &now {
                 now.try_to_put_back(turn).await;
             }

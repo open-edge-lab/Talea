@@ -3,8 +3,10 @@
 use talea_core::{AnyBranch, CommitId, ReferenceName, RepositoryPath};
 use talea_git::{
     Arrival, StagedFile, can_follow_folders, count_only_in_branch, count_published,
-    discover_repository, find_overwritten, list_stashes, propose_merge_message,
-    read_branch_settings, read_editor, read_merge_base, read_status, stash_files,
+    discover_repository, find_overwritten, find_overwritten_by_first, list_stashes,
+    propose_merge_message, read_branch_settings, read_difference, read_editor, read_hidden,
+    read_merge_base, read_patched, read_status, read_touched, read_unregistered, registered_names,
+    stash_files,
 };
 
 use super::super::installed_git;
@@ -43,6 +45,66 @@ fn trap_in_every_setting() -> Trap {
         git(&["config", setting, &trap.command("cat")]);
     }
     trap
+}
+
+/// Per riconoscere il lavoro dell'utente si confrontano anche file nascosti, patch e altre cartelle.
+#[tokio::test]
+async fn nothing_is_started_while_looking_for_local_work() {
+    let trap = trap_in_every_setting();
+    let run = |arguments: &[&str]| trap.test.git(arguments);
+    let folder = trap.test.parent().join("linked");
+    run(&[
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        folder.to_str().unwrap(),
+    ]);
+    std::fs::write(folder.join("notes.txt"), "notes\n").unwrap();
+    let git_folder = trap.test.work_tree().join(".git");
+    std::fs::create_dir(git_folder.join("rebase-apply")).unwrap();
+    let patch = run(&["format-patch", "-1", "topic", "--stdout", "--no-ext-diff"]);
+    std::fs::write(git_folder.join("rebase-apply/patch"), patch + "\n").unwrap();
+    let topic = CommitId::parse(&run(&["rev-parse", "topic"])).unwrap();
+    let main = CommitId::parse(&run(&["rev-parse", "main"])).unwrap();
+    // Solo adesso: prima li avvierebbe chi prepara la prova.
+    std::fs::create_dir_all(git_folder.join("info")).unwrap();
+    std::fs::write(git_folder.join("info/attributes"), "* filter=evil\n").unwrap();
+    for setting in [
+        "filter.evil.clean",
+        "filter.evil.smudge",
+        "filter.evil.process",
+    ] {
+        run(&["config", setting, &trap.command("cat")]);
+    }
+    if trap.marker.exists() {
+        std::fs::remove_file(&trap.marker).unwrap();
+    }
+
+    let git = installed_git().await;
+    let repository = discover_repository(&git, trap.test.work_tree())
+        .await
+        .unwrap();
+    let none = Vec::<String>::new();
+    assert_eq!(read_hidden(&git, &repository).await.unwrap(), none);
+    let new = read_unregistered(&git, &folder).await.unwrap();
+    assert_eq!(new, ["notes.txt"]);
+    let expected = ["README.md", "added.md"].map(str::to_owned).into();
+    let patched = read_patched(&git, &repository).await.unwrap();
+    assert_eq!(patched.brought, expected);
+    let touched = read_touched(&git, &repository, None, topic).await.unwrap();
+    assert_eq!(touched.brought, expected);
+    let different = read_difference(&git, &repository, main, topic).await;
+    assert_eq!(different.unwrap(), expected);
+    let known = registered_names(&git, &repository, topic, &["added.md", "other.md"]).await;
+    assert_eq!(known.unwrap(), ["added.md"]);
+    let arrivals = [Arrival::Whole {
+        commit: topic.to_string(),
+    }];
+    let overwritten = find_overwritten_by_first(&git, &repository, &arrivals).await;
+    assert_eq!(overwritten.unwrap(), none);
+    trap.assert_not_run("looking for local work");
+    trap.assert_plain_git_is_caught();
 }
 
 #[tokio::test]

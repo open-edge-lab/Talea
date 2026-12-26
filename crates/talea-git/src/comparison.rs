@@ -27,6 +27,30 @@ impl Comparison {
     }
 }
 
+/// Nomi dei file diversi fra due commit.
+pub async fn read_difference(
+    git: &Git,
+    repository: &RepositoryLayout,
+    from: CommitId,
+    to: CommitId,
+) -> Result<BTreeSet<String>, GitError> {
+    let comparison = compare(git, repository, &from.to_string(), &to.to_string()).await?;
+    Ok(comparison.into_names())
+}
+
+/// Nomi di tutti i file di un commit.
+pub(crate) async fn read_all(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: &str,
+) -> Result<BTreeSet<String>, GitError> {
+    let arguments = ["-r", "-z", "--name-only", commit, "--"];
+    let output = git.reading(repository, "ls-tree", arguments);
+    let output = output.output().await?;
+    let output = String::from_utf8_lossy(&output);
+    Ok(output.split_terminator('\0').map(str::to_owned).collect())
+}
+
 pub(crate) async fn compare(
     git: &Git,
     repository: &RepositoryLayout,

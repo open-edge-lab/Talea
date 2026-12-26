@@ -5,9 +5,11 @@ use talea_core::{ChosenFiles, CommitId, DifferenceVersion, RepositoryLayout, Rep
 use crate::difference::version_of;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
-use crate::runner::{ChangingGit, Reach};
+use crate::runner::{ChangingGit, Git, Reach};
 use crate::stage::unstage_files;
 use crate::staged_file::StagedFiles;
+use crate::stamps::Stamps;
+use crate::status::read_status;
 use crate::work_file::{self, WorkFile, is_repository};
 
 /// Contenuto dello stage in un certo momento, conservato fra gli oggetti di git.
@@ -65,11 +67,24 @@ pub async fn restore_from_stage(
     git.beware_of_files(files.names(), Reach::OneCommand)?;
     let change = git.change(repository, COMMAND, ["--quiet", "--worktree"]);
     let answer = change.on_files(files.names()).answer().await?;
-    if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {
-        Ok(())
-    } else {
-        Err(answer.into_failure(COMMAND))
+    // Alla fine parte `post-checkout`, che può rispondere con un errore o scrivere le stesse parole di git: se è
+    // andata male lo dicono i file.
+    let may_have_failed = answer.exit_code != Some(0) || answer.has_failed_on_a_file();
+    if may_have_failed && !are_as_staged(git.reader(), repository, files).await? {
+        return Err(answer.into_failure(COMMAND));
     }
+    Ok(())
+}
+
+/// Vero se per git nessuno di questi file ha modifiche fuori dallo stage.
+async fn are_as_staged(
+    git: &Git,
+    repository: &RepositoryLayout,
+    files: &ChosenFiles,
+) -> Result<bool, GitError> {
+    let status = read_status(git, repository).await?;
+    let mut changed = status.unstaged.iter();
+    Ok(!changed.any(|change| files.names().any(|name| name == change.path)))
 }
 
 /// Toglie dei file di lavoro, e le cartelle che restano vuote. Quelli che non ci sono già più vanno bene
@@ -97,14 +112,20 @@ pub fn remove_files<'a>(
 /// contiene vengono tolti: chi chiama ne ha una copia.
 ///
 /// `git reset --hard` riscriverebbe anche i file di cui gli si è chiesto di ignorare le modifiche, e quelli
-/// cambiati nel frattempo.
+/// cambiati nel frattempo. `seen` è quando sono stati copiati: se da allora un altro programma ne ha salvato
+/// uno, la copia è vecchia e non si tocca nulla.
 pub async fn clear_files(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     files: &ChosenFiles,
+    seen: Option<&Stamps>,
 ) -> Result<(), GitError> {
     unstage_files(git, repository, files).await?;
     let staged = StagedFiles::read(git.reader(), repository, files).await?;
+    if seen.is_some_and(|seen| !seen.are_current(repository, files)) {
+        let reason = "a file was saved while it was being put aside".to_owned();
+        return Err(GitError::Outdated { reason });
+    }
     let (known, unknown): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
     remove_files(repository, unknown)?;
     // Di un altro repository lo stage ricorda solo il commit: i suoi file non riguardano questo.

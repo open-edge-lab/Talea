@@ -97,7 +97,7 @@ impl StagedFile {
         git: &ChangingGit,
         repository: &RepositoryLayout,
     ) -> Result<(), GitError> {
-        restore_all(git, repository, std::slice::from_ref(self)).await
+        restore_all(git, repository, [(&self.path, &self.entries)].into_iter()).await
     }
 
     pub fn version(&self, version: u8) -> Option<&Entry> {
@@ -129,7 +129,7 @@ impl StagedFile {
 
 /// Tutto ciò che lo stage contiene di alcuni file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct StagedFiles(Vec<StagedFile>);
+pub struct StagedFiles(BTreeMap<RepositoryPath, Vec<Entry>>);
 
 impl StagedFiles {
     pub async fn read(
@@ -141,10 +141,11 @@ impl StagedFiles {
         if names.len() > MOST_NAMES {
             names.clear();
         }
-        let mut found = read_entries(git, repository, "--stage", &names).await?;
-        let files = files.iter().map(|path| StagedFile {
-            path: path.clone(),
-            entries: found.remove(path.as_str()).unwrap_or_default(),
+        let found = read_entries(git, repository, "--stage", &names).await?;
+        // Lo stesso file può comparire più volte fra quelli scelti.
+        let files = files.iter().map(|path| {
+            let entries = found.get(path.as_str()).cloned().unwrap_or_default();
+            (path.clone(), entries)
         });
         Ok(Self(files.collect()))
     }
@@ -153,9 +154,10 @@ impl StagedFiles {
     /// nome, ma lo elenca come se fosse vuoto: rimettercelo così registrerebbe un file vuoto.
     #[must_use]
     pub fn forgetting(mut self, names: &BTreeSet<&str>) -> Self {
-        let announced = self.0.iter_mut();
-        for file in announced.filter(|file| names.contains(file.path.as_str())) {
-            file.entries.clear();
+        for (path, entries) in &mut self.0 {
+            if names.contains(path.as_str()) {
+                entries.clear();
+            }
         }
         self
     }
@@ -163,22 +165,24 @@ impl StagedFiles {
     /// Solo le voci dei file indicati.
     #[must_use]
     pub fn only(&self, files: &ChosenFiles) -> Self {
-        let names: BTreeSet<_> = files.names().collect();
-        let chosen = self.0.iter();
-        let chosen = chosen.filter(|file| names.contains(file.path.as_str()));
-        Self(chosen.cloned().collect())
+        let known = files.iter().filter_map(|path| self.0.get_key_value(path));
+        let known = known.map(|(path, entries)| (path.clone(), entries.clone()));
+        Self(known.collect())
     }
 
     /// Vero se lo stage contiene il file.
     pub fn contains(&self, path: &RepositoryPath) -> bool {
-        let mut files = self.0.iter();
-        files.any(|file| file.path == *path && !file.is_missing())
+        self.0.get(path).is_some_and(|entries| !entries.is_empty())
     }
 
     /// Vero se ogni file è come in uno dei due momenti.
     pub fn is_between(&self, one: &Self, other: &Self) -> bool {
         let mut files = self.0.iter();
-        files.all(|file| one.0.contains(file) || other.0.contains(file))
+        files.all(|(path, entries)| {
+            [one, other]
+                .iter()
+                .any(|moment| moment.0.get(path) == Some(entries))
+        })
     }
 
     /// Rimette nello stage proprio queste voci. Gli altri file restano come sono.
@@ -187,19 +191,19 @@ impl StagedFiles {
         git: &ChangingGit,
         repository: &RepositoryLayout,
     ) -> Result<(), GitError> {
-        restore_all(git, repository, &self.0).await
+        restore_all(git, repository, self.0.iter()).await
     }
 
     /// Come chiedere a `git update-index` di rimettere queste voci in uno stage qualsiasi.
     pub(crate) fn request(&self) -> (Vec<&'static str>, Vec<u8>) {
-        request_for(&self.0)
+        request_for(self.0.iter())
     }
 }
 
-async fn restore_all(
+async fn restore_all<'a>(
     git: &ChangingGit,
     repository: &RepositoryLayout,
-    files: &[StagedFile],
+    files: impl Iterator<Item = (&'a RepositoryPath, &'a Vec<Entry>)> + Clone,
 ) -> Result<(), GitError> {
     let (arguments, input) = request_for(files);
     let change = git.change(repository, UPDATE, arguments);
@@ -211,23 +215,41 @@ async fn restore_all(
 }
 
 /// Opzioni e dati con cui `git update-index` rimette in uno stage proprio queste voci.
-fn request_for(files: &[StagedFile]) -> (Vec<&'static str>, Vec<u8>) {
-    let mut entries = files.iter().flat_map(|file| &file.entries);
+fn request_for<'a>(
+    files: impl Iterator<Item = (&'a RepositoryPath, &'a Vec<Entry>)> + Clone,
+) -> (Vec<&'static str>, Vec<u8>) {
+    let mut entries = files.clone().flat_map(|(_, entries)| entries);
     if let Some(entry) = entries.next() {
         // Prima si toglie tutto, con un modo zero e un identificatore di soli zeri.
         let nothing = "0".repeat(entry.object.to_string().len());
-        let removals = files
-            .iter()
-            .map(|file| format!("0 {nothing}\t{}\0", file.path));
+        let removals = files.clone();
+        let removals = removals.map(|(path, _)| format!("0 {nothing}\t{path}\0"));
         let mut input: String = removals.collect();
-        for file in files {
-            input.extend(file.entries.iter().map(|entry| entry.describe(&file.path)));
+        for (path, entries) in files {
+            input.extend(entries.iter().map(|entry| entry.describe(path)));
         }
         (vec!["-z", "--index-info"], input.into_bytes())
     } else {
-        let paths = one_per_field(files.iter().map(|file| &file.path));
+        let paths = one_per_field(files.map(|(path, _)| path));
         (vec!["--force-remove", "-z", "--stdin"], paths)
     }
+}
+
+/// File di cui si è chiesto a git di non guardare le modifiche, con `git update-index --assume-unchanged` o
+/// `--skip-worktree`. Con uno sparse checkout sono anche quelli che non ci sono.
+pub async fn read_hidden(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<Vec<String>, GitError> {
+    let output = git.reading(repository, LIST, ["-v", "-z"]).output().await?;
+    let output = String::from_utf8_lossy(&output);
+    // Per ogni file una lettera, minuscola per i primi e `S` per i secondi, uno spazio e il nome.
+    let hidden = output.split_terminator('\0').filter_map(|line| {
+        let (tag, path) = line.split_once(' ')?;
+        let is_hidden = tag == "S" || tag.starts_with(|tag: char| tag.is_ascii_lowercase());
+        is_hidden.then(|| path.to_owned())
+    });
+    Ok(hidden.collect())
 }
 
 /// Voci di un elenco dello stage, per file. Senza nomi, quelle di tutti i file.

@@ -24,13 +24,15 @@ pub async fn reset_to(turn: &ChangeTurn, commit: CommitId) -> Result<(), Operati
     };
     reset_branch(git, layout, commit).await?;
     let actions = vec![
-        Inverse::MoveHead {
-            from: read_head(git.reader(), layout).await?,
-            to: before.head.commit(),
-        },
+        // Prima lo stage: spostare il branch non può fermarsi a metà.
         Inverse::RestoreStage {
             before: stage,
             after: picture_stage(git, layout).await?,
+        },
+        Inverse::MoveHead {
+            from: read_head(git.reader(), layout).await?,
+            to: before.head.commit(),
+            was_stage_empty: false,
         },
     ];
     let label = UndoLabel::Reset { to: short(commit) };
@@ -70,7 +72,8 @@ pub async fn reset_to_and_discard(
         Some(name) => Destination::Moved { name, commit },
         None => Destination::Commit(commit),
     };
-    let moved = attempt(turn, &clean, &arrivals, switch(git, layout, destination)).await;
+    let moving = switch(git, layout, destination);
+    let moved = attempt(turn, &clean, &arrivals, None, moving).await;
     let refusal = match moved {
         Ok(Rewrite::Done) => None,
         Ok(Rewrite::Blocked { files }) => Some(still_in_the_way(&files)),

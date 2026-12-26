@@ -34,11 +34,31 @@ pub async fn hash_files(
         .about(names.join("\n").into_bytes())
         .output()
         .await?;
-    let output = String::from_utf8_lossy(&output);
-    let objects = output.lines().map(ObjectId::parse);
-    let objects: Option<Vec<_>> = objects.collect();
+    parse(&output, names.len())
+}
+
+/// Come [`hash_files`], ma con i filtri: i file come li registrerebbe git. Su Windows possono cambiare anche i
+/// fine riga.
+pub async fn hash_as_registered(
+    git: &Git,
+    repository: &RepositoryLayout,
+    names: &[String],
+) -> Result<Vec<ObjectId>, GitError> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let reading = git.reading(repository, HASH, ["--stdin-paths"]);
+    let input = names.iter().map(|name| quoted(name)).collect::<Vec<_>>();
+    let reading = reading.about(input.join("\n").into_bytes());
+    let output = reading.of_work_files().output().await?;
+    parse(&output, names.len())
+}
+
+fn parse(output: &[u8], expected: usize) -> Result<Vec<ObjectId>, GitError> {
+    let output = String::from_utf8_lossy(output);
+    let objects: Option<Vec<_>> = output.lines().map(ObjectId::parse).collect();
     objects
-        .filter(|objects| objects.len() == names.len())
+        .filter(|objects| objects.len() == expected)
         .ok_or_else(|| GitError::InvalidOutput {
             command: HASH,
             reason: format!("unexpected answer {output:?}"),

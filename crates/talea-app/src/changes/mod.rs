@@ -6,7 +6,10 @@ mod commit;
 mod conflicts;
 mod discard;
 mod discard_lines;
+mod exact_copies;
+mod half_written;
 mod local_work;
+mod loose;
 mod merging;
 mod moving;
 mod parking;
@@ -27,10 +30,11 @@ pub use self::branches::{
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
 pub use self::conflicts::{
-    choose_version, reopen_for_editing, reopen_if_chosen, resolve_as_edited,
+    choose_version, refuse_open_conflicts, reopen_for_editing, reopen_if_chosen, resolve_as_edited,
 };
 pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;
+pub use self::exact_copies::ExactCopies;
 pub use self::local_work::{ChangedFiles, LocalWork, Scope, choose};
 pub use self::merging::{fast_forward_to, merge_branch};
 pub use self::moving::ChangeOutcome;

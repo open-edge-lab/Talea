@@ -171,7 +171,7 @@ impl Bench {
             "CHERRY_PICK_HEAD",
             "REVERT_HEAD",
             "rebase-merge",
-            "talea-waiting-stash",
+            "talea-waiting-stashes",
         ];
         let left = left.iter().filter(|name| folder.join(name).exists());
         picture.extend(left.map(|name| format!("in progress: {name}")));

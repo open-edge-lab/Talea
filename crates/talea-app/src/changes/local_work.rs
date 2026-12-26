@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use talea_core::{
     ChangeKind, ChosenFiles, ErrorCode, FileChange, OperationError, RepositoryPath, WorkTreeStatus,
 };
-use talea_git::{GitError, Purpose, SavedFiles, StagedFiles};
+use talea_git::{
+    GitError, Purpose, SavedFiles, StagedFiles, Stamps, is_work_file, read_head, written_from,
+};
 
 use super::ChangeTurn;
 
@@ -16,6 +18,8 @@ pub struct LocalWork {
     contents: SavedFiles,
     /// Manca se l'operazione non lo tocca.
     stage: Option<StagedFiles>,
+    /// Quando sono stati scritti i file copiati.
+    stamps: Stamps,
 }
 
 /// Che cosa cambierà l'operazione.
@@ -59,6 +63,7 @@ impl LocalWork {
         has_stage: bool,
     ) -> Result<Self, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
+        let stamps = Stamps::of(layout, files.iter());
         let stage = async {
             Ok::<_, GitError>(if has_stage {
                 Some(StagedFiles::read(git.reader(), layout, &files).await?)
@@ -72,6 +77,7 @@ impl LocalWork {
             files,
             contents,
             stage,
+            stamps,
         })
     }
 
@@ -81,6 +87,11 @@ impl LocalWork {
 
     pub fn stage(&self) -> Option<&StagedFiles> {
         self.stage.as_ref()
+    }
+
+    /// Per accorgersi se un altro programma salva un file dopo che è stato copiato.
+    pub fn stamps(&self) -> &Stamps {
+        &self.stamps
     }
 
     /// Vero se ogni file è come in uno dei due momenti: per esempio dopo un ritorno indietro che si è
@@ -101,6 +112,81 @@ impl LocalWork {
             outcome = outcome.and(stage.restore(git, layout).await);
         }
         Ok(outcome?)
+    }
+
+    /// Come [`Self::put_back`], dopo che i file sono stati tolti dalla cartella, anche solo in parte. Uno
+    /// salvato nel frattempo da un altro programma resta com'è adesso.
+    pub async fn put_back_cleared(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        let head = read_head(git.reader(), layout).await?.commit();
+        let head: Vec<_> = head.iter().map(ToString::to_string).collect();
+        // Quelli che mancano li ha tolti il comando.
+        let mut outcome = match self.changed_by_git(turn, &head).await {
+            Ok((written, missing)) => {
+                self.put_these_back(turn, written.iter().chain(&missing))
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        if let Some(stage) = &self.stage {
+            outcome = outcome.and(Ok(stage.restore(git, layout).await?));
+        }
+        outcome
+    }
+
+    /// Fra i file diversi dalla copia, quelli che per git contengono ciò che registra uno dei commit indicati, e che
+    /// può quindi aver scritto solo un comando; poi quelli che mancano.
+    async fn changed_by_git(
+        &self,
+        turn: &ChangeTurn,
+        versions: &[String],
+    ) -> Result<(Vec<RepositoryPath>, Vec<RepositoryPath>), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        let now = SavedFiles::read(git, layout, &self.files, Purpose::Recognise).await?;
+        let changed = self.contents.changed_in(&now).into_iter();
+        let (mut present, missing): (Vec<_>, Vec<_>) =
+            changed.partition(|path| is_work_file(layout, path));
+        let mut written = Vec::new();
+        for commit in versions {
+            // Uno stash ha un commit per i file nuovi solo se ce ne sono: se manca, non se ne sa nulla.
+            let known = written_from(git, layout, commit, present.clone()).await;
+            let known = known.unwrap_or_default();
+            present.retain(|path| !known.contains(path));
+            written.extend(known);
+        }
+        Ok((written, missing))
+    }
+
+    async fn put_these_back<'a>(
+        &self,
+        turn: &ChangeTurn,
+        files: impl IntoIterator<Item = &'a RepositoryPath>,
+    ) -> Result<(), OperationError> {
+        let contents = self.contents.only(files);
+        Ok(contents.restore(turn.git(), turn.layout()).await?)
+    }
+
+    /// Rimette solo i file scelti da `is_wanted`.
+    pub async fn put_back_only(
+        &self,
+        turn: &ChangeTurn,
+        is_wanted: impl Fn(&str) -> bool,
+    ) -> Result<(), OperationError> {
+        let wanted = self.files.iter().filter(|path| is_wanted(path.as_str()));
+        self.put_these_back(turn, wanted).await
+    }
+
+    /// Rimette i byte esatti dei file che per git sono già tornati, cioè che contengono ciò che registra uno
+    /// dei commit indicati. Uno che manca può avere preso un altro nome: resta così. Se non ci riesce il contenuto è
+    /// comunque quello che git conosce.
+    pub async fn put_exact_back(&self, turn: &ChangeTurn, versions: &[String]) {
+        let put_back = async {
+            let (written, _) = self.changed_by_git(turn, versions).await?;
+            self.put_these_back(turn, &written).await
+        };
+        if let Err(error) = put_back.await {
+            tracing::warn!(%error, "some files came back as git knows them, not as they were");
+        }
     }
 
     /// Come [`Self::put_back`], dopo un'operazione non riuscita: all'utente interessa perché non è

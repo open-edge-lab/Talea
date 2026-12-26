@@ -26,6 +26,8 @@ use crate::settings::{
 pub struct RepositoryPrograms {
     /// Prima quelli scelti dal repository. Fra quelli dell'utente ci sono solo i programmi veri e propri.
     pub list: Vec<Program>,
+    /// Vero se un commit può avviare degli hook, del repository o dell'utente.
+    pub(crate) has_hooks: bool,
     pub(crate) sources: ProgramSources,
 }
 
@@ -43,11 +45,11 @@ pub async fn read_programs(
     repository: &RepositoryLayout,
 ) -> Result<RepositoryPrograms, GitError> {
     let PossibleSettings { settings, included } = read_possible_settings(git, repository).await?;
-    let (found, hooks) = read_hooks(git, repository, &settings).await?;
+    let hooks = read_hooks(git, repository, &settings).await?;
     let paused = read_paused_programs(git, repository).await?;
     let included = included.iter();
     let sources = ProgramSources {
-        hooks,
+        hooks: hooks.places,
         settings: included
             .filter_map(|file| SourcePlace::of(repository, file))
             .collect(),
@@ -70,14 +72,16 @@ pub async fn read_programs(
     let own = own.filter(|setting| !is_harmless(&setting.key, &setting.value));
     let programs = own
         .map(from_setting)
-        .chain(found)
+        .chain(hooks.list)
         .chain(paused)
         .chain(inherited.into_values().map(from_setting));
     // Un valore vuoto spegne il programma.
     let is_active =
         |program: &Program| program.kind == ProgramKind::Setting || !program.command.is_empty();
+    let list: Vec<_> = programs.filter(is_active).collect();
     Ok(RepositoryPrograms {
-        list: programs.filter(is_active).collect(),
+        has_hooks: hooks.is_own_folder || list.iter().any(Program::is_hook),
+        list,
         sources,
     })
 }

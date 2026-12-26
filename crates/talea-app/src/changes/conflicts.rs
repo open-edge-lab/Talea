@@ -5,7 +5,7 @@ use talea_core::{
 };
 use talea_git::{
     GitError, StagedFile, choose_side, has_conflict_markers, mark_resolved, read_resolved,
-    reopen_conflict,
+    read_status, reopen_conflict,
 };
 
 use super::ChangeTurn;
@@ -65,6 +65,30 @@ pub async fn reopen_if_chosen(
     match known.next().map(|known| known.resolution) {
         Some(Resolution::Ours | Resolution::Theirs) => reopen_for_editing(turn, path).await,
         Some(Resolution::Edited) | None => Ok(()),
+    }
+}
+
+/// Rifiuta di mettere in stage dei file che mostrano ancora tutte e due le versioni di un conflitto: git li
+/// darebbe per risolti, e finirebbero così nel commit.
+pub async fn refuse_open_conflicts(
+    turn: &ChangeTurn,
+    files: &ChosenFiles,
+) -> Result<(), OperationError> {
+    let layout = turn.layout();
+    let is_marked = |path: &&RepositoryPath| has_conflict_markers(layout, path).unwrap_or(false);
+    let marked: Vec<_> = files.iter().filter(is_marked).cloned().collect();
+    // Quasi sempre nessuno, e non serve chiedere altro a git. I segni possono anche far parte di un testo.
+    if marked.is_empty() {
+        return Ok(());
+    }
+    let status = read_status(turn.git().reader(), layout).await?;
+    let mut open = status.conflicted.iter().map(|file| file.path.as_str());
+    match open.find(|name| marked.iter().any(|path| path.as_str() == *name)) {
+        Some(name) => {
+            let detail = format!("{name} still shows both versions");
+            Err(OperationError::new(ErrorCode::ConflictMarkersLeft, detail))
+        }
+        None => Ok(()),
     }
 }
 

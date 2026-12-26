@@ -12,10 +12,10 @@ use talea_git::{
 use tokio_util::sync::CancellationToken;
 
 use super::Suspended;
-use super::own_changes::{staged_by_user, take_out};
+use super::own_changes::{keep_hidden, recreated, staged_by_user, take_out};
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, choose};
-use crate::changes::parking::Parked;
+use crate::changes::parking::{Parked, Reason};
 
 /// Com'è andato l'abbandono di un'operazione in pausa.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -50,6 +50,15 @@ pub async fn abandon_paused(
     // Prima di spostare qualcosa: se non si può tornare indietro, non deve cambiare nulla.
     beware_of_going_back(turn, &suspended).await?;
     let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
+    let files = recreated(turn, &suspended.status, own.as_ref());
+    if !is_rebase && !files.is_empty() {
+        return Ok(Abandonment::Blocked { files });
+    }
+    let hidden = if is_rebase {
+        keep_hidden(turn).await?
+    } else {
+        None
+    };
     let own = match &own {
         Some(files) => Some(take_out(turn, files).await?),
         None => None,
@@ -69,6 +78,9 @@ pub async fn abandon_paused(
         }
     };
     let outcome = abort(turn, &suspended).await;
+    if let Some(hidden) = &hidden {
+        hidden.try_to_put_back(turn).await;
+    }
     if read_paused(git.reader(), layout).await?.is_some() {
         let given_back = match aside {
             Some(aside) => aside.give_back(turn).await,
@@ -119,7 +131,8 @@ async fn put_others_aside(turn: &ChangeTurn) -> Result<Option<Parked>, Operation
         .map(String::as_str)
         .collect();
     let others = &ChangedFiles::of(&status).tracked - &of_rebase;
-    Parked::put_aside(turn, &status, choose(others)?, None).await
+    let reason = Some(Reason::abandoning());
+    Parked::put_aside(turn, &status, choose(others)?, reason).await
 }
 
 /// Vero se delle modifiche non sono tornate al loro posto: in quel caso sono nello stash.
