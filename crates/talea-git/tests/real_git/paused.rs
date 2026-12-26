@@ -77,6 +77,7 @@ async fn every_kind_of_pause_is_recognised() {
         let rebase = PausedOperation::Rebase {
             branch: Some("topic".to_owned()),
             onto: commit(&test, "main"),
+            commit: Some(first),
             step: 1,
             total: 2,
         };

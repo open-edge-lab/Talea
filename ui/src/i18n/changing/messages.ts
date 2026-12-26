@@ -54,6 +54,8 @@ export interface ChangingMessages {
     readonly blocked: (files: readonly string[]) => string;
     /** Un'operazione in pausa non può andare avanti, o tornare indietro, finché questi file sono così. */
     readonly stillPaused: (files: readonly string[]) => string;
+    /** Lo stesso, fra un commit e l'altro: le modifiche non appartengono a nessuno dei due. */
+    readonly commitFirst: (files: readonly string[]) => string;
     /** Il commit su cui ci si è fermati non cambia più nulla. */
     readonly nothingLeft: string;
     readonly conflicts: string;

@@ -8,6 +8,8 @@ mod label;
 mod own_changes;
 mod stale_files;
 
+use std::collections::BTreeSet;
+
 use talea_core::{
     ChosenFiles, ErrorCode, Head, OperationError, PausedOperation, References, WorkTreeStatus,
 };
@@ -19,12 +21,14 @@ use tokio_util::sync::CancellationToken;
 
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::label::label_of;
-use self::own_changes::{keep_hidden, left_out_of_commit, recreated, staged_by_user, take_out};
+use self::own_changes::{
+    changed_twice, keep_hidden, left_out_of_commit, recreated, staged_by_user, take_out,
+};
 use self::stale_files::replace_stale_files;
 use super::ChangeTurn;
 use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
-use super::moving::{ChangeOutcome, complete, refuse_ignored};
+use super::moving::{ChangeOutcome, complete, or_every_change, refuse_ignored};
 use super::parking::Parked;
 use super::replaying::other_branches_moved;
 use crate::undo::Inverse;
@@ -60,9 +64,14 @@ impl Suspended {
     /// Modifiche che impediscono a un rebase di andare avanti. Git si rifiuta senza dire quali sono, o
     /// saltando un commit le butta via.
     fn in_the_way(&self) -> Option<ChangeOutcome> {
-        let is_rebase = matches!(self.paused, PausedOperation::Rebase { .. });
-        let names = self.status.unstaged.iter().map(|file| file.path.clone());
-        let files: Vec<_> = names.filter(|_| is_rebase).collect();
+        let PausedOperation::Rebase { commit, .. } = &self.paused else {
+            return None;
+        };
+        // Fra un commit e l'altro ciò che è in stage non appartiene a nessuno dei due: ne serve uno suo.
+        let staged = self.status.staged.iter().filter(|_| commit.is_none());
+        let files = self.status.unstaged.iter().chain(staged);
+        let files: BTreeSet<_> = files.map(|file| file.path.clone()).collect();
+        let files = files.into_iter().collect::<Vec<_>>();
         (!files.is_empty()).then_some(ChangeOutcome::Blocked { files })
     }
 }
@@ -107,6 +116,8 @@ pub async fn skip_paused(
     if is_rebase {
         // Un rebase butterebbe via anche queste.
         files.extend(own.iter().flat_map(ChosenFiles::names).map(str::to_owned));
+    } else {
+        files.extend(changed_twice(&suspended.status, own.as_ref()));
     }
     if !files.is_empty() {
         return Ok(ChangeOutcome::Blocked { files });
@@ -184,7 +195,10 @@ async fn advance(
         suspended.paused,
         PausedOperation::CherryPick { .. } | PausedOperation::Revert { .. }
     );
-    if matches!(rewrite, Ok(Rewrite::Nothing)) && is_picking {
+    if matches!(rewrite, Ok(Rewrite::Nothing))
+        && is_picking
+        && read_paused(git.reader(), layout).await?.as_ref() == Some(&suspended.paused)
+    {
         // Risolto tenendo tutto com'era: il commit sarebbe vuoto, e git aspetta che lo si salti.
         let never = CancellationToken::new();
         rewrite = resume(git, layout, &suspended.paused, Step::Skip, &never).await;
@@ -204,7 +218,9 @@ async fn advance(
         after.paused.as_ref() == Some(&suspended.paused) && after.head == suspended.status.head;
     Ok(match rewrite? {
         Rewrite::Refused { output } => ChangeOutcome::Refused { output },
-        Rewrite::Blocked { files } => ChangeOutcome::Blocked { files },
+        Rewrite::Blocked { files } => ChangeOutcome::Blocked {
+            files: or_every_change(files, &after),
+        },
         // Non è rimasto nulla da registrare, e decide l'utente se saltare il commit.
         Rewrite::Nothing if is_still_there => ChangeOutcome::Unchanged,
         _ if after.conflicted.is_empty() => ChangeOutcome::Paused,

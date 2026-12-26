@@ -136,6 +136,7 @@ describe('Paused operations', () => {
       kind: 'rebase',
       branch: 'topic',
       onto: commitId('a'),
+      commit: commitId('c'),
       step: 2,
       total: 5,
     };
@@ -179,6 +180,33 @@ describe('Paused operations', () => {
     expect(waiting.title).toBe('Prima completa o abbandona l’operazione in pausa');
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
     expect(sent('undo.last')).toBeUndefined();
+  });
+
+  it('take a commit between two steps of a rebase', async () => {
+    const paused: PausedOperation = {
+      kind: 'rebase',
+      branch: 'topic',
+      onto: commitId('a'),
+      commit: null,
+      step: 2,
+      total: 5,
+    };
+    const staged = [{ path: 'src/a.ts', change: { kind: 'modified' as const } }];
+    const user = await open({ ...cleanStatus, paused, staged });
+    engine.answer('paused.continue', () => ({ kind: 'blocked', files: ['src/a.ts'] }));
+    await user.click(await button('Continua il rebase'));
+    await screen.findByText(/ancora in pausa\. Prima registra in un commit.* src\/a\.ts\.$/);
+    // Non c'è nessun commit da saltare.
+    expect(screen.queryByRole('button', { name: 'Salta questo commit' })).toBeNull();
+    await user.type(await screen.findByRole('textbox', { name: 'Titolo del commit' }), 'Fix');
+    await user.click(await button(/^Commit di 1 file/));
+    await waitFor(() => expect(sent('commit.create')).toMatchObject({ message: 'Fix', files: [] }));
+  });
+
+  it('can leave out the last commit of a series, if it never began', async () => {
+    const paused: PausedOperation = { kind: 'cherry_pick', commit: null, remaining: 0 };
+    await open({ ...cleanStatus, paused });
+    await button('Salta questo commit');
   });
 
   it('show conflicts even when nothing is paused', async () => {

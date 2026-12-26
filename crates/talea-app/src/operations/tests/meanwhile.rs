@@ -4,7 +4,9 @@ use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::{Bench, done, merge_topic as merge, side, with_conflict, with_two_stories};
+use super::bench::{
+    Bench, blocked, done, merge_topic as merge, side, with_conflict, with_two_stories,
+};
 use super::trust::switch_to_topic;
 use super::waiting::stashed;
 
@@ -115,6 +117,22 @@ async fn an_undo_with_a_failing_hook_keeps_them() {
     let outcome = run_and_write(&bench, "undo.last", json!({})).await;
     assert_eq!(outcome.unwrap()["change"]["kind"], "merged");
     assert_eq!(bench.text("topic.txt"), None);
+}
+
+/// Un controllo (`--exec`) fallisce mentre l'utente scrive.
+#[tokio::test]
+async fn a_rebase_that_stops_keeps_them() {
+    let test = with_conflict();
+    test.write("last.txt", "last\n");
+    test.commit("Last");
+    let script = format!("#!/bin/sh\n{WAIT}\nexit 1\n");
+    std::fs::write(test.parent().join("check.sh"), script).unwrap();
+    let bench = Bench::new(test).await;
+    bench.terminal(&["rebase", "--exec", "sh ../check.sh", "topic"]);
+    bench.trust().await;
+    bench.call("conflict.choose", side("theirs")).await;
+    let outcome = run_and_write(&bench, "paused.continue", json!({})).await;
+    assert_eq!(outcome, Ok(blocked(&["README.md"])));
 }
 
 #[tokio::test]

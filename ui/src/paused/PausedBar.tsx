@@ -70,7 +70,7 @@ function Commands(props: {
       <button type="button" onClick={() => void changes.abandonPaused()} className="button h-7">
         {messages.abandon[paused.kind]}
       </button>
-      {isLastCommit(paused) === false && (
+      {canSkip(paused) === true && (
         <button type="button" onClick={() => void changes.skipPaused()} className="button h-7">
           {messages.skip}
         </button>
@@ -85,6 +85,21 @@ function Commands(props: {
       </button>
     </>
   );
+}
+
+/** Vero se c'è un commit da saltare, e saltarlo non equivale ad abbandonare tutto. */
+function canSkip(paused: PausedOperation): boolean {
+  switch (paused.kind) {
+    case 'merge':
+      return false;
+    case 'rebase':
+      return paused.commit !== null;
+    case 'cherry_pick':
+    case 'revert':
+      return paused.remaining > 0 || paused.commit === null;
+    case 'apply_patches':
+      return true;
+  }
 }
 
 /** Vero se concludendo l'operazione si crea al massimo un commit: non ne restano altri da applicare. */

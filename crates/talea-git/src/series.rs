@@ -62,7 +62,7 @@ impl Series {
         let head = read_head(git, repository).await?.commit();
         let is_untouched = known
             .is_some_and(|known| head.is_some_and(|head| known.trim_end() == head.to_string()));
-        if !is_untouched {
+        if !is_untouched && !self.starts_with_a_merge(git, repository).await {
             return Ok(());
         }
         let mut todo = String::new();
@@ -72,6 +72,25 @@ impl Series {
         }
         let place = repository.git_dir().join(OF_SERIES);
         write_whole(&place, &todo).map_err(|error| GitError::file(&place, error))
+    }
+
+    /// Vero se il primo è un'unione che git non sa copiare, perché chi ha cominciato non ha detto rispetto a
+    /// quale genitore: non può averlo già concluso.
+    async fn starts_with_a_merge(&self, git: &Git, repository: &RepositoryLayout) -> bool {
+        let options = read(repository.git_dir(), "sequencer/opts").await;
+        if options.is_some_and(|options| options.contains("mainline")) {
+            return false;
+        }
+        let commit = self
+            .lines
+            .first()
+            .and_then(|line| line.split_whitespace().nth(1));
+        let Some(commit) = commit else {
+            return false;
+        };
+        let second = format!("{commit}^2");
+        let reading = git.reading(repository, "rev-parse", ["--verify", "--quiet", &second]);
+        reading.output().await.is_ok()
     }
 }
 

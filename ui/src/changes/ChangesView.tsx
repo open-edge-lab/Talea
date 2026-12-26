@@ -4,6 +4,7 @@ import { FileList } from '../details/FileList';
 import type { WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { ConflictList } from '../paused/ConflictList';
+import { canCommit } from '../paused/can-commit';
 import { useSides } from '../paused/use-sides';
 import { useChanges } from '../workspace/context';
 import {
@@ -24,7 +25,7 @@ export function ChangesView(props: { readonly status: WorkTreeStatus }) {
   const sides = useSides(status);
   const { paused } = status;
   const heading = paused === null ? null : changing.paused.heading(paused.kind, sides);
-  const isPaused = paused !== null || status.conflicted.length > 0;
+  const isFree = canCommit(status);
   return (
     <div className="flex h-full flex-col">
       <div ref={viewport} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
@@ -38,12 +39,12 @@ export function ChangesView(props: { readonly status: WorkTreeStatus }) {
           {countChanges(status) + status.resolved.length === 0 ? (
             <p className="px-4 text-muted">{details.clean}</p>
           ) : (
-            <Lists status={status} viewport={viewport} isPaused={isPaused} />
+            <Lists status={status} viewport={viewport} isFree={isFree} />
           )}
         </div>
       </div>
-      {/* Un commit concluderebbe anche l'operazione in pausa: quello si fa dalla sua striscia. */}
-      {isPaused === false && <CommitBox status={status} />}
+      {/* Di solito un commit concluderebbe anche l'operazione in pausa: quello si fa dalla sua striscia. */}
+      {isFree === true && <CommitBox status={status} />}
     </div>
   );
 }
@@ -51,11 +52,11 @@ export function ChangesView(props: { readonly status: WorkTreeStatus }) {
 interface ListsProps {
   readonly status: WorkTreeStatus;
   readonly viewport: RefObject<HTMLElement | null>;
-  /** Vero se prima vanno risolti dei conflitti, o conclusa un'operazione ferma a metà. */
-  readonly isPaused: boolean;
+  /** Falso se prima vanno risolti dei conflitti, o conclusa un'operazione ferma a metà. */
+  readonly isFree: boolean;
 }
 
-function Lists({ status, viewport, isPaused }: ListsProps) {
+function Lists({ status, viewport, isFree }: ListsProps) {
   const { changing, sections } = useMessages();
   const { files: messages } = changing;
   const changes = useChanges();
@@ -74,7 +75,7 @@ function Lists({ status, viewport, isPaused }: ListsProps) {
         commands={
           unstaged.length > 0 && (
             <>
-              {isPaused === false && (
+              {isFree === true && status.paused === null && (
                 <Link
                   label={messages.discardAll}
                   onClick={() => changes.discardAll(new Set(discardable.map(keyOf)).size)}
@@ -95,12 +96,12 @@ function Lists({ status, viewport, isPaused }: ListsProps) {
         commands={
           // In stage c'è anche ciò che arriva dall'altro branch: togliendolo, l'unione lo perderebbe.
           staged.length > 0 &&
-          isPaused === false && (
+          isFree === true && (
             <Link label={messages.unstageAll} onClick={() => changes.unstage(staged)} />
           )
         }
       />
-      {staged.length === 0 && isPaused === false && <Empty text={messages.nothingStaged} />}
+      {staged.length === 0 && isFree === true && <Empty text={messages.nothingStaged} />}
     </>
   );
 }

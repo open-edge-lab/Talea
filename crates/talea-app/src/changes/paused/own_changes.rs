@@ -81,6 +81,16 @@ pub fn recreated(
     deleted.filter(is_there).cloned().collect()
 }
 
+/// File portati dall'operazione e modificati anche dopo. Saltando il commit git si ferma lì davanti, senza dire
+/// quali sono.
+pub fn changed_twice(status: &WorkTreeStatus, own: Option<&ChosenFiles>) -> Vec<String> {
+    let own: BTreeSet<_> = own.into_iter().flat_map(ChosenFiles::names).collect();
+    let staged: BTreeSet<_> = status.staged.iter().map(|file| &file.path).collect();
+    let changed = status.unstaged.iter().map(|file| &file.path);
+    let changed = changed.filter(|name| staged.contains(name) && !own.contains(name.as_str()));
+    changed.cloned().collect()
+}
+
 /// Copia dei file di cui git non mostra le modifiche: un rebase abbandonato, o un commit saltato, li
 /// riscrive senza avvisare.
 pub async fn keep_hidden(turn: &ChangeTurn) -> Result<Option<LocalWork>, OperationError> {

@@ -40,7 +40,8 @@ describe('names of the two versions', () => {
       theirs: 'ccccccc',
     });
     // In un rebase "nostro" è il branch su cui si riparte.
-    expect(sides({ kind: 'rebase', branch: 'topic', onto: b, step: 1, total: 2 })).toEqual({
+    const rebase = { kind: 'rebase', branch: 'topic', onto: b, commit: c } as const;
+    expect(sides({ ...rebase, step: 1, total: 2 })).toEqual({
       ours: 'origin/far',
       theirs: 'topic',
     });

@@ -1,5 +1,6 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type { IdentityScope, Program, RepositoryChange, UndoLabel } from '../generated/api';
+import { canCommit } from '../paused/can-commit';
 import type { Question, WrittenIdentity } from '../questions/question';
 import type { Failure, InputOf, OperationName, OutputOf, Result } from '../transport/transport';
 import type { WorkspaceParts } from '../workspace/workspace-state';
@@ -29,6 +30,8 @@ export interface Changing {
   readonly showChanges: () => void;
   /** Vero se c'è un'operazione ferma a metà. */
   readonly isPaused: () => boolean;
+  /** Vero se si può creare un commit senza concludere un'operazione in pausa. */
+  readonly canCommit: () => boolean;
 }
 
 export interface ChangingParts extends WorkspaceParts {
@@ -123,6 +126,10 @@ export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesSt
     isPaused: () => {
       const { status } = parts.state.getState();
       return status?.kind === 'ready' && status.value.paused !== null;
+    },
+    canCommit: () => {
+      const { status } = parts.state.getState();
+      return status?.kind === 'ready' && canCommit(status.value);
     },
     settle: async (result, refresh, change) => {
       if (result?.ok === false) {

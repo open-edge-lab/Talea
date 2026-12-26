@@ -3,6 +3,12 @@ import type { ChangingMessages } from './messages';
 import { pausedIt } from './paused-it';
 import { questionsIt } from './questions-it';
 
+function changesTo(files: readonly string[]): string {
+  return files.length === 0
+    ? 'delle modifiche locali'
+    : `le modifiche locali a ${files.join(', ')}`;
+}
+
 export const changingIt: ChangingMessages = {
   files: {
     stage: 'Metti in stage',
@@ -49,9 +55,13 @@ export const changingIt: ChangingMessages = {
     interrupted: 'Commit interrotto: non è cambiato nulla',
     workStashed: 'Le modifiche locali non potevano tornare al loro posto: le trovi in Stash.',
     blocked: (files) =>
-      `Non è cambiato nulla, perché si perderebbero le modifiche locali a ${files.join(', ')}. Registrale in un commit o mettile da parte, poi riprova.`,
+      `Non è cambiato nulla, perché si perderebbero ${changesTo(files)}. Registrale in un commit o mettile da parte, poi riprova.`,
     stillPaused: (files) =>
-      `L’operazione è ancora in pausa. Prima metti in stage, scarta o sposta ${files.join(', ')}.`,
+      files.length === 0
+        ? 'L’operazione è ancora in pausa: prima metti in stage o scarta le modifiche locali.'
+        : `L’operazione è ancora in pausa. Prima metti in stage, scarta o sposta ${files.join(', ')}.`,
+    commitFirst: (files) =>
+      `L’operazione è ancora in pausa. Prima registra in un commit, oppure scarta, ${changesTo(files)}.`,
     nothingLeft: 'Non resta nulla da registrare: salta questo commit o abbandona.',
     conflicts: 'Alcuni file hanno due versioni: scegli quale tenere.',
     workWaiting: 'Le modifiche messe da parte tornano alla fine.',

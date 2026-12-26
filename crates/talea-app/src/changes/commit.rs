@@ -45,7 +45,8 @@ pub async fn commit_changes(
     new: NewCommit,
 ) -> Result<CommitOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    if read_paused(git.reader(), layout).await?.is_some() {
+    let paused = read_paused(git.reader(), layout).await?;
+    if paused.as_ref().is_some_and(|it| !it.allows_commits()) {
         // Il commit concluderebbe anche l'operazione in pausa: quello è un altro gesto.
         return Err(OperationError::new(
             ErrorCode::OperationPaused,
@@ -82,6 +83,10 @@ pub async fn commit_changes(
             )),
         };
     };
+    if paused.is_some() {
+        // Per tornare indietro si abbandona l'operazione, che riporta il branch a prima di cominciare.
+        return Ok(CommitOutcome::Created { commit });
+    }
     let subject = message.subject().to_owned();
     let label = match new {
         NewCommit::Next { .. } => UndoLabel::Commit { subject },

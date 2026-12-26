@@ -25,7 +25,12 @@ export type Notice =
   /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
   | { readonly kind: 'blocked'; readonly files: readonly string[] }
   /** Un'operazione in pausa resta ferma, finché questi file sono così. */
-  | { readonly kind: 'still_paused'; readonly files: readonly string[] }
+  | {
+      readonly kind: 'still_paused';
+      readonly files: readonly string[];
+      /** Vero se le loro modifiche vanno registrate in un commit, e non aggiunte a quello in corso. */
+      readonly needsCommit: boolean;
+    }
   | {
       readonly kind: 'conflicts';
       /** Vero se delle modifiche locali aspettano la fine dell'operazione. */

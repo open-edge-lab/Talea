@@ -67,7 +67,8 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
   async function abandon(paused: PausedOperation): Promise<void> {
     const result = await call('paused.abort', { repository, paused });
     if (result?.ok === true && result.value.kind === 'blocked') {
-      changes.setState({ notice: { kind: 'still_paused', files: result.value.files } });
+      const { files } = result.value;
+      changes.setState({ notice: { kind: 'still_paused', files, needsCommit: false } });
       return;
     }
     await settle(result, EVERYTHING);

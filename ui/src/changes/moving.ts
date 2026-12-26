@@ -51,11 +51,19 @@ export async function finish(
         changes.setState({ notice: { kind: 'work_stashed', change } });
       }
       return true;
-    case 'blocked':
+    case 'blocked': {
+      const { files } = outcome;
+      if (isPaused === false) {
+        changes.setState({ notice: { kind: 'blocked', files } });
+        return false;
+      }
+      // Prima di fermarsi può essere andata avanti.
+      await settle(result, EVERYTHING);
       changes.setState({
-        notice: { kind: isPaused === true ? 'still_paused' : 'blocked', files: outcome.files },
+        notice: { kind: 'still_paused', files, needsCommit: changing.canCommit() },
       });
       return false;
+    }
     case 'conflicts':
       await settle(result, EVERYTHING);
       changes.setState({ notice: { kind: 'conflicts', isWorkWaiting: isWorkAside } });

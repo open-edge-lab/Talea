@@ -3,6 +3,10 @@ import type { ChangingMessages } from './messages';
 import { pausedEn } from './paused-en';
 import { questionsEn } from './questions-en';
 
+function changesTo(files: readonly string[]): string {
+  return files.length === 0 ? 'some local changes' : `the local changes to ${files.join(', ')}`;
+}
+
 export const changingEn: ChangingMessages = {
   files: {
     stage: 'Stage',
@@ -49,9 +53,13 @@ export const changingEn: ChangingMessages = {
     interrupted: 'Commit stopped: nothing changed',
     workStashed: 'The local changes could not be put back: you will find them in Stashes.',
     blocked: (files) =>
-      `Nothing changed, because local changes to ${files.join(', ')} would be lost. Commit them or put them aside, then try again.`,
+      `Nothing changed, because ${changesTo(files)} would be lost. Commit them or put them aside, then try again.`,
     stillPaused: (files) =>
-      `The operation is still paused. First stage, discard or move ${files.join(', ')}.`,
+      files.length === 0
+        ? 'The operation is still paused: first stage or discard the local changes.'
+        : `The operation is still paused. First stage, discard or move ${files.join(', ')}.`,
+    commitFirst: (files) =>
+      `The operation is still paused. First commit or discard ${changesTo(files)}.`,
     nothingLeft: 'There is nothing left to record: skip this commit or abandon.',
     conflicts: 'Some files have two versions: choose which one to keep.',
     workWaiting: 'The changes put aside come back at the end.',

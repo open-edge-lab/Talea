@@ -202,7 +202,7 @@ fn is_among(name: &str, known: &BTreeSet<&str>) -> bool {
 
 /// Con delle modifiche in stage git può rifiutarsi senza dire quali file sono d'intralcio: in quel caso
 /// lo sono tutti.
-fn or_every_change(files: Vec<String>, status: &WorkTreeStatus) -> Vec<String> {
+pub fn or_every_change(files: Vec<String>, status: &WorkTreeStatus) -> Vec<String> {
     if !files.is_empty() {
         return files;
     }

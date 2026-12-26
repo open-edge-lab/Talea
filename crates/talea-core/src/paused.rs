@@ -24,6 +24,8 @@ pub enum PausedOperation {
         /// Branch che si sta spostando. Assente se si era su un commit senza branch.
         branch: Option<String>,
         onto: CommitId,
+        /// Assente se fra un commit e l'altro, per esempio dopo un comando non riuscito fra i due.
+        commit: Option<CommitId>,
         /// Commit che si sta applicando, contando da uno.
         step: u32,
         total: u32,
@@ -44,4 +46,12 @@ pub enum PausedOperation {
         step: u32,
         total: u32,
     },
+}
+
+impl PausedOperation {
+    /// Vero se un commit creato adesso non concluderebbe ciò che è in pausa: fra un commit e l'altro di un
+    /// rebase è l'unico modo di correggere qualcosa e andare avanti.
+    pub fn allows_commits(&self) -> bool {
+        matches!(self, Self::Rebase { commit: None, .. })
+    }
 }

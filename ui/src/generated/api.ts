@@ -847,7 +847,7 @@ export interface PausedContinueInput {
  */
 export type PausedOperation =
   | { readonly commit: CommitId; readonly from: string | null; readonly kind: 'merge' }
-  | { readonly branch: string | null; readonly kind: 'rebase'; readonly onto: CommitId; readonly step: number; readonly total: number }
+  | { readonly branch: string | null; readonly commit: CommitId | null; readonly kind: 'rebase'; readonly onto: CommitId; readonly step: number; readonly total: number }
   | { readonly commit: CommitId | null; readonly kind: 'cherry_pick'; readonly remaining: number }
   | { readonly commit: CommitId | null; readonly kind: 'revert'; readonly remaining: number }
   | { readonly kind: 'apply_patches'; readonly step: number; readonly total: number };
@@ -1796,6 +1796,8 @@ export function isPausedOperation(value: unknown): value is PausedOperation {
     (isRecord(value) &&
     ((typeof value.branch === 'string') ||
     (value.branch === null)) &&
+    ((isCommitId(value.commit)) ||
+    (value.commit === null)) &&
     value.kind === 'rebase' &&
     isCommitId(value.onto) &&
     typeof value.step === 'number' &&

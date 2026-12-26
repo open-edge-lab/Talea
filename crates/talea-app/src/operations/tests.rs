@@ -2,6 +2,7 @@
 
 mod abandoning;
 mod bench;
+mod between_commits;
 mod branches;
 mod choices;
 mod closed;

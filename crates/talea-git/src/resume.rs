@@ -31,7 +31,14 @@ pub async fn resume(
     interruption: &CancellationToken,
 ) -> Result<Rewrite, GitError> {
     let command = command_of(paused);
+    let is_between = matches!(
+        paused,
+        PausedOperation::CherryPick { commit: None, .. }
+            | PausedOperation::Revert { commit: None, .. }
+    );
     let option = match step {
+        // Fra un commit e l'altro git non sa saltare nulla. Continuando, però, dà il primo per concluso.
+        Step::Skip if is_between => "--continue",
         Step::Continue => "--continue",
         Step::Skip => "--skip",
         Step::Abort => "--abort",
@@ -46,12 +53,9 @@ pub async fn resume(
     } else {
         None
     };
-    if let (
-        Some(series),
-        PausedOperation::CherryPick { commit: None, .. }
-        | PausedOperation::Revert { commit: None, .. },
-    ) = (&series, paused)
+    if let Some(series) = &series
         && is_going_on
+        && is_between
     {
         series.keep_first(git.reader(), repository).await?;
     }
@@ -69,7 +73,7 @@ pub async fn resume(
     if answer.is_unexplained() && is_going_on {
         // Lo dice anche il testo, ma lì può scrivere qualsiasi cosa anche un hook. Un'unione può non
         // cambiare nulla.
-        if !is_merge && is_stage_empty(git.reader(), repository).await {
+        if !is_merge && !is_between && is_stage_empty(git.reader(), repository).await {
             return Ok(Rewrite::Nothing);
         }
         if is_one_commit && answer.exit_code == Some(1) {

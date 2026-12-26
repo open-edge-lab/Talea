@@ -19,7 +19,7 @@ pub async fn read_paused(
     repository: &RepositoryLayout,
 ) -> Result<Option<PausedOperation>, GitError> {
     let folder = repository.git_dir();
-    if let Some(rebase) = read_rebase(folder).await {
+    if let Some(rebase) = read_rebase(git, repository).await? {
         return Ok(Some(rebase));
     }
     if let Some(commit) = read_commit(folder, "MERGE_HEAD").await {
@@ -106,13 +106,17 @@ pub async fn read_autostashes(git: &Git, repository: &RepositoryLayout) -> Vec<A
     found
 }
 
-async fn read_rebase(folder: &Path) -> Option<PausedOperation> {
+async fn read_rebase(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<Option<PausedOperation>, GitError> {
+    let folder = repository.git_dir();
     let (folder, step, total) = if is_folder(&folder.join("rebase-merge")).await {
         (folder.join("rebase-merge"), "msgnum", "end")
     } else if is_folder(&folder.join("rebase-apply")).await {
         (folder.join("rebase-apply"), "next", "last")
     } else {
-        return None;
+        return Ok(None);
     };
     let number = async |name| {
         let text = read(&folder, name).await?;
@@ -121,18 +125,27 @@ async fn read_rebase(folder: &Path) -> Option<PausedOperation> {
     let step = number(step).await.unwrap_or(1);
     let total = number(total).await.unwrap_or(1);
     if read(&folder, "applying").await.is_some() {
-        return Some(PausedOperation::ApplyPatches { step, total });
+        return Ok(Some(PausedOperation::ApplyPatches { step, total }));
     }
+    let Some(onto) = read_commit(&folder, "onto").await else {
+        return Ok(None);
+    };
     let branch = read(&folder, "head-name").await.unwrap_or_default();
-    Some(PausedOperation::Rebase {
+    // Rifacendo un'unione git può scrivere solo che cosa sta unendo.
+    let commit = match read_special(git, repository, "REBASE_HEAD").await? {
+        Some(commit) => Some(commit),
+        None => read_commit(repository.git_dir(), "MERGE_HEAD").await,
+    };
+    Ok(Some(PausedOperation::Rebase {
         branch: branch
             .trim_end()
             .strip_prefix("refs/heads/")
             .map(str::to_owned),
-        onto: read_commit(&folder, "onto").await?,
+        onto,
+        commit,
         step,
         total,
-    })
+    }))
 }
 
 /// Commit indicato da un riferimento speciale. Di solito è un file; con il formato `reftable` lo sa

@@ -78,7 +78,9 @@ function textOf(
     case 'blocked':
       return notices.blocked(notice.files);
     case 'still_paused':
-      return notices.stillPaused(notice.files);
+      return notice.needsCommit === true
+        ? notices.commitFirst(notice.files)
+        : notices.stillPaused(notice.files);
     case 'nothing_left':
       return notices.nothingLeft;
     case 'conflicts':
