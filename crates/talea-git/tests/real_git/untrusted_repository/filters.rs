@@ -1,6 +1,7 @@
 //! Programmi con cui un repository converte il contenuto dei file.
 
-use talea_git::{discover_repository, read_filters_of, read_status};
+use talea_core::RepositoryPath;
+use talea_git::{discover_repository, read_filter_commands, read_status, uses_filters};
 
 use super::{SAME_SIZE_AS_COMMITTED, Trap};
 use crate::{installed_git, write_hook};
@@ -80,9 +81,19 @@ async fn trusted_repository_starts_only_its_filters() {
     let repository = discover_repository(&git, trap.test.work_tree())
         .await
         .unwrap();
-    let paths = ["README.md".to_owned(), ".gitattributes".to_owned()];
-    let filters = read_filters_of(&git, &repository, &paths).await.unwrap();
-    assert_eq!(filters, ["upper"]);
+    let commands = read_filter_commands(&git, &repository).await.unwrap();
+    // Il PC può averne altri suoi, come quelli di Git LFS.
+    let chosen: Vec<_> = commands
+        .iter()
+        .filter(|command| command.is_from_repository)
+        .map(|command| (command.setting.as_str(), command.command.as_str()))
+        .collect();
+    assert_eq!(chosen, [("filter.upper.clean", upper)]);
+    for (path, is_filtered) in [("README.md", true), (".gitattributes", false)] {
+        let paths = [RepositoryPath::parse(path).unwrap()];
+        let uses = uses_filters(&git, &repository, &commands, &paths).await;
+        assert_eq!(uses.unwrap(), is_filtered, "{path}");
+    }
 
     trap.test.write("README.md", "first\n");
     let trusting = git.running_filters();

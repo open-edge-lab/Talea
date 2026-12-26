@@ -92,6 +92,21 @@ impl TestRepository {
             .to_owned()
     }
 
+    /// Come [`Self::git`], per i comandi che ricevono dei dati.
+    pub fn git_reading(&self, arguments: &[&str], input: &str) -> String {
+        let file = self.parent().join("input");
+        fs::write(&file, input).expect("input file");
+        let output = self
+            .command(arguments)
+            .stdin(fs::File::open(file).expect("input file"))
+            .output()
+            .expect("git must be installed");
+        assert!(output.status.success(), "git {arguments:?} failed");
+        String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned()
+    }
+
     /// Esegue un comando di git che deve fallire, per esempio un merge con conflitti.
     pub fn git_expecting_failure(&self, arguments: &[&str]) {
         let output = self

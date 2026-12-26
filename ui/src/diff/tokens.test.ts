@@ -1,5 +1,6 @@
 import { parser } from '@lezer/javascript';
 import { describe, expect, it } from 'vitest';
+import { tokensOf } from './colors';
 import { languageOf } from './languages';
 import { piecesOf } from './pieces';
 import { tokenize } from './tokens';
@@ -7,7 +8,8 @@ import { tokenize } from './tokens';
 describe('syntax colors', () => {
   it('splits tokens that span several lines', () => {
     const lines = ['/* one', '', 'two */ const a = "text";'];
-    expect(tokenize(lines, parser)).toEqual([
+    const colors = tokenize(lines, parser);
+    expect(lines.map((_, line) => tokensOf(colors, line))).toEqual([
       [{ from: 0, to: 6, name: 'code-comment' }],
       [],
       [
@@ -30,9 +32,9 @@ describe('syntax colors', () => {
   });
 
   it('isolates invisible characters that reverse the text', () => {
-    const pieces = piecesOf('if (a\u202e) {', [], []);
+    const pieces = piecesOf('if (🌱\u202e) {', [], []);
     expect(pieces.map(({ text, isHidden }) => (isHidden === true ? '!' : text))).toEqual([
-      'if (a',
+      'if (🌱',
       '!',
       ') {',
     ]);
@@ -65,6 +67,6 @@ describe('syntax colors', () => {
     if (parser === undefined) {
       throw new Error(`no language for ${path}`);
     }
-    expect(tokenize([code], parser)[0]).not.toEqual([]);
+    expect(tokensOf(tokenize([code], parser), 0)).not.toEqual([]);
   });
 });

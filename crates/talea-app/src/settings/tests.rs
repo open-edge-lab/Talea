@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use talea_core::{Repository, RepositoryLayout};
 
-use super::{FILE, INVALID, MOST_RECENT, Settings};
+use super::{ChosenCommands, FILE, INVALID, MOST_RECENT, Settings};
 
 fn repository(folder: &Path) -> Repository {
     Repository::new(RepositoryLayout::WorkTree {
@@ -62,22 +62,35 @@ async fn changes_made_together_are_all_kept() {
 async fn trust_belongs_to_a_repository_and_not_to_its_place() {
     let folder = tempfile::tempdir().unwrap();
     let settings = Settings::forgetful();
-    let opened = repository(folder.path());
+    let layout = repository(folder.path()).layout;
+    let seen = ChosenCommands::from([("filter.upper.clean".into(), "tr a-z A-Z".into())]);
+    let is_trusted = async |layout: &RepositoryLayout| {
+        let commands = settings.trusted_commands(layout).await.unwrap();
+        commands.is_some_and(|commands| commands == seen)
+    };
     std::fs::create_dir(folder.path().join(".git")).unwrap();
-    assert!(!settings.is_trusted(&opened.layout).await.unwrap());
-    settings.set_trusted(&opened.layout, true).await.unwrap();
-    assert!(settings.is_trusted(&opened.layout).await.unwrap());
+    assert!(!is_trusted(&layout).await);
+    settings.trust(&layout, seen.clone()).await.unwrap();
+    assert!(is_trusted(&layout).await);
+
+    // Un'altra cartella con un file `.git` che porta agli stessi dati, ma con file diversi.
+    let borrowed = RepositoryLayout::WorkTree {
+        work_tree: folder.path().join("elsewhere"),
+        git_dir: folder.path().join(".git"),
+        common_dir: folder.path().join(".git"),
+    };
+    assert!(!is_trusted(&borrowed).await);
 
     // Un altro repository allo stesso posto. Il vecchio cambia nome invece di sparire: Windows
     // ridarebbe la stessa data di creazione a una cartella ricreata entro pochi secondi.
     std::fs::rename(folder.path().join(".git"), folder.path().join("old")).unwrap();
     std::fs::create_dir(folder.path().join("new")).unwrap();
     std::fs::rename(folder.path().join("new"), folder.path().join(".git")).unwrap();
-    assert!(!settings.is_trusted(&opened.layout).await.unwrap());
+    assert!(!is_trusted(&layout).await);
 
-    settings.set_trusted(&opened.layout, true).await.unwrap();
-    settings.set_trusted(&opened.layout, false).await.unwrap();
-    assert!(!settings.is_trusted(&opened.layout).await.unwrap());
+    settings.trust(&layout, seen.clone()).await.unwrap();
+    settings.distrust(&layout).await.unwrap();
+    assert!(!is_trusted(&layout).await);
 }
 
 #[tokio::test]

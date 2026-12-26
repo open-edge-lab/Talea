@@ -15,7 +15,7 @@ test('runs the filters of a repository only while it is trusted', async ({ openI
   const details = detailsOf(page);
   const changed = details.getByRole('button', { name: 'README.md' });
   await expect(changed).toBeVisible();
-  await expect(details).toContainText('configurazione di Git: upper');
+  await expect(details).toContainText('scelti dal repository:tr a-z A-Z');
 
   await details.getByRole('button', { name: 'Mi fido di questo repository' }).click();
   await expect(details).toContainText('Nessuna modifica');

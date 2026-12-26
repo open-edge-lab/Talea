@@ -1,3 +1,4 @@
+import { hasHidden } from '../components/Revealed';
 import type { Range } from './words';
 
 /** Tratto di riga da colorare. `name` è la classe CSS. */
@@ -14,16 +15,6 @@ export interface Piece {
   readonly isHidden: boolean;
 }
 
-/**
- * Caratteri invisibili che cambiano l'ordine in cui il testo si legge: possono far sembrare innocuo del
- * codice che non lo è.
- */
-const HIDDEN = /[\u202a-\u202e\u2066-\u2069]/;
-
-export function hasHidden(text: string): boolean {
-  return HIDDEN.test(text);
-}
-
 /** Divide una riga dove cambia il colore oppure comincia o finisce un tratto modificato. */
 export function piecesOf(
   text: string,
@@ -35,8 +26,10 @@ export function piecesOf(
     edges.add(from).add(to);
   }
   if (hasHidden(text) === true) {
-    for (const { index } of text.matchAll(new RegExp(HIDDEN, 'g'))) {
-      edges.add(index).add(index + 1);
+    for (let index = 0; index < text.length; index += 1) {
+      if (hasHidden(text.charAt(index)) === true) {
+        edges.add(index).add(index + 1);
+      }
     }
   }
   const positions = [...edges].filter((edge) => edge <= text.length).sort((a, b) => a - b);

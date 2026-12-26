@@ -3,12 +3,14 @@
 
 mod downloads;
 mod filters;
+#[cfg(windows)]
+mod names;
 
 use std::fs::File;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use talea_core::{CommitId, FileDifference};
+use talea_core::{CommitId, FileDifference, RepositoryPath};
 use talea_git::{
     ComparedFile, discover_repository, read_commit, read_commit_difference, read_commit_files,
     read_commit_line_counts, read_commits_changing, read_history, read_references,
@@ -100,9 +102,8 @@ async fn hooks_are_not_started() {
     let repository = discover_repository(&git, trap.test.work_tree())
         .await
         .unwrap();
-    git.read_content(&repository, "diff", ["--patch"])
-        .await
-        .unwrap();
+    let reading = git.reading(&repository, "diff", ["--patch"]);
+    reading.of_work_files().output().await.unwrap();
     assert!(!trap.marker.exists(), "reading started a hook");
 
     touch_on_day(2);
@@ -131,8 +132,9 @@ async fn difference_programs_are_not_started() {
         .await
         .unwrap();
     let head = CommitId::parse(&trap.test.git(&["rev-parse", "HEAD"])).unwrap();
+    let path = RepositoryPath::parse("README.md").unwrap();
     let file = ComparedFile {
-        path: "README.md",
+        path: &path,
         previous_path: None,
     };
     read_commit(&git, &repository, head).await.unwrap();
@@ -140,12 +142,12 @@ async fn difference_programs_are_not_started() {
     read_commit_line_counts(&git, &repository, head)
         .await
         .unwrap();
-    let changing = read_commits_changing(&git, &repository, &[head], file.path).await;
+    let changing = read_commits_changing(&git, &repository, &[head], &path).await;
     assert_eq!(changing.unwrap().len(), 2);
     for difference in [
         read_commit_difference(&git, &repository, head, file).await,
         read_staged_difference(&git, &repository, file).await,
-        read_unstaged_difference(&git, &repository, file.path).await,
+        read_unstaged_difference(&git, &repository, &path).await,
     ] {
         assert!(matches!(difference, Ok(FileDifference::Text { .. })));
     }
@@ -190,22 +192,48 @@ async fn signatures_are_not_verified() {
     assert!(trap.marker.exists(), "the trap itself does not work");
 }
 
-#[tokio::test]
-async fn submodules_are_not_inspected() {
+/// Un submodule ha una configurazione sua, con i propri filtri. Questo è anche a un commit diverso da
+/// quello registrato.
+fn trap_in_a_submodule() -> Trap {
     let trap = Trap::new();
+    let in_module = |arguments: &[&str]| {
+        let identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+        let module = ["-C", "module"].iter().chain(&identity);
+        let command: Vec<_> = module.chain(arguments).copied().collect();
+        trap.test.git(&command);
+    };
     trap.test.git(&["clone", "--quiet", ".", "module"]);
     trap.test.commit("Add a submodule");
+    in_module(&["commit", "--quiet", "--allow-empty", "--message", "Next"]);
+    in_module(&["config", "filter.simple.clean", &trap.command("cat")]);
     trap.test
         .write("module/.gitattributes", "*.md filter=simple\n");
     trap.test.write("module/README.md", SAME_SIZE_AS_COMMITTED);
-    trap.test.git(&[
-        "-C",
-        "module",
-        "config",
-        "filter.simple.clean",
-        &trap.command("cat"),
-    ]);
+    trap
+}
 
+#[tokio::test]
+async fn submodules_are_not_inspected() {
+    let trap = trap_in_a_submodule();
     trap.assert_reading_is_harmless().await;
+    trap.assert_plain_git_is_caught();
+}
+
+/// Neppure quando l'utente si fida del repository che lo contiene: la domanda non ne parlava.
+#[tokio::test]
+async fn difference_of_a_submodule_does_not_enter_it() {
+    let trap = trap_in_a_submodule();
+    let git = installed_git().await;
+    let repository = discover_repository(&git, trap.test.work_tree())
+        .await
+        .unwrap();
+    let module = RepositoryPath::parse("module").unwrap();
+
+    for git in [git.running_filters(), git] {
+        let difference = read_unstaged_difference(&git, &repository, &module).await;
+        assert!(matches!(difference, Ok(FileDifference::Text { .. })));
+    }
+    assert!(!trap.marker.exists(), "reading entered the submodule");
+
     trap.assert_plain_git_is_caught();
 }

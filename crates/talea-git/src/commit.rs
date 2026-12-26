@@ -5,6 +5,10 @@ use talea_core::{CommitDetails, CommitId, FileChange, LineCount, RepositoryLayou
 use crate::changes::{parse_line_counts, parse_raw_changes};
 use crate::error::GitError;
 use crate::runner::Git;
+use crate::text::{parse_time, shorten};
+
+/// Un messaggio più lungo non lo ha scritto una persona: se ne mostra solo l'inizio.
+const LONGEST_MESSAGE: usize = 100_000;
 
 const SHOW: &str = "rev-list";
 pub(crate) const COMPARE: &str = "diff-tree";
@@ -26,40 +30,44 @@ pub async fn read_commit(
     repository: &RepositoryLayout,
     commit: CommitId,
 ) -> Result<CommitDetails, GitError> {
-    let commit = commit.to_string();
+    let id = commit.to_string();
     let arguments = [
         "--no-commit-header",
         "--max-count=1",
         "--format=%P%x00%s%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%b",
-        &commit,
+        &id,
     ];
-    let output = git.read(repository, SHOW, arguments).await?;
+    let output = git.reading(repository, SHOW, arguments).output().await?;
     let output = String::from_utf8_lossy(&output);
-    parse_commit(&commit, &output).ok_or_else(|| GitError::InvalidOutput {
+    parse_commit(commit, &output).ok_or_else(|| GitError::InvalidOutput {
         command: SHOW,
-        reason: format!("unexpected description of {commit}"),
+        reason: format!("unexpected description of {id}"),
     })
 }
 
-fn parse_commit(id: &str, output: &str) -> Option<CommitDetails> {
+fn parse_commit(id: CommitId, output: &str) -> Option<CommitDetails> {
     let mut fields = output.splitn(9, '\0');
     let parents = fields.next()?.split_whitespace().map(CommitId::parse);
     let parents = parents.collect::<Option<_>>()?;
-    let subject = fields.next()?.to_owned();
+    let mut subject = fields.next()?.to_owned();
+    shorten(&mut subject, LONGEST_MESSAGE);
     let mut signature = || {
         Some(Signature {
             name: fields.next()?.to_owned(),
             email: fields.next()?.to_owned(),
-            at: fields.next()?.parse().ok()?,
+            at: parse_time(fields.next()?),
         })
     };
+    let (author, committer) = (signature()?, signature()?);
+    let mut body = fields.next()?.trim_end().to_owned();
+    shorten(&mut body, LONGEST_MESSAGE);
     Some(CommitDetails {
-        id: CommitId::parse(id)?,
+        id,
         parents,
         subject,
-        author: signature()?,
-        committer: signature()?,
-        body: fields.next()?.trim_end().to_owned(),
+        author,
+        committer,
+        body,
     })
 }
 
@@ -89,8 +97,11 @@ async fn compare(
     commit: CommitId,
     format: &str,
 ) -> Result<Vec<u8>, GitError> {
-    let commit = commit.to_string();
-    let arguments = [format, "-z"].into_iter().chain([commit.as_str()]);
+    let id = commit.to_string();
+    let arguments = [format, "-z", id.as_str()].into_iter();
     let arguments = COMMIT_CHANGES.iter().copied().chain(arguments);
-    git.read(repository, COMPARE, arguments).await
+    git.reading(repository, COMPARE, arguments)
+        .of_commit(commit)
+        .output()
+        .await
 }

@@ -32,7 +32,8 @@ pub async fn read_status(
             directory: git_dir.clone(),
         });
     }
-    let output = git.read_content(repository, COMMAND, ARGUMENTS).await?;
+    let reading = git.reading(repository, COMMAND, ARGUMENTS);
+    let output = reading.of_work_files().output().await?;
     parser::parse(&output).map_err(|reason| GitError::InvalidOutput {
         command: COMMAND,
         reason: reason.to_string(),

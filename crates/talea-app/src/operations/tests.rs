@@ -33,10 +33,39 @@ async fn opened_repositories_become_recent_where_they_are_allowed() {
     assert_eq!(allowed.as_array().unwrap().len(), 1);
     assert_eq!(allowed[0]["path"], json!(first.work_tree()));
 
-    let forget = json!({ "path": allowed[0]["path"] });
-    service.call("repo.forget", forget).await.unwrap();
+    // Neppure cambiarli: chiedere di togliere il secondo non ha effetto.
+    for test in [&first, &second] {
+        let forget = json!({ "path": test.work_tree() });
+        service.call("repo.forget", forget).await.unwrap();
+    }
     let recent = window.call("repo.recent", json!({})).await.unwrap();
     assert_eq!(recent[0]["path"], json!(second.work_tree()));
+}
+
+#[tokio::test]
+async fn work_trees_outside_the_allowed_folders_are_not_revealed() {
+    let test = TestRepository::with_commit();
+    let outside = TestRepository::unborn();
+    let elsewhere = outside.parent().join("linked");
+    let beside = test.parent().join("beside");
+    let list = async |access: FolderAccess| {
+        let app = app(access, &Settings::forgetful());
+        let input = json!({ "repository": open(&app, &test).await });
+        let references = app.call("refs.list", input).await.unwrap();
+        references["workTrees"].as_array().unwrap().len()
+    };
+    let allowed = FolderAccess::within(vec![test.parent().to_owned()]).await;
+    let allowed = allowed.unwrap();
+
+    let add = |path: &std::path::Path| {
+        test.git(&["worktree", "add", "--quiet", path.to_str().unwrap()]);
+    };
+    add(&elsewhere);
+    assert_eq!(list(FolderAccess::Everywhere).await, 2);
+    assert_eq!(list(allowed.clone()).await, 0);
+    add(&beside);
+    assert_eq!(list(FolderAccess::Everywhere).await, 3);
+    assert_eq!(list(allowed).await, 2);
 }
 
 /// Con il filtro spento il file sembra modificato; con la fiducia dell'utente non più.
@@ -61,14 +90,29 @@ async fn filters_run_only_in_a_trusted_repository() {
     };
 
     assert_eq!(unstaged().await, 1);
-    let asleep = json!({ "isTrusted": false, "names": ["upper"] });
-    assert_eq!(filters().await, asleep);
+    let asleep = filters().await;
+    assert_eq!(asleep["isNeeded"], true);
+    assert_eq!(asleep["isTrusted"], false);
+    // Prima di decidere, l'utente vede il comando che partirebbe.
+    let command = json!({
+        "setting": "filter.upper.clean",
+        "command": "tr a-z A-Z",
+        "isFromRepository": true,
+    });
+    assert_eq!(asleep["commands"][0], command);
 
     app.call("repo.trust", json!({ "repository": id }))
         .await
         .unwrap();
     assert_eq!(unstaged().await, 0);
     assert_eq!(filters().await["isTrusted"], true);
+
+    // Con un comando diverso si torna a chiedere, e se torna quello di prima la fiducia vale ancora.
+    test.git(&["config", "filter.upper.clean", "tr a-z B-Z"]);
+    assert_eq!(unstaged().await, 1);
+    assert_eq!(filters().await["isTrusted"], false);
+    test.git(&["config", "filter.upper.clean", "tr a-z A-Z"]);
+    assert_eq!(unstaged().await, 0);
 
     app.call("repo.distrust", json!({ "repository": id }))
         .await

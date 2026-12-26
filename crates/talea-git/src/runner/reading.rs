@@ -1,0 +1,72 @@
+//! Lettura da avviare, con ciò che la distingue dalle altre.
+
+use talea_core::{CommitId, RepositoryLayout};
+
+use super::Git;
+use super::invocation::{Invocation, Programs, STREAMING_LIMITS, override_variables};
+use crate::error::GitError;
+use crate::filters::disable_filters;
+
+/// Comando che non modifica il repository.
+///
+/// Senza altre indicazioni non riceve dati, non apre i file di lavoro e deve rispondere in fretta. Se
+/// chi aspetta rinuncia, git viene chiuso.
+#[derive(Debug)]
+#[must_use]
+pub struct Reading<'a> {
+    pub(super) git: &'a Git,
+    pub(super) repository: &'a RepositoryLayout,
+    pub(super) invocation: Invocation<'a>,
+    pub(super) opens_work_files: bool,
+}
+
+impl Reading<'_> {
+    /// Consegna dei dati al comando, per esempio un elenco troppo lungo per gli argomenti. Anche la
+    /// risposta può allora essere lunga.
+    pub(crate) fn about(mut self, input: Vec<u8>) -> Self {
+        self.invocation.input = input;
+        self.invocation.limits = STREAMING_LIMITS;
+        self
+    }
+
+    /// Per i comandi che confrontano il contenuto dei file di lavoro.
+    pub fn of_work_files(mut self) -> Self {
+        self.opens_work_files = true;
+        self
+    }
+
+    /// Per i comandi che guardano dentro un commit: i nomi che contiene non vengono mai cercati sul
+    /// disco.
+    pub(crate) fn of_commit(mut self, commit: CommitId) -> Self {
+        self.invocation.ignore_disk(commit);
+        self
+    }
+
+    /// Rinuncia se la risposta supera `largest_bytes`.
+    pub(crate) fn up_to(mut self, largest_bytes: u64) -> Self {
+        self.invocation.limits.stdout_bytes = largest_bytes;
+        self
+    }
+
+    /// Risposta intera.
+    pub async fn output(self) -> Result<Vec<u8>, GitError> {
+        let mut output = Vec::new();
+        self.stream(|part| output.extend_from_slice(part)).await?;
+        Ok(output)
+    }
+
+    /// Risposta a pezzi, mentre arriva.
+    pub(crate) async fn stream(mut self, receive: impl FnMut(&[u8])) -> Result<(), GitError> {
+        if self.opens_work_files {
+            if self.git.runs_filters {
+                self.invocation.programs = Programs::Filters;
+            } else {
+                // Anche questa è una lettura, che quindi contiene un'altra lettura.
+                let overrides = Box::pin(disable_filters(self.git, self.repository)).await?;
+                let variables = override_variables(&overrides);
+                self.invocation.variables.extend(variables);
+            }
+        }
+        self.git.run(self.invocation, receive).await
+    }
+}

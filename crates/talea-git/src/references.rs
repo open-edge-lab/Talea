@@ -9,6 +9,7 @@ use talea_core::{
 
 use crate::error::GitError;
 use crate::runner::Git;
+use crate::text::parse_time;
 
 const LOCAL: &str = "refs/heads/";
 const REMOTE: &str = "refs/remotes/";
@@ -22,12 +23,10 @@ pub async fn read_references(
     git: &Git,
     repository: &RepositoryLayout,
 ) -> Result<References, GitError> {
-    let list = git.read(
-        repository,
-        LIST,
-        [LIST_FORMAT, LOCAL, REMOTE, TAG, STASH].map(|argument| argument.trim_end_matches('/')),
-    );
-    let (list, work_trees) = tokio::try_join!(list, read_work_trees(git, repository))?;
+    let arguments = [LIST_FORMAT, LOCAL, REMOTE, TAG, STASH];
+    let arguments = arguments.map(|argument| argument.trim_end_matches('/'));
+    let list = git.reading(repository, LIST, arguments);
+    let (list, work_trees) = tokio::try_join!(list.output(), read_work_trees(git, repository))?;
     let mut references = Listed::default();
     let mut has_stash = false;
     for line in String::from_utf8_lossy(&list).lines() {
@@ -129,10 +128,8 @@ fn short_name(reference: &str) -> Option<String> {
 
 /// Dove si trova la cartella di lavoro quando non è su un branch che ha già dei commit.
 async fn read_unlisted_head(git: &Git, repository: &RepositoryLayout) -> Result<Head, GitError> {
-    let name = git
-        .read(repository, "symbolic-ref", ["--quiet", "HEAD"])
-        .await;
-    match name {
+    let name = git.reading(repository, "symbolic-ref", ["--quiet", "HEAD"]);
+    match name.output().await {
         Ok(output) => {
             let name = String::from_utf8_lossy(&output).trim_end().to_owned();
             let name = short_name(&name).unwrap_or(name);
@@ -154,7 +151,8 @@ async fn read_detached_commit(
 ) -> Result<CommitId, GitError> {
     const COMMAND: &str = "rev-parse";
     let output = git
-        .read(repository, COMMAND, ["--verify", "HEAD^{commit}"])
+        .reading(repository, COMMAND, ["--verify", "HEAD^{commit}"])
+        .output()
         .await?;
     parse_commit(COMMAND, String::from_utf8_lossy(&output).trim_end())
 }
@@ -167,7 +165,7 @@ async fn read_stashes(git: &Git, repository: &RepositoryLayout) -> Result<Vec<St
         "--format=%H%x00%P%x00%ct%x00%s",
         STASH,
     ];
-    let output = git.read(repository, COMMAND, arguments).await?;
+    let output = git.reading(repository, COMMAND, arguments).output().await?;
     let output = String::from_utf8_lossy(&output);
     output
         .lines()
@@ -180,7 +178,7 @@ async fn read_stashes(git: &Git, repository: &RepositoryLayout) -> Result<Vec<St
                 // Il primo genitore è il commit di partenza; gli altri servono solo a git.
                 base: parse_commit(COMMAND, parents.split(' ').next().unwrap_or_default())?,
                 message: message.to_owned(),
-                created_at: created_at.parse().map_err(|_| unexpected(COMMAND, line))?,
+                created_at: parse_time(created_at),
             })
         })
         .collect()
@@ -198,7 +196,8 @@ async fn read_work_trees(
         return Ok(Vec::new());
     }
     let output = git
-        .read(repository, COMMAND, ["list", "--porcelain", "-z"])
+        .reading(repository, COMMAND, ["list", "--porcelain", "-z"])
+        .output()
         .await?;
     let output = String::from_utf8_lossy(&output);
     let current = same_form(repository.root()).await;

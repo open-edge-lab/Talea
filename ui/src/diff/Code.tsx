@@ -2,10 +2,11 @@ import { memo, type RefObject, useEffect, useMemo, useRef, useState } from 'reac
 import type { FileDifference } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { blocksOf, foldSame } from './blocks';
+import type { SideColors } from './colors';
 import type { DifferenceLayout } from './DifferenceView';
 import { Line } from './Line';
 import { type LineRow, rowsOf } from './line-rows';
-import { type SideTokens, useTokens } from './use-tokens';
+import { useColors } from './use-colors';
 
 /** Righe disegnate insieme: il browser salta il lavoro per i gruppi fuori dallo schermo. */
 const CHUNK_ROWS = 100;
@@ -24,7 +25,7 @@ export function Code(props: {
   const { difference: messages } = useMessages();
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const viewport = useRef<HTMLDivElement>(null);
-  const tokens = useTokens(parts, path);
+  const colors = useColors(parts, path);
   const blocks = useMemo(() => blocksOf(parts), [parts]);
   const chunks = useMemo(() => {
     const rows = rowsOf(foldSame(blocks, expanded), layout === 'side_by_side');
@@ -45,7 +46,7 @@ export function Code(props: {
             // biome-ignore lint/suspicious/noArrayIndexKey: i gruppi non cambiano mai posto
             key={index}
             rows={rows}
-            tokens={tokens}
+            colors={colors}
             layout={layout}
             viewport={viewport}
             isLazy={isHuge}
@@ -62,13 +63,13 @@ export function Code(props: {
 
 const Chunk = memo(function Chunk(props: {
   readonly rows: readonly LineRow[];
-  readonly tokens: SideTokens;
+  readonly colors: SideColors;
   readonly layout: DifferenceLayout;
   readonly viewport: RefObject<HTMLElement | null>;
   readonly isLazy: boolean;
   readonly onExpand: (key: number) => void;
 }) {
-  const { rows, tokens, layout, viewport, isLazy, onExpand } = props;
+  const { rows, colors, layout, viewport, isLazy, onExpand } = props;
   const element = useRef<HTMLDivElement>(null);
   const isNear = useIsNear(element, viewport);
   const isDrawn = isLazy === false || isNear === true;
@@ -85,7 +86,7 @@ const Chunk = memo(function Chunk(props: {
             // biome-ignore lint/suspicious/noArrayIndexKey: le righe di un gruppo non cambiano posto
             key={index}
             row={row}
-            tokens={tokens}
+            colors={colors}
             layout={layout}
             onExpand={onExpand}
           />

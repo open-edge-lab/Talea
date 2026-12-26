@@ -2,6 +2,7 @@
 
 mod invocation;
 mod protections;
+mod reading;
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -11,10 +12,10 @@ use std::time::Instant;
 use talea_core::RepositoryLayout;
 
 pub(crate) use self::invocation::ConfigOverride;
-use self::invocation::{Invocation, Programs, READ_LIMITS, STREAMING_LIMITS, override_variables};
+use self::invocation::{Invocation, Programs};
 use self::protections::{Protections, REPOSITORY_VARIABLES};
+pub use self::reading::Reading;
 use crate::error::GitError;
-use crate::filters::disable_filters;
 use crate::locate::GitInstallation;
 use crate::process::{self, Console, ProcessError, ProcessRequest};
 use crate::version::GitVersion;
@@ -52,6 +53,25 @@ impl Git {
         self.installation.version()
     }
 
+    /// Prepara un comando che non modifica il repository.
+    pub fn reading<'a, I>(
+        &'a self,
+        repository: &'a RepositoryLayout,
+        command: &'static str,
+        arguments: I,
+    ) -> Reading<'a>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        Reading {
+            git: self,
+            repository,
+            invocation: Invocation::inside(repository, command, arguments),
+            opens_work_files: false,
+        }
+    }
+
     /// Cerca un repository a partire da una cartella qualsiasi.
     pub(crate) async fn search<I>(
         &self,
@@ -63,122 +83,7 @@ impl Git {
         I: IntoIterator,
         I::Item: Into<OsString>,
     {
-        self.read_all(Invocation::new(directory, command, arguments))
-            .await
-    }
-
-    /// Esegue un comando che non modifica il repository e ne restituisce l'output.
-    ///
-    /// Se il chiamante abbandona l'attesa, git viene chiuso.
-    pub async fn read<I>(
-        &self,
-        repository: &RepositoryLayout,
-        command: &'static str,
-        arguments: I,
-    ) -> Result<Vec<u8>, GitError>
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
-        self.read_all(Invocation::inside(repository, command, arguments))
-            .await
-    }
-
-    /// Come [`Self::read`], per un output lungo: lo consegna a pezzi mentre arriva.
-    ///
-    /// `input` arriva al comando come testo, per esempio un elenco troppo lungo per gli argomenti.
-    pub(crate) async fn read_streaming<I>(
-        &self,
-        repository: &RepositoryLayout,
-        command: &'static str,
-        arguments: I,
-        input: Vec<u8>,
-        receive: impl FnMut(&[u8]),
-    ) -> Result<(), GitError>
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
-        let invocation = Invocation {
-            input,
-            limits: STREAMING_LIMITS,
-            ..Invocation::inside(repository, command, arguments)
-        };
-        self.run(invocation, receive).await
-    }
-
-    /// Come [`Self::read`], per i comandi che confrontano il contenuto dei file di lavoro.
-    pub async fn read_content<I>(
-        &self,
-        repository: &RepositoryLayout,
-        command: &'static str,
-        arguments: I,
-    ) -> Result<Vec<u8>, GitError>
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
-        self.read_content_up_to(READ_LIMITS.stdout_bytes, repository, command, arguments)
-            .await
-    }
-
-    /// Come [`Self::read_content`], ma rinuncia se l'output supera `largest_bytes`.
-    pub(crate) async fn read_content_up_to<I>(
-        &self,
-        largest_bytes: u64,
-        repository: &RepositoryLayout,
-        command: &'static str,
-        arguments: I,
-    ) -> Result<Vec<u8>, GitError>
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
-        let mut invocation = Invocation::inside(repository, command, arguments);
-        if self.runs_filters {
-            invocation.programs = Programs::Filters;
-        } else {
-            let overrides = disable_filters(self, repository).await?;
-            invocation.variables.extend(override_variables(&overrides));
-        }
-        invocation.limits.stdout_bytes = largest_bytes;
-        self.read_all(invocation).await
-    }
-
-    /// Come [`Self::read`], per i comandi che ricevono dati da elaborare.
-    pub(crate) async fn read_about(
-        &self,
-        repository: &RepositoryLayout,
-        command: &'static str,
-        arguments: &[&str],
-        input: Vec<u8>,
-    ) -> Result<Vec<u8>, GitError> {
-        let invocation = Invocation {
-            input,
-            limits: STREAMING_LIMITS,
-            ..Invocation::inside(repository, command, arguments)
-        };
-        self.read_all(invocation).await
-    }
-
-    /// Come [`Self::read`], ma rinuncia se l'output supera `largest_bytes`.
-    pub(crate) async fn read_up_to<I>(
-        &self,
-        largest_bytes: u64,
-        repository: &RepositoryLayout,
-        command: &'static str,
-        arguments: I,
-    ) -> Result<Vec<u8>, GitError>
-    where
-        I: IntoIterator,
-        I::Item: Into<OsString>,
-    {
-        let mut invocation = Invocation::inside(repository, command, arguments);
-        invocation.limits.stdout_bytes = largest_bytes;
-        self.read_all(invocation).await
-    }
-
-    async fn read_all(&self, invocation: Invocation<'_>) -> Result<Vec<u8>, GitError> {
+        let invocation = Invocation::new(directory, command, arguments);
         let mut output = Vec::new();
         self.run(invocation, |part| output.extend_from_slice(part))
             .await?;

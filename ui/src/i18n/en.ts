@@ -2,7 +2,6 @@ import { createDates } from './dates';
 import type { Messages } from './messages';
 
 const integers = new Intl.NumberFormat('en');
-const lists = new Intl.ListFormat('en');
 
 export const en: Messages = {
   tagline: 'Lightweight Git client',
@@ -28,9 +27,20 @@ export const en: Messages = {
     title: 'Recently opened',
     forget: 'Remove from the list',
   },
+  hiddenCharacter:
+    'Invisible character that changes the reading order: it can hide what the text really says.',
+  crash: {
+    title: 'This screen cannot be shown',
+    explanation: 'Talea stopped at something it did not expect. Your files were not touched.',
+    restart: 'Start again',
+  },
   trust: {
-    sleepingFilters: (names) =>
-      `Some files go through a program set in the Git configuration: ${lists.format(names)}. It stays off until you trust this repository, and meanwhile files can look modified even when they are not.`,
+    sleepingFilters:
+      'Some files go through a filter, a program that Git runs to convert them. It stays off until you trust this repository, and meanwhile files can look modified even when they are not.',
+    commandsOfRepository:
+      'If you trust it, Git will be able to run these commands, chosen by the repository:',
+    onlyYourCommands:
+      'If you trust it, Git will only run programs already set up on this computer: the repository has not chosen any other.',
     trust: 'I trust this repository',
     trusted: 'You trust this repository: its filters are on.',
     distrust: 'Stop trusting it',
@@ -162,8 +172,6 @@ export const en: Messages = {
     expand: (lines) =>
       lines === 1 ? 'Show 1 unchanged line' : `Show ${integers.format(lines)} unchanged lines`,
     noFinalNewline: 'No newline at the end of the file',
-    hiddenCharacter:
-      'Invisible character that changes the reading order: it can hide what the code really does.',
   },
   footer: {
     reading: (commits) => `Reading the history: ${commits} commits`,

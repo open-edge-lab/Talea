@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{FileDifference, OperationError, RepositoryId, Risk};
+use talea_core::{FileDifference, OperationError, RepositoryId, RepositoryPath, Risk};
 use talea_git::{ComparedFile, read_staged_difference};
 
 use crate::operation::Operation;
@@ -13,9 +13,9 @@ use crate::state::AppState;
 pub struct DiffStagedInput {
     pub repository: RepositoryId,
     /// Percorso relativo alla radice, come compare nell'elenco dei file.
-    pub path: String,
+    pub path: RepositoryPath,
     /// Nome precedente, se il file è stato rinominato.
-    pub previous_path: Option<String>,
+    pub previous_path: Option<RepositoryPath>,
 }
 
 impl Operation for DiffStagedInput {
@@ -32,7 +32,7 @@ impl Operation for DiffStagedInput {
             repository.layout(),
             ComparedFile {
                 path: &self.path,
-                previous_path: self.previous_path.as_deref(),
+                previous_path: self.previous_path.as_ref(),
             },
         );
         Ok(repository.queue().run(Self::RISK, read).await?)

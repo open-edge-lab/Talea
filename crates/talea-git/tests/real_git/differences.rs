@@ -1,6 +1,6 @@
 //! Lettura delle differenze di un file.
 
-use talea_core::{CommitId, FileDifference, PartKind};
+use talea_core::{CommitId, FileDifference, PartKind, RepositoryPath};
 use talea_git::{
     ComparedFile, GitError, discover_repository, read_commit_difference,
     read_conflicted_difference, read_staged_difference, read_unstaged_difference,
@@ -12,32 +12,41 @@ use super::installed_git;
 
 /// Quale differenza leggere.
 enum Compare<'a> {
-    LastCommit(ComparedFile<'a>),
+    LastCommit(&'a str),
+    Renamed { from: &'a str, to: &'a str },
     Staged(&'a str),
     Unstaged(&'a str),
     Conflicted(&'a str),
     Untracked(&'a str),
 }
 
-const fn file(path: &str) -> ComparedFile<'_> {
-    ComparedFile {
-        path,
-        previous_path: None,
-    }
-}
-
 async fn read(test: &TestRepository, compare: Compare<'_>) -> Result<FileDifference, GitError> {
     let git = installed_git().await;
     let repository = discover_repository(&git, test.work_tree()).await.unwrap();
+    let previous = match compare {
+        Compare::Renamed { from, .. } => RepositoryPath::parse(from),
+        _ => None,
+    };
+    let (Compare::LastCommit(path)
+    | Compare::Renamed { to: path, .. }
+    | Compare::Staged(path)
+    | Compare::Unstaged(path)
+    | Compare::Conflicted(path)
+    | Compare::Untracked(path)) = compare;
+    let path = RepositoryPath::parse(path).unwrap();
+    let file = ComparedFile {
+        path: &path,
+        previous_path: previous.as_ref(),
+    };
     match compare {
-        Compare::LastCommit(file) => {
+        Compare::LastCommit(_) | Compare::Renamed { .. } => {
             let head = CommitId::parse(&test.git(&["rev-parse", "HEAD"])).unwrap();
             read_commit_difference(&git, &repository, head, file).await
         }
-        Compare::Staged(path) => read_staged_difference(&git, &repository, file(path)).await,
-        Compare::Unstaged(path) => read_unstaged_difference(&git, &repository, path).await,
-        Compare::Conflicted(path) => read_conflicted_difference(&git, &repository, path).await,
-        Compare::Untracked(path) => read_untracked_file(&repository, path).await,
+        Compare::Staged(_) => read_staged_difference(&git, &repository, file).await,
+        Compare::Unstaged(_) => read_unstaged_difference(&git, &repository, &path).await,
+        Compare::Conflicted(_) => read_conflicted_difference(&git, &repository, &path).await,
+        Compare::Untracked(_) => read_untracked_file(&repository, &path).await,
     }
 }
 
@@ -75,7 +84,7 @@ async fn the_whole_file_is_returned_around_the_changes() {
     );
     test.commit("Change the middle");
 
-    let lines = patch(&test, Compare::LastCommit(file("long.txt"))).await;
+    let lines = patch(&test, Compare::LastCommit("long.txt")).await;
 
     assert_eq!(lines.len(), 201);
     assert_eq!(lines[0], " line 1");
@@ -92,11 +101,11 @@ async fn renamed_file_is_compared_with_its_old_name() {
     test.write("dopo è [1].txt", &format!("{}more\n", numbered(20)));
     test.commit("Rename and change");
 
-    let renamed = ComparedFile {
-        path: "dopo è [1].txt",
-        previous_path: Some("prima [1].txt"),
+    let renamed = Compare::Renamed {
+        from: "prima [1].txt",
+        to: "dopo è [1].txt",
     };
-    let lines = patch(&test, Compare::LastCommit(renamed)).await;
+    let lines = patch(&test, renamed).await;
 
     assert_eq!(lines.len(), 21);
     assert_eq!(lines[20], "+more");
@@ -162,23 +171,29 @@ async fn content_that_cannot_be_shown_is_named() {
     test.write("huge.txt", &numbered(400_000));
     test.commit("Files that are not worth reading");
 
-    let binary = read(&test, Compare::LastCommit(file("image.png"))).await;
+    let binary = read(&test, Compare::LastCommit("image.png")).await;
     assert_eq!(binary.unwrap(), FileDifference::Binary);
-    let huge = read(&test, Compare::LastCommit(file("huge.txt"))).await;
+    let huge = read(&test, Compare::LastCommit("huge.txt")).await;
     assert_eq!(huge.unwrap(), FileDifference::TooLarge);
 }
 
 #[tokio::test]
-async fn new_files_are_read_only_inside_the_repository() {
+async fn only_files_of_the_work_tree_are_read() {
     let test = TestRepository::with_commit();
-    std::fs::write(test.parent().join("secret.txt"), "secret").unwrap();
-    let absolute = test.parent().join("secret.txt");
+    // Un indirizzo remoto con la password dentro finisce proprio lì.
+    let secret = "https://user:password@example.com/x.git";
+    test.git(&["remote", "add", "origin", secret]);
+    test.git(&["clone", "--quiet", ".", "module"]);
     for path in [
-        "../secret.txt",
-        "",
-        ".",
         "missing.txt",
-        absolute.to_str().unwrap(),
+        "module",
+        ".git/config",
+        ".GIT/config",
+        "module/.git/config",
+        #[cfg(windows)]
+        ".git./config",
+        #[cfg(windows)]
+        "GIT~1/config",
     ] {
         let read = read(&test, Compare::Untracked(path)).await;
         assert!(

@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{FileDifference, OperationError, RepositoryId, Risk};
+use talea_core::{FileDifference, OperationError, RepositoryId, RepositoryPath, Risk};
 use talea_git::read_untracked_file;
 
 use crate::operation::Operation;
@@ -13,7 +13,7 @@ use crate::state::AppState;
 pub struct DiffUntrackedInput {
     pub repository: RepositoryId,
     /// Percorso relativo alla radice, come compare nell'elenco dei file.
-    pub path: String,
+    pub path: RepositoryPath,
 }
 
 impl Operation for DiffUntrackedInput {

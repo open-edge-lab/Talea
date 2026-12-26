@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
-use talea_core::RepositoryLayout;
+use talea_core::{CommitId, RepositoryLayout};
 
 use crate::process::ProcessLimits;
 
@@ -39,6 +39,7 @@ pub enum Programs {
 }
 
 /// Comando da eseguire, con ciò che cambia da uno all'altro.
+#[derive(Debug)]
 pub struct Invocation<'a> {
     pub directory: &'a Path,
     pub command: &'static str,
@@ -77,7 +78,27 @@ impl<'a> Invocation<'a> {
             ..Self::new(repository.root(), command, arguments)
         }
     }
+
+    /// Fa lavorare git come se il repository non avesse una cartella di lavoro.
+    ///
+    /// Altrimenti, per ogni file di un commit, cercherebbe un `.gitattributes` sul disco nella
+    /// cartella con quel nome: su Windows può essere `\\server\cartella`, e git contatterebbe quel
+    /// server. Dalla 2.41 git legge quei file dal commit stesso; prima non ne tiene conto.
+    pub fn ignore_disk(&mut self, commit: CommitId) {
+        self.variables.retain(|(name, _)| name != WORK_TREE);
+        let is_bare = ConfigOverride {
+            key: "core.bare".to_owned(),
+            value: "true",
+        };
+        self.variables.extend(override_variables(&[is_bare]));
+        self.variables.extend([
+            ("GIT_IMPLICIT_WORK_TREE".into(), "0".into()),
+            ("GIT_ATTR_SOURCE".into(), commit.to_string().into()),
+        ]);
+    }
 }
+
+const WORK_TREE: &str = "GIT_WORK_TREE";
 
 /// Indica a git le cartelle verificate all'apertura, invece di lasciargliele cercare di nuovo: se
 /// `.git` venisse sostituito, git finirebbe su dati mai controllati.
@@ -91,7 +112,7 @@ fn location_variables(repository: &RepositoryLayout) -> Vec<Variable> {
         } => vec![
             ("GIT_DIR".into(), git_dir.into()),
             ("GIT_COMMON_DIR".into(), common_dir.into()),
-            ("GIT_WORK_TREE".into(), work_tree.into()),
+            (WORK_TREE.into(), work_tree.into()),
         ],
     }
 }

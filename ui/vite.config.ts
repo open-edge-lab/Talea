@@ -11,6 +11,8 @@ export default defineConfig({
     cssTarget: ['chrome123', 'edge123', 'firefox120', 'safari17.5'],
     assetsInlineLimit: 0,
   },
+  // Il thread che colora il codice scarica gli analizzatori uno alla volta, come la pagina.
+  worker: { format: 'es' },
   server: {
     port: 5420,
     strictPort: true,

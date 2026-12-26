@@ -121,13 +121,18 @@ describe('Workspace', () => {
     const engine = startEngine();
     let isTrusted = false;
     engine.answer('repo.status', () => (isTrusted === true ? cleanStatus : changed));
-    engine.answer('repo.filters', () => ({ isTrusted, names: ['lfs'] }));
+    const chosen = { setting: 'filter.a.clean', command: 'clean\u202e%f', isFromRepository: true };
+    const installed = { setting: 'filter.lfs.clean', command: 'git-lfs', isFromRepository: false };
+    const commands = [chosen, installed];
+    engine.answer('repo.filters', () => ({ isTrusted, isNeeded: true, commands }));
     engine.answer('repo.trust', () => {
       isTrusted = true;
       return null;
     });
     const user = await openRepository(engine);
-    expect(await screen.findByText(/configurazione di Git: lfs/)).toBeDefined();
+    // Solo i comandi del repository, con i caratteri invisibili in vista.
+    expect((await screen.findByTitle('filter.a.clean')).textContent).toBe('cleanU+202E%f');
+    expect(screen.queryByTitle('filter.lfs.clean')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mi fido di questo repository' }));
     expect(await screen.findByText(/Nessuna modifica/)).toBeDefined();
 

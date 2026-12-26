@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import type { WorkTreeStatus } from '../generated/api';
+import { Revealed } from '../components/Revealed';
+import type { FilterCommand, WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { TrustButton } from '../workspace/TrustButton';
 import { useFilters } from '../workspace/use-filters';
 
-/** Bastano pochi file per sapere quali filtri sono in gioco. */
+/** Bastano pochi file per sapere se c'è un filtro in gioco. */
 const MOST_PATHS = 1000;
 
 /**
@@ -16,13 +17,37 @@ export function FilterNotice(props: { readonly status: WorkTreeStatus }) {
   const { trust: messages } = useMessages();
   const paths = useMemo(() => unstaged.slice(0, MOST_PATHS).map(({ path }) => path), [unstaged]);
   const filters = useFilters(paths);
-  if (filters === null || filters.isTrusted === true || filters.names.length === 0) {
+  if (filters === null || filters.isTrusted === true || filters.isNeeded === false) {
     return null;
   }
+  const chosen = filters.commands.filter(({ isFromRepository }) => isFromRepository);
   return (
     <div className="notice notice-warning mx-4 mb-4 grid justify-items-start gap-2.5">
-      <p>{messages.sleepingFilters(filters.names)}</p>
+      <p>{messages.sleepingFilters}</p>
+      {chosen.length === 0 ? (
+        <p>{messages.onlyYourCommands}</p>
+      ) : (
+        <>
+          <p>{messages.commandsOfRepository}</p>
+          <Commands commands={chosen} />
+        </>
+      )}
       <TrustButton isTrusted={false} />
     </div>
+  );
+}
+
+/** Comandi così come sono scritti: chi li ha scelti potrebbe volerne nascondere una parte. */
+function Commands(props: { readonly commands: readonly FilterCommand[] }) {
+  return (
+    <ul className="grid max-h-60 w-full gap-1.5 overflow-y-auto">
+      {props.commands.map(({ setting, command }) => (
+        <li key={setting} title={setting}>
+          <code className="block rounded-sm bg-surface px-2 py-1 font-mono text-xs break-all whitespace-pre-wrap">
+            <Revealed text={command} />
+          </code>
+        </li>
+      ))}
+    </ul>
   );
 }

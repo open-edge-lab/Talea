@@ -1,0 +1,45 @@
+//! Nomi di file che, usati sul disco, porterebbero fuori dal repository.
+
+use talea_core::{ChangedLines, CommitId};
+use talea_git::{discover_repository, read_commit_files, read_commit_line_counts};
+use talea_testkit::TestRepository;
+
+use crate::installed_git;
+
+/// Su Windows una cartella di un commit può chiamarsi `C:\altrove`. Se si chiamasse
+/// `\\server\cartella`, cercarla sul disco farebbe contattare quel server: basta sfogliare un
+/// repository clonato.
+#[tokio::test]
+async fn names_in_a_commit_are_not_looked_up_on_the_disk() {
+    let test = TestRepository::with_commit();
+    let outside = test.parent().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    // Se git leggesse questo file, quelli della cartella gli sembrerebbero binari.
+    std::fs::write(outside.join(".gitattributes"), "* -diff\n").unwrap();
+    let commit = |content: &str, parent: &str| {
+        let blob = test.git_reading(&["hash-object", "-w", "--stdin"], content);
+        let folder = test.git_reading(&["mktree"], &format!("100644 blob {blob}\tx.txt\n"));
+        let entry = format!("40000 tree {folder}\t{}\0", outside.display());
+        let tree = test.git_reading(&["mktree", "-z"], &entry);
+        test.git(&["commit-tree", &tree, "-p", parent, "-m", "Outside"])
+    };
+    let first = commit("one\n", "HEAD");
+    let last = commit("two\n", &first);
+
+    let git = installed_git().await;
+    let repository = discover_repository(&git, test.work_tree()).await.unwrap();
+    let id = CommitId::parse(&last).unwrap();
+    let files = read_commit_files(&git, &repository, id).await.unwrap();
+    let counts = read_commit_line_counts(&git, &repository, id)
+        .await
+        .unwrap();
+
+    assert_eq!(files.len(), 1);
+    let lines = ChangedLines {
+        added: 1,
+        removed: 1,
+    };
+    assert_eq!(counts[0].lines, Some(lines), "a file outside was read");
+    let plain = test.git(&["diff-tree", "-r", "--numstat", &first, &last]);
+    assert!(plain.starts_with("-\t-"), "the trap itself does not work");
+}

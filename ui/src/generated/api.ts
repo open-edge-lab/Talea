@@ -119,11 +119,11 @@ export interface DiffCommitInput {
   /**
    * Percorso relativo alla radice, come compare nell'elenco dei file.
    */
-  readonly path: string;
+  readonly path: RepositoryPath;
   /**
    * Nome precedente, se il file è stato rinominato.
    */
-  readonly previousPath?: string | null;
+  readonly previousPath?: RepositoryPath | null;
   readonly repository: RepositoryId;
 }
 
@@ -131,7 +131,7 @@ export interface DiffConflictedInput {
   /**
    * Percorso relativo alla radice, come compare nell'elenco dei file.
    */
-  readonly path: string;
+  readonly path: RepositoryPath;
   readonly repository: RepositoryId;
 }
 
@@ -139,11 +139,11 @@ export interface DiffStagedInput {
   /**
    * Percorso relativo alla radice, come compare nell'elenco dei file.
    */
-  readonly path: string;
+  readonly path: RepositoryPath;
   /**
    * Nome precedente, se il file è stato rinominato.
    */
-  readonly previousPath?: string | null;
+  readonly previousPath?: RepositoryPath | null;
   readonly repository: RepositoryId;
 }
 
@@ -151,7 +151,7 @@ export interface DiffUnstagedInput {
   /**
    * Percorso relativo alla radice, come compare nell'elenco dei file.
    */
-  readonly path: string;
+  readonly path: RepositoryPath;
   readonly repository: RepositoryId;
 }
 
@@ -159,7 +159,7 @@ export interface DiffUntrackedInput {
   /**
    * Percorso relativo alla radice, come compare nell'elenco dei file.
    */
-  readonly path: string;
+  readonly path: RepositoryPath;
   readonly repository: RepositoryId;
 }
 
@@ -228,16 +228,36 @@ export type FileDifference =
   | { readonly kind: 'too_large' }
   | { readonly kind: 'same_content' };
 
+/**
+ * Comando che può partire quando git confronta o scrive i file di un repository.
+ */
+export interface FilterCommand {
+  readonly command: string;
+  /**
+   * Vero se l'ha scelto il repository; falso se viene dalla configurazione dell'utente o del PC.
+   */
+  readonly isFromRepository: boolean;
+  /**
+   * Impostazione che lo indica, per esempio `filter.lfs.process`.
+   */
+  readonly setting: string;
+}
+
 export interface FilterUse {
+  /**
+   * Tutti i comandi che i filtri possono avviare, prima quelli scelti dal repository. Non dipendono
+   * dai file indicati: con la fiducia dell'utente può partire ognuno di loro.
+   */
+  readonly commands: ReadonlyArray<FilterCommand>;
+  /**
+   * Vero se uno dei file indicati passa da un filtro.
+   */
+  readonly isNeeded: boolean;
   /**
    * Vero se l'utente si fida del repository: i filtri sono attivi. Altrimenti restano spenti, e
    * un file che ne ha bisogno può sembrare modificato anche se non lo è.
    */
   readonly isTrusted: boolean;
-  /**
-   * Filtri usati dai file indicati.
-   */
-  readonly names: ReadonlyArray<string>;
 }
 
 /**
@@ -308,6 +328,9 @@ export interface HistoryQuery {
   readonly author?: string | null;
   /**
    * File o cartella che il commit deve cambiare, relativo alla radice e con `/` come separatore.
+   *
+   * Lo scrive l'utente: uno che porta fuori dal repository non è un errore, solo non lo cambia
+   * nessun commit.
    */
   readonly path?: string | null;
   /**
@@ -558,6 +581,14 @@ export type RepositoryLayout =
   | { readonly commonDir: string; readonly gitDir: string; readonly kind: 'work_tree'; readonly workTree: string };
 
 /**
+ * Percorso relativo alla radice, con `/` come separatore, che resta di sicuro dentro il repository.
+ *
+ * Un commit può contenere nomi che non sono file del repository: `..`, oppure su Windows
+ * `\\server\cartella`. Usarli sul disco porterebbe altrove, fino a contattare quel server.
+ */
+export type RepositoryPath = string;
+
+/**
  * Identifica una richiesta nei log e nei messaggi mostrati all'utente.
  */
 export type RequestId = string;
@@ -798,10 +829,18 @@ export function isFileDifference(value: unknown): value is FileDifference {
     value.kind === 'same_content'));
 }
 
+export function isFilterCommand(value: unknown): value is FilterCommand {
+  return isRecord(value) &&
+    typeof value.command === 'string' &&
+    typeof value.isFromRepository === 'boolean' &&
+    typeof value.setting === 'string';
+}
+
 export function isFilterUse(value: unknown): value is FilterUse {
   return isRecord(value) &&
-    typeof value.isTrusted === 'boolean' &&
-    Array.isArray(value.names) && value.names.every((item: unknown) => typeof item === 'string');
+    Array.isArray(value.commands) && value.commands.every((item: unknown) => isFilterCommand(item)) &&
+    typeof value.isNeeded === 'boolean' &&
+    typeof value.isTrusted === 'boolean';
 }
 
 export function isGitInfo(value: unknown): value is GitInfo {

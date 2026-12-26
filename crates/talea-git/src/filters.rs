@@ -4,14 +4,16 @@
 //! tutti. Anche quelli installati dall'utente: Git LFS, per esempio, avvia a sua volta le
 //! "estensioni" indicate nella configurazione del repository.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use talea_core::RepositoryLayout;
+use talea_core::{FilterCommand, RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
 use crate::runner::{ConfigOverride, Git};
 
 const COMMAND: &str = "config";
+
+const FILTER: &str = "filter.";
 
 /// Impostazioni di un filtro che indicano un programma.
 const PROGRAM_KEYS: [&str; 3] = ["clean", "smudge", "process"];
@@ -21,62 +23,131 @@ pub(crate) async fn disable_filters(
     git: &Git,
     repository: &RepositoryLayout,
 ) -> Result<Vec<ConfigOverride>, GitError> {
-    let keys = read_configuration_keys(git, repository).await?;
-    Ok(filter_names(&keys).into_iter().flat_map(disabled).collect())
+    let settings = read_program_settings(git, repository).await?;
+    let names: BTreeSet<_> = settings.iter().filter_map(Setting::filter).collect();
+    Ok(names.into_iter().flat_map(disabled).collect())
 }
 
-/// Filtri da cui dipende il contenuto dei file indicati. Senza di loro un file può sembrare
-/// modificato anche se non lo è.
-pub async fn read_filters_of(
+/// Comandi che i filtri di un repository possono avviare, prima quelli scelti da lui.
+pub async fn read_filter_commands(
     git: &Git,
     repository: &RepositoryLayout,
-    paths: &[String],
-) -> Result<Vec<String>, GitError> {
-    if paths.is_empty() {
-        return Ok(Vec::new());
+) -> Result<Vec<FilterCommand>, GitError> {
+    let settings = read_program_settings(git, repository).await?;
+    // Se un'impostazione è ripetuta vale l'ultima, quella più vicina al repository.
+    let last: BTreeMap<_, _> = settings
+        .into_iter()
+        .map(|setting| (setting.key.clone(), setting))
+        .collect();
+    let mut commands: Vec<_> = last
+        .into_values()
+        .filter(|setting| !setting.value.is_empty())
+        .map(|setting| FilterCommand {
+            setting: setting.key,
+            command: setting.value,
+            is_from_repository: setting.is_from_repository,
+        })
+        .collect();
+    commands.sort_by_key(|command| !command.is_from_repository);
+    Ok(commands)
+}
+
+/// Vero se uno dei file passa da un filtro. Senza, può sembrare modificato anche se non lo è.
+pub async fn uses_filters(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commands: &[FilterCommand],
+    paths: &[RepositoryPath],
+) -> Result<bool, GitError> {
+    let filters = commands.iter().filter_map(|command| {
+        let (name, _) = split_filter(&command.setting)?;
+        Some(name)
+    });
+    let filters: BTreeSet<_> = filters.collect();
+    if filters.is_empty() || paths.is_empty() {
+        return Ok(false);
     }
-    let keys = read_configuration_keys(git, repository).await?;
-    let known = filter_names(&keys);
-    if known.is_empty() {
-        return Ok(Vec::new());
-    }
-    let input = paths.join("\0").into_bytes();
-    let arguments = ["-z", "--stdin", "filter"];
+    let paths: Vec<_> = paths.iter().map(RepositoryPath::as_str).collect();
     let output = git
-        .read_about(repository, "check-attr", &arguments, input)
+        .reading(repository, "check-attr", ["-z", "--stdin", "filter"])
+        .about(paths.join("\0").into_bytes())
+        .output()
         .await?;
     // Per ogni file: percorso, nome dell'attributo, valore.
     let output = String::from_utf8_lossy(&output);
     let fields: Vec<_> = output.split_terminator('\0').collect();
     let (files, _) = fields.as_chunks::<3>();
-    let used: BTreeSet<_> = files
-        .iter()
-        .filter_map(|[_, _, value]| known.get(value))
-        .collect();
-    Ok(used.into_iter().map(|name| (*name).to_owned()).collect())
+    Ok(files.iter().any(|[_, _, value]| filters.contains(value)))
 }
 
-async fn read_configuration_keys(
+/// Impostazione che indica un programma.
+#[derive(Debug, PartialEq, Eq)]
+struct Setting {
+    key: String,
+    value: String,
+    is_from_repository: bool,
+}
+
+impl Setting {
+    /// Nome del filtro. Le estensioni di Git LFS non ne hanno uno: senza di lui non partono.
+    fn filter(&self) -> Option<&str> {
+        split_filter(&self.key).map(|(name, _)| name)
+    }
+}
+
+async fn read_program_settings(
     git: &Git,
     repository: &RepositoryLayout,
-) -> Result<String, GitError> {
+) -> Result<Vec<Setting>, GitError> {
     let output = git
-        .read(repository, COMMAND, ["--list", "--name-only", "-z"])
+        .reading(repository, COMMAND, ["--list", "--show-scope", "-z"])
+        .output()
         .await?;
-    // Un nome illeggibile non si potrebbe disattivare: meglio rifiutare la lettura.
-    String::from_utf8(output).map_err(|_| GitError::InvalidOutput {
+    parse_program_settings(&output).ok_or_else(|| GitError::InvalidOutput {
         command: COMMAND,
-        reason: "the configuration is not valid UTF-8".to_owned(),
+        // Un nome illeggibile non si potrebbe disattivare: meglio rifiutare la lettura.
+        reason: "a setting has a name that is not valid UTF-8".to_owned(),
     })
 }
 
-/// Nomi dei filtri fra le chiavi di configurazione, separate da `\0`.
-fn filter_names(keys: &str) -> BTreeSet<&str> {
-    keys.split_terminator('\0')
-        .filter_map(|key| key.strip_prefix("filter.")?.rsplit_once('.'))
-        .filter(|(_, setting)| PROGRAM_KEYS.contains(setting))
-        .map(|(name, _)| name)
-        .collect()
+/// Per ogni impostazione git scrive da dove viene, uno zero, il nome, un a capo, il valore e uno zero.
+fn parse_program_settings(output: &[u8]) -> Option<Vec<Setting>> {
+    let mut fields = output.split(|byte| *byte == 0);
+    let mut settings = Vec::new();
+    while let (Some(scope), Some(entry)) = (fields.next(), fields.next()) {
+        let mut parts = entry.splitn(2, |byte| *byte == b'\n');
+        let name = parts.next()?;
+        let Ok(key) = std::str::from_utf8(name) else {
+            if name.starts_with(FILTER.as_bytes()) {
+                return None;
+            }
+            continue;
+        };
+        if split_filter(key).is_some() || is_lfs_extension(key) {
+            settings.push(Setting {
+                key: key.to_owned(),
+                value: String::from_utf8_lossy(parts.next().unwrap_or_default()).into_owned(),
+                is_from_repository: matches!(scope, b"local" | b"worktree"),
+            });
+        }
+    }
+    Some(settings)
+}
+
+/// Divide `filter.<nome>.<impostazione>`, se è una di quelle che indicano un programma.
+fn split_filter(key: &str) -> Option<(&str, &str)> {
+    split_program(key.strip_prefix(FILTER)?)
+}
+
+fn is_lfs_extension(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    let extension = key.strip_prefix("lfs.extension.");
+    extension.and_then(split_program).is_some()
+}
+
+fn split_program(setting: &str) -> Option<(&str, &str)> {
+    let parts = setting.rsplit_once('.');
+    parts.filter(|(_, key)| PROGRAM_KEYS.contains(key))
 }
 
 fn disabled(filter: &str) -> impl Iterator<Item = ConfigOverride> {
@@ -91,15 +162,37 @@ fn disabled(filter: &str) -> impl Iterator<Item = ConfigOverride> {
 
 #[cfg(test)]
 mod tests {
-    use super::filter_names;
+    use super::{Setting, parse_program_settings};
 
     #[test]
-    fn every_filter_with_a_program_is_listed_once() {
-        let keys = "filter.lfs.clean\0filter.lfs.process\0core.bare\0filter.harmless.required\0\
-                    filter.with.dots=and equals.smudge\0";
+    fn only_settings_that_name_a_program_are_kept() {
+        let output = b"system\0filter.lfs.clean\ngit-lfs clean -- %f\0global\0user.name\nZo\xeb\0\
+            local\0core.bare\nfalse\0local\0filter.harmless.required\0\
+            local\0filter.with.dots=and equals.smudge\nfirst\nsecond\0\
+            worktree\0lfs.extension.evil.clean\nevil\0";
 
-        let names: Vec<_> = filter_names(keys).into_iter().collect();
+        let settings = parse_program_settings(output).unwrap();
 
+        let expected = [
+            ("filter.lfs.clean", "git-lfs clean -- %f", false),
+            ("filter.with.dots=and equals.smudge", "first\nsecond", true),
+            ("lfs.extension.evil.clean", "evil", true),
+        ];
+        let expected = expected.map(|(key, value, is_from_repository)| Setting {
+            key: key.to_owned(),
+            value: value.to_owned(),
+            is_from_repository,
+        });
+        assert_eq!(settings, expected);
+        let names: Vec<_> = settings.iter().filter_map(Setting::filter).collect();
         assert_eq!(names, ["lfs", "with.dots=and equals"]);
+    }
+
+    #[test]
+    fn a_filter_whose_name_cannot_be_read_is_refused() {
+        let hidden = parse_program_settings(b"local\0filter.\xff.clean\nevil\0");
+        assert_eq!(hidden, None);
+        let harmless = parse_program_settings(b"local\0branch.\xff.remote\norigin\0");
+        assert_eq!(harmless, Some(Vec::new()));
     }
 }

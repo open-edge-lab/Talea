@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use talea_core::{ErrorCode, OperationError, RepositoryId};
-use talea_git::{Git, GitInstallation, SearchEnvironment};
+use talea_core::{ErrorCode, FilterCommand, OperationError, RepositoryId, Risk};
+use talea_git::{Git, GitInstallation, SearchEnvironment, read_filter_commands};
 use tokio::sync::OnceCell;
 
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
-use crate::settings::Settings;
+use crate::settings::{Settings, chosen_by_repository};
 
 #[derive(Debug)]
 pub struct AppState {
@@ -53,12 +53,27 @@ impl AppState {
         repository: &OpenRepository,
     ) -> Result<Git, OperationError> {
         let git = self.git().await?;
-        let is_trusted = self.settings.is_trusted(repository.layout()).await?;
+        let seen = self.settings.trusted_commands(repository.layout()).await?;
+        let is_trusted = match seen {
+            // Quasi sempre: così non serve chiedere a git quali siano i comandi.
+            None => false,
+            // Se da allora sono cambiati, l'utente deve poterli rivedere.
+            Some(seen) => seen == chosen_by_repository(&self.filter_commands(repository).await?),
+        };
         Ok(if is_trusted {
             git.running_filters()
         } else {
             git.clone()
         })
+    }
+
+    /// Comandi che i filtri del repository possono avviare.
+    pub(crate) async fn filter_commands(
+        &self,
+        repository: &OpenRepository,
+    ) -> Result<Vec<FilterCommand>, OperationError> {
+        let read = read_filter_commands(self.git().await?, repository.layout());
+        Ok(repository.queue().run(Risk::Read, read).await?)
     }
 
     /// Repository aperto, dopo aver verificato che le sue cartelle siano ancora quelle di allora.

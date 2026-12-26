@@ -2,7 +2,6 @@ import { createDates } from './dates';
 import type { Messages } from './messages';
 
 const integers = new Intl.NumberFormat('it');
-const lists = new Intl.ListFormat('it');
 
 export const it: Messages = {
   tagline: 'Client Git leggero',
@@ -28,9 +27,20 @@ export const it: Messages = {
     title: 'Aperti di recente',
     forget: 'Togli dall’elenco',
   },
+  hiddenCharacter:
+    'Carattere invisibile che cambia l’ordine di lettura: può nascondere ciò che il testo dice davvero.',
+  crash: {
+    title: 'Questa schermata non si può mostrare',
+    explanation:
+      'Talea si è fermato su qualcosa che non si aspettava. I tuoi file non sono stati toccati.',
+    restart: 'Ricomincia',
+  },
   trust: {
-    sleepingFilters: (names) =>
-      `Alcuni file passano da un programma indicato nella configurazione di Git: ${lists.format(names)}. Resta spento finché non ti fidi di questo repository, e nel frattempo i file possono sembrare modificati anche se non lo sono.`,
+    sleepingFilters:
+      'Alcuni file passano da un filtro, cioè da un programma che Git avvia per convertirli. Resta spento finché non ti fidi di questo repository, e nel frattempo i file possono sembrare modificati anche se non lo sono.',
+    commandsOfRepository: 'Se ti fidi, Git potrà avviare questi comandi, scelti dal repository:',
+    onlyYourCommands:
+      'Se ti fidi, Git avvierà solo programmi già configurati su questo PC: il repository non ne ha scelti altri.',
     trust: 'Mi fido di questo repository',
     trusted: 'Ti fidi di questo repository: i suoi filtri sono attivi.',
     distrust: 'Non fidarti più',
@@ -162,8 +172,6 @@ export const it: Messages = {
     expand: (lines) =>
       lines === 1 ? 'Mostra 1 riga uguale' : `Mostra ${integers.format(lines)} righe uguali`,
     noFinalNewline: 'Manca l’a capo alla fine del file',
-    hiddenCharacter:
-      'Carattere invisibile che cambia l’ordine di lettura: può nascondere ciò che il codice fa davvero.',
   },
   footer: {
     reading: (commits) => `Lettura della storia: ${commits} commit`,

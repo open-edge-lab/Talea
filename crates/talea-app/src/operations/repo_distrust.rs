@@ -21,9 +21,6 @@ impl Operation for RepoDistrustInput {
 
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
         let repository = state.repository(&self.repository).await?;
-        state
-            .settings()
-            .set_trusted(repository.layout(), false)
-            .await
+        state.settings().distrust(repository.layout()).await
     }
 }

@@ -13,7 +13,7 @@ mod view;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talea_core::history::PositionSet;
-use talea_core::{ErrorCode, OperationError, References, RepositoryLayout, Risk};
+use talea_core::{ErrorCode, OperationError, References, RepositoryLayout, RepositoryPath, Risk};
 use talea_git::{Git, read_commits_changing, read_history, read_references};
 use tokio::sync::watch;
 use tokio_util::task::AbortOnDropHandle;
@@ -120,8 +120,12 @@ impl History {
             }
         };
         let tips = tips(&references);
-        let read = read_commits_changing(&source.git, &source.layout, &tips, &path);
-        let commits = source.queue.run(Risk::Read, read).await?;
+        let commits = if let Some(inside) = RepositoryPath::parse(path.as_str()) {
+            let read = read_commits_changing(&source.git, &source.layout, &tips, &inside);
+            source.queue.run(Risk::Read, read).await?
+        } else {
+            Vec::new()
+        };
         let mut loaded = lock(&self.loaded);
         let is_current = loaded
             .complete()

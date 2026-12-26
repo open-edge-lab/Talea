@@ -22,6 +22,9 @@ pub struct HistoryQuery {
     /// Secondi dal 1970: restano i commit da quel momento in poi.
     pub since: Option<i64>,
     /// File o cartella che il commit deve cambiare, relativo alla radice e con `/` come separatore.
+    ///
+    /// Lo scrive l'utente: uno che porta fuori dal repository non è un errore, solo non lo cambia
+    /// nessun commit.
     pub path: Option<String>,
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { assertNever } from './assert-never';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { SignedOut } from './components/SignedOut';
 import { useMessages } from './i18n/language';
 import { connect, type Session } from './transport/session';
@@ -33,7 +34,11 @@ function Screen(props: { readonly session: Session }) {
     case 'connecting':
       return <p className="appear-late p-6 text-muted">{messages.connecting}</p>;
     case 'connected':
-      return <Workspace transport={session.transport} shell={session.shell} />;
+      return (
+        <ErrorBoundary>
+          <Workspace transport={session.transport} shell={session.shell} />
+        </ErrorBoundary>
+      );
     case 'signed_out':
       return <SignedOut failure={session.failure} />;
     default:

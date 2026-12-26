@@ -26,9 +26,17 @@ export interface Messages {
     readonly title: string;
     readonly forget: string;
   };
+  readonly hiddenCharacter: string;
+  readonly crash: {
+    readonly title: string;
+    readonly explanation: string;
+    readonly restart: string;
+  };
   readonly trust: {
-    /** `names` sono i filtri da cui dipendono i file modificati. */
-    readonly sleepingFilters: (names: readonly string[]) => string;
+    readonly sleepingFilters: string;
+    /** Precede l'elenco dei comandi. */
+    readonly commandsOfRepository: string;
+    readonly onlyYourCommands: string;
     readonly trust: string;
     readonly trusted: string;
     readonly distrust: string;
@@ -133,7 +141,6 @@ export interface Messages {
     readonly sameContent: string;
     readonly expand: (lines: number) => string;
     readonly noFinalNewline: string;
-    readonly hiddenCharacter: string;
   };
   readonly footer: {
     readonly reading: (commits: string) => string;

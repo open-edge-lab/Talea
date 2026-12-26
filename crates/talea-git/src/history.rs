@@ -1,20 +1,28 @@
 //! Lettura della storia.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
-use std::path::{Component, Path};
 use std::sync::Arc;
 
 use talea_core::history::{CommitKind, LoggedCommit};
-use talea_core::{CommitId, RepositoryLayout};
+use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
 use crate::runner::Git;
+use crate::text::parse_time;
 
 /// Comando interno di git: a differenza di `log` ignora le impostazioni del repository, che
 /// potrebbero avviare un programma per verificare le firme.
 const COMMAND: &str = "rev-list";
 
 const FIELDS: usize = 5;
+const AUTHOR: usize = 2;
+const SUBJECT: usize = 4;
+
+/// Byte che si conservano di un titolo e di un autore. In un elenco non serve di più, e un titolo
+/// enorme occuperebbe memoria e schermo a ogni commit.
+const LONGEST_TEXT: usize = 1_000;
+
 const ARGUMENTS: &[&str] = &[
     "--no-commit-header",
     "--format=%H%x00%P%x00%an%x00%ct%x00%s%x00",
@@ -39,12 +47,13 @@ pub async fn read_history(
     let input: String = included.chain(excluded).collect();
     let mut parser = HistoryParser::default();
     let mut outcome = Ok(());
-    git.read_streaming(repository, COMMAND, ARGUMENTS, input.into_bytes(), |part| {
+    let reading = git.reading(repository, COMMAND, ARGUMENTS);
+    let reading = reading.about(input.into_bytes()).stream(|part| {
         if outcome.is_ok() {
             outcome = parser.push(part).map(&mut receive);
         }
-    })
-    .await?;
+    });
+    reading.await?;
     outcome?;
     parser.finish()
 }
@@ -57,95 +66,103 @@ pub async fn read_commits_changing(
     git: &Git,
     repository: &RepositoryLayout,
     tips: &[CommitId],
-    path: &str,
+    path: &RepositoryPath,
 ) -> Result<Vec<CommitId>, GitError> {
-    if tips.is_empty() || !is_inside(path) {
+    if tips.is_empty() {
         return Ok(Vec::new());
     }
-    let arguments = ["--stdin", "--", path];
+    let arguments = ["--stdin", "--", path.as_str()];
     let tips: Vec<_> = tips.iter().map(CommitId::to_string).collect();
     let input = tips.join("\n");
-    let output = git
-        .read_about(repository, COMMAND, &arguments, input.into_bytes())
-        .await?;
+    let reading = git.reading(repository, COMMAND, arguments);
+    let output = reading.about(input.into_bytes()).output().await?;
     let output = String::from_utf8_lossy(&output);
     output.lines().map(parse_id).collect()
-}
-
-/// Git rifiuta con un errore i percorsi fuori dal repository: nessun commit può cambiarli.
-fn is_inside(path: &str) -> bool {
-    let mut parts = Path::new(path).components();
-    parts.all(|part| matches!(part, Component::Normal(_)))
 }
 
 /// Ricompone i commit da pezzi di output tagliati in un punto qualsiasi.
 #[derive(Debug, Default)]
 struct HistoryParser {
-    /// Inizio di un commit di cui manca il resto.
-    incomplete: Vec<u8>,
+    /// Campi del commit in arrivo. Ognuno finisce con uno zero.
+    fields: [Vec<u8>; FIELDS],
+    /// Quale campo sta arrivando.
+    current: usize,
     /// Gli stessi autori tornano di continuo: ogni nome si tiene una volta sola.
     authors: HashSet<Arc<str>>,
 }
 
 impl HistoryParser {
     fn push(&mut self, part: &[u8]) -> Result<Vec<LoggedCommit>, GitError> {
-        self.incomplete.extend_from_slice(part);
-        let mut received = std::mem::take(&mut self.incomplete);
-        let mut rest = received.as_slice();
         let mut commits = Vec::new();
-        while let Some((fields, after)) = split_record(rest) {
-            commits.push(self.parse(fields)?);
-            rest = after;
+        let mut rest = part;
+        while let Some(end) = rest.iter().position(|byte| *byte == 0) {
+            self.extend_field(&rest[..end]);
+            rest = &rest[end + 1..];
+            self.current += 1;
+            if self.current == FIELDS {
+                commits.push(self.take_commit()?);
+            }
         }
-        let consumed = received.len() - rest.len();
-        received.drain(..consumed);
-        self.incomplete = received;
+        self.extend_field(rest);
         Ok(commits)
     }
 
     fn finish(self) -> Result<(), GitError> {
-        if self.incomplete.trim_ascii().is_empty() {
+        let [first, ..] = &self.fields;
+        if self.current == 0 && first.trim_ascii().is_empty() {
             Ok(())
         } else {
             Err(unexpected("the last commit is incomplete"))
         }
     }
 
-    fn parse(&mut self, fields: [&[u8]; FIELDS]) -> Result<LoggedCommit, GitError> {
-        let [id, parents, author, committed_at, subject] = fields.map(String::from_utf8_lossy);
-        let parents = parents.split_ascii_whitespace().map(parse_id);
-        Ok(LoggedCommit {
-            id: parse_id(id.trim_start())?,
-            parents: parents.collect::<Result<_, _>>()?,
-            author: self.shared_author(&author),
-            committed_at: committed_at
-                .parse()
-                .map_err(|_| unexpected(&format!("{committed_at:?} is not a time")))?,
-            subject: subject.into(),
-            kind: CommitKind::Ordinary,
-        })
+    fn extend_field(&mut self, part: &[u8]) {
+        let field = &mut self.fields[self.current];
+        let room = match self.current {
+            AUTHOR | SUBJECT => LONGEST_TEXT.saturating_sub(field.len()),
+            _ => part.len(),
+        };
+        field.extend_from_slice(&part[..part.len().min(room)]);
     }
 
-    fn shared_author(&mut self, name: &str) -> Arc<str> {
-        if let Some(author) = self.authors.get(name) {
-            return Arc::clone(author);
+    fn take_commit(&mut self) -> Result<LoggedCommit, GitError> {
+        self.current = 0;
+        let [id, parents, author, committed_at, subject] = self.fields.each_ref();
+        let parents = text(parents);
+        let commit = LoggedCommit {
+            id: parse_id(text(id).trim_start())?,
+            parents: parents
+                .split_ascii_whitespace()
+                .map(parse_id)
+                .collect::<Result<_, _>>()?,
+            author: shared(&mut self.authors, &text(author)),
+            committed_at: parse_time(&text(committed_at)),
+            subject: text(subject).into(),
+            kind: CommitKind::Ordinary,
+        };
+        for field in &mut self.fields {
+            field.clear();
         }
-        let author: Arc<str> = name.into();
-        self.authors.insert(Arc::clone(&author));
-        author
+        Ok(commit)
     }
 }
 
-/// Primo commit completo e ciò che lo segue. Ogni campo finisce con uno zero.
-fn split_record(content: &[u8]) -> Option<([&[u8]; FIELDS], &[u8])> {
-    let mut rest = content;
-    let mut fields = [content; FIELDS];
-    for field in &mut fields {
-        let end = rest.iter().position(|byte| *byte == 0)?;
-        *field = &rest[..end];
-        rest = &rest[end + 1..];
+/// Testo di un campo. Se è stato accorciato a metà di un carattere, ne toglie il pezzo rimasto.
+fn text(field: &[u8]) -> Cow<'_, str> {
+    let mut text = String::from_utf8_lossy(field);
+    if field.len() == LONGEST_TEXT && text.ends_with(char::REPLACEMENT_CHARACTER) {
+        text.to_mut().pop();
     }
-    Some((fields, rest))
+    text
+}
+
+fn shared(authors: &mut HashSet<Arc<str>>, name: &str) -> Arc<str> {
+    if let Some(author) = authors.get(name) {
+        return Arc::clone(author);
+    }
+    let author: Arc<str> = name.into();
+    authors.insert(Arc::clone(&author));
+    author
 }
 
 fn parse_id(text: &str) -> Result<CommitId, GitError> {
@@ -194,6 +211,27 @@ mod tests {
             assert_eq!(&*root.subject, "");
             assert_eq!(root.author, merge.author);
         }
+    }
+
+    /// Un commit può avere un titolo di decine di megabyte e una data senza senso.
+    #[test]
+    fn absurd_commits_are_shortened_and_not_refused() {
+        let subject = "però ".repeat(10_000);
+        let output = format!("{FIRST}\0\0Zoë\0\0{subject}\0\n{SECOND}\0\0Zoë\0200\0Next\0\n");
+        let mut parser = HistoryParser::default();
+        let mut commits = Vec::new();
+        for part in output.as_bytes().chunks(7) {
+            commits.extend(parser.push(part).unwrap());
+        }
+        parser.finish().unwrap();
+
+        let [absurd, next] = commits.as_slice() else {
+            panic!("two commits expected, found {}", commits.len());
+        };
+        assert!(subject.starts_with(&*absurd.subject));
+        assert!((990..=1000).contains(&absurd.subject.len()));
+        assert_eq!(absurd.committed_at, 0);
+        assert_eq!((&*next.subject, next.committed_at), ("Next", 200));
     }
 
     #[test]

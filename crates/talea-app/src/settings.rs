@@ -3,6 +3,8 @@
 //! Stanno in un file che due processi possono cambiare nello stesso momento: ogni modifica lo tiene
 //! riservato, lo rilegge e lo riscrive per intero.
 
+mod trusted;
+
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -14,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryLayout};
 use tempfile::NamedTempFile;
+
+pub(crate) use self::trusted::{ChosenCommands, chosen_by_repository};
+use self::trusted::{TrustedPlace, TrustedRepository};
 
 const FILE: &str = "settings.json";
 const LOCK: &str = "settings.lock";
@@ -36,36 +41,14 @@ pub struct RecentRepository {
 
 /// Contenuto del file.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 struct Stored {
     /// Dal più recente.
     recent: Vec<RecentRepository>,
-    trusted: Vec<TrustedRepository>,
+    trusted_repositories: Vec<TrustedRepository>,
     /// Voci di una versione più nuova di Talea: si conservano come sono.
     #[serde(flatten)]
     unknown: Map<String, Value>,
-}
-
-/// Repository di cui l'utente si fida.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct TrustedRepository {
-    /// Cartella con i dati di git.
-    folder: PathBuf,
-    /// Quando è stata creata, in millisecondi dal 1970: un altro repository messo allo stesso posto
-    /// non eredita la fiducia.
-    created_at: Option<i64>,
-}
-
-impl TrustedRepository {
-    fn at(layout: &RepositoryLayout) -> Self {
-        let folder = layout.common_dir().to_owned();
-        let created = std::fs::metadata(&folder).and_then(|folder| folder.created());
-        Self {
-            folder,
-            created_at: created.ok().and_then(milliseconds),
-        }
-    }
 }
 
 /// Accesso alle preferenze. Le copie condividono lo stesso contenuto.
@@ -103,38 +86,61 @@ impl Settings {
             stored.recent.retain(|known| known.path != opened.path);
             stored.recent.insert(0, opened);
             stored.recent.truncate(MOST_RECENT);
+            Ok(())
         })
         .await
     }
 
     pub(crate) async fn forget(&self, path: String) -> Result<(), OperationError> {
-        self.change(move |stored| stored.recent.retain(|known| known.path != path))
-            .await
+        self.change(move |stored| {
+            stored.recent.retain(|known| known.path != path);
+            Ok(())
+        })
+        .await
     }
 
-    pub(crate) async fn is_trusted(
+    /// Comandi per cui l'utente si fida di un repository, o `None` se non si fida.
+    pub(crate) async fn trusted_commands(
         &self,
         layout: &RepositoryLayout,
-    ) -> Result<bool, OperationError> {
+    ) -> Result<Option<ChosenCommands>, OperationError> {
         let layout = layout.clone();
-        self.read(move |stored| stored.trusted.contains(&TrustedRepository::at(&layout)))
-            .await
+        self.read(move |stored| {
+            let place = TrustedPlace::of(&layout)?;
+            let mut known = stored.trusted_repositories.iter();
+            let trusted = known.find(|repository| repository.is_at(&place))?;
+            Some(trusted.commands().clone())
+        })
+        .await
     }
 
-    pub(crate) async fn set_trusted(
+    pub(crate) async fn trust(
         &self,
         layout: &RepositoryLayout,
-        is_trusted: bool,
+        commands: ChosenCommands,
     ) -> Result<(), OperationError> {
         let layout = layout.clone();
         self.change(move |stored| {
-            let repository = TrustedRepository::at(&layout);
-            stored
-                .trusted
-                .retain(|known| known.folder != repository.folder);
-            if is_trusted {
-                stored.trusted.push(repository);
-            }
+            let Some(place) = TrustedPlace::of(&layout) else {
+                return Err(io::Error::other(
+                    "the system does not tell when the repository was created",
+                ));
+            };
+            let trusted = &mut stored.trusted_repositories;
+            trusted.retain(|known| !known.is_at(&place));
+            trusted.push(TrustedRepository::new(place, commands));
+            Ok(())
+        })
+        .await
+    }
+
+    pub(crate) async fn distrust(&self, layout: &RepositoryLayout) -> Result<(), OperationError> {
+        let layout = layout.clone();
+        self.change(move |stored| {
+            let place = TrustedPlace::of(&layout);
+            let trusted = &mut stored.trusted_repositories;
+            trusted.retain(|known| !place.as_ref().is_some_and(|place| known.is_at(place)));
+            Ok(())
         })
         .await
     }
@@ -151,7 +157,7 @@ impl Settings {
 
     async fn change(
         &self,
-        change: impl FnOnce(&mut Stored) + Send + 'static,
+        change: impl FnOnce(&mut Stored) -> io::Result<()> + Send + 'static,
     ) -> Result<(), OperationError> {
         let storage = Arc::clone(&self.0);
         let changed = tokio::task::spawn_blocking(move || storage.change(change)).await;
@@ -177,11 +183,10 @@ impl Storage {
         }
     }
 
-    fn change(&self, change: impl FnOnce(&mut Stored)) -> io::Result<()> {
+    fn change(&self, change: impl FnOnce(&mut Stored) -> io::Result<()>) -> io::Result<()> {
         match self {
             Self::Memory(stored) => {
-                change(&mut stored.lock().unwrap_or_else(PoisonError::into_inner));
-                Ok(())
+                change(&mut stored.lock().unwrap_or_else(PoisonError::into_inner))
             }
             Self::Folder(folder) => {
                 // Il turno finisce quando il file si chiude.
@@ -196,7 +201,7 @@ impl Storage {
                     }
                     read => read?,
                 };
-                change(&mut stored);
+                change(&mut stored)?;
                 let mut temporary = NamedTempFile::new_in(folder)?;
                 temporary.write_all(&serde_json::to_vec_pretty(&stored)?)?;
                 temporary.persist(&file)?;

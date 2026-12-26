@@ -1,7 +1,9 @@
 //! Programmi che si avviano per scaricare gli oggetti di un clone parziale.
 
+use talea_git::{discover_repository, read_status};
+
 use super::Trap;
-use crate::status_of;
+use crate::installed_git;
 
 #[tokio::test]
 async fn program_of_a_local_remote_is_not_started() {
@@ -69,12 +71,19 @@ async fn assert_download_is_harmless(trap: &Trap, remote: &[(&str, &str)]) {
         trap.test.git(&["config", key, value]);
     }
 
-    // Senza l'oggetto il confronto può fallire: conta solo che nessun programma sia partito.
-    let _ = status_of(trap.test.work_tree()).await;
-    assert!(
-        !trap.marker.exists(),
-        "reading the repository started its program"
-    );
+    let git = installed_git().await;
+    let repository = discover_repository(&git, trap.test.work_tree())
+        .await
+        .unwrap();
+    // Chi si fida dei filtri non ha detto nulla sulla rete.
+    for git in [git.running_filters(), git] {
+        // Senza l'oggetto il confronto può fallire: conta solo che nessun programma sia partito.
+        let _ = read_status(&git, &repository).await;
+        assert!(
+            !trap.marker.exists(),
+            "reading the repository started its program"
+        );
+    }
 
     trap.test.git_expecting_failure(&["status", "--porcelain"]);
     assert!(trap.marker.exists(), "the trap itself does not work");

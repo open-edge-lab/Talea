@@ -2,10 +2,11 @@
 
 mod parser;
 
-use std::io;
-use std::path::{Component, Path};
+use std::ffi::OsStr;
+use std::path::Path;
 
-use talea_core::{CommitId, FileDifference, RepositoryLayout};
+use talea_core::{CommitId, FileDifference, RepositoryLayout, RepositoryPath};
+use tokio::io::AsyncReadExt;
 
 use self::parser::parse_difference;
 use crate::commit::{COMMIT_CHANGES, COMPARE};
@@ -22,10 +23,9 @@ const FORMAT: &[&str] = &["--patch", "--unified=100000000", "--no-color"];
 /// File da confrontare.
 #[derive(Debug, Clone, Copy)]
 pub struct ComparedFile<'a> {
-    /// Percorso relativo alla radice, con `/` come separatore.
-    pub path: &'a str,
+    pub path: &'a RepositoryPath,
     /// Nome precedente, se è stato rinominato.
-    pub previous_path: Option<&'a str>,
+    pub previous_path: Option<&'a RepositoryPath>,
 }
 
 /// Che cosa ha cambiato un commit in un file.
@@ -35,13 +35,17 @@ pub async fn read_commit_difference(
     commit: CommitId,
     file: ComparedFile<'_>,
 ) -> Result<FileDifference, GitError> {
-    let commit = commit.to_string();
+    let id = commit.to_string();
     let options = COMMIT_CHANGES.iter().chain(FORMAT).copied();
-    let arguments = options.chain([commit.as_str(), "--"]).chain(names(file));
-    let output = git
-        .read_up_to(LARGEST_BYTES, repository, COMPARE, arguments)
-        .await;
-    explain(output)
+    let arguments = options.chain([id.as_str(), "--"]).chain(names(file));
+    let reading = git.reading(repository, COMPARE, arguments);
+    explain(
+        reading
+            .of_commit(commit)
+            .up_to(LARGEST_BYTES)
+            .output()
+            .await,
+    )
 }
 
 /// Che cosa entrerà nel prossimo commit.
@@ -54,17 +58,15 @@ pub async fn read_staged_difference(
     let options = ["--cached", "--find-renames"];
     let options = options.iter().chain(SAFE).chain(FORMAT).copied();
     let arguments = options.chain([base.as_str(), "--"]).chain(names(file));
-    let output = git
-        .read_up_to(LARGEST_BYTES, repository, "diff-index", arguments)
-        .await;
-    explain(output)
+    let reading = git.reading(repository, "diff-index", arguments);
+    explain(reading.up_to(LARGEST_BYTES).output().await)
 }
 
 /// Che cosa è cambiato nella cartella di lavoro e non è in stage.
 pub async fn read_unstaged_difference(
     git: &Git,
     repository: &RepositoryLayout,
-    path: &str,
+    path: &RepositoryPath,
 ) -> Result<FileDifference, GitError> {
     compare_work_tree(git, repository, &[], path).await
 }
@@ -74,7 +76,7 @@ pub async fn read_unstaged_difference(
 pub async fn read_conflicted_difference(
     git: &Git,
     repository: &RepositoryLayout,
-    path: &str,
+    path: &RepositoryPath,
 ) -> Result<FileDifference, GitError> {
     compare_work_tree(git, repository, &["--ours"], path).await
 }
@@ -83,31 +85,38 @@ async fn compare_work_tree(
     git: &Git,
     repository: &RepositoryLayout,
     options: &[&str],
-    path: &str,
+    path: &RepositoryPath,
 ) -> Result<FileDifference, GitError> {
     let options = options.iter().chain(SAFE).chain(FORMAT).copied();
-    let arguments = options.chain(["--", path]);
-    let output = git
-        .read_content_up_to(LARGEST_BYTES, repository, "diff-files", arguments)
-        .await;
-    explain(output)
+    let arguments = options.chain(["--", path.as_str()]);
+    let reading = git.reading(repository, "diff-files", arguments);
+    explain(reading.of_work_files().up_to(LARGEST_BYTES).output().await)
 }
 
-const SAFE: &[&str] = &["--no-textconv", "--no-ext-diff"];
+const SAFE: &[&str] = &[
+    "--no-textconv",
+    "--no-ext-diff",
+    // Di un submodule conta il commit registrato: entrarci userebbe i suoi filtri.
+    "--ignore-submodules=dirty",
+];
 
 fn names(file: ComparedFile<'_>) -> impl Iterator<Item = &str> {
-    file.previous_path.into_iter().chain([file.path])
+    let names = file.previous_path.into_iter().chain([file.path]);
+    names.map(RepositoryPath::as_str)
 }
 
 /// Contenuto dell'ultimo commit, o quello vuoto se non ne esiste ancora uno.
 async fn last_tree(git: &Git, repository: &RepositoryLayout) -> Result<String, GitError> {
     let arguments = ["--verify", "--quiet", "HEAD^{tree}"];
-    let output = match git.read(repository, "rev-parse", arguments).await {
+    let head = git.reading(repository, "rev-parse", arguments);
+    let output = match head.output().await {
         Err(GitError::Failed {
             exit_code: Some(1), ..
         }) => {
             // Senza dati in ingresso calcola l'identificatore di una cartella vuota.
-            git.read(repository, "hash-object", ["-t", "tree", "--stdin"])
+            let empty = ["-t", "tree", "--stdin"];
+            git.reading(repository, "hash-object", empty)
+                .output()
                 .await?
         }
         output => output?,
@@ -128,46 +137,62 @@ fn explain(output: Result<Vec<u8>, GitError>) -> Result<FileDifference, GitError
 /// Si legge direttamente: è l'unica differenza che non richiede git.
 pub async fn read_untracked_file(
     repository: &RepositoryLayout,
-    path: &str,
+    path: &RepositoryPath,
 ) -> Result<FileDifference, GitError> {
     let work_tree = repository
         .work_tree()
         .ok_or_else(|| GitError::WithoutWorkTree {
             directory: repository.root().to_owned(),
         })?;
-    let relative = Path::new(path);
-    let stays_inside = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_)));
-    let file = work_tree.join(relative);
-    let missing = || GitError::MissingFile { file: file.clone() };
-    if !stays_inside || path.is_empty() || leaves_through_link(work_tree, relative).await {
-        return Err(missing());
-    }
-    let kind = tokio::fs::symlink_metadata(&file).await;
-    let kind = kind.map_err(|_| missing())?;
-    let content = if kind.is_symlink() {
-        // Di un collegamento git conserva la destinazione, non ciò che contiene.
-        let target = tokio::fs::read_link(&file).await.map_err(|_| missing())?;
-        target.to_string_lossy().into_owned().into_bytes()
-    } else if kind.len() > LARGEST_BYTES {
-        return Ok(FileDifference::TooLarge);
+    let file = work_tree.join(path.as_str());
+    let content = if belongs_to_work_tree(work_tree, &file).await {
+        read_file(&file).await
     } else {
-        tokio::fs::read(&file)
-            .await
-            .map_err(|_: io::Error| missing())?
+        None
     };
-    Ok(FileDifference::of_new_file(&content))
+    let content = content.ok_or(GitError::MissingFile { file })?;
+    Ok(if content.len() as u64 > LARGEST_BYTES {
+        FileDifference::TooLarge
+    } else {
+        FileDifference::of_new_file(&content)
+    })
 }
 
-/// Vero se una delle cartelle del percorso è un collegamento: porterebbe fuori dal repository.
-async fn leaves_through_link(work_tree: &Path, relative: &Path) -> bool {
-    let folders = relative.ancestors().skip(1);
-    for folder in folders.filter(|folder| !folder.as_os_str().is_empty()) {
-        let kind = tokio::fs::symlink_metadata(work_tree.join(folder)).await;
-        if kind.is_ok_and(|kind| kind.is_symlink()) {
-            return true;
-        }
+/// Falso se un collegamento porta fuori dalla cartella di lavoro, o se il file fa parte dei dati di
+/// git, che possono contenere credenziali.
+///
+/// I nomi si leggono dal disco: su Windows la cartella `.git` risponde anche a `GIT~1` e `.git.`.
+async fn belongs_to_work_tree(work_tree: &Path, file: &Path) -> bool {
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+        return false;
+    };
+    let real = tokio::try_join!(
+        tokio::fs::canonicalize(work_tree),
+        tokio::fs::canonicalize(folder)
+    );
+    let is_git = |name: &OsStr| name.eq_ignore_ascii_case(".git");
+    real.is_ok_and(|(work_tree, folder)| {
+        let inside = folder.strip_prefix(work_tree);
+        !is_git(name) && inside.is_ok_and(|inside| !inside.iter().any(is_git))
+    })
+}
+
+/// Contenuto di un file normale, o niente se non lo è. Oltre la dimensione massima ne legge solo
+/// quanto basta per accorgersene.
+async fn read_file(file: &Path) -> Option<Vec<u8>> {
+    let kind = tokio::fs::symlink_metadata(file).await.ok()?;
+    if kind.is_symlink() {
+        // Di un collegamento git conserva la destinazione, non ciò che contiene.
+        let target = tokio::fs::read_link(file).await.ok()?;
+        return Some(target.to_string_lossy().into_owned().into_bytes());
     }
-    false
+    if !kind.is_file() {
+        // Aprire una pipe bloccherebbe la lettura finché qualcuno non ci scrive.
+        return None;
+    }
+    let mut content = Vec::new();
+    let opened = tokio::fs::File::open(file).await.ok()?;
+    let mut limited = opened.take(LARGEST_BYTES + 1);
+    limited.read_to_end(&mut content).await.ok()?;
+    Some(content)
 }

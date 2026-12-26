@@ -1,5 +1,7 @@
 //! `repo.forget`: toglie un repository dall'elenco dei recenti, senza toccarne i file.
 
+use std::path::Path;
+
 use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{OperationError, Risk};
@@ -21,6 +23,10 @@ impl Operation for RepoForgetInput {
     type Output = ();
 
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
-        state.settings().forget(self.path).await
+        // Il servizio web non mostra i repository fuori dalle proprie cartelle, e non li tocca.
+        if state.folder_access().allows(Path::new(&self.path)) {
+            state.settings().forget(self.path).await?;
+        }
+        Ok(())
     }
 }
