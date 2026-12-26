@@ -117,6 +117,23 @@ describe('Workspace', () => {
     expect((await screen.findByTestId('head')).textContent).toBe('main');
   });
 
+  it('keeps the rows still when the local changes arrive after them', async () => {
+    const engine = startEngine();
+    let arrive = (_: WorkTreeStatus) => {};
+    const status = new Promise<WorkTreeStatus>((resolve) => {
+      arrive = resolve;
+    });
+    engine.answer('repo.status', () => status);
+    await openRepository(engine);
+    const newest = await screen.findByRole('option', { name: /Second commit/ });
+    const position = newest.style.top;
+
+    arrive(changed);
+    expect(await screen.findByRole('option', { name: /Modifiche locali/ })).toBeDefined();
+    expect(newest.isConnected).toBe(true);
+    expect(newest.style.top).toBe(position);
+  });
+
   it('asks for trust when files depend on a filter that is off', async () => {
     const engine = startEngine();
     let isTrusted = false;
@@ -134,7 +151,7 @@ describe('Workspace', () => {
     expect((await screen.findByTitle('filter.a.clean')).textContent).toBe('cleanU+202E%f');
     expect(screen.queryByTitle('filter.lfs.clean')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mi fido di questo repository' }));
-    expect(await screen.findByText(/Nessuna modifica/)).toBeDefined();
+    expect(await screen.findByRole('option', { name: 'Nessuna modifica locale' })).toBeDefined();
     // Si conferma ciò che si è visto, non ciò che il repository contiene in quel momento.
     const confirmed = engine.calls.find(({ name }) => name === 'repo.trust')?.input;
     expect(confirmed).toMatchObject({ commands });

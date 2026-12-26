@@ -17,7 +17,8 @@ links: { implements: [roadmap/2026-12-25-fase-1-lettura], decided_by: [decisions
 La schermata principale, uguale nella finestra e nel browser:
 
 - **Grafo** dei commit con etichette per branch e tag. La storia del branch corrente è sempre la linea
-  dritta a sinistra, l'unica verde.
+  dritta a sinistra, l'unica verde. La prima riga è delle modifiche locali e c'è anche quando non ce ne
+  sono: così le altre non si spostano mentre si scopre quante sono.
 - **Riferimenti**: branch locali e remoti in cartelle, worktree, stash, tag, distanza dal remoto. Ogni
   branch si può nascondere o vedere da solo.
 - **Dettaglio**: messaggio, autore, genitori e file di un commit, oppure le modifiche locali.

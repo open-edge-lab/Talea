@@ -36,7 +36,7 @@ export function Graph(props: {
   const labels = useLabels();
   const { words, matching } = useSearchMarks();
 
-  // L'elenco comincia con le modifiche locali, se ci sono: le righe della storia seguono.
+  // L'elenco comincia con le modifiche locali: le righe della storia seguono.
   const offset = changes === null ? 0 : 1;
   const count = history.rowCount + offset;
   const range = useVisibleRows(viewport, list, { count, rowHeight: ROW_HEIGHT });

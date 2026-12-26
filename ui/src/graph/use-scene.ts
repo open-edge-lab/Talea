@@ -48,11 +48,12 @@ export function useScene(viewport: RefObject<HTMLElement | null>, options: Scene
     if (colors === null) {
       return null;
     }
+    const hasChanges = changes !== null && changes.count !== null && changes.count > 0;
     // Se il commit di partenza non è ancora arrivato, la linea scende fino all'ultima riga.
-    const end = changes === null ? 0 : (changes.headRow ?? last) + offset;
+    const end = (changes?.headRow ?? last) + offset;
     return {
       rows,
-      changes: changes === null || end < first ? null : { from: -first, to: end - first },
+      changes: hasChanges === true && end >= first ? { from: -first, to: end - first } : null,
       isSearching: matching !== null,
       colors,
       geometry,

@@ -126,6 +126,9 @@ test('keeps still what is on screen when new commits arrive', async ({ openInter
   await expect(page.getByText('303 commit')).toBeVisible();
   await expect.poll(async () => (await middle.boundingBox())?.y).toBe(before?.y);
 
+  // La prima riga è quella delle modifiche locali.
   await historyOf(page).press('Home');
+  await expect(commitRow(page, 'Nessuna modifica locale')).toHaveAttribute('aria-selected', 'true');
+  await historyOf(page).press('ArrowDown');
   await expect(commitRow(page, 'From a terminal')).toHaveAttribute('aria-selected', 'true');
 });

@@ -70,7 +70,10 @@ export const en: Messages = {
       date: 'Date',
     },
     labelKinds: { local: 'Branch', remote: 'Remote branch', tag: 'Tag' },
-    changes: (files) => `Local changes: ${files === 1 ? '1 file' : `${files} files`}`,
+    changes: (files) =>
+      files === 0
+        ? 'No local changes'
+        : `Local changes: ${files === 1 ? '1 file' : `${files} files`}`,
     noCommits: 'This repository has no commits yet.',
     noMatches: 'No commit matches the search.',
   },

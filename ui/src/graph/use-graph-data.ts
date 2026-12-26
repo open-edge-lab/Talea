@@ -6,15 +6,19 @@ import { type GraphLabel, labelsByCommit } from './labels';
 
 /** Riga delle modifiche locali. */
 export interface Changes {
-  readonly count: number;
+  /** Numero di file, o `null` finché non si sa. */
+  readonly count: number | null;
   /** Riga della storia con il commit da cui partono, se è già arrivata. */
   readonly headRow: number | null;
 }
 
-/** Presente solo se ci sono modifiche e la vista mostra il commit da cui partono. */
+/**
+ * Presente se la vista mostra il commit da cui partono le modifiche, anche quando non ce ne sono: così
+ * le altre righe non si spostano mentre si scopre quante sono.
+ */
 export function useChangesRow(): Changes | null {
   const count = useWorkspaceState(({ status }) =>
-    status?.kind === 'ready' ? countChanges(status.value) : 0,
+    status?.kind === 'ready' ? countChanges(status.value) : null,
   );
   const isUnborn = useWorkspaceState(
     ({ references }) => references.kind === 'ready' && references.value.head.kind === 'unborn',
@@ -22,10 +26,11 @@ export function useChangesRow(): Changes | null {
   const isNarrowed = useWorkspaceState((state) => state.isOnlyMatches);
   const headRow = useHistoryState((state) => state.headRow);
   const isComplete = useHistoryState((state) => state.isComplete);
-  // Durante la lettura il commit può ancora arrivare: la riga c'è già, così nulla si sposta dopo.
-  const isShown = headRow !== null || isUnborn === true || isComplete === false;
+  // Durante la lettura il commit può ancora arrivare.
+  const isStartShown = headRow !== null || isComplete === false;
+  const isShown = isStartShown === true || (isUnborn === true && count !== 0);
   return useMemo(
-    () => (count > 0 && isShown === true && isNarrowed === false ? { count, headRow } : null),
+    () => (isShown === true && isNarrowed === false ? { count, headRow } : null),
     [count, isShown, isNarrowed, headRow],
   );
 }
