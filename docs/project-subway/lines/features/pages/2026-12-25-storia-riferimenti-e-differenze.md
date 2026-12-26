@@ -25,7 +25,8 @@ La schermata principale, uguale nella finestra e nel browser:
 - **Ricerca** per testo, autore, SHA, periodo e percorso: i risultati si evidenziano o restano da
   soli. "Storia del file" mostra i commit che hanno cambiato un file.
 - **Tempo reale**: commit e file cambiati da altri programmi compaiono da soli.
-- **Repository recenti** e **repository fidati**, per chi usa Git LFS.
+- **Repository recenti** e **repository fidati**: per chi usa Git LFS o altri filtri, Talea mostra i
+  comandi che partirebbero e chiede prima di avviarli.
 
 ## Where it lives
 
@@ -35,8 +36,9 @@ La schermata principale, uguale nella finestra e nel browser:
 | Ordine e corsie del grafo | `crates/talea-core/src/history/` |
 | Storia in memoria e viste | `crates/talea-app/src/history/` |
 | Osservazione dei file | `crates/talea-app/src/watch/`, `crates/talea-server/src/routes/watch.rs`, `apps/desktop/src/watching.rs` |
-| Preferenze | `crates/talea-app/src/settings.rs` |
+| Preferenze e fiducia | `crates/talea-app/src/settings.rs`, `crates/talea-app/src/settings/` |
 | Lettura di `git` | `crates/talea-git/src/` |
+| Colori del codice, in un altro thread | `ui/src/diff/coloring.ts` |
 | Interfaccia | `ui/src/` (`graph/`, `references/`, `details/`, `diff/`, `search/`, `workspace/`) |
 | Tests | `cargo test`, `ui/src/**/*.test.ts*`, `e2e/tests/shared-*.spec.ts` |
 
@@ -53,4 +55,6 @@ La schermata principale, uguale nella finestra e nel browser:
   tracciati.
 - Il filtro per percorso vuole il percorso esatto di un file o di una cartella e non segue le
   rinomine.
-- Provata su Windows 11. Per Linux e macOS è stata verificata solo la compilazione.
+- Provata su Windows 11, con Git 2.37.2 e 2.56.1. Su Linux passano le prove del motore e
+  dell'applicazione (Debian in WSL); servizio e finestra lì non sono mai stati avviati, e macOS non è
+  mai stato provato.

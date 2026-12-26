@@ -25,19 +25,26 @@ export async function measureWindow(path: string): Promise<void> {
   try {
     await wait(SETTLING_MS);
     reportMemory('window memory at rest', window);
-    const openings = [await openRepository(window.page, path)];
+    await openRepository(window.page, path);
     await measureScrolling(window.page);
     await wait(SETTLING_MS);
     reportMemory('window memory with repository', window);
-    // La prima lettura avviene una volta sola per ogni avvio: per ripeterla serve una finestra nuova.
-    while (openings.length < OPENINGS) {
-      openings.push(await openInNewWindow(path));
-    }
-    report('first rows after the click', milliseconds(middle(openings.map(({ rows }) => rows))));
-    report('whole history after the click', milliseconds(middle(openings.map(({ all }) => all))));
   } finally {
     await window.close();
   }
+}
+
+/**
+ * Quanto ci mette un repository a comparire. La prima lettura avviene una volta sola per ogni avvio:
+ * per ripeterla serve ogni volta una finestra nuova.
+ */
+export async function measureOpenings(path: string): Promise<void> {
+  const openings: Opening[] = [];
+  while (openings.length < OPENINGS) {
+    openings.push(await openInNewWindow(path));
+  }
+  report('first rows after the click', milliseconds(middle(openings.map(({ rows }) => rows))));
+  report('whole history after the click', milliseconds(middle(openings.map(({ all }) => all))));
 }
 
 async function openInNewWindow(path: string): Promise<Opening> {

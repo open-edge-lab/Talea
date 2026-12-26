@@ -10,7 +10,7 @@ import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { median, megabytes, report } from './report.ts';
 import { measureService } from './service.ts';
-import { measureLiveCommits, measureWindow } from './window.ts';
+import { measureLiveCommits, measureOpenings, measureWindow } from './window.ts';
 
 const RELEASE = resolve(import.meta.dirname, '../../target/release');
 const SUFFIX = process.platform === 'win32' ? '.exe' : '';
@@ -30,6 +30,7 @@ await measureReference(repository);
 await measureService(repository);
 if (process.platform === 'win32') {
   await measureWindow(repository);
+  await measureOpenings(repository);
   await measureLiveCommits(repository);
 }
 

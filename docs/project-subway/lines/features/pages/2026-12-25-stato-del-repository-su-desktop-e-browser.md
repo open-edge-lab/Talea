@@ -41,6 +41,6 @@ stessa nella finestra desktop e nel browser.
 
 - Richiede `git` 2.37 o successivo.
 - Dal browser si aprono solo le cartelle ammesse con `talea serve --root`.
-- Provato su Windows 11. Per Linux e macOS è stata verificata solo la compilazione di motore, app e
-  gestione dei certificati.
+- Provato su Windows 11. Su Linux passano le prove del motore e dell'applicazione; del servizio e dei
+  certificati è stata verificata solo la compilazione, come di tutto il resto su macOS.
 - `talea cert trust` su Linux richiede `certutil` di NSS.
