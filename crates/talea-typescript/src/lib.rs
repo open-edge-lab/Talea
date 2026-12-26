@@ -134,15 +134,17 @@ fn read_definitions(generator: &mut SchemaGenerator) -> Result<Declarations, Gen
         .collect()
 }
 
-/// Unisce i due gruppi: un tipo presente in entrambi deve avere una sola forma.
+/// Unisce i due gruppi: un tipo presente in entrambi deve avere una sola forma. Un campo che inviando si può
+/// omettere arriva invece sempre: vale questa, così ciò che si riceve si può rimandare com'è.
 fn merge(mut received: Declarations, sent: Declarations) -> Result<Declarations, GenerationError> {
     for (name, declaration) in sent {
         match received.get(&name) {
-            Some(existing) if *existing != declaration => {
-                return Err(GenerationError::Ambiguous { name });
+            Some(existing) if existing.shape.is_same_with_every_field(&declaration.shape) => {}
+            Some(_) => return Err(GenerationError::Ambiguous { name }),
+            None => {
+                received.insert(name, declaration);
             }
-            _ => received.insert(name, declaration),
-        };
+        }
     }
     Ok(received)
 }

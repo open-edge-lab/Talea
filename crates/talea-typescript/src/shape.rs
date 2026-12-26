@@ -28,6 +28,29 @@ pub enum Shape {
     OneOf(Vec<Shape>),
 }
 
+impl Shape {
+    /// Vero se le due forme coincidono quando nessun campo viene omesso.
+    pub fn is_same_with_every_field(&self, other: &Self) -> bool {
+        let are_same = |one: &[Self], other: &[Self]| {
+            let mut pairs = one.iter().zip(other);
+            one.len() == other.len()
+                && pairs.all(|(one, other)| one.is_same_with_every_field(other))
+        };
+        match (self, other) {
+            (Self::Object(one), Self::Object(other)) => {
+                let mut pairs = one.iter().zip(other);
+                one.len() == other.len()
+                    && pairs.all(|(one, other)| {
+                        one.name == other.name && one.shape.is_same_with_every_field(&other.shape)
+                    })
+            }
+            (Self::List(one), Self::List(other)) => one.is_same_with_every_field(other),
+            (Self::OneOf(one), Self::OneOf(other)) => are_same(one, other),
+            _ => self == other,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Field {
     pub name: String,
