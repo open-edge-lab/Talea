@@ -7,6 +7,9 @@ import { filesOfList, type ListedFile } from '../workspace/files';
 import type { Sides } from './sides';
 import { useSides } from './use-sides';
 
+/** Caratteri di un nome come `main` o `develop`. */
+const SHORT_NAME = 8;
+
 /** File in conflitto o già risolto. */
 interface Conflict {
   readonly path: string;
@@ -96,7 +99,11 @@ function ConflictRow(props: { readonly conflict: Conflict; readonly sides: Sides
         <div className="conflict-choices">
           <Version {...props} side="ours" />
           <Version {...props} side="theirs" />
-          <button type="button" onClick={() => void changes.editConflict(path)}>
+          <button
+            type="button"
+            onClick={() => void changes.editConflict(path)}
+            className="shrink-0"
+          >
             {messages.edit}
           </button>
         </div>
@@ -125,16 +132,19 @@ function Version(props: {
   const { paused: messages } = useMessages().changing;
   const changes = useChanges();
   const isChosen = resolution === side;
+  const name = sides[side];
   return (
     <button
       type="button"
       aria-pressed={isChosen}
-      title={messages.keepVersion(sides[side])}
+      title={messages.keepVersion(name)}
+      // Se manca spazio si accorcia solo un nome lungo: due corti ci stanno sempre.
+      className={name.length <= SHORT_NAME ? 'shrink-0' : undefined}
       onClick={() =>
         void (isChosen === true ? changes.reopenConflict(path) : changes.chooseVersion(path, side))
       }
     >
-      {sides[side]}
+      {name}
     </button>
   );
 }

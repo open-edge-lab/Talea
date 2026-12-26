@@ -19,15 +19,21 @@ function Bar(props: { readonly status: WorkTreeStatus }) {
   const { paused: messages } = useMessages().changing;
   const left = conflicted.length;
   return (
-    <div role="status" className="paused">
-      <Icon name="warning" />
-      <p className="min-w-0 flex-1">
-        <strong className="font-[650]">
-          {paused === null ? messages.conflicts : messages.title(paused)}
-        </strong>{' '}
-        {(left > 0 || resolved.length > 0) && messages.left(left)}
-      </p>
-      {paused !== null && <Commands paused={paused} left={left} />}
+    <div className="paused">
+      <div role="status" className="paused-state">
+        <Icon name="warning" />
+        <p className="min-w-0">
+          <strong className="font-[650]">
+            {paused === null ? messages.conflicts : messages.title(paused)}
+          </strong>{' '}
+          {(left > 0 || resolved.length > 0) && messages.left(left)}
+        </p>
+      </div>
+      {paused !== null && (
+        <div className="paused-commands">
+          <Commands paused={paused} left={left} />
+        </div>
+      )}
     </div>
   );
 }
