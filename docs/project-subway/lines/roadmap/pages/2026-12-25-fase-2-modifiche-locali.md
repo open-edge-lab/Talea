@@ -2,12 +2,12 @@
 title: Fase 2 — Modifiche locali
 proposed_date: 2026-12-25
 target_date:
-done_date:
+done_date: 2026-12-26
 priority: high
 owner: Andrea
 tags: [v1]
-status: planned
-links: { related: [decisions/0002-git-installato-come-motore] }
+status: done
+links: { related: [decisions/0002-git-installato-come-motore, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository], implemented_by: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # Fase 2 — Modifiche locali
@@ -23,10 +23,17 @@ Rende Talea utilizzabile ogni giorno sui repository locali.
 
 ## Acceptance criteria
 
-- [ ] Ogni operazione provata su repository veri
-- [ ] Ogni operazione riesce, torna allo stato precedente o resta in pausa per conflitti
-- [ ] Nei conflitti si sceglie una versione o si apre un editor esterno
+- [x] Prototipo delle modifiche approvato prima di scrivere la UI
+- [x] Ogni operazione provata su repository veri, con Git 2.37.2 e 2.56.1
+- [x] Ogni operazione riesce, torna allo stato precedente o resta in pausa per conflitti
+- [x] Nei conflitti si sceglie una versione o si apre un editor esterno
+- [x] Ogni modifica si può annullare, e i file tornano identici
 
 ## Notes / open questions
 
-Revisione obbligatoria degli stati di merge e rebase con `state-machine-auditor`.
+- Le modifiche d'intralcio le mette da parte Talea anche per merge e rebase, invece di `--autostash` come
+  diceva il piano: così valgono pure per i file nuovi e per lo stage (decisione 0016).
+- Operazioni nate strada facendo: `conflict.reopen`, `history.published`, `refs.relation`, `editor.list` ed
+  `editor.choose`.
+- Nel grafo un'unione in pausa non ha ancora la linea verso il branch che si sta unendo.
+- Nei cloni parziali gli oggetti mancanti non si scaricano fino alla Fase 3.

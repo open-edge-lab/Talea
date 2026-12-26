@@ -7,7 +7,7 @@ area: [backend, frontend]
 owner: Andrea
 tags: [git, grafo, diff, tempo-reale]
 status: experimental
-links: { implements: [roadmap/2026-12-25-fase-1-lettura], decided_by: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0009-storia-letta-una-volta-e-tenuta-in-memoria, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda] }
+links: { implements: [roadmap/2026-12-25-fase-1-lettura], decided_by: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0009-storia-letta-una-volta-e-tenuta-in-memoria, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda], related: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # Storia, riferimenti e differenze di un repository
@@ -51,7 +51,6 @@ La schermata principale, uguale nella finestra e nel browser:
 
 ## Constraints / limits
 
-- Sola lettura: le modifiche arrivano con la Fase 2.
 - Le differenze di un merge sono rispetto al primo genitore. In uno stash mancano i file non
   tracciati.
 - Il filtro per percorso vuole il percorso esatto di un file o di una cartella e non segue le

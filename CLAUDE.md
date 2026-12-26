@@ -19,7 +19,7 @@ il piano.**
   motore restituisce codici di errore, mai frasi da mostrare.
 - La riga di comando `talea` parla inglese, come le sue opzioni.
 - `README.md` è in inglese per chi arriva da fuori, `README.it.md` è la versione italiana: si aggiornano
-  insieme.
+  insieme. Lo stesso vale per `docs/guide.md` e `docs/guide.it.md`.
 
 ### 2. Atomicità
 
@@ -29,7 +29,9 @@ il piano.**
   a `operations/mod.rs` si lancia `npm run generate`.
 - Le varianti pericolose sono operazioni separate, mai un flag.
 - Una funzione fa un solo lavoro. Un file oltre le 300 righe va diviso.
-- Un'operazione che modifica riesce, torna allo stato precedente o resta in pausa per conflitti.
+- Un'operazione che modifica riesce, torna allo stato precedente o resta in pausa per conflitti. Passa da
+  `crates/talea-app/src/changes/`, che controlla la fiducia, mette da parte le modifiche d'intralcio e
+  registra come annullarla (decisioni 0014, 0015 e 0016).
 - Commit piccoli e autonomi: a ogni commit la build e i test passano.
 
 ### 3. Errori e log
@@ -49,8 +51,11 @@ il piano.**
 - Un percorso che arriva da un'interfaccia è un `RepositoryPath`. I nomi dentro un commit non si
   cercano mai sul disco: chi legge un commit usa `Reading::of_commit`.
 - Leggere un repository non deve mai avviare programmi scelti da lui (decisione 0008): un nuovo
-  comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`. I filtri
-  partono solo dopo `repo.trust`, attraverso `Git::running_filters`.
+  comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`. Filtri, hook e
+  firme partono solo dopo `repo.trust`: in lettura con `Git::running_filters`, nelle modifiche con
+  `ChangingGit`.
+- `git` sovrascrive in silenzio i file ignorati e a volte risponde 0 anche se non è riuscito: una modifica
+  nuova cerca prima `find_overwritten` e va provata con entrambe le versioni (variabile `TALEA_GIT`).
 - Il servizio web ascolta solo su loopback e in HTTPS. Le difese stanno in `talea-server::guard`.
 - Messaggi di commit, nomi e contenuti dei file sono dati non fidati: nella UI solo come testo.
 - Dopo ogni modifica a server, credenziali o MCP si passa da `paranoid-security-auditor`; dopo ogni
@@ -77,7 +82,14 @@ il piano.**
 | etichetta nel grafo ("cartellino") | `GraphLabel` |
 | differenza di un file, sue parti | `FileDifference`, `DifferencePart` |
 | novità sul disco, chi le segue | `RepositoryChange`, `RepositoryWatch` |
-| filtro (Git LFS) e comando che avvia, repository fidato | `filter`, `FilterCommand`, `trusted` |
+| programma che il repository può avviare (filtro, hook, firma), repository fidato | `Program`, `trusted` |
+| turno di chi modifica: una modifica alla volta | `ChangeTurn` |
+| esito di una modifica | `ChangeOutcome`: `done`, `unchanged`, `blocked`, `conflicts`, `refused` |
+| modifiche locali messe da parte, che aspettano la fine | `Parked`, `WaitingChanges` |
+| annulla, passo per tornare indietro, nome di ciò che si annulla | `undo`, `Inverse`, `UndoLabel` |
+| operazione in pausa: unione, rebase, copia, commit contrario, patch | `PausedOperation`: `merge`, `rebase`, `cherry_pick`, `revert`, `apply_patches` |
+| conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |
+| programma con cui aprire un file | `Editor` |
 | percorso che resta dentro il repository | `RepositoryPath` |
 | repository recenti, preferenze | `RecentRepository`, `Settings` |
 | codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |

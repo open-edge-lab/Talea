@@ -13,16 +13,24 @@
   <img src="docs/images/graph-light.png" alt="La storia di un repository: a sinistra i branch, al centro il grafo, a destra il commit scelto">
 </picture>
 
-Talea è open source ed è ancora giovane. **Oggi legge i repository e non li modifica mai**: stage e commit
-sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
+Talea è open source ed è ancora giovane. **Oggi fa tutto il lavoro su un repository locale**: clone, fetch e
+push sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
 
 ## Che cosa fa
 
 - Disegna la storia come un albero. Il branch su cui lavori è sempre la linea dritta a sinistra.
 - Nasconde un branch o lo mostra da solo, e cerca per testo, autore, SHA, data e percorso.
 - Mostra le modifiche di un commit, o le tue ancora locali, unificate o affiancate.
+- Mette in stage file, blocchi e singole righe, e crea i commit.
+- Crea, rinomina e cambia branch, e mette da parte le modifiche mentre fai altro.
+- Unisce branch, fa rebase, copia commit e ne crea di contrari. Se due versioni di un file si scontrano,
+  ne scegli una o apri il tuo editor.
+- Annulla tutto questo con `Ctrl Z`, e i tuoi file tornano esattamente com'erano.
 - Si aggiorna da solo: un commit fatto dal terminale compare subito.
-- Apre repository di cui non ti fidi senza avviare i programmi che indicano, come hook e filtri.
+- Apre repository di cui non ti fidi senza avviare i programmi che indicano, come hook e filtri. Prima della
+  prima modifica li elenca e te lo chiede.
+
+La [guida](docs/guide.it.md) mostra come lavorarci.
 
 ## Perché un altro client Git
 
@@ -75,11 +83,10 @@ aperto la finestra, e macOS non è mai stato provato: se ne hai uno, raccontarci
 
 ## Che cosa arriva
 
-1. Modifiche locali: stage, commit, branch, merge, rebase e annulla
-2. Remoti: clone, fetch, push, pull request su GitHub e merge request su GitLab
-3. Un editor per i conflitti
-4. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
-5. Pacchetti firmati, e un servizio che parte con il computer
+1. Remoti: clone, fetch, push, pull request su GitHub e merge request su GitLab
+2. Un editor per i conflitti
+3. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
+4. Pacchetti firmati, e un servizio che parte con il computer
 
 ## Contribuire
 

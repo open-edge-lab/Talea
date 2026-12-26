@@ -20,6 +20,9 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0011 — Tempo reale, ma solo mentre si guarda](pages/0011-tempo-reale-solo-mentre-si-guarda.md) — accepted — avvisi raggruppati, nessuna osservazione a pagina nascosta
 - [0012 — Licenza Apache 2.0](pages/0012-licenza-apache-2-0.md) — accepted — libera, con brevetti e contributi già regolati
 - [0013 — Le versioni si pubblicano da un tag](pages/0013-versioni-preparate-da-github.md) — accepted — GitHub prepara i pacchetti per i tre sistemi, con licenze e impronte
+- [0014 — Le modifiche si comportano come dal terminale, dopo la fiducia](pages/0014-modifiche-come-dal-terminale-dopo-la-fiducia.md) — accepted — hook, filtri e firme attivi, solo dopo aver mostrato i programmi del repository
+- [0015 — Annulla torna a copie esatte, o si rifiuta](pages/0015-annulla-con-copie-esatte.md) — accepted — byte dei file fra gli oggetti di `git`, mai sopra a lavoro nuovo
+- [0016 — Un'operazione in pausa si legge dal repository](pages/0016-operazioni-in-pausa-lette-dal-repository.md) — accepted — vale anche per ciò che è iniziato dal terminale; le modifiche d'intralcio le mette da parte Talea
 
 ## Proposed
 

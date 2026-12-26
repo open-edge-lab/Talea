@@ -1,0 +1,64 @@
+# Guida
+
+[English](guide.md)
+
+Che cosa si può fare oggi con Talea, e che cosa aspettarsi. Clone, fetch e push arrivano con la prossima
+versione: per ora usa il terminale, e Talea mostra il risultato da sola.
+
+## La prima modifica
+
+Aprire un repository non avvia mai i suoi programmi. Prima della prima modifica Talea elenca quelli che
+partirebbero, come hook, Git LFS e firme, e chiede se ti fidi. Se non ce ne sono non chiede nulla. Se un
+giorno cambiano, lo chiede di nuovo.
+
+## Commit
+
+La prima riga del grafo sono le modifiche locali. Scegliendola, a destra trovi i file da mettere in stage e
+il messaggio.
+
+- **Stage:** passa sopra un file per vederne i comandi. Se lo stage è vuoto, il commit prende tutto.
+- **Solo alcune righe:** apri il file e fai clic sulle righe, con `Maiusc` per un intervallo.
+- **Hook:** se ne parte uno lento puoi interrompere il commit. Se rifiuta, leggi perché.
+- **Modifica l'ultimo commit:** se lo hai già inviato, Talea ti avvisa.
+
+## Branch e storia
+
+Il tasto destro su un branch, un commit, uno stash o un tag mostra che cosa puoi farne, con accanto il nome
+che usa `git`. Il doppio clic su un branch ci passa. Trascinando un branch su un altro scegli se unirli o fare
+un rebase: uno dei due dev'essere quello su cui lavori.
+
+Se delle modifiche locali sono d'intralcio, Talea propone di metterle da parte e le rimette al loro posto
+alla fine. Se si scontrano con quelle arrivate, restano fra gli stash.
+
+## Conflitti
+
+Quando due versioni di un file si scontrano, una striscia in alto dice che cosa manca. Per ogni file:
+
+- tieni la versione di uno dei due branch, chiamati per nome;
+- oppure aprilo nel tuo editor, salvalo e scegli "Segna come risolto".
+
+Puoi cambiare idea premendo di nuovo la versione scelta. Alla fine completi l'operazione o la abbandoni, e
+tutto torna com'era prima di cominciare. Funziona anche per un'unione iniziata dal terminale.
+
+L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale usare fra quelli che trova.
+
+## Annulla
+
+`Ctrl Z`, o il pulsante in alto, torna indietro di un passo: branch, stage e file, byte per byte.
+
+- Se nel frattempo è cambiato qualcosa proprio lì, Talea si rifiuta invece di sovrascriverlo.
+- Vale finché Talea resta aperta, e solo per ciò che hai fatto con lei.
+- I file nuovi che scarti finiscono anche nel cestino.
+
+## Tasti
+
+| Tasto | Che cosa fa |
+|---|---|
+| `↑` `↓` | scorre i commit |
+| `Invio` | apre il primo file del commit scelto |
+| `Esc` | torna indietro |
+| `/` | cerca, `Invio` e `Maiusc Invio` passano da un risultato all'altro |
+| `Ctrl Invio` | crea il commit mentre scrivi il messaggio |
+| `Ctrl Z` | annulla l'ultima modifica |
+
+Su macOS usa `⌘` al posto di `Ctrl`.

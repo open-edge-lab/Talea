@@ -53,3 +53,10 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-26] roadmap/update | Fase 1 — Lettura: completata
 ## [2026-12-26] decisions/ingest | 0013 — Le versioni si pubblicano da un tag
 ## [2026-12-26] roadmap/update | Fase 6 — Distribuzione v1: pubblicazione delle versioni anticipata
+## [2026-12-26] decisions/ingest | 0014 — Le modifiche si comportano come dal terminale, dopo la fiducia
+## [2026-12-26] decisions/ingest | 0015 — Annulla torna a copie esatte, o si rifiuta
+## [2026-12-26] decisions/ingest | 0016 — Un'operazione in pausa si legge dal repository
+## [2026-12-26] lessons/ingest | Git sovrascrive in silenzio i file ignorati
+## [2026-12-26] lessons/ingest | Su Windows git risponde "riuscito" anche se un file è rimasto quello vecchio
+## [2026-12-26] features/ingest | Modifiche locali, branch e storia
+## [2026-12-26] roadmap/transition | Fase 2 — Modifiche locali: completata

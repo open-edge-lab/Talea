@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, git]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
+links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
 # 0008 — Leggere un repository non avvia mai i suoi programmi
@@ -76,6 +76,6 @@ trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fs
 - **Limite noto su Windows.** Un archivio che contiene già `.git` può ancora far contattare un server
   di rete appena lo si apre, per esempio con `include.path`: succede anche con `git status` dal
   terminale. I cloni non hanno questo problema, perché quei dati li crea il `git` di chi clona.
-- I comandi che modificano (Fase 2) useranno invece il `PATH` completo, perché hook, firme e helper
-  delle credenziali devono funzionare.
+- I comandi che modificano usano invece il `PATH` completo, perché hook, firme e helper delle credenziali
+  devono funzionare: partono solo dopo la fiducia (decisione 0014).
 - Ogni lettura dello stato costa un comando in più, circa 30 ms su Windows.

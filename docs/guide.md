@@ -1,0 +1,66 @@
+# Guide
+
+[Italiano](guide.it.md)
+
+What you can do with Talea today, and what to expect. Clone, fetch and push come with the next version: for
+now use the terminal, and Talea shows the result by itself.
+
+## The first change
+
+Opening a repository never runs its programs. Before the first change Talea lists those that would start,
+such as hooks, Git LFS and signatures, and asks whether you trust them. If there are none it does not ask. If
+they change one day, it asks again.
+
+## Commits
+
+The first row of the graph is your local changes. When you select it, the files to stage and the message are
+on the right.
+
+- **Stage:** move over a file to see its commands. If nothing is staged, the commit takes everything.
+- **Only some lines:** open the file and click the lines, with `Shift` for a range.
+- **Hooks:** you can interrupt a commit while a slow one runs. If it refuses, you read why.
+- **Amend the last commit:** if you already pushed it, Talea warns you.
+
+## Branches and history
+
+Right-click a branch, a commit, a stash or a tag to see what you can do with it, next to the name `git` uses.
+Double-click a branch to switch to it. Drag a branch onto another to choose between a merge and a rebase: one
+of the two must be the branch you are on.
+
+If some local changes are in the way, Talea offers to put them aside and brings them back at the end. If they
+clash with what arrived, they stay among the stashes.
+
+## Conflicts
+
+When two versions of a file clash, a bar on top says what is missing. For each file:
+
+- keep the version of one of the two branches, called by their names;
+- or open it in your editor, save it and choose "Mark as resolved".
+
+You can change your mind by pressing the chosen version again. In the end you complete the operation or
+abandon it, and everything goes back to how it was before starting. This also works for a merge you started
+in the terminal.
+
+The editor is the one you chose in Git. If it runs in a terminal, Talea asks which one to use among those it
+finds.
+
+## Undo
+
+`Ctrl Z`, or the button on top, goes one step back: branches, staged files and your files, byte by byte.
+
+- If something changed there in the meantime, Talea refuses instead of overwriting it.
+- It works while Talea stays open, and only for what you did with it.
+- New files that you discard also go to the trash.
+
+## Keys
+
+| Key | What it does |
+|---|---|
+| `↑` `↓` | move through the commits |
+| `Enter` | opens the first file of the selected commit |
+| `Esc` | goes back |
+| `/` | searches; `Enter` and `Shift Enter` move between the results |
+| `Ctrl Enter` | creates the commit while you write its message |
+| `Ctrl Z` | undoes the last change |
+
+On macOS use `⌘` instead of `Ctrl`.

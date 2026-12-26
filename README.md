@@ -13,17 +13,24 @@
   <img src="docs/images/graph-light.png" alt="The history of a repository: branches on the left, the graph in the middle, the selected commit on the right">
 </picture>
 
-Talea is open source and still young. **Today it reads repositories and never changes them**: staging and
-commits come next. If you would like to help, [you are welcome](#contributing).
+Talea is open source and still young. **Today it does all the work on a local repository**: cloning, fetching
+and pushing come next. If you would like to help, [you are welcome](#contributing).
 
 ## What it does
 
 - Draws the history as a tree. The branch you are on is always the straight line on the left.
 - Hides a branch or shows it alone, and searches by text, author, SHA, date and path.
 - Shows the changes of a commit, or your local ones, unified or side by side.
+- Stages files, blocks and single lines, and creates commits.
+- Creates, renames and switches branches, and puts changes aside while you do something else.
+- Merges, rebases, copies and reverts commits. If two versions of a file clash, you choose one or open your
+  editor.
+- Undoes any of these with `Ctrl Z`, bringing back your files exactly as they were.
 - Stays up to date by itself: a commit made in the terminal shows up right away.
 - Opens repositories you do not trust without running the programs they configure, such as hooks and
-  filters.
+  filters. Before the first change it lists them and asks.
+
+The [guide](docs/guide.md) shows how to work with it.
 
 ## Why another Git client
 
@@ -75,11 +82,10 @@ the window yet, and macOS is untested: if you have one of them, telling us what 
 
 ## What comes next
 
-1. Local changes: stage, commit, branch, merge, rebase and undo
-2. Remotes: clone, fetch, push, pull requests on GitHub and merge requests on GitLab
-3. An editor for conflicts
-4. An MCP server, to let an external LLM work on a repository within the limits you set
-5. Signed packages, and a service that starts with your computer
+1. Remotes: clone, fetch, push, pull requests on GitHub and merge requests on GitLab
+2. An editor for conflicts
+3. An MCP server, to let an external LLM work on a repository within the limits you set
+4. Signed packages, and a service that starts with your computer
 
 ## Contributing
 

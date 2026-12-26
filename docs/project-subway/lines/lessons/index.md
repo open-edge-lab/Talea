@@ -9,7 +9,8 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 ---
 
 ## software
-<!-- - [Example: VPN audio mute](pages/2026-05-19-vpn-audio-mute.md) — vpn, rtp, firewall — 4-layer audio mute, check `[SDP REMOTE]` first -->
+- [Git sovrascrive in silenzio i file ignorati](pages/2026-12-26-git-sovrascrive-i-file-ignorati.md) — git, perdita-di-dati — un `.env` cambiato dopo un merge, un rebase o un `reset --keep`
+- [Su Windows git risponde "riuscito" anche se un file è rimasto quello vecchio](pages/2026-12-26-git-risponde-zero-con-un-file-non-sostituito.md) — git, windows — `unable to unlink` nell'output, con codice di uscita 0
 
 ## hardware
 

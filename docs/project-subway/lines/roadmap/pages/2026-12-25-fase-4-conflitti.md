@@ -7,7 +7,7 @@ priority: medium
 owner: Andrea
 tags: [v1]
 status: planned
-links: { related: [decisions/0010-differenze-senza-editor] }
+links: { related: [decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository] }
 ---
 
 # Fase 4 — Conflitti

@@ -2,6 +2,23 @@
 
 Every version of Talea, newest first.
 
+## 0.2.0 — unreleased
+
+Talea now changes local repositories. Cloning, fetching and pushing come next.
+
+- Stage files, blocks and single lines, discard them, create a commit or amend the last one. A commit
+  waiting for a hook can be interrupted, and when a hook refuses you read why.
+- Create, rename, delete and switch branches; create tags; put changes aside and take them back; open a
+  branch in another folder.
+- Merge, rebase, cherry-pick, revert and reset, from the menus or by dragging a branch onto another.
+- When two versions of a file clash, choose one or open your editor. A bar says what is still missing, also
+  for a merge that was started in the terminal.
+- Undo with `Ctrl Z`: branches, staged files and the exact contents of your files come back. If something
+  changed in the meantime, Talea refuses instead of overwriting it.
+- Local changes that are in the way are put aside and brought back at the end. Files ignored by git, such as
+  `.env`, are never overwritten.
+- Before the first change, Talea lists the programs the repository would run and asks whether you trust them.
+
 ## 0.1.0 — 2026-12-26
 
 The first version. **It reads repositories and never changes them**: staging and commits come next.
