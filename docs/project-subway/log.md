@@ -49,3 +49,5 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-26] decisions/update | 0008 — Leggere un repository non avvia mai i suoi programmi: revisione della Fase 1
 ## [2026-12-26] decisions/ingest | 0012 — Licenza Apache 2.0
 ## [2026-12-26] roadmap/update | Fase 6 — Distribuzione v1: licenza decisa, progetto su GitHub
+## [2026-12-26] decisions/update | 0009 — La storia si legge una volta e resta in memoria: prima le righe, poi i file
+## [2026-12-26] roadmap/update | Fase 1 — Lettura: completata

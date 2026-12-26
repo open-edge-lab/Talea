@@ -10,7 +10,6 @@ Priority: `critical` 🔴 / `high` 🟠 / `medium` 🟡 / `low` ⚪.
 ## In progress
 
 - [Fase 0 — Fondamenta](pages/2026-12-25-fase-0-fondamenta.md) — `high` 🟠 — motore minimo, HTTPS, finestra desktop, CI
-- [Fase 1 — Lettura](pages/2026-12-25-fase-1-lettura.md) — `high` 🟠 — grafo, riferimenti, diff, filtri
 
 ## Planned
 
@@ -25,5 +24,7 @@ Priority: `critical` 🔴 / `high` 🟠 / `medium` 🟡 / `low` ⚪.
 - [Dopo la v1](pages/2026-12-25-dopo-la-v1.md) — `low` ⚪ — terminale, rebase interattivo, submodule e LFS
 
 ## Done
+
+- [Fase 1 — Lettura](pages/2026-12-25-fase-1-lettura.md) — `high` 🟠 — grafo, riferimenti, diff, filtri
 
 ## Dropped

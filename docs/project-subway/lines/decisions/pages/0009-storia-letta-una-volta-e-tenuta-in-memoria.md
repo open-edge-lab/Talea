@@ -27,6 +27,9 @@ volta.
 - Isolare, nascondere e cercare sono **viste** della stessa storia, descritte a ogni richiesta.
   Nessuno stato da tenere allineato fra interfaccia e motore.
 - L'interfaccia chiede solo le righe sullo schermo.
+- All'apertura vengono prima riferimenti e righe, poi lo stato dei file. Se partono insieme, i processi di
+  `git` si rallentano a vicenda: le prime righe arrivavano in 324 ms invece di 245. I riferimenti letti
+  per la storia si riusano con `refs.known`, senza chiederli una seconda volta.
 
 `rev-list` e non `log`: ignora le impostazioni `log.*`, che possono avviare un programma per
 verificare le firme (decisione 0008).

@@ -32,6 +32,8 @@ In lettura Talea:
 - legge i commit come se non esistesse una cartella di lavoro, quindi non cerca mai sul disco i nomi
   che contengono. Su Windows un nome può essere `\\server\cartella`: bastava sfogliare un repository
   clonato per contattare quel server;
+- non chiede a `git` l'elenco delle cartelle di lavoro se una sta su un altro computer: il suo percorso
+  è scritto fra i dati di git, e per elencarle `git` contatterebbe quel computer;
 - accetta dall'interfaccia solo percorsi interni al repository, garantiti dal tipo `RepositoryPath`;
 - indica a `git` le cartelle verificate all'apertura (`GIT_DIR`, `GIT_COMMON_DIR`,
   `GIT_WORK_TREE`), così non può finire su altri dati se `.git` viene sostituito.
@@ -43,6 +45,8 @@ trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fs
 
 - La domanda compare solo quando dei file modificati dipendono davvero da un filtro, e mostra i
   comandi scelti dal repository.
+- Il sì vale per i comandi mostrati, che l'interfaccia rimanda insieme alla risposta. Se nel frattempo
+  il repository li ha cambiati, la richiesta è rifiutata e l'elenco si mostra di nuovo.
 - La fiducia vale per quella cartella di lavoro, per quel repository e per quei comandi. Se il
   repository li cambia, Talea torna a chiedere. Non la ereditano né un altro repository messo allo
   stesso posto, né un'altra cartella che si serve degli stessi dati di git.

@@ -2,11 +2,11 @@
 title: Fase 1 — Lettura
 proposed_date: 2026-12-25
 target_date:
-done_date:
+done_date: 2026-12-26
 priority: high
 owner: Andrea
 tags: [v1]
-status: in-progress
+status: done
 links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0009-storia-letta-una-volta-e-tenuta-in-memoria, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda], implemented_by: [features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
