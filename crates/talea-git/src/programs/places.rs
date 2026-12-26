@@ -110,7 +110,8 @@ fn parts(name: &str) -> impl Iterator<Item = &str> {
 /// Vero se per un sistema due nomi possono essere lo stesso. Conta anche ciò che vale altrove: un file in più
 /// lascia solo spenti degli hook.
 fn may_be_same(known: &str, other: &str) -> bool {
-    is_short(other)
+    is_short(known)
+        || is_short(other)
         || plain(known) == plain(other)
         || (!known.is_ascii() && unaccented(known) == unaccented(other))
 }
@@ -184,6 +185,10 @@ mod tests {
         }
         let accented = SourcePlace::WorkTree("perché".to_owned());
         assert!(accented.is_touched_by("perche\u{301}/pre-commit"));
+        // Il nome abbreviato può essere quello scelto dal repository, per una cartella che ancora non c'è.
+        let short = SourcePlace::WorkTree("GITHOO~1".to_owned());
+        assert!(short.is_touched_by(".githooks/pre-commit"));
+        assert!(SourcePlace::WorkTree("SHARED~1.CON".to_owned()).is_touched_by("shared.config"));
         // Gli hook possono trovarsi accanto a tutto il resto.
         assert!(SourcePlace::WorkTree(String::new()).is_touched_by("anything"));
         assert!(SourcePlace::Unknown.is_touched_by("anything"));

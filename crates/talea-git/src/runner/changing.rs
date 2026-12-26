@@ -168,6 +168,9 @@ impl Change<'_> {
             overrides.extend(git.without_configured_hooks());
         }
         let runs_filters = git.runs_filters();
+        if !runs_filters && !can_be_silenced(command, &self.arguments) {
+            return Err(GitError::SettingsWouldChange);
+        }
         if !runs_filters {
             overrides.extend(disable_filters(git, repository).await?);
             overrides.push(ConfigOverride {
@@ -230,6 +233,21 @@ impl Change<'_> {
             stdout: output.stdout,
             stderr: output.stderr,
         })
+    }
+}
+
+/// Vero per i comandi che non possono avviare altro che hook, filtri e `core.fsmonitor`, tutti programmi che
+/// si riescono a spegnere. Gli altri possono firmare, o unire due versioni di un file con un programma scelto
+/// dal repository: con delle impostazioni che l'utente non ha approvato non partono.
+fn can_be_silenced(command: &str, arguments: &[OsString]) -> bool {
+    let first = arguments.first().and_then(|argument| argument.to_str());
+    match command {
+        "add" | "branch" | "commit-tree" | "config" | "hash-object" | "read-tree" | "reset"
+        | "restore" | "symbolic-ref" | "update-index" | "update-ref" | "write-tree" => true,
+        "am" | "cherry-pick" | "merge" | "rebase" | "revert" => first == Some("--quit"),
+        "stash" => matches!(first, Some("drop" | "store")),
+        "worktree" => first == Some("remove"),
+        _ => false,
     }
 }
 

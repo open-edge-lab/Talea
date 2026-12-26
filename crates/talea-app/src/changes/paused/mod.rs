@@ -9,7 +9,7 @@ mod own_changes;
 
 use talea_core::{ErrorCode, Head, OperationError, PausedOperation, References, WorkTreeStatus};
 use talea_git::{
-    Arrival, GitError, Rewrite, Step, can_follow_folders, find_overwritten, read_incoming,
+    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, read_incoming,
     read_paused, read_references, read_remaining, read_start, read_status, remove_files,
     restore_from_stage, resume, written_from,
 };
@@ -97,6 +97,10 @@ pub async fn skip_paused(
     if let Some(blocked) = suspended.in_the_way() {
         return Ok(blocked);
     }
+    // Saltando, i file di questo commit tornano com'erano prima: può averlo applicato chi ha preparato il
+    // repository.
+    let returning = ChangedFiles::of(&suspended.status).all();
+    turn.git().beware_of_files(returning, Reach::ManyCommands)?;
     let own = staged_by_user(turn, &suspended.paused, &suspended.status).await?;
     let Some(own) = own else {
         return advance(turn, suspended, Step::Skip).await;

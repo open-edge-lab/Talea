@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use talea_core::{Program, RepositoryLayout};
+use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout};
 use talea_git::{
-    ChangingGit, Consent, GitError, Reach, discover_repository, read_programs, read_status,
-    restore_from_stage, save_stage, stage_files,
+    ChangingGit, Consent, GitError, Pick, Reach, apply_stash, discover_repository, merge, pick,
+    read_programs, read_status, restore_from_stage, save_stage, stage_files,
 };
 
 use super::super::isolated_git;
@@ -124,6 +124,41 @@ async fn configured_hooks_are_silenced_with_the_others() {
         .unwrap();
     save_stage(&git, &layout).await.unwrap();
     trap.assert_not_run("staging");
+}
+
+/// Un'unione, una firma o il ritorno di uno stash possono avviare altri programmi, che non si possono
+/// spegnere: con delle impostazioni sconosciute non partono proprio.
+#[tokio::test]
+async fn commands_that_may_start_other_programs_are_refused() {
+    let trap = including_settings();
+    trap.test.git(&["switch", "--quiet", "--create", "topic"]);
+    trap.test.write("README.md", "topic\n");
+    trap.test.commit("Topic");
+    let topic = CommitId::parse(&trap.test.git(&["rev-parse", "HEAD"])).unwrap();
+    trap.test.git(&["switch", "--quiet", "main"]);
+    trap.test.write("README.md", "main\n");
+    trap.test.git(&["stash", "--quiet"]);
+    let stash = CommitId::parse(&trap.test.git(&["rev-parse", "stash@{0}"])).unwrap();
+    let (git, layout) = trusting(&trap).await;
+    let shared = trap.test.work_tree().join("shared.config");
+    for (key, value) in [
+        ("commit.gpgsign", "true".to_owned()),
+        ("gpg.program", trap.program("exit 1")),
+        ("merge.evil.driver", trap.command("exit 1")),
+    ] {
+        let shared = shared.to_str().unwrap();
+        trap.test.git(&["config", "--file", shared, key, &value]);
+    }
+    let branch = AnyBranch::Local {
+        name: ReferenceName::parse("topic").unwrap(),
+    };
+    let merged = merge(&git, &layout, &branch, topic, "Merge").await;
+    assert!(matches!(merged, Err(GitError::SettingsWouldChange)));
+    let applied = apply_stash(&git, &layout, stash).await;
+    assert!(matches!(applied, Err(GitError::SettingsWouldChange)));
+    let picked = pick(&git, &layout, topic, false, Pick::Copy).await;
+    assert!(matches!(picked, Err(GitError::SettingsWouldChange)));
+    trap.assert_not_run("a refused command");
 }
 
 /// Se altri comandi rileggerebbero le impostazioni prima di un nuovo controllo, è meglio non cominciare.

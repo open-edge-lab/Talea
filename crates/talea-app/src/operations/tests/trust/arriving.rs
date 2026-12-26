@@ -98,6 +98,33 @@ async fn a_hook_that_comes_back_by_abandoning_does_not_run() {
     bench.needs_trust("stage.files", stage).await;
 }
 
+/// Saltando un commit che elimina l'hook, l'hook torna: git lo avvierebbe subito.
+#[tokio::test]
+async fn a_hook_that_comes_back_by_skipping_does_not_run() {
+    let test = with_topic();
+    let trap = Trap::new(&test);
+    write_hook(&test, AT_EVERY_STAGE, &trap);
+    test.write("shared.txt", "MAIN\nb\nc\nd\ne\nf\ng\nh\n");
+    commit(&test, "A hook");
+    let git = |arguments: &[&str]| test.git(&[&["-c", "core.hooksPath=none"], arguments].concat());
+    git(&["switch", "--quiet", "--detach"]);
+    std::fs::remove_dir_all(test.work_tree().join(".githooks")).unwrap();
+    test.write("shared.txt", "OTHER\nb\nc\nd\ne\nf\ng\nh\n");
+    commit(&test, "No hook");
+    let no_hook = git(&["rev-parse", "HEAD"]);
+    git(&["switch", "--quiet", "main"]);
+    test.write("shared.txt", "MAIN AGAIN\nb\nc\nd\ne\nf\ng\nh\n");
+    commit(&test, "Main again");
+    let refused = ["-c", "core.hooksPath=none", "cherry-pick", &no_hook];
+    test.git_expecting_failure(&refused);
+    assert_eq!(test.read(AT_EVERY_STAGE), None);
+
+    let bench = trusting(test).await;
+    bench.call("paused.skip", json!({})).await;
+    trap.assert_quiet("paused.skip");
+    assert!(bench.test.read(AT_EVERY_STAGE).is_some());
+}
+
 #[tokio::test]
 async fn a_hook_inside_a_stash_does_not_run() {
     let test = with_topic();
