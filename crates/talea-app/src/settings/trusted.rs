@@ -78,7 +78,8 @@ pub(super) struct TrustedPlace {
     common_dir: PathBuf,
     /// In millisecondi dal 1970. Non tutti i sistemi la ricordano.
     created_at: Option<i64>,
-    /// Numero con cui la conosce il disco, sui sistemi derivati da Unix.
+    /// Numero con cui la conosce il disco. La data non basta: Windows dà quella di prima a una cartella messa al
+    /// posto di un'altra entro pochi secondi.
     inode: Option<u64>,
 }
 
@@ -90,8 +91,11 @@ impl TrustedPlace {
         let created_at = folder.created().ok().and_then(milliseconds);
         #[cfg(unix)]
         let inode = Some(std::os::unix::fs::MetadataExt::ino(&folder));
-        #[cfg(not(unix))]
-        let inode = None;
+        #[cfg(windows)]
+        let inode = winapi_util::Handle::from_path_any(&common_dir)
+            .and_then(|folder| winapi_util::file::information(&folder))
+            .map(|folder| folder.file_index())
+            .ok();
         (created_at.is_some() || inode.is_some()).then(|| Self {
             root: layout.root().to_owned(),
             common_dir,

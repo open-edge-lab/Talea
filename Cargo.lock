@@ -4055,6 +4055,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "trash",
+ "winapi-util",
 ]
 
 [[package]]
