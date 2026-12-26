@@ -1,5 +1,6 @@
 //! Cartelle di lavoro che condividono lo stesso repository.
 
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use talea_core::{CommitId, LinkedWorkTree, RepositoryLayout};
@@ -57,21 +58,36 @@ async fn linked_paths(common_dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// Vero se per raggiungere `path` bisogna contattare un computer diverso da quello su cui sta `from`.
+/// Vero se per raggiungere `path` si potrebbe contattare un computer diverso da quello di `from`.
 ///
 /// Accade solo su Windows, con percorsi come `\\server\cartella`. I dischi di rete con una lettera li ha
-/// collegati l'utente.
+/// collegati l'utente. Una forma speciale che non si riconosce vale come un altro computer.
 fn is_on_another_computer(path: &Path, from: &Path) -> bool {
-    let server = |path: &Path| match path.components().next() {
+    let mut components = path.components();
+    match components.next() {
         Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => Some(server.to_owned()),
-            Prefix::DeviceNS(device) | Prefix::Verbatim(device) => Some(device.to_owned()),
-            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => None,
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => false,
+            Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => {
+                !server_of(from).is_some_and(|known| known.eq_ignore_ascii_case(server))
+            }
+            Prefix::DeviceNS(_) | Prefix::Verbatim(_) => true,
+        },
+        // Windows legge `\??\UNC\server` come `\\?\UNC\server`, anche se sembra una cartella.
+        Some(Component::RootDir) if cfg!(windows) => {
+            components.next() == Some(Component::Normal("??".as_ref()))
+        }
+        _ => false,
+    }
+}
+
+fn server_of(path: &Path) -> Option<&OsStr> {
+    match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => Some(server),
+            _ => None,
         },
         _ => None,
-    };
-    server(path)
-        .is_some_and(|other| !server(from).is_some_and(|known| known.eq_ignore_ascii_case(&other)))
+    }
 }
 
 fn parse(output: &str, current: &Path) -> Result<Vec<LinkedWorkTree>, GitError> {
@@ -118,27 +134,34 @@ fn is_same(first: &Path, second: &Path) -> bool {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use std::path::Path;
-
     use super::is_on_another_computer;
 
     #[test]
     fn only_other_computers_are_avoided() {
         let elsewhere =
             |path: &str, from: &str| is_on_another_computer(path.as_ref(), from.as_ref());
-        for path in [
+        let far = [
             "//server/x/.git",
             r"\\server\x\.git",
             r"\\?\UNC\server\x",
-            r"\\.\pipe\x",
-        ] {
+            "//?/UNC/server/x",
+            r"\??\UNC\server\x",
+            "/??/UNC/server/x",
+            r"\\.\UNC\server\x",
+            r"\\?\GLOBALROOT\Device\Mup\server\x",
+        ];
+        for path in far {
             assert!(elsewhere(path, r"C:\work"), "{path}");
         }
-        assert!(!elsewhere(r"D:\other\.git", r"C:\work"));
+        // L'ultimo è di una cartella creata da WSL.
+        for path in [
+            r"D:\other\.git",
+            "D:/other/.git",
+            "../x/.git",
+            "/mnt/c/x/.git",
+        ] {
+            assert!(!elsewhere(path, r"C:\work"), "{path}");
+        }
         assert!(!elsewhere("//Server/x/.git", r"\\server\share\work"));
-        assert!(!is_on_another_computer(
-            Path::new("../x/.git"),
-            Path::new(r"C:\work")
-        ));
     }
 }

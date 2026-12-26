@@ -53,7 +53,10 @@ async fn work_trees_on_another_computer_are_not_asked_for() {
     let test = TestRepository::with_commit();
     let head = test.git(&["rev-parse", "HEAD"]);
     // Indirizzo riservato alla documentazione: nessuno risponde.
-    test.write(".git/worktrees/far/gitdir", "//192.0.2.1/share/.git\n");
+    test.write(
+        ".git/worktrees/far/gitdir",
+        "/??/UNC/192.0.2.1/share/.git\n",
+    );
     test.write(".git/worktrees/far/commondir", "../..\n");
     test.write(".git/worktrees/far/HEAD", &format!("{head}\n"));
 
