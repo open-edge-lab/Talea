@@ -1,5 +1,7 @@
 //! Branch: creazione, passaggio dall'uno all'altro, nome ed eliminazione.
 
+use std::future::ready;
+
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{CommitId, ErrorCode, OperationError, ReferenceName};
@@ -122,21 +124,27 @@ async fn go(
         arrivals: vec![Arrival::Whole { commit: target }],
         local_changes,
     };
-    let work = switch(git, layout, destination);
-    let outcome = relocate(turn, relocation, work, async |after, before| {
-        let created = created.zip(after.commit()).map(|(name, commit)| {
-            // Va eliminato dopo averlo lasciato.
-            Inverse::DeleteBranch {
-                name: name.clone(),
-                created: NamedReference::at(NamedReference::branch(name), commit),
-            }
-        });
-        let back = Inverse::GoBack {
-            from: after,
-            to: before,
-        };
-        Ok([back].into_iter().chain(created).collect())
-    })
+    let work = async |()| switch(git, layout, destination).await;
+    let outcome = relocate(
+        turn,
+        relocation,
+        ready(Ok(())),
+        work,
+        async |after, before| {
+            let created = created.zip(after.commit()).map(|(name, commit)| {
+                // Va eliminato dopo averlo lasciato.
+                Inverse::DeleteBranch {
+                    name: name.clone(),
+                    created: NamedReference::at(NamedReference::branch(name), commit),
+                }
+            });
+            let back = Inverse::GoBack {
+                from: after,
+                to: before,
+            };
+            Ok([back].into_iter().chain(created).collect())
+        },
+    )
     .await;
     if outcome.is_err()
         && let Some(name) = created

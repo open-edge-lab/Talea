@@ -64,7 +64,7 @@ pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
 pub use linked_folders::{add_work_tree, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
-pub use merge::{fast_forward, merge, read_merge_base};
+pub use merge::{fast_forward, merge, propose_merge_message, read_merge_base};
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
 pub use overwriting::{Arrival, find_overwritten};

@@ -38,15 +38,17 @@ pub async fn merge(
     repository: &RepositoryLayout,
     branch: &AnyBranch,
     commit: CommitId,
+    message: &str,
 ) -> Result<Rewrite, GitError> {
-    let message = propose_message(git.reader(), repository, branch, commit).await?;
     let arguments = [
         "--no-ff",
         "--no-edit",
+        // Il riepilogo dei file cambiati non lo leggerebbe nessuno, e su molti file costa parecchio.
+        "--no-stat",
         // Le modifiche locali le mette da parte Talea: così valgono anche per i file nuovi.
         "--no-autostash",
         "-m",
-        &message,
+        message,
         &commit.to_string(),
     ];
     let arguments = arguments.map(str::to_owned);
@@ -62,9 +64,9 @@ pub async fn merge(
     Rewrite::read(answer, COMMAND)
 }
 
-/// Messaggio che scriverebbe git. A `git merge` si indica un commit, perché il nome del branch potrebbe
-/// essere anche quello di un tag: il messaggio va quindi chiesto a parte.
-async fn propose_message(
+/// Messaggio che git scriverebbe per un'unione. A `git merge` si indica un commit, perché il nome del
+/// branch potrebbe essere anche quello di un tag: il messaggio va quindi chiesto a parte.
+pub async fn propose_merge_message(
     git: &Git,
     repository: &RepositoryLayout,
     branch: &AnyBranch,
@@ -91,7 +93,7 @@ pub async fn fast_forward(
     let change = git.change(
         repository,
         COMMAND,
-        ["--ff-only", "--no-autostash", &commit],
+        ["--ff-only", "--no-stat", "--no-autostash", &commit],
     );
     let answer = change
         .recorded_as(format!("merge {branch}"))

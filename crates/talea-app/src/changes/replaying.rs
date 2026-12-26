@@ -1,5 +1,7 @@
 //! Commit che si riapplicano altrove: rebase, copia di un commit e commit contrario.
 
+use std::future::ready;
+
 use talea_core::{AnyBranch, CommitId, Head, OperationError, References};
 use talea_git::{Arrival, NamedReference, Pick, pick, read_commit, read_references, rebase};
 
@@ -32,8 +34,8 @@ pub async fn rebase_onto(
         ],
         local_changes,
     };
-    let work = rebase(git, layout, onto);
-    relocate(turn, relocation, work, async |from, to| {
+    let work = async |()| rebase(git, layout, onto).await;
+    relocate(turn, relocation, ready(Ok(())), work, async |from, to| {
         let moved = other_branches_moved(turn, &known, &from).await?;
         let back = Inverse::GoBack { from, to };
         Ok([back].into_iter().chain(moved).collect())
@@ -100,8 +102,8 @@ pub async fn pick_commit(
         local_changes,
     };
     let is_merge = details.parents.len() > 1;
-    let work = pick(git, layout, commit, is_merge, kind);
-    relocate(turn, relocation, work, async |from, to| {
+    let work = async |()| pick(git, layout, commit, is_merge, kind).await;
+    relocate(turn, relocation, ready(Ok(())), work, async |from, to| {
         Ok(vec![Inverse::GoBack { from, to }])
     })
     .await

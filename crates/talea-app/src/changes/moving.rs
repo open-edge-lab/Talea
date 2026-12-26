@@ -52,13 +52,15 @@ pub struct Relocation {
     pub local_changes: LocalChanges,
 }
 
-/// Esegue `work` e prepara il ritorno, che `back` ricava da dove si è arrivati e da dove si era.
+/// Esegue `work` e prepara il ritorno, che `back` ricava da dove si è arrivati e da dove si era. Ciò che
+/// serve a `work` lo legge `prepare`, insieme alle altre letture.
 ///
 /// Riesce, non cambia nulla, oppure si ferma sui conflitti.
-pub async fn relocate(
+pub async fn relocate<P>(
     turn: &ChangeTurn,
     relocation: Relocation,
-    work: impl Future<Output = Result<Rewrite, GitError>>,
+    prepare: impl Future<Output = Result<P, GitError>>,
+    work: impl AsyncFnOnce(P) -> Result<Rewrite, GitError>,
     back: impl AsyncFnOnce(Head, Head) -> Result<Vec<Inverse>, OperationError>,
 ) -> Result<ChangeOutcome, OperationError> {
     let Relocation {
@@ -67,9 +69,10 @@ pub async fn relocate(
         local_changes,
     } = relocation;
     let (git, layout) = (turn.git(), turn.layout());
-    let (before, in_the_way) = tokio::join!(
+    let (before, in_the_way, prepared) = tokio::join!(
         read_status(git.reader(), layout),
         find_overwritten(git.reader(), layout, &arrivals),
+        prepare,
     );
     let mut before = before?;
     refuse_if_paused(&before)?;
@@ -82,6 +85,7 @@ pub async fn relocate(
         Vec::new()
     };
     refuse_ignored(&in_the_way, &before)?;
+    let prepared = prepared?;
     let parked = match local_changes {
         LocalChanges::Keep => None,
         LocalChanges::PutAside => Parked::put_aside(turn, &before).await?,
@@ -91,7 +95,7 @@ pub async fn relocate(
         in_the_way.clear();
     }
     let outcome = if in_the_way.is_empty() {
-        attempt(turn, &before, &arrivals, work).await
+        attempt(turn, &before, &arrivals, work(prepared)).await
     } else {
         Ok(Rewrite::Blocked { files: in_the_way })
     };

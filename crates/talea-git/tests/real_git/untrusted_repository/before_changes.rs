@@ -1,10 +1,10 @@
 //! Letture che preparano una modifica: si fanno anche prima che l'utente si fidi del repository.
 
-use talea_core::{CommitId, ReferenceName, RepositoryPath};
+use talea_core::{AnyBranch, CommitId, ReferenceName, RepositoryPath};
 use talea_git::{
     Arrival, StagedFile, count_only_in_branch, count_published, discover_repository,
-    find_overwritten, list_stashes, read_branch_settings, read_merge_base, read_status,
-    stash_files,
+    find_overwritten, list_stashes, propose_merge_message, read_branch_settings, read_editor,
+    read_merge_base, read_status, stash_files,
 };
 
 use super::super::installed_git;
@@ -79,6 +79,7 @@ async fn nothing_is_started_while_preparing_a_change() {
         Arrival::Replay {
             onto: commit(topic),
         },
+        Arrival::Merge { commit: topic },
     ];
     // L'unione in conflitto ha già scritto il file nuovo.
     let overwritten = find_overwritten(&git, &repository, &arrivals).await;
@@ -87,6 +88,12 @@ async fn nothing_is_started_while_preparing_a_change() {
     assert_eq!(conflict.unwrap().path(), &readme);
     let status = read_status(&git, &repository).await.unwrap();
     assert_eq!(status.conflicted.len(), 1);
+    let branch = AnyBranch::Local { name };
+    let message = propose_merge_message(&git, &repository, &branch, topic).await;
+    assert_eq!(message.unwrap().trim_end(), "Merge branch 'topic'");
+    // L'editor del repository lo sceglie chi lo ha scritto: conta solo quello dell'utente.
+    let editor = read_editor(&git, &repository).await.unwrap();
+    assert!(!editor.is_some_and(|editor| editor.contains("program-was-started")));
     assert!(!trap.marker.exists(), "reading started a program");
 
     trap.test.git(&["log", "-1", "--patch"]);

@@ -7,10 +7,11 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use talea_core::{RepositoryLayout, RepositoryPath};
+use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::commit::COMPARE;
 use crate::error::GitError;
+use crate::merge::read_merge_base;
 use crate::runner::Git;
 use crate::work_file::WorkFile;
 
@@ -23,6 +24,8 @@ const SUBMODULE: &str = "160000";
 pub enum Arrival {
     /// Tutti quelli di un commit.
     Whole { commit: String },
+    /// Quelli che un altro branch ha cambiato da quando si è separato da quello corrente.
+    Merge { commit: CommitId },
     /// Solo quelli cambiati fra due commit.
     Change { from: String, to: String },
     /// Quelli cambiati, uno alla volta, dai commit del branch corrente che si riapplicano su un altro.
@@ -39,6 +42,7 @@ pub async fn find_overwritten(
     for arrival in arrivals {
         found.extend(match arrival {
             Arrival::Whole { commit } => in_the_way_of(git, repository, commit).await?,
+            Arrival::Merge { commit } => in_the_way_of_merge(git, repository, *commit).await?,
             Arrival::Change { from, to } => in_the_way_of_change(git, repository, from, to).await?,
             Arrival::Replay { onto } => in_the_way_of_replay(git, repository, onto).await?,
         });
@@ -54,6 +58,22 @@ async fn in_the_way_of(
     let Comparison { added, removed, .. } = compare(git, repository, "HEAD", commit).await?;
     let is_in_the_way = |name: &String| removed.leaves_no_room_for(repository.root(), name);
     Ok(added.into_iter().filter(is_in_the_way).collect())
+}
+
+async fn in_the_way_of_merge(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: CommitId,
+) -> Result<Vec<String>, GitError> {
+    let to = commit.to_string();
+    // Quasi sempre non c'è nulla: il commit in comune si cerca solo per saperne di più.
+    if in_the_way_of(git, repository, &to).await?.is_empty() {
+        return Ok(Vec::new());
+    }
+    match read_merge_base(git, repository, commit).await? {
+        Some(base) => in_the_way_of_change(git, repository, &base.to_string(), &to).await,
+        None => in_the_way_of(git, repository, &to).await,
+    }
 }
 
 async fn in_the_way_of_change(
