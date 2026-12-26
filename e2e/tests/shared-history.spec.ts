@@ -44,6 +44,27 @@ test('walks through the history and the files of a commit', async ({ openInterfa
   expect(errors).toEqual([]);
 });
 
+test('colors the code without blocking the page', async ({ openInterface }) => {
+  repository.write('Città.cs', 'public class Città { } // però\n');
+  // Un file così occuperebbe l'analizzatore per una decina di secondi.
+  repository.write('slow.yaml', '- '.repeat(20_000));
+  repository.commit('Code');
+  const page = await openInterface(repository);
+  const errors = collectErrors(page);
+  await openRepository(page, repository.path);
+  const difference = page.getByRole('region', { name: 'Differenze' });
+
+  await detailsOf(page).getByRole('button', { name: 'slow.yaml' }).click();
+  await expect(difference.locator('[data-change=added]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(difference).toBeHidden({ timeout: 1000 });
+
+  await detailsOf(page).getByRole('button', { name: 'Città.cs' }).click();
+  await expect(difference.locator('.code-keyword')).toHaveText(['public', 'class']);
+  await expect(difference.locator('.code-comment')).toHaveText('// però');
+  expect(errors).toEqual([]);
+});
+
 test('goes to a branch, sees it alone and hides it', async ({ openInterface }) => {
   const page = await openInterface(repository);
   await openRepository(page, repository.path);
