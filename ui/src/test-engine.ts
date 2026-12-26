@@ -114,6 +114,7 @@ const ANSWERS: Answers = {
   'repo.trust': () => null,
   'repo.distrust': () => null,
   'repo.status': () => cleanStatus,
+  'refs.known': () => references,
   'refs.list': () => references,
   'refs.distances': () => [{ branch: 'main', ahead: 1, behind: 0 }],
   'history.rows': ({ from, count }): HistoryRows => ({
@@ -150,11 +151,11 @@ export interface TestEngine {
   readonly transport: Transport;
   /** Operazioni chiamate finora, in ordine. */
   readonly calls: readonly { readonly name: OperationName; readonly input: unknown }[];
-  /** Cambia la risposta di un'operazione. */
   /** Annuncia una novità del repository a chi la segue. */
   readonly announce: (change: RepositoryChange) => void;
   /** Quanti stanno seguendo un repository. */
   readonly watchers: () => number;
+  /** Cambia la risposta di un'operazione. */
   readonly answer: <N extends OperationName>(
     name: N,
     respond: (input: InputOf<N>) => OutputOf<N> | Promise<OutputOf<N>>,

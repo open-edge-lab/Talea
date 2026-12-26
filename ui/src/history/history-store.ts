@@ -27,6 +27,8 @@ export interface HistoryState {
 
 export interface HistoryStore {
   readonly state: StoreApi<HistoryState>;
+  /** Fa arrivare le prime righe, prima ancora di sapere quante ne servono. */
+  readonly start: () => Promise<void>;
   /** Fa arrivare le righe indicate, se mancano. */
   readonly need: (first: number, last: number) => void;
   readonly show: (view: HistoryView) => void;
@@ -167,6 +169,7 @@ export function createHistoryStore(transport: Transport, repository: RepositoryI
 
   return {
     state,
+    start: () => requestPage(0),
     need: (first, last) => {
       visible = { first, last };
       needVisible();

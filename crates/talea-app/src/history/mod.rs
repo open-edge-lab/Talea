@@ -46,15 +46,21 @@ pub struct HistorySource {
 }
 
 impl History {
-    /// Avvia la prima lettura, se non ci ha già pensato qualcun altro.
-    async fn start(self: &Arc<Self>, source: &HistorySource) -> Result<(), OperationError> {
-        if !self.is_started() {
-            let _turn = self.refreshing.lock().await;
-            if !self.is_started() {
-                self.follow_references(source.clone()).await?;
-            }
+    /// Riferimenti su cui è costruita la storia. La prima volta li legge, e avvia la lettura dei
+    /// commit.
+    pub async fn known_references(
+        self: &Arc<Self>,
+        source: &HistorySource,
+    ) -> Result<Arc<References>, OperationError> {
+        if let Some(known) = self.references() {
+            return Ok(known);
         }
-        Ok(())
+        let _turn = self.refreshing.lock().await;
+        // Nell'attesa può averci già pensato qualcun altro.
+        match self.references() {
+            Some(known) => Ok(known),
+            None => self.follow_references(source.clone()).await,
+        }
     }
 
     /// Rilegge i riferimenti e, se portano a commit nuovi, ne avvia la lettura senza aspettarla.
@@ -100,8 +106,8 @@ impl History {
         self.progress.send_replace(());
     }
 
-    fn is_started(&self) -> bool {
-        lock(&self.loaded).is_started()
+    fn references(&self) -> Option<Arc<References>> {
+        lock(&self.loaded).references().cloned()
     }
 
     /// Chiede a git quali commit cambiano un percorso.
@@ -156,7 +162,7 @@ impl HistoryReader {
         history: Arc<History>,
         source: HistorySource,
     ) -> Result<Self, OperationError> {
-        history.start(&source).await?;
+        history.known_references(&source).await?;
         Ok(Self { history, source })
     }
 

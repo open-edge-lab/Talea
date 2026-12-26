@@ -55,13 +55,8 @@ pub struct Missing {
 }
 
 impl Loaded {
-    /// Vero anche dopo una lettura fallita: si riprova quando si rileggono i riferimenti, non a ogni
-    /// domanda.
-    pub fn is_started(&self) -> bool {
-        !matches!(self.stage, Stage::NotStarted)
-    }
-
-    /// Fallimento dell'ultima lettura, se non è riuscita.
+    /// Fallimento dell'ultima lettura, se non è riuscita. Si riprova quando si rileggono i
+    /// riferimenti, non a ogni domanda.
     pub fn check(&self) -> Result<(), OperationError> {
         match &self.stage {
             Stage::Failed(error) => Err(error.clone()),
@@ -83,6 +78,7 @@ impl Loaded {
         self.revision
     }
 
+    /// Riferimenti seguiti finora. Mancano solo prima della prima lettura.
     pub fn references(&self) -> Option<&Arc<References>> {
         self.references.as_ref()
     }

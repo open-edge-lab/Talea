@@ -501,6 +501,10 @@ export interface RefsDistancesInput {
   readonly repository: RepositoryId;
 }
 
+export interface RefsKnownInput {
+  readonly repository: RepositoryId;
+}
+
 export interface RefsListInput {
   readonly repository: RepositoryId;
 }
@@ -681,6 +685,7 @@ export interface Operations {
   readonly 'history.locate': { readonly input: HistoryLocateInput; readonly output: HistoryPlace };
   readonly 'history.rows': { readonly input: HistoryRowsInput; readonly output: HistoryRows };
   readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
+  readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
   readonly 'repo.distrust': { readonly input: RepoDistrustInput; readonly output: null };
   readonly 'repo.filters': { readonly input: RepoFiltersInput; readonly output: FilterUse };
@@ -1072,6 +1077,7 @@ export const outputGuards: {
   'history.locate': isHistoryPlace,
   'history.rows': isHistoryRows,
   'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
+  'refs.known': isReferences,
   'refs.list': isReferences,
   'repo.distrust': (value): value is null => value === null,
   'repo.filters': isFilterUse,

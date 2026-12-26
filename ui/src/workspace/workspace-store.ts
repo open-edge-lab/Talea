@@ -12,6 +12,8 @@ import { createViewActions, type ViewActions } from './view-actions';
 import { initialState, type WorkspaceParts, type WorkspaceState } from './workspace-state';
 
 export interface WorkspaceActions extends ViewActions, SelectionActions {
+  /** Prima lettura, da avviare una volta sola. */
+  readonly start: () => Promise<void>;
   /** Rilegge ciò che può essere cambiato, o tutto. La storia segue da sola i riferimenti. */
   readonly refresh: (change?: RepositoryChange) => Promise<void>;
   /**
@@ -49,20 +51,39 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     return refreshing;
   }
 
+  function start(): Promise<void> {
+    refreshing = readFirst().then(readWanted);
+    return refreshing;
+  }
+
+  /**
+   * Le righe vengono prima dei file di lavoro: se il motore avviasse tutto insieme, ciò che si guarda per
+   * primo arriverebbe più tardi.
+   */
+  async function readFirst(): Promise<void> {
+    await Promise.all([readReferences('refs.known'), history.start()]);
+    await readStatus();
+    finishReading();
+  }
+
   async function readWanted(): Promise<void> {
     while (wanted !== null) {
       const { references, files } = wanted;
       wanted = null;
       await Promise.all([
         files === true ? readStatus() : null,
-        references === true ? readReferences() : null,
+        references === true ? readReferences('refs.list') : null,
       ]);
-      state.setState({ refreshes: state.getState().refreshes + 1 });
-      if (state.getState().selection.kind === 'none') {
-        selectStart();
-      }
+      finishReading();
     }
     refreshing = null;
+  }
+
+  function finishReading(): void {
+    state.setState({ refreshes: state.getState().refreshes + 1 });
+    if (state.getState().selection.kind === 'none') {
+      selectStart();
+    }
   }
 
   async function readStatus(): Promise<void> {
@@ -78,8 +99,8 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     }
   }
 
-  async function readReferences(): Promise<void> {
-    const references = settled(await transport.call('refs.list', { repository: repository.id }));
+  async function readReferences(operation: 'refs.known' | 'refs.list'): Promise<void> {
+    const references = settled(await transport.call(operation, { repository: repository.id }));
     const previous = state.getState().references;
     const hasHistoryFailed = history.state.getState().failure !== null;
     if (isSame(previous, references) === true && hasHistoryFailed === false) {
@@ -131,6 +152,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     actions: {
       ...view,
       ...selection,
+      start,
       refresh,
       setTrusted,
       close: () => {

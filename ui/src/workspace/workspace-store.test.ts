@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Repository } from '../generated/api';
+import { rowAt } from '../history/history-store';
 import { cleanStatus, commitId, startEngine, workTree } from '../test-engine';
 import { NO_CRITERIA } from './workspace-state';
 import { createWorkspaceStore } from './workspace-store';
@@ -21,6 +22,17 @@ describe('workspace', () => {
         contents: { kind: 'ready', value: { details: { subject: 'Second commit' } } },
       }),
     );
+  });
+
+  it('asks for the files only after the first rows', async () => {
+    const workspace = await openWorkspace();
+    await workspace.start();
+    const names = workspace.engine.calls.map(({ name }) => name);
+    expect(names.slice(0, 2)).toEqual(['refs.known', 'history.rows']);
+    expect(names).toContain('repo.status');
+    expect(names).not.toContain('refs.list');
+    expect(rowAt(workspace.history.state.getState(), 0)?.subject).toBe('Second commit');
+    expect(workspace.state.getState().selection).toMatchObject({ id: commitId('a') });
   });
 
   it('starts from the local changes when there are some', async () => {
