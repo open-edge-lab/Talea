@@ -36,6 +36,16 @@ impl FolderAccess {
         Ok(folder)
     }
 
+    /// Percorso di una cartella ancora da creare, dentro una che esiste ed è ammessa.
+    pub(crate) async fn resolve_new(&self, folder: PathBuf) -> Result<PathBuf, OperationError> {
+        let (Some(parent), Some(Component::Normal(name))) =
+            (folder.parent(), folder.components().next_back())
+        else {
+            return Err(path_not_found(&folder, "it is not the name of a folder"));
+        };
+        Ok(self.resolve(parent.to_owned()).await?.join(name))
+    }
+
     /// Come [`Self::resolve`], per tutte le cartelle di un repository.
     pub(crate) async fn resolve_layout(
         &self,

@@ -12,6 +12,15 @@ impl ObjectId {
     pub fn parse(text: &str) -> Option<Self> {
         CommitId::parse(text).map(Self)
     }
+
+    pub fn of_commit(commit: CommitId) -> Self {
+        Self(commit)
+    }
+
+    /// Per gli oggetti di cui si sa già che sono dei commit.
+    pub fn as_commit(self) -> CommitId {
+        self.0
+    }
 }
 
 impl fmt::Display for ObjectId {

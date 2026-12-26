@@ -35,7 +35,11 @@ impl Bench {
     pub async fn try_call(&self, operation: &str, mut input: Value) -> Result<Value, ErrorCode> {
         input["repository"] = self.id.clone();
         let answer = self.app.call(operation, input).await;
-        answer.map_err(|error| error.code)
+        answer.map_err(|error| {
+            // Compare solo se la prova fallisce.
+            println!("{operation}: {error:?}");
+            error.code
+        })
     }
 
     pub async fn call(&self, operation: &str, input: Value) -> Value {

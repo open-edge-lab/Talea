@@ -11,8 +11,46 @@ use serde::Serialize;
     rename_all_fields = "camelCase"
 )]
 pub enum UndoLabel {
-    Commit { subject: String },
-    Amend { subject: String },
-    Discard { files: usize },
-    DiscardLines { lines: usize },
+    Commit {
+        subject: String,
+    },
+    Amend {
+        subject: String,
+    },
+    Discard {
+        files: usize,
+    },
+    DiscardLines {
+        lines: usize,
+    },
+    BranchCreated {
+        name: String,
+    },
+    Switched {
+        /// Branch o commit su cui ci si è spostati.
+        to: String,
+    },
+    BranchRenamed {
+        from: String,
+        to: String,
+    },
+    BranchDeleted {
+        name: String,
+    },
+    TagCreated {
+        name: String,
+    },
+    TagDeleted {
+        name: String,
+    },
+    Stashed,
+    StashApplied,
+    StashPopped,
+    StashDropped,
+    WorkTreeAdded {
+        folder: String,
+    },
+    WorkTreeRemoved {
+        folder: String,
+    },
 }

@@ -2,18 +2,18 @@
 
 mod plan;
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath};
+use talea_core::{ChosenFiles, ErrorCode, OperationError};
 use talea_git::{
-    Purpose, SavedFiles, find_obstructed, read_status, restore_from_stage, restore_last_commit,
-    restore_stage, save_stage, unstage_files,
+    find_obstructed, read_status, restore_from_stage, restore_last_commit, unstage_files,
 };
 
 use self::plan::DiscardPlan;
 use super::ChangeTurn;
-use crate::undo::{Inverse, UndoLabel, UndoStep};
+use super::attempt::refuse_if_paused;
+use super::local_work::{LocalWork, Scope, choose, parse_all};
+use crate::undo::{UndoLabel, UndoStep};
 
 /// Oltre questa dimensione i file nuovi restano solo nel cestino: copiarli rallenterebbe tutto e
 /// occuperebbe spazio fra i dati di git.
@@ -25,77 +25,64 @@ pub async fn discard_files(turn: &ChangeTurn, files: &ChosenFiles) -> Result<(),
     let status = read_status(git.reader(), layout).await?;
     let plan = DiscardPlan::of_files(&status, files)
         .map_err(|name| outdated(format!("{name} has no change to discard")))?;
-    let discard = Discard::prepare(turn, &plan).await?;
+    let discard = Discard::prepare(turn, &plan, Scope::Files).await?;
     let work = async {
         discard.move_to_trash().await?;
         // Un file di cui lo stage conosce solo il nome (`add -N`) resterebbe come eliminato.
-        if let Some(announced) = choose(&plan.announced)? {
+        if let Some(announced) = choose(plan.announced.iter().copied())? {
             unstage_files(git, layout, &announced).await?;
         }
-        if let Some(rewritten) = choose(&(&plan.changed | &plan.missing))? {
+        if let Some(rewritten) = choose(&plan.changed | &plan.missing)? {
             restore_from_stage(git, layout, &rewritten).await?;
         }
         Ok(())
     };
-    let done: Result<(), OperationError> = work.await;
-    if done.is_err() {
-        discard.put_back().await;
-    }
-    done?;
-    discard.record(Vec::new()).await
+    let done = work.await;
+    discard.finish(done).await
 }
 
 /// Riporta tutto all'ultimo commit, stage compreso. I file mai registrati finiscono nel cestino.
 pub async fn discard_everything(turn: &ChangeTurn) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let status = read_status(git.reader(), layout).await?;
-    if status.paused.is_some() || !status.conflicted.is_empty() {
-        return Err(OperationError::new(
-            ErrorCode::OperationPaused,
-            "the paused operation must be completed or abandoned first",
-        ));
-    }
-    let discard = Discard::prepare(turn, &DiscardPlan::of_everything(&status)).await?;
-    let before = save_stage(git, layout).await?;
+    refuse_if_paused(&status)?;
+    let plan = DiscardPlan::of_everything(&status);
+    let discard = Discard::prepare(turn, &plan, Scope::FilesAndStage).await?;
     let work = async {
         discard.move_to_trash().await?;
         restore_last_commit(git, layout).await?;
-        Ok(save_stage(git, layout).await?)
+        Ok(())
     };
-    let done: Result<_, OperationError> = work.await;
-    if done.is_err() {
-        discard.put_back().await;
-        if let Err(error) = restore_stage(git, layout, before).await {
-            tracing::error!(%error, "the stage could not be put back");
-        }
-    }
-    let after = done?;
-    let stage = Inverse::RestoreStage { before, after };
-    discard.record(vec![stage]).await
+    let done = work.await;
+    discard.finish(done).await
 }
 
 /// Scarto pronto a partire, con le copie per tornare indietro.
 struct Discard<'a> {
     turn: &'a ChangeTurn,
-    files: ChosenFiles,
+    /// Quanti file riguarda.
+    count: usize,
     /// File da mettere nel cestino.
     new: Vec<PathBuf>,
     /// Manca se i file nuovi sono troppo grandi: allora restano solo nel cestino.
-    before: Option<SavedFiles>,
+    before: Option<LocalWork>,
 }
 
 impl<'a> Discard<'a> {
-    async fn prepare(turn: &'a ChangeTurn, plan: &DiscardPlan<'_>) -> Result<Self, OperationError> {
+    async fn prepare(
+        turn: &'a ChangeTurn,
+        plan: &DiscardPlan<'_>,
+        scope: Scope,
+    ) -> Result<Self, OperationError> {
         let layout = turn.layout();
-        if let Some(path) = find_obstructed(layout, &parse_all(&plan.missing)?) {
+        if let Some(path) = find_obstructed(layout, &parse_all(plan.missing.iter().copied())?) {
             return Err(OperationError::new(
                 ErrorCode::FileObstructed,
                 format!("something else is in the place of {path}"),
             ));
         }
-        let files =
-            choose(&plan.files())?.ok_or_else(|| outdated("there is nothing to discard"))?;
-        let new = parse_all(&plan.new)?.into_iter();
+        let files = choose(plan.files())?.ok_or_else(|| outdated("there is nothing to discard"))?;
+        let new = parse_all(plan.new.iter().copied())?.into_iter();
         let found = new.filter_map(|path| {
             let path = layout.root().join(path.as_str());
             let found = path.symlink_metadata().ok()?;
@@ -103,15 +90,15 @@ impl<'a> Discard<'a> {
             (!found.is_dir()).then_some((path, found.len()))
         });
         let (new, sizes): (Vec<_>, Vec<_>) = found.unzip();
+        let count = files.iter().count();
         let before = if sizes.iter().sum::<u64>() <= LARGEST_COPY_BYTES {
-            let copy = SavedFiles::read(turn.git(), layout, &files, Purpose::Keep);
-            Some(copy.await?)
+            Some(LocalWork::keep(turn, files, scope).await?)
         } else {
             None
         };
         Ok(Self {
             turn,
-            files,
+            count,
             new,
             before,
         })
@@ -125,53 +112,21 @@ impl<'a> Discard<'a> {
         self.turn.trash().take(root, self.new.clone()).await
     }
 
-    /// Rimette i file com'erano, se lo scarto si è fermato a metà.
-    async fn put_back(&self) {
-        let Some(before) = &self.before else {
-            tracing::warn!("the new files are in the trash: they were too large for a copy");
-            return;
-        };
-        let restored = before.restore(self.turn.git(), self.turn.layout()).await;
-        if let Err(error) = restored {
-            tracing::error!(%error, "the discarded files could not be put back");
-        }
-    }
-
-    /// Rende annullabile lo scarto appena fatto. `rest` si esegue dopo aver riscritto i file.
-    async fn record(self, rest: Vec<Inverse>) -> Result<(), OperationError> {
+    /// Rende annullabile lo scarto o, se si è fermato a metà, rimette tutto com'era.
+    async fn finish(self, done: Result<(), OperationError>) -> Result<(), OperationError> {
         let Some(before) = self.before else {
-            return Ok(());
+            tracing::info!("the new files are too large to be copied: they are only in the trash");
+            return done;
         };
-        let label = UndoLabel::Discard {
-            files: self.files.iter().count(),
-        };
-        let (git, layout) = (self.turn.git(), self.turn.layout());
-        let files = self.files;
-        let after = SavedFiles::read(git, layout, &files, Purpose::Recognise).await?;
-        let mut actions = vec![Inverse::RestoreFiles {
-            files,
-            before,
-            after,
-        }];
-        actions.extend(rest);
+        if done.is_err() {
+            before.put_back(self.turn).await;
+            return done;
+        }
+        let label = UndoLabel::Discard { files: self.count };
+        let actions = before.way_back(self.turn).await?;
         self.turn.journal().record(UndoStep::new(label, actions));
         Ok(())
     }
-}
-
-fn choose(names: &BTreeSet<&str>) -> Result<Option<ChosenFiles>, OperationError> {
-    Ok(ChosenFiles::try_from(parse_all(names)?).ok())
-}
-
-/// I nomi arrivano da git: uno che porta fuori dal repository non è un file da toccare.
-fn parse_all(names: &BTreeSet<&str>) -> Result<Vec<RepositoryPath>, OperationError> {
-    names
-        .iter()
-        .map(|name| {
-            RepositoryPath::parse(*name)
-                .ok_or_else(|| outdated(format!("{name:?} is not a file of the repository")))
-        })
-        .collect()
 }
 
 fn outdated(detail: impl Into<String>) -> OperationError {

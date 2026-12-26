@@ -1,6 +1,6 @@
 //! Prove su processi veri.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::{Bond, Console, ProcessError, ProcessLimits, ProcessRequest, run};
 use crate::locate::{GitInstallation, SearchEnvironment};
@@ -36,23 +36,22 @@ async fn run_script(
 async fn time_limit_stops_the_whole_process_tree() {
     let folder = tempfile::tempdir().unwrap();
     let limits = ProcessLimits {
-        time: Duration::from_millis(1500),
+        time: Duration::from_secs(2),
         stdout_bytes: 1024,
     };
-    let started = Instant::now();
+    // Continua a scrivere finché qualcuno non lo ferma.
+    let endless = "while true; do echo alive >> log; sleep 0.1; done";
 
-    let result = run_script("sleep 3 && touch survived", folder.path(), limits).await;
+    let result = run_script(endless, folder.path(), limits).await;
 
     assert!(
         matches!(result, Err(ProcessError::TimedOut(_))),
         "{result:?}"
     );
-    assert!(started.elapsed() < Duration::from_secs(3));
-    tokio::time::sleep(Duration::from_millis(2500)).await;
-    assert!(
-        !folder.path().join("survived").exists(),
-        "a child process outlived the limit"
-    );
+    let written = || std::fs::metadata(folder.path().join("log")).map_or(0, |log| log.len());
+    let before = written();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(written(), before, "a child process outlived the limit");
 }
 
 #[tokio::test]

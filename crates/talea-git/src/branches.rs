@@ -1,0 +1,129 @@
+//! Creazione, nome ed eliminazione dei branch.
+
+use talea_core::{CommitId, ReferenceName, RepositoryLayout};
+
+use crate::error::GitError;
+use crate::runner::{Answer, ChangingGit, Git};
+
+const COMMAND: &str = "branch";
+
+pub async fn create_branch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    name: &ReferenceName,
+    start: CommitId,
+) -> Result<(), GitError> {
+    let arguments = ["--no-track", name.as_str(), &start.to_string()].map(str::to_owned);
+    let answer = git.change(repository, COMMAND, arguments).answer().await?;
+    explain(answer, name)
+}
+
+/// Insieme al nome cambia quello delle sue impostazioni.
+pub async fn rename_branch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    name: &ReferenceName,
+    new_name: &ReferenceName,
+) -> Result<(), GitError> {
+    let arguments = ["--move", name.as_str(), new_name.as_str()].map(str::to_owned);
+    let answer = git.change(repository, COMMAND, arguments).answer().await?;
+    explain(answer, new_name)
+}
+
+/// Elimina il branch e le sue impostazioni, anche se i suoi commit non stanno altrove.
+pub async fn delete_branch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    name: &ReferenceName,
+) -> Result<(), GitError> {
+    let arguments = ["-D", name.as_str()].map(str::to_owned);
+    let answer = git.change(repository, COMMAND, arguments).answer().await?;
+    explain(answer, name)
+}
+
+fn explain(answer: Answer, name: &ReferenceName) -> Result<(), GitError> {
+    let name = name.to_string();
+    if answer.exit_code == Some(0) {
+        Ok(())
+    } else if answer.is_name_taken() {
+        Err(GitError::NameTaken { name })
+    } else if answer.stderr.contains("checked out at") || answer.stderr.contains("used by worktree")
+    {
+        Err(GitError::BranchInUse { name })
+    } else {
+        Err(answer.into_failure(COMMAND))
+    }
+}
+
+/// Quanti commit sparirebbero dalla storia con quel branch, perché nessun altro riferimento ci arriva.
+pub async fn count_only_in_branch(
+    git: &Git,
+    repository: &RepositoryLayout,
+    name: &ReferenceName,
+) -> Result<u64, GitError> {
+    const COMMAND: &str = "rev-list";
+    let branch = format!("refs/heads/{name}");
+    let arguments = [
+        "--count",
+        &branch,
+        "--not",
+        &format!("--exclude={branch}"),
+        // Uno stash non è un posto in cui cercare dei commit.
+        "--exclude=refs/stash",
+        "--all",
+        "--",
+    ];
+    let arguments = arguments.map(str::to_owned);
+    let output = git.reading(repository, COMMAND, arguments).output().await?;
+    let output = String::from_utf8_lossy(&output);
+    output
+        .trim_end()
+        .parse()
+        .map_err(|_| GitError::InvalidOutput {
+            command: COMMAND,
+            reason: format!("unexpected answer {output:?}"),
+        })
+}
+
+/// Impostazioni di un branch, come il remoto che segue: eliminandolo git le dimentica.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BranchSettings(Vec<(String, String)>);
+
+pub async fn read_branch_settings(
+    git: &Git,
+    repository: &RepositoryLayout,
+    name: &ReferenceName,
+) -> Result<BranchSettings, GitError> {
+    let arguments = ["--local", "--list", "-z"];
+    let output = git
+        .reading(repository, "config", arguments)
+        .output()
+        .await?;
+    let section = format!("branch.{name}.");
+    let output = String::from_utf8_lossy(&output);
+    let settings = output.split_terminator('\0').filter_map(|entry| {
+        let (key, value) = entry.split_once('\n')?;
+        // Il nome di un branch può contenere punti: dopo il suo c'è solo quello dell'impostazione.
+        let setting = key.strip_prefix(&section)?;
+        (!setting.contains('.')).then(|| (key.to_owned(), value.to_owned()))
+    });
+    Ok(BranchSettings(settings.collect()))
+}
+
+/// Ricrea un branch eliminato, con le impostazioni che aveva.
+pub async fn restore_branch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    name: &ReferenceName,
+    commit: CommitId,
+    settings: &BranchSettings,
+) -> Result<(), GitError> {
+    create_branch(git, repository, name, commit).await?;
+    let BranchSettings(settings) = settings;
+    // Uno alla volta: git prenota il file della configurazione.
+    for (key, value) in settings {
+        let arguments = ["--local", "--add", key, value];
+        git.change(repository, "config", arguments).run().await?;
+    }
+    Ok(())
+}

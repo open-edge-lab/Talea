@@ -225,8 +225,15 @@ export const it: Messages = {
     identity_unknown: 'Per creare un commit servono il tuo nome e la tua email.',
     signing_failed:
       'Il commit non è stato firmato, quindi non è stato creato. Controlla la firma nella configurazione di Git.',
+    name_taken: 'Questo nome esiste già, oppure un altro nome non gli lascia posto.',
+    branch_in_use: 'Questo branch è aperto in una cartella di lavoro.',
+    files_in_the_way:
+      'Alcuni file ignorati da Git verrebbero sovrascritti, quindi non ho cambiato nulla. Spostali e riprova.',
+    folder_not_empty: 'La cartella esiste già e non è vuota.',
+    work_tree_has_changes: 'La cartella contiene modifiche che non sono in nessun commit.',
     operation_paused: 'C’è un’operazione in pausa: completala o abbandonala prima di continuare.',
     nothing_to_undo: 'Non c’è nulla da annullare.',
+    nothing_to_stash: 'Non ci sono modifiche da mettere da parte.',
     undo_not_possible:
       'Non posso annullare: dopo quella modifica il repository è cambiato, e rischierei di perdere lavoro.',
     settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',

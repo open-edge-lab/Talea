@@ -29,6 +29,34 @@ export interface BranchColor {
   readonly color: number;
 }
 
+export interface BranchCreateInput {
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+  readonly start: CommitId;
+  /**
+   * Se passare subito al nuovo branch, e che cosa fare delle modifiche locali. Assente se si resta dove
+   * si è.
+   */
+  readonly switch?: LocalChanges | null;
+}
+
+export interface BranchDeleteInput {
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
+export interface BranchDeleteUnmergedInput {
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Com'è andata l'eliminazione di un branch.
+ */
+export type BranchDeletion =
+  | { readonly kind: 'deleted' }
+  | { readonly commits: number; readonly kind: 'unmerged' };
+
 /**
  * Distanza di un branch locale. I branch che non ne seguono uno esistente non compaiono.
  */
@@ -44,6 +72,34 @@ export interface BranchDistance {
   readonly branch: string;
 }
 
+export interface BranchRenameInput {
+  readonly name: ReferenceName;
+  readonly newName: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
+export interface BranchSwitchInput {
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
+export interface BranchTrackInput {
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  /**
+   * Nome del branch nel remoto, e di quello da creare.
+   */
+  readonly name: ReferenceName;
+  readonly remote: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
 export type ChangeKind =
   | { readonly kind: 'added' }
   | { readonly kind: 'modified' }
@@ -51,6 +107,14 @@ export type ChangeKind =
   | { readonly kind: 'type_changed' }
   | { readonly from: string; readonly kind: 'renamed' }
   | { readonly from: string; readonly kind: 'copied' };
+
+/**
+ * Com'è andata un'operazione che riscrive dei file di lavoro.
+ */
+export type ChangeOutcome =
+  | { readonly isWorkStashed: boolean; readonly kind: 'done' }
+  | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' }
+  | { readonly kind: 'conflicts' };
 
 export interface ChangedLines {
   readonly added: number;
@@ -293,8 +357,14 @@ export type ErrorCode =
   | 'change_interrupted'
   | 'identity_unknown'
   | 'signing_failed'
+  | 'name_taken'
+  | 'branch_in_use'
+  | 'files_in_the_way'
+  | 'folder_not_empty'
+  | 'work_tree_has_changes'
   | 'operation_paused'
   | 'nothing_to_undo'
+  | 'nothing_to_stash'
   | 'undo_not_possible'
   | 'settings_not_saved'
   | 'operation_unknown'
@@ -342,6 +412,15 @@ export type Head =
   | { readonly commit: CommitId; readonly kind: 'branch'; readonly name: string }
   | { readonly commit: CommitId; readonly kind: 'detached' }
   | { readonly kind: 'unborn'; readonly name: string };
+
+export interface HeadDetachInput {
+  readonly commit: CommitId;
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  readonly repository: RepositoryId;
+}
 
 export interface HistoryAuthorsInput {
   readonly repository: RepositoryId;
@@ -553,6 +632,13 @@ export interface LocalBranch {
   readonly upstream: string | null;
 }
 
+/**
+ * Che cosa fare delle modifiche locali.
+ */
+export type LocalChanges =
+  | 'keep'
+  | 'put_aside';
+
 export type PartKind =
   | 'same'
   | 'removed'
@@ -618,6 +704,13 @@ export interface RecentRepository {
    */
   readonly path: string;
 }
+
+/**
+ * Nome di un branch o di un tag che git accetta. Non può sembrare un'opzione.
+ *
+ * Le regole sono in <https://git-scm.com/docs/git-check-ref-format>.
+ */
+export type ReferenceName = string;
 
 /**
  * Tutto ciò che in un repository dà un nome a un commit.
@@ -799,9 +892,56 @@ export interface Stash {
   readonly message: string;
 }
 
+export interface StashApplyInput {
+  readonly repository: RepositoryId;
+  /**
+   * Commit in cui git conserva le modifiche.
+   */
+  readonly stash: CommitId;
+}
+
+export interface StashDropInput {
+  readonly repository: RepositoryId;
+  /**
+   * Commit in cui git conserva le modifiche.
+   */
+  readonly stash: CommitId;
+}
+
+export interface StashPopInput {
+  readonly repository: RepositoryId;
+  /**
+   * Commit in cui git conserva le modifiche.
+   */
+  readonly stash: CommitId;
+}
+
+export interface StashPushInput {
+  /**
+   * Per ritrovarle nell'elenco. Se manca, git ne scrive una con il branch e l'ultimo commit.
+   */
+  readonly message?: CommitMessage | null;
+  readonly repository: RepositoryId;
+}
+
 export interface Tag {
   readonly commit: CommitId;
   readonly name: string;
+}
+
+export interface TagCreateInput {
+  readonly commit: CommitId;
+  /**
+   * Con un messaggio git ricorda anche chi lo ha creato, e quando.
+   */
+  readonly message?: CommitMessage | null;
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
+export interface TagDeleteInput {
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
 }
 
 /**
@@ -811,7 +951,19 @@ export type UndoLabel =
   | { readonly kind: 'commit'; readonly subject: string }
   | { readonly kind: 'amend'; readonly subject: string }
   | { readonly files: number; readonly kind: 'discard' }
-  | { readonly kind: 'discard_lines'; readonly lines: number };
+  | { readonly kind: 'discard_lines'; readonly lines: number }
+  | { readonly kind: 'branch_created'; readonly name: string }
+  | { readonly kind: 'switched'; readonly to: string }
+  | { readonly from: string; readonly kind: 'branch_renamed'; readonly to: string }
+  | { readonly kind: 'branch_deleted'; readonly name: string }
+  | { readonly kind: 'tag_created'; readonly name: string }
+  | { readonly kind: 'tag_deleted'; readonly name: string }
+  | { readonly kind: 'stashed' }
+  | { readonly kind: 'stash_applied' }
+  | { readonly kind: 'stash_popped' }
+  | { readonly kind: 'stash_dropped' }
+  | { readonly folder: string; readonly kind: 'work_tree_added' }
+  | { readonly folder: string; readonly kind: 'work_tree_removed' };
 
 export interface UndoLastInput {
   readonly repository: RepositoryId;
@@ -884,9 +1036,39 @@ export interface WorkTreeStatus {
   readonly upstream: Upstream | null;
 }
 
+export interface WorktreeAddInput {
+  readonly branch: WorktreeBranch;
+  /**
+   * Percorso completo della cartella da creare. Quella che la contiene deve esistere.
+   */
+  readonly folder: string;
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Branch da aprire nella nuova cartella.
+ */
+export type WorktreeBranch =
+  | { readonly kind: 'local'; readonly name: ReferenceName }
+  | { readonly kind: 'remote'; readonly name: ReferenceName; readonly remote: ReferenceName };
+
+export interface WorktreeRemoveInput {
+  /**
+   * Percorso come compare nell'elenco dei riferimenti.
+   */
+  readonly folder: string;
+  readonly repository: RepositoryId;
+}
+
 /** Input e output di ogni operazione, per nome. */
 export interface Operations {
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
+  readonly 'branch.create': { readonly input: BranchCreateInput; readonly output: ChangeOutcome };
+  readonly 'branch.delete': { readonly input: BranchDeleteInput; readonly output: BranchDeletion };
+  readonly 'branch.delete_unmerged': { readonly input: BranchDeleteUnmergedInput; readonly output: null };
+  readonly 'branch.rename': { readonly input: BranchRenameInput; readonly output: null };
+  readonly 'branch.switch': { readonly input: BranchSwitchInput; readonly output: ChangeOutcome };
+  readonly 'branch.track': { readonly input: BranchTrackInput; readonly output: ChangeOutcome };
   readonly 'commit.amend': { readonly input: CommitAmendInput; readonly output: CommitOutcome };
   readonly 'commit.create': { readonly input: CommitCreateInput; readonly output: CommitOutcome };
   readonly 'commit.files': { readonly input: CommitFilesInput; readonly output: ReadonlyArray<FileChange> };
@@ -901,6 +1083,7 @@ export interface Operations {
   readonly 'discard.all': { readonly input: DiscardAllInput; readonly output: null };
   readonly 'discard.files': { readonly input: DiscardFilesInput; readonly output: null };
   readonly 'discard.lines': { readonly input: DiscardLinesInput; readonly output: null };
+  readonly 'head.detach': { readonly input: HeadDetachInput; readonly output: ChangeOutcome };
   readonly 'history.authors': { readonly input: HistoryAuthorsInput; readonly output: ReadonlyArray<string> };
   readonly 'history.colors': { readonly input: HistoryColorsInput; readonly output: ReadonlyArray<BranchColor> };
   readonly 'history.find': { readonly input: HistoryFindInput; readonly output: HistoryMatches };
@@ -920,10 +1103,18 @@ export interface Operations {
   readonly 'repo.trust': { readonly input: RepoTrustInput; readonly output: null };
   readonly 'stage.files': { readonly input: StageFilesInput; readonly output: null };
   readonly 'stage.lines': { readonly input: StageLinesInput; readonly output: null };
+  readonly 'stash.apply': { readonly input: StashApplyInput; readonly output: ChangeOutcome };
+  readonly 'stash.drop': { readonly input: StashDropInput; readonly output: null };
+  readonly 'stash.pop': { readonly input: StashPopInput; readonly output: ChangeOutcome };
+  readonly 'stash.push': { readonly input: StashPushInput; readonly output: null };
+  readonly 'tag.create': { readonly input: TagCreateInput; readonly output: null };
+  readonly 'tag.delete': { readonly input: TagDeleteInput; readonly output: null };
   readonly 'undo.last': { readonly input: UndoLastInput; readonly output: Undone };
   readonly 'undo.next': { readonly input: UndoNextInput; readonly output: UndoLabel | null };
   readonly 'unstage.files': { readonly input: UnstageFilesInput; readonly output: null };
   readonly 'unstage.lines': { readonly input: UnstageLinesInput; readonly output: null };
+  readonly 'worktree.add': { readonly input: WorktreeAddInput; readonly output: null };
+  readonly 'worktree.remove': { readonly input: WorktreeRemoveInput; readonly output: null };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -950,6 +1141,14 @@ export function isBranchColor(value: unknown): value is BranchColor {
     typeof value.color === 'number';
 }
 
+export function isBranchDeletion(value: unknown): value is BranchDeletion {
+  return ((isRecord(value) &&
+    value.kind === 'deleted') ||
+    (isRecord(value) &&
+    typeof value.commits === 'number' &&
+    value.kind === 'unmerged'));
+}
+
 export function isBranchDistance(value: unknown): value is BranchDistance {
   return isRecord(value) &&
     typeof value.ahead === 'number' &&
@@ -972,6 +1171,17 @@ export function isChangeKind(value: unknown): value is ChangeKind {
     (isRecord(value) &&
     typeof value.from === 'string' &&
     value.kind === 'copied'));
+}
+
+export function isChangeOutcome(value: unknown): value is ChangeOutcome {
+  return ((isRecord(value) &&
+    typeof value.isWorkStashed === 'boolean' &&
+    value.kind === 'done') ||
+    (isRecord(value) &&
+    Array.isArray(value.files) && value.files.every((item: unknown) => typeof item === 'string') &&
+    value.kind === 'blocked') ||
+    (isRecord(value) &&
+    value.kind === 'conflicts'));
 }
 
 export function isChangedLines(value: unknown): value is ChangedLines {
@@ -1071,8 +1281,14 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'change_interrupted') ||
     (value === 'identity_unknown') ||
     (value === 'signing_failed') ||
+    (value === 'name_taken') ||
+    (value === 'branch_in_use') ||
+    (value === 'files_in_the_way') ||
+    (value === 'folder_not_empty') ||
+    (value === 'work_tree_has_changes') ||
     (value === 'operation_paused') ||
     (value === 'nothing_to_undo') ||
+    (value === 'nothing_to_stash') ||
     (value === 'undo_not_possible') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
@@ -1344,7 +1560,40 @@ export function isUndoLabel(value: unknown): value is UndoLabel {
     value.kind === 'discard') ||
     (isRecord(value) &&
     value.kind === 'discard_lines' &&
-    typeof value.lines === 'number'));
+    typeof value.lines === 'number') ||
+    (isRecord(value) &&
+    value.kind === 'branch_created' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'switched' &&
+    typeof value.to === 'string') ||
+    (isRecord(value) &&
+    typeof value.from === 'string' &&
+    value.kind === 'branch_renamed' &&
+    typeof value.to === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'branch_deleted' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'tag_created' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'tag_deleted' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'stashed') ||
+    (isRecord(value) &&
+    value.kind === 'stash_applied') ||
+    (isRecord(value) &&
+    value.kind === 'stash_popped') ||
+    (isRecord(value) &&
+    value.kind === 'stash_dropped') ||
+    (isRecord(value) &&
+    typeof value.folder === 'string' &&
+    value.kind === 'work_tree_added') ||
+    (isRecord(value) &&
+    typeof value.folder === 'string' &&
+    value.kind === 'work_tree_removed'));
 }
 
 export function isUndone(value: unknown): value is Undone {
@@ -1384,6 +1633,12 @@ export const outputGuards: {
   readonly [N in keyof Operations]: (value: unknown) => value is Operations[N]['output'];
 } = {
   'app.info': isAppInfo,
+  'branch.create': isChangeOutcome,
+  'branch.delete': isBranchDeletion,
+  'branch.delete_unmerged': (value): value is null => value === null,
+  'branch.rename': (value): value is null => value === null,
+  'branch.switch': isChangeOutcome,
+  'branch.track': isChangeOutcome,
   'commit.amend': isCommitOutcome,
   'commit.create': isCommitOutcome,
   'commit.files': (value): value is ReadonlyArray<FileChange> => Array.isArray(value) && value.every((item: unknown) => isFileChange(item)),
@@ -1398,6 +1653,7 @@ export const outputGuards: {
   'discard.all': (value): value is null => value === null,
   'discard.files': (value): value is null => value === null,
   'discard.lines': (value): value is null => value === null,
+  'head.detach': isChangeOutcome,
   'history.authors': (value): value is ReadonlyArray<string> => Array.isArray(value) && value.every((item: unknown) => typeof item === 'string'),
   'history.colors': (value): value is ReadonlyArray<BranchColor> => Array.isArray(value) && value.every((item: unknown) => isBranchColor(item)),
   'history.find': isHistoryMatches,
@@ -1417,9 +1673,17 @@ export const outputGuards: {
   'repo.trust': (value): value is null => value === null,
   'stage.files': (value): value is null => value === null,
   'stage.lines': (value): value is null => value === null,
+  'stash.apply': isChangeOutcome,
+  'stash.drop': (value): value is null => value === null,
+  'stash.pop': isChangeOutcome,
+  'stash.push': (value): value is null => value === null,
+  'tag.create': (value): value is null => value === null,
+  'tag.delete': (value): value is null => value === null,
   'undo.last': isUndone,
   'undo.next': (value): value is UndoLabel | null => ((isUndoLabel(value)) ||
     (value === null)),
   'unstage.files': (value): value is null => value === null,
   'unstage.lines': (value): value is null => value === null,
+  'worktree.add': (value): value is null => value === null,
+  'worktree.remove': (value): value is null => value === null,
 };

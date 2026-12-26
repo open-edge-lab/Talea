@@ -14,6 +14,29 @@ function nameOf(change: UndoLabel): string {
         : `changes discarded in ${change.files} files`;
     case 'discard_lines':
       return change.lines === 1 ? 'discarded line' : `${change.lines} discarded lines`;
+    case 'branch_created':
+      return `creation of branch ${change.name}`;
+    case 'switched':
+      return `switch to ${change.to}`;
+    case 'branch_renamed':
+      return `new name of branch ${change.to}`;
+    case 'branch_deleted':
+      return `deletion of branch ${change.name}`;
+    case 'tag_created':
+      return `creation of tag ${change.name}`;
+    case 'tag_deleted':
+      return `deletion of tag ${change.name}`;
+    case 'stashed':
+      return 'changes put aside';
+    case 'stash_applied':
+    case 'stash_popped':
+      return 'changes taken back from the stash';
+    case 'stash_dropped':
+      return 'deletion of the stash';
+    case 'work_tree_added':
+      return `folder ${change.folder}`;
+    case 'work_tree_removed':
+      return `deletion of folder ${change.folder}`;
   }
 }
 
@@ -26,6 +49,29 @@ function describeDone(change: UndoLabel): string {
     case 'discard':
     case 'discard_lines':
       return 'Changes discarded';
+    case 'branch_created':
+      return `Branch ${change.name} created`;
+    case 'switched':
+      return `You are now on ${change.to}`;
+    case 'branch_renamed':
+      return `The branch is now called ${change.to}`;
+    case 'branch_deleted':
+      return `Branch ${change.name} deleted`;
+    case 'tag_created':
+      return `Tag ${change.name} created`;
+    case 'tag_deleted':
+      return `Tag ${change.name} deleted`;
+    case 'stashed':
+      return 'Changes put aside: you will find them in Stashes';
+    case 'stash_applied':
+    case 'stash_popped':
+      return 'Changes taken back';
+    case 'stash_dropped':
+      return 'Stash deleted';
+    case 'work_tree_added':
+      return 'Branch opened in another folder';
+    case 'work_tree_removed':
+      return 'Folder deleted';
   }
 }
 

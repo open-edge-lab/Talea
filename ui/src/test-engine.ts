@@ -107,6 +107,8 @@ type Answers = {
   readonly [N in OperationName]: (input: InputOf<N>) => OutputOf<N>;
 };
 
+const DONE = { kind: 'done', isWorkStashed: false } as const;
+
 /** Repository con due commit, un branch in più, un remoto e un tag. */
 const ANSWERS: Answers = {
   'app.info': () => appInfo,
@@ -160,6 +162,21 @@ const ANSWERS: Answers = {
   'commit.interrupt': () => null,
   'identity.read': () => ({ name: 'Test User', email: 'test@example.com' }),
   'identity.save': () => null,
+  'branch.create': () => DONE,
+  'branch.switch': () => DONE,
+  'branch.track': () => DONE,
+  'branch.rename': () => null,
+  'branch.delete': () => ({ kind: 'deleted' }),
+  'branch.delete_unmerged': () => null,
+  'head.detach': () => DONE,
+  'tag.create': () => null,
+  'tag.delete': () => null,
+  'stash.push': () => null,
+  'stash.apply': () => DONE,
+  'stash.pop': () => DONE,
+  'stash.drop': () => null,
+  'worktree.add': () => null,
+  'worktree.remove': () => null,
   'undo.last': () => ({ change: { kind: 'commit', subject: 'New' }, message: 'New' }),
   'undo.next': () => null,
 };

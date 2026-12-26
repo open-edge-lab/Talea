@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use super::Git;
 use super::invocation::{Variable, location_variables};
 use super::protections::REPOSITORY_VARIABLES;
-use crate::error::GitError;
+use crate::error::{GitError, is_about_a_file};
 use crate::process::{Bond, Console, ProcessLimits, ProcessRequest, run_change};
 
 /// Un hook può impiegare molto, e chi aspetta può fermarlo: il limite serve solo per quelli dimenticati.
@@ -201,6 +201,32 @@ impl Change<'_> {
 }
 
 impl Answer {
+    /// Vero se un branch o un tag con quel nome esiste già, o se ne esiste uno che lo impedisce: `a` e
+    /// `a/b` non possono stare insieme.
+    pub(crate) fn is_name_taken(&self) -> bool {
+        let is_refused = self.exit_code != Some(0);
+        is_refused
+            && (self.stderr.contains("already exists") || self.stderr.contains("cannot create"))
+    }
+
+    /// Vero se il sistema non ha lasciato sostituire un file di lavoro, anche se git ha proseguito.
+    pub(crate) fn has_failed_on_a_file(&self) -> bool {
+        is_about_a_file(&self.stderr)
+    }
+
+    /// Fallimento di un comando che registra anche chi lo ha eseguito.
+    pub(crate) fn into_author_failure(self, command: &str) -> GitError {
+        if self.stderr.contains("tell me who you are") || self.stderr.contains("empty ident name") {
+            GitError::IdentityUnknown
+        } else if self.stderr.contains("failed to sign") || self.stderr.contains("unable to sign") {
+            GitError::SigningFailed {
+                reason: self.stderr,
+            }
+        } else {
+            self.into_failure(command)
+        }
+    }
+
     pub(crate) fn into_failure(self, command: &str) -> GitError {
         let Self {
             exit_code, stderr, ..

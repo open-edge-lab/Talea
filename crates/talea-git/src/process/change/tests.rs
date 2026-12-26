@@ -1,7 +1,7 @@
 //! Prove su processi veri.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
@@ -41,58 +41,65 @@ async fn run_script(
 
 const PATIENT: Duration = Duration::from_secs(30);
 
+/// Continua a scrivere finché qualcuno non lo ferma.
+const ENDLESS: &str = "while true; do echo alive >> log; sleep 0.1; done";
+
+async fn wait_for_file(folder: &Path, name: &str) {
+    while !folder.join(name).exists() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 /// Un hook può lasciare acceso un programma, che eredita l'output e non lo chiude mai.
 #[tokio::test]
 async fn programs_left_running_are_neither_awaited_nor_closed() {
     let folder = tempfile::tempdir().unwrap();
-    let started = Instant::now();
-    let script = "(sleep 2 && touch survived) & echo done; echo reason >&2";
+    // Finisce solo quando la prova glielo permette: se git lo aspettasse, la chiamata scadrebbe.
+    let script = "(while [ ! -e go ]; do sleep 0.1; done; touch survived) & \
+                  echo done; echo reason >&2";
 
     let output = run_script(script, folder.path(), PATIENT, &CancellationToken::new())
         .await
         .unwrap();
 
-    assert!(started.elapsed() < Duration::from_millis(1900), "awaited");
     assert_eq!(output.stdout, b"done\n");
     assert_eq!(output.stderr, "reason");
-    tokio::time::sleep(Duration::from_millis(2500)).await;
-    assert!(
-        folder.path().join("survived").exists(),
-        "the program was closed together with git"
-    );
+    std::fs::write(folder.path().join("go"), "").unwrap();
+    let survived = wait_for_file(folder.path(), "survived");
+    let survived = tokio::time::timeout(PATIENT, survived).await;
+    assert!(survived.is_ok(), "the program was closed together with git");
 }
 
 #[tokio::test]
 async fn interruption_and_time_limit_stop_the_whole_process_tree() {
-    let interruption = CancellationToken::new();
-    let interrupt = async {
-        tokio::time::sleep(Duration::from_millis(700)).await;
-        interruption.cancel();
-    };
-    let folder = tempfile::tempdir().unwrap();
-    let script = "sleep 2 && touch survived";
-    let started = Instant::now();
+    for is_interrupted in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let interruption = CancellationToken::new();
+        let interrupt = async {
+            if is_interrupted {
+                wait_for_file(folder.path(), "log").await;
+                interruption.cancel();
+            }
+        };
+        let limit = if is_interrupted {
+            PATIENT
+        } else {
+            Duration::from_secs(2)
+        };
 
-    let uninterrupted = CancellationToken::new();
-    let (interrupted, limited, ()) = tokio::join!(
-        run_script(script, folder.path(), PATIENT, &interruption),
-        run_script(
-            script,
-            folder.path(),
-            Duration::from_millis(700),
-            &uninterrupted
-        ),
-        interrupt
-    );
+        let script = run_script(ENDLESS, folder.path(), limit, &interruption);
+        let (stopped, ()) = tokio::join!(script, interrupt);
 
-    assert!(matches!(interrupted, Err(ProcessError::Interrupted)));
-    assert!(matches!(limited, Err(ProcessError::TimedOut(_))));
-    assert!(started.elapsed() < Duration::from_secs(2));
-    tokio::time::sleep(Duration::from_millis(1800)).await;
-    assert!(
-        !folder.path().join("survived").exists(),
-        "a child process went on"
-    );
+        if is_interrupted {
+            assert!(matches!(stopped, Err(ProcessError::Interrupted)));
+        } else {
+            assert!(matches!(stopped, Err(ProcessError::TimedOut(_))));
+        }
+        let written = || std::fs::metadata(folder.path().join("log")).map_or(0, |log| log.len());
+        let before = written();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(written(), before, "a child process went on");
+    }
 }
 
 #[tokio::test]

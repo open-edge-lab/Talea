@@ -9,7 +9,8 @@ use std::path::Path;
 use talea_core::{CommitId, FileDifference, RepositoryLayout, RepositoryPath};
 use tokio::io::AsyncReadExt;
 
-use self::parser::{Patch, describe, version_of};
+pub(crate) use self::parser::version_of;
+use self::parser::{Patch, describe};
 use crate::commit::{COMMIT_CHANGES, COMPARE};
 use crate::error::GitError;
 use crate::runner::Git;

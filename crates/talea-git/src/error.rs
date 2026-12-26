@@ -44,6 +44,15 @@ pub enum GitError {
     /// Git confronta il file dopo averlo convertito, o non è fatto di righe.
     #[error("the lines of {path} cannot be chosen one by one")]
     LinesNotSelectable { path: String },
+    #[error("{name} already exists, or another name does not leave room for it")]
+    NameTaken { name: String },
+    /// È quello di un'altra cartella di lavoro.
+    #[error("the branch {name} is checked out in a work tree")]
+    BranchInUse { name: String },
+    #[error("{} is not empty", folder.display())]
+    FolderNotEmpty { folder: PathBuf },
+    #[error("{} contains changes that are not in any commit", folder.display())]
+    WorkTreeHasChanges { folder: PathBuf },
     /// La richiesta si basava su qualcosa che nel frattempo è cambiato.
     #[error("the files are no longer as they were shown: {reason}")]
     Outdated { reason: String },
@@ -103,6 +112,10 @@ impl GitError {
             Self::LinesNotSelectable { .. } => ErrorCode::LinesNotSelectable,
             Self::File { .. } => ErrorCode::FileNotWritable,
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
+            Self::NameTaken { .. } => ErrorCode::NameTaken,
+            Self::FolderNotEmpty { .. } => ErrorCode::FolderNotEmpty,
+            Self::WorkTreeHasChanges { .. } => ErrorCode::WorkTreeHasChanges,
+            Self::BranchInUse { .. } => ErrorCode::BranchInUse,
             Self::SigningFailed { .. } => ErrorCode::SigningFailed,
             Self::OutputTooLarge { .. } | Self::InvalidOutput { .. } => ErrorCode::GitOutputInvalid,
             Self::MissingDirectory { .. } | Self::MissingFile { .. } => ErrorCode::PathNotFound,
@@ -114,7 +127,7 @@ impl GitError {
 }
 
 /// Vero se git si è fermato perché il sistema non gli ha lasciato sostituire un file di lavoro.
-fn is_about_a_file(stderr: &str) -> bool {
+pub(crate) fn is_about_a_file(stderr: &str) -> bool {
     let reasons = [
         "unable to unlink old",
         "unable to create file",

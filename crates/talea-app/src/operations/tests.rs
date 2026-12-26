@@ -1,9 +1,11 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
 mod bench;
+mod branches;
 mod commits;
 mod discards;
 mod lines;
+mod stashes;
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;

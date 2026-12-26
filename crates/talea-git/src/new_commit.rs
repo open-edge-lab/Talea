@@ -74,11 +74,7 @@ fn explain(answer: Answer) -> Result<CommitAnswer, GitError> {
         Some(1) => Ok(CommitAnswer::Refused {
             output: without_terminal_codes(&answer.stderr),
         }),
-        _ if is_identity_unknown(&answer.stderr) => Err(GitError::IdentityUnknown),
-        _ if answer.stderr.contains("failed to sign") => Err(GitError::SigningFailed {
-            reason: answer.stderr,
-        }),
-        _ => Err(answer.into_failure(COMMAND)),
+        _ => Err(answer.into_author_failure(COMMAND)),
     }
 }
 
@@ -102,10 +98,6 @@ fn without_terminal_codes(text: &str) -> String {
         }
     }
     plain
-}
-
-fn is_identity_unknown(stderr: &str) -> bool {
-    stderr.contains("tell me who you are") || stderr.contains("empty ident name")
 }
 
 #[cfg(test)]

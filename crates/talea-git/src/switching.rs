@@ -1,0 +1,98 @@
+//! Spostamento della cartella di lavoro su un altro branch o commit.
+
+use std::fmt;
+
+use talea_core::{CommitId, Head, ReferenceName, RepositoryLayout};
+
+use crate::error::GitError;
+use crate::rewrite::Rewrite;
+use crate::runner::ChangingGit;
+
+const COMMAND: &str = "switch";
+
+/// Dove spostarsi.
+#[derive(Debug, Clone, Copy)]
+pub enum Destination<'a> {
+    Branch(&'a ReferenceName),
+    /// Branch da creare su un commit.
+    NewBranch {
+        name: &'a ReferenceName,
+        start: CommitId,
+    },
+    /// Branch da creare perché segua quello di un remoto, indicato con il nome completo.
+    Tracking {
+        name: &'a ReferenceName,
+        upstream: &'a str,
+    },
+    /// Commit, senza branch.
+    Commit(CommitId),
+}
+
+impl fmt::Display for Destination<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Branch(name) | Self::NewBranch { name, .. } | Self::Tracking { name, .. } => {
+                name.fmt(formatter)
+            }
+            Self::Commit(commit) => commit.fmt(formatter),
+        }
+    }
+}
+
+pub async fn switch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    destination: Destination<'_>,
+) -> Result<Rewrite, GitError> {
+    let arguments = match destination {
+        Destination::Branch(name) => vec!["--no-guess".to_owned(), name.to_string()],
+        Destination::NewBranch { name, start } => vec![
+            "--no-track".to_owned(),
+            "--create".to_owned(),
+            name.to_string(),
+            start.to_string(),
+        ],
+        Destination::Tracking { name, upstream } => vec![
+            "--track".to_owned(),
+            "--create".to_owned(),
+            name.to_string(),
+            upstream.to_owned(),
+        ],
+        Destination::Commit(commit) => vec!["--detach".to_owned(), commit.to_string()],
+    };
+    // Senza, git sovrascriverebbe in silenzio i file ignorati, come quelli con le password.
+    let arguments = ["--no-overwrite-ignore".to_owned()]
+        .into_iter()
+        .chain(arguments);
+    let answer = git.change(repository, COMMAND, arguments).answer().await?;
+    if let Destination::NewBranch { name, .. } | Destination::Tracking { name, .. } = destination
+        && answer.is_name_taken()
+    {
+        let name = name.to_string();
+        return Err(GitError::NameTaken { name });
+    }
+    Rewrite::read(answer, COMMAND)
+}
+
+/// Rimette la testa dov'era, senza toccare stage e file.
+pub async fn point_head(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    head: &Head,
+) -> Result<(), GitError> {
+    let change = match head {
+        Head::Branch { name, .. } | Head::Unborn { name } => {
+            let branch = format!("refs/heads/{name}");
+            git.change(repository, "symbolic-ref", ["HEAD".to_owned(), branch])
+        }
+        Head::Detached { commit } => {
+            let arguments = [
+                "--no-deref".to_owned(),
+                "HEAD".to_owned(),
+                commit.to_string(),
+            ];
+            git.change(repository, "update-ref", arguments)
+        }
+    };
+    change.run().await.map(drop)
+}

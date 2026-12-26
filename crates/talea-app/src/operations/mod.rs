@@ -1,6 +1,12 @@
 //! Elenco delle operazioni: per aggiungerne una servono un file e una riga qui sotto.
 
 mod app_info;
+mod branch_create;
+mod branch_delete;
+mod branch_delete_unmerged;
+mod branch_rename;
+mod branch_switch;
+mod branch_track;
 mod commit_amend;
 mod commit_create;
 mod commit_files;
@@ -15,6 +21,7 @@ mod diff_untracked;
 mod discard_all;
 mod discard_files;
 mod discard_lines;
+mod head_detach;
 mod history_authors;
 mod history_colors;
 mod history_find;
@@ -34,12 +41,26 @@ mod repo_status;
 mod repo_trust;
 mod stage_files;
 mod stage_lines;
+mod stash_apply;
+mod stash_drop;
+mod stash_pop;
+mod stash_push;
+mod tag_create;
+mod tag_delete;
 mod undo_last;
 mod undo_next;
 mod unstage_files;
 mod unstage_lines;
+mod worktree_add;
+mod worktree_remove;
 
 pub use app_info::{AppInfo, AppInfoInput, GitInfo};
+pub use branch_create::BranchCreateInput;
+pub use branch_delete::BranchDeleteInput;
+pub use branch_delete_unmerged::BranchDeleteUnmergedInput;
+pub use branch_rename::BranchRenameInput;
+pub use branch_switch::BranchSwitchInput;
+pub use branch_track::BranchTrackInput;
 pub use commit_amend::CommitAmendInput;
 pub use commit_create::CommitCreateInput;
 pub use commit_files::CommitFilesInput;
@@ -54,6 +75,7 @@ pub use diff_untracked::DiffUntrackedInput;
 pub use discard_all::DiscardAllInput;
 pub use discard_files::DiscardFilesInput;
 pub use discard_lines::DiscardLinesInput;
+pub use head_detach::HeadDetachInput;
 pub use history_authors::HistoryAuthorsInput;
 pub use history_colors::{BranchColor, HistoryColorsInput};
 pub use history_find::{HistoryFindInput, HistoryMatches};
@@ -73,16 +95,30 @@ pub use repo_status::RepoStatusInput;
 pub use repo_trust::RepoTrustInput;
 pub use stage_files::StageFilesInput;
 pub use stage_lines::StageLinesInput;
+pub use stash_apply::StashApplyInput;
+pub use stash_drop::StashDropInput;
+pub use stash_pop::StashPopInput;
+pub use stash_push::StashPushInput;
+pub use tag_create::TagCreateInput;
+pub use tag_delete::TagDeleteInput;
 pub use undo_last::{UndoLastInput, Undone};
 pub use undo_next::UndoNextInput;
 pub use unstage_files::UnstageFilesInput;
 pub use unstage_lines::UnstageLinesInput;
+pub use worktree_add::{WorktreeAddInput, WorktreeBranch};
+pub use worktree_remove::WorktreeRemoveInput;
 
 use crate::operation::OperationVisitor;
 
 /// Presenta tutte le operazioni a chi ne ha bisogno.
 pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<AppInfoInput>();
+    visitor.visit::<BranchCreateInput>();
+    visitor.visit::<BranchDeleteInput>();
+    visitor.visit::<BranchDeleteUnmergedInput>();
+    visitor.visit::<BranchRenameInput>();
+    visitor.visit::<BranchSwitchInput>();
+    visitor.visit::<BranchTrackInput>();
     visitor.visit::<CommitAmendInput>();
     visitor.visit::<CommitCreateInput>();
     visitor.visit::<CommitFilesInput>();
@@ -97,6 +133,7 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<DiscardAllInput>();
     visitor.visit::<DiscardFilesInput>();
     visitor.visit::<DiscardLinesInput>();
+    visitor.visit::<HeadDetachInput>();
     visitor.visit::<HistoryAuthorsInput>();
     visitor.visit::<HistoryColorsInput>();
     visitor.visit::<HistoryFindInput>();
@@ -116,10 +153,18 @@ pub fn visit_all(visitor: &mut impl OperationVisitor) {
     visitor.visit::<RepoTrustInput>();
     visitor.visit::<StageFilesInput>();
     visitor.visit::<StageLinesInput>();
+    visitor.visit::<StashApplyInput>();
+    visitor.visit::<StashDropInput>();
+    visitor.visit::<StashPopInput>();
+    visitor.visit::<StashPushInput>();
+    visitor.visit::<TagCreateInput>();
+    visitor.visit::<TagDeleteInput>();
     visitor.visit::<UndoLastInput>();
     visitor.visit::<UndoNextInput>();
     visitor.visit::<UnstageFilesInput>();
     visitor.visit::<UnstageLinesInput>();
+    visitor.visit::<WorktreeAddInput>();
+    visitor.visit::<WorktreeRemoveInput>();
 }
 
 #[cfg(test)]

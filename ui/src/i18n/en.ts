@@ -226,8 +226,15 @@ export const en: Messages = {
     identity_unknown: 'Creating a commit needs your name and email.',
     signing_failed:
       'The commit was not signed, so it was not created. Check signing in your Git configuration.',
+    name_taken: 'This name already exists, or another name leaves no room for it.',
+    branch_in_use: 'This branch is checked out in a work tree.',
+    files_in_the_way:
+      'Some files ignored by Git would be overwritten, so nothing was changed. Move them and try again.',
+    folder_not_empty: 'The folder already exists and is not empty.',
+    work_tree_has_changes: 'The folder contains changes that are not in any commit.',
     operation_paused: 'An operation is paused: complete it or abandon it before going on.',
     nothing_to_undo: 'There is nothing to undo.',
+    nothing_to_stash: 'There are no changes to put aside.',
     undo_not_possible:
       'This cannot be undone: the repository has changed since then, and work could be lost.',
     settings_not_saved: 'Talea could not save its settings.',

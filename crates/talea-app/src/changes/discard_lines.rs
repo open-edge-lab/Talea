@@ -1,10 +1,11 @@
 //! Rinuncia ad alcune righe di un file.
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError};
-use talea_git::{LineChoice, LineDiscard, Purpose, SavedFiles, read_line_discard, write_work_file};
+use talea_git::{LineChoice, LineDiscard, read_line_discard, write_work_file};
 
+use super::local_work::{LocalWork, Scope};
 use super::{ChangeTurn, discard_files};
-use crate::undo::{Inverse, UndoLabel, UndoStep};
+use crate::undo::{UndoLabel, UndoStep};
 
 /// Riscrive il file di lavoro senza le righe scelte. Se sono tutto ciò che lo distingue, scarta lui.
 pub async fn discard_chosen_lines(
@@ -19,17 +20,12 @@ pub async fn discard_chosen_lines(
         LineDiscard::WholeFile => return discard_files(turn, &files).await,
         LineDiscard::Rewrite(content) => content,
     };
-    let before = SavedFiles::read(git, layout, &files, Purpose::Keep).await?;
+    let before = LocalWork::keep(turn, files, Scope::Files).await?;
     write_work_file(layout, path, &content)?;
-    let after = SavedFiles::read(git, layout, &files, Purpose::Recognise).await?;
     let label = UndoLabel::DiscardLines {
         lines: choice.lines.count(),
     };
-    let back = Inverse::RestoreFiles {
-        files,
-        before,
-        after,
-    };
-    turn.journal().record(UndoStep::new(label, vec![back]));
+    let actions = before.way_back(turn).await?;
+    turn.journal().record(UndoStep::new(label, actions));
     Ok(())
 }

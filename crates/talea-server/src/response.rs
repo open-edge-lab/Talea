@@ -55,8 +55,14 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::LinesNotSelectable
         | ErrorCode::IdentityUnknown
         | ErrorCode::SigningFailed
+        | ErrorCode::NameTaken
+        | ErrorCode::BranchInUse
+        | ErrorCode::FilesInTheWay
+        | ErrorCode::FolderNotEmpty
+        | ErrorCode::WorkTreeHasChanges
         | ErrorCode::OperationPaused
         | ErrorCode::NothingToUndo
+        | ErrorCode::NothingToStash
         | ErrorCode::UndoNotPossible
         | ErrorCode::RepositoryBusy
         | ErrorCode::RepositoryNotTrusted
