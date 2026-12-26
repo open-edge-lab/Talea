@@ -20,6 +20,11 @@ export type CommitProgress =
 /** Avviso su ciò che è appena successo. */
 export type Notice =
   | { readonly kind: 'done' | 'undone'; readonly change: UndoLabel }
+  /** Riuscita, ma le modifiche locali sono rimaste in uno stash perché andavano in conflitto. */
+  | { readonly kind: 'work_stashed'; readonly change: UndoLabel }
+  /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
+  | { readonly kind: 'blocked'; readonly files: readonly string[] }
+  | { readonly kind: 'conflicts' }
   | { readonly kind: 'interrupted' }
   | { readonly kind: 'failed'; readonly failure: Failure };
 

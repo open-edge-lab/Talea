@@ -4,6 +4,8 @@ import type { CommitId, References } from '../generated/api';
 export interface GraphLabel {
   readonly kind: 'local' | 'remote' | 'tag';
   readonly name: string;
+  /** Manca per i branch locali e i tag. */
+  readonly remote: string | null;
   /** Branch su cui si lavora. */
   readonly isCurrent: boolean;
   /** Lo stesso branch sul server è allo stesso punto: basta un'etichetta sola. */
@@ -37,15 +39,15 @@ export function labelsByCommit(
   for (const branch of locals) {
     const { name, commit } = branch;
     const isAlsoRemote = remotePlaces.has(place(branch));
-    add(commit, { kind: 'local', name, isCurrent: name === current, isAlsoRemote });
+    add(commit, { kind: 'local', name, remote: null, isCurrent: name === current, isAlsoRemote });
   }
   // Un branch remoto allo stesso punto di quello locale è già nella sua etichetta.
   for (const branch of remotes.filter((remote) => localPlaces.has(place(remote)) === false)) {
-    const { name, commit } = branch;
-    add(commit, { kind: 'remote', name, isCurrent: false, isAlsoRemote: false });
+    const { remote, name, commit } = branch;
+    add(commit, { kind: 'remote', name, remote, isCurrent: false, isAlsoRemote: false });
   }
   for (const { name, commit } of references.tags) {
-    add(commit, { kind: 'tag', name, isCurrent: false, isAlsoRemote: false });
+    add(commit, { kind: 'tag', name, remote: null, isCurrent: false, isAlsoRemote: false });
   }
   return labels;
 }

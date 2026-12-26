@@ -13,6 +13,8 @@ export interface WorkspaceContext {
   readonly transport: Transport;
   readonly repository: Repository;
   readonly store: WorkspaceStore;
+  /** Apre un altro repository al posto di questo. È vero se è riuscito. */
+  readonly openRepository: (path: string) => Promise<boolean>;
 }
 
 const Context = createContext<WorkspaceContext | null>(null);

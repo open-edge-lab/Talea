@@ -1,10 +1,5 @@
 import type { UndoLabel } from '../../generated/api';
-
-/** Testi di una domanda: che cosa succede, e che cosa resta com'è se si rinuncia. */
-interface Answers {
-  readonly yes: string;
-  readonly no: string;
-}
+import type { QuestionMessages } from './question-messages';
 
 /** Testi per le modifiche a un repository. */
 export interface ChangingMessages {
@@ -51,42 +46,36 @@ export interface ChangingMessages {
     readonly done: (change: UndoLabel) => string;
     readonly undone: (change: UndoLabel) => string;
     readonly interrupted: string;
+    /** Si aggiunge a ciò che è riuscito. */
+    readonly workStashed: string;
+    readonly blocked: (files: readonly string[]) => string;
+    readonly conflicts: string;
     readonly close: string;
   };
-  readonly questions: {
-    readonly recoverable: string;
-    readonly discard: Answers & {
-      readonly title: (files: number, first: string) => string;
-      readonly changed: string;
-      readonly added: string;
-      readonly mixed: string;
-    };
-    readonly discardLines: Answers & {
-      readonly title: (lines: number) => string;
-      readonly explanation: string;
-    };
-    readonly discardAll: Answers & {
-      readonly title: string;
-      readonly explanation: (files: number) => string;
-    };
-    readonly trust: Answers & {
-      readonly title: string;
-      readonly explanation: string;
-      readonly areChanged: string;
-      readonly hint: string;
-      /** Quando partono gli hook più comuni, per nome. */
-      readonly moments: Readonly<Record<string, string>>;
-    };
-    readonly identity: Answers & {
-      readonly title: string;
-      readonly explanation: string;
-      readonly name: string;
-      readonly email: string;
-      readonly everywhere: string;
-    };
-    readonly amendPushed: Answers & {
-      readonly title: string;
-      readonly explanation: (upstream: string) => string;
-    };
+  readonly menus: {
+    readonly switchTo: (branch: string) => string;
+    /** Crea il branch locale che segue quello remoto, e ci passa. */
+    readonly track: (branch: string) => string;
+    readonly branchHere: string;
+    readonly tagHere: string;
+    readonly openElsewhere: string;
+    readonly rename: string;
+    readonly delete: string;
+    readonly deleteTag: string;
+    readonly pop: string;
+    readonly apply: string;
+    readonly dropStash: string;
+    readonly openFolder: string;
+    readonly removeFolder: string;
+    readonly detach: string;
+    /** Pulsante che apre il menu di un commit. */
+    readonly ofCommit: string;
   };
+  readonly toolbar: {
+    readonly branch: string;
+    readonly branchHint: string;
+    readonly stash: string;
+    readonly stashHint: string;
+  };
+  readonly questions: QuestionMessages;
 }

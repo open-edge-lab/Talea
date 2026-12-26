@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import type { BranchDistance } from '../generated/api';
 import { useMessages } from '../i18n/language';
-import { useActions, useWorkspaceState } from '../workspace/context';
+import { useMenu } from '../menus/MenuProvider';
+import { useActions, useChanges, useWorkspaceState } from '../workspace/context';
 import type { PanelRow, ReferenceItem, SectionKind } from './rows';
 
 export const REFERENCE_ROW_HEIGHT = 28;
@@ -83,14 +84,21 @@ function Reference(props: {
 }) {
   const actions = useActions();
   const { item, label, depth } = props.row;
-  const { commit, branch } = item;
+  const { commit, branch, subject } = item;
+  const openMenu = useMenu();
+  const changes = useChanges();
   const isHidden = useWorkspaceState((state) => branch !== null && state.hidden.has(branch));
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: il menu si apre anche dal pulsante che contiene
     <div
       className="panel-row reference"
       style={{ top: props.top, paddingLeft: indent(depth) }}
       data-current={item.isCurrent}
       data-hidden={isHidden}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openMenu(event, subject);
+      }}
     >
       <span data-lane={props.color} className="reference-icon">
         <Icon name={ICONS[item.section]} />
@@ -100,6 +108,13 @@ function Reference(props: {
         title={item.name}
         disabled={commit === null}
         onClick={() => commit !== null && void actions.goTo(commit)}
+        onDoubleClick={() => {
+          if (subject.kind === 'local_branch' && subject.isCurrent === false) {
+            void changes.switchTo(subject.name);
+          } else if (subject.kind === 'remote_branch') {
+            void changes.switchToRemote(subject.remote, subject.name);
+          }
+        }}
         className="min-w-0 flex-1 truncate text-left"
       >
         {label}

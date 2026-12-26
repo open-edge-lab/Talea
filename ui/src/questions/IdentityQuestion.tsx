@@ -1,4 +1,5 @@
 import { useMessages } from '../i18n/language';
+import { textOf } from './NameField';
 import { QuestionForm } from './QuestionForm';
 import type { OpenQuestion, Question } from './question';
 
@@ -49,9 +50,4 @@ export function IdentityQuestion(props: {
       </label>
     </QuestionForm>
   );
-}
-
-function textOf(form: FormData, field: string): string {
-  const value = form.get(field);
-  return typeof value === 'string' ? value : '';
 }

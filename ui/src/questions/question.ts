@@ -1,6 +1,7 @@
-import type { IdentityScope, KnownIdentity, Program } from '../generated/api';
+import type { CommitId, IdentityScope, KnownIdentity, Program } from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { ListedFile } from '../workspace/files';
+import type { NameProblem } from './names';
 
 /** Ciò che l'utente ha deciso di fare. Restituisce il motivo se non è riuscito. */
 type Confirm<Answer extends readonly unknown[] = []> = (
@@ -29,7 +30,49 @@ export type Question =
       readonly confirm: Confirm<[identity: WrittenIdentity, scope: IdentityScope]>;
     }
   /** L'ultimo commit si trova già in un branch remoto. */
-  | { readonly kind: 'amend_pushed'; readonly upstream: string; readonly confirm: Confirm };
+  | { readonly kind: 'amend_pushed'; readonly upstream: string; readonly confirm: Confirm }
+  /** Modifiche locali che un'operazione sovrascriverebbe: si propone di metterle da parte. */
+  | {
+      readonly kind: 'in_the_way';
+      readonly files: readonly string[];
+      readonly confirm: Confirm;
+    }
+  | {
+      readonly kind: 'new_branch';
+      readonly start: CommitId;
+      readonly check: CheckName;
+      readonly confirm: Confirm<[name: string, isSwitching: boolean]>;
+    }
+  | {
+      readonly kind: 'rename_branch';
+      readonly name: string;
+      readonly check: CheckName;
+      readonly confirm: Confirm<[newName: string]>;
+    }
+  /** Dei commit si trovano soltanto in quel branch. */
+  | {
+      readonly kind: 'delete_unmerged';
+      readonly name: string;
+      readonly commits: number;
+      readonly confirm: Confirm;
+    }
+  | {
+      readonly kind: 'new_tag';
+      readonly commit: CommitId;
+      readonly check: CheckName;
+      readonly confirm: Confirm<[name: string, message: string]>;
+    }
+  | { readonly kind: 'drop_stash'; readonly message: string; readonly confirm: Confirm }
+  | {
+      readonly kind: 'new_folder';
+      readonly branch: string;
+      readonly proposal: string;
+      readonly confirm: Confirm<[folder: string]>;
+    }
+  | { readonly kind: 'remove_folder'; readonly folder: string; readonly confirm: Confirm };
+
+/** Problemi che dipendono dagli altri nomi del repository. */
+type CheckName = (name: string) => NameProblem | null;
 
 export interface WrittenIdentity {
   readonly name: string;

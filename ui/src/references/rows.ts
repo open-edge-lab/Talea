@@ -1,5 +1,6 @@
 import type { BranchDistance, CommitId, References } from '../generated/api';
 import { localReference, remoteReference } from '../graph/labels';
+import type { MenuSubject } from '../menus/menu-subject';
 import { buildTree, pathOf, type TreeNode } from './tree';
 
 export type SectionKind = 'branches' | 'remotes' | 'workTrees' | 'stashes' | 'tags';
@@ -15,6 +16,8 @@ export interface ReferenceItem {
   readonly distance: BranchDistance | null;
   /** Branch su cui si trova un worktree. */
   readonly workTreeBranch: string | null;
+  /** Ciò su cui agisce il suo menu. */
+  readonly subject: MenuSubject;
 }
 
 /** Riga del pannello: tutte hanno la stessa altezza. */
@@ -105,7 +108,9 @@ function sections(
 ): readonly { readonly kind: SectionKind; readonly entries: readonly Entry[] }[] {
   const { head, branches, remoteBranches, workTrees, stashes, tags } = references;
   const current = head.kind === 'branch' ? head.name : null;
-  const item = (change: Pick<ReferenceItem, 'section' | 'name' | 'commit'>): ReferenceItem => ({
+  const item = (
+    change: Pick<ReferenceItem, 'section' | 'name' | 'commit' | 'subject'>,
+  ): ReferenceItem => ({
     branch: null,
     isCurrent: false,
     distance: null,
@@ -118,7 +123,12 @@ function sections(
       entries: branches.map(({ name, commit }) => ({
         path: pathOf(name),
         value: {
-          ...item({ section: 'branches', name, commit }),
+          ...item({
+            section: 'branches',
+            name,
+            commit,
+            subject: { kind: 'local_branch', name, commit, isCurrent: name === current },
+          }),
           branch: localReference(name),
           isCurrent: name === current,
           distance: distances.get(name) ?? null,
@@ -130,7 +140,12 @@ function sections(
       entries: remoteBranches.map(({ remote, name, commit }) => ({
         path: [remote, ...pathOf(name)],
         value: {
-          ...item({ section: 'remotes', name: `${remote}/${name}`, commit }),
+          ...item({
+            section: 'remotes',
+            name: `${remote}/${name}`,
+            commit,
+            subject: { kind: 'remote_branch', remote, name, commit },
+          }),
           branch: remoteReference(remote, name),
         },
       })),
@@ -140,7 +155,12 @@ function sections(
       entries: workTrees.map(({ path, branch, commit, isCurrent }) => ({
         path: [path.split(/[\\/]/).at(-1) ?? path],
         value: {
-          ...item({ section: 'workTrees', name: path, commit }),
+          ...item({
+            section: 'workTrees',
+            name: path,
+            commit,
+            subject: { kind: 'work_tree', folder: path, isCurrent },
+          }),
           isCurrent,
           workTreeBranch: branch,
         },
@@ -150,14 +170,19 @@ function sections(
       kind: 'stashes',
       entries: stashes.map(({ commit, message }, index) => ({
         path: [message],
-        value: item({ section: 'stashes', name: `stash@{${index}} ${message}`, commit }),
+        value: item({
+          section: 'stashes',
+          name: `stash@{${index}} ${message}`,
+          commit,
+          subject: { kind: 'stash', commit, message },
+        }),
       })),
     },
     {
       kind: 'tags',
       entries: tags.map(({ name, commit }) => ({
         path: pathOf(name),
-        value: item({ section: 'tags', name, commit }),
+        value: item({ section: 'tags', name, commit, subject: { kind: 'tag', name, commit } }),
       })),
     },
   ];

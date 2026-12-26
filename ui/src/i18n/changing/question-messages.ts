@@ -1,0 +1,85 @@
+import type { NameProblem } from '../../questions/names';
+
+/** Testi di una domanda: che cosa succede, e che cosa resta com'è se si rinuncia. */
+interface Answers {
+  readonly yes: string;
+  readonly no: string;
+}
+
+/** Testi delle domande che si fanno prima di una modifica. */
+export interface QuestionMessages {
+  readonly recoverable: string;
+  readonly discard: Answers & {
+    readonly title: (files: number, first: string) => string;
+    readonly changed: string;
+    readonly added: string;
+    readonly mixed: string;
+  };
+  readonly discardLines: Answers & {
+    readonly title: (lines: number) => string;
+    readonly explanation: string;
+  };
+  readonly discardAll: Answers & {
+    readonly title: string;
+    readonly explanation: (files: number) => string;
+  };
+  readonly trust: Answers & {
+    readonly title: string;
+    readonly explanation: string;
+    readonly areChanged: string;
+    readonly hint: string;
+    /** Quando partono gli hook più comuni, per nome. */
+    readonly moments: Readonly<Record<string, string>>;
+  };
+  readonly identity: Answers & {
+    readonly title: string;
+    readonly explanation: string;
+    readonly name: string;
+    readonly email: string;
+    readonly everywhere: string;
+  };
+  readonly amendPushed: Answers & {
+    readonly title: string;
+    readonly explanation: (upstream: string) => string;
+  };
+  readonly inTheWay: Answers & {
+    readonly title: string;
+    readonly files: string;
+    readonly others: (count: number) => string;
+    readonly explanation: string;
+  };
+  /** Campo di un branch o di un tag. */
+  readonly name: string;
+  readonly problems: Readonly<Record<NameProblem, string>>;
+  readonly newBranch: Answers & {
+    readonly title: string;
+    readonly start: (commit: string) => string;
+    readonly example: string;
+    readonly switch: string;
+  };
+  readonly renameBranch: Answers & {
+    readonly title: (name: string) => string;
+    readonly newName: string;
+  };
+  readonly deleteUnmerged: Answers & {
+    readonly title: (name: string) => string;
+    readonly explanation: (commits: number) => string;
+  };
+  readonly newTag: Answers & {
+    readonly title: string;
+    readonly on: (commit: string) => string;
+    readonly example: string;
+    readonly message: string;
+  };
+  readonly dropStash: Answers & { readonly title: string };
+  readonly newFolder: Answers & {
+    readonly title: (branch: string) => string;
+    readonly explanation: string;
+    readonly folder: string;
+    readonly choose: string;
+  };
+  readonly removeFolder: Answers & {
+    readonly title: string;
+    readonly explanation: string;
+  };
+}

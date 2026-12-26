@@ -14,8 +14,8 @@ export function Workspace(props: { readonly transport: Transport; readonly shell
   const { current, opening } = useStore(store.state);
   const opener = { shell, opening, open: store.open };
   const context = useMemo(
-    () => (current === null ? null : { transport, ...current }),
-    [transport, current],
+    () => (current === null ? null : { transport, openRepository: store.open, ...current }),
+    [transport, store, current],
   );
   if (context === null) {
     return <Welcome transport={transport} opener={opener} />;

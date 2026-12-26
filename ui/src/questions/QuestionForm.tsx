@@ -20,11 +20,18 @@ export function QuestionForm(props: {
 }) {
   const { title, yes, no, isDangerous, onConfirm, onClose, children } = props;
   const dialog = useRef<HTMLDialogElement>(null);
+  const accept = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [isRunning, setIsRunning] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  useEffect(() => dialog.current?.showModal(), []);
+  useEffect(() => {
+    dialog.current?.showModal();
+    // Prima ciò che va scritto; se non c'è, Invio accetta.
+    const field = dialog.current?.querySelector<HTMLInputElement>('input:not([type="checkbox"])');
+    (field ?? accept.current)?.focus();
+    field?.select();
+  }, []);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -59,9 +66,8 @@ export function QuestionForm(props: {
             {no}
           </button>
           <button
+            ref={accept}
             type="submit"
-            // biome-ignore lint/a11y/noAutofocus: la domanda aspetta una risposta, e Invio la conferma
-            autoFocus
             disabled={isRunning}
             className={isDangerous === true ? 'button button-danger' : 'button button-primary'}
           >

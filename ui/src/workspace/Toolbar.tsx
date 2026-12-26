@@ -8,6 +8,7 @@ import { shortDistance } from '../references/ReferenceRow';
 import { SearchBox } from '../search/SearchBox';
 import { toggleTheme } from '../theme';
 import { useActions, useChanges, useChangesState, useWorkspaceState } from './context';
+import { countChanges } from './files';
 import { RepositoryMenu, type RepositoryOpener } from './RepositoryMenu';
 
 /** Repository, branch corrente, ricerca e comandi generali. */
@@ -28,6 +29,8 @@ export function Toolbar(props: {
       <RepositoryMenu opener={props.opener} />
       <CurrentBranch />
       <UndoButton />
+      <BranchButton />
+      <StashButton />
       <IconButton icon="refresh" label={toolbar.refresh} onClick={() => void actions.refresh()} />
       <SearchBox input={props.searchInput} />
       <IconButton icon="theme" label={toolbar.theme} onClick={toggleTheme} />
@@ -68,6 +71,49 @@ function UndoButton() {
     >
       <Icon name="undo" />
       <span className="max-[1040px]:sr-only">{undo.button}</span>
+    </button>
+  );
+}
+
+function BranchButton() {
+  const { toolbar } = useMessages().changing;
+  const changes = useChanges();
+  const head = useWorkspaceState(({ references }) =>
+    references.kind === 'ready' && references.value.head.kind !== 'unborn'
+      ? references.value.head.commit
+      : null,
+  );
+  return (
+    <button
+      type="button"
+      title={toolbar.branchHint}
+      disabled={head === null}
+      onClick={() => head !== null && void changes.createBranch(head)}
+      className="tool"
+    >
+      <Icon name="branch" />
+      <span className="max-[1040px]:sr-only">{toolbar.branch}</span>
+    </button>
+  );
+}
+
+function StashButton() {
+  const { toolbar } = useMessages().changing;
+  const changes = useChanges();
+  const canStash = useWorkspaceState(
+    ({ status }) =>
+      status?.kind === 'ready' && status.value.paused === null && countChanges(status.value) > 0,
+  );
+  return (
+    <button
+      type="button"
+      title={toolbar.stashHint}
+      disabled={canStash === false}
+      onClick={() => void changes.stash()}
+      className="tool"
+    >
+      <Icon name="stash" />
+      <span className="max-[1040px]:sr-only">{toolbar.stash}</span>
     </button>
   );
 }

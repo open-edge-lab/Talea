@@ -7,8 +7,9 @@ import { useChanges, useChangesState } from '../workspace/context';
 import type { Notice } from './changes-state';
 
 const SHORT_MS = 2600;
-/** Un avviso che propone di tornare indietro resta abbastanza per decidere. */
-const LONG_MS = 6000;
+/** Un avviso da leggere con calma, o che propone di tornare indietro. */
+const LONG_MS = 7000;
+const SHORT: ReadonlySet<Notice['kind']> = new Set(['undone', 'interrupted']);
 
 /** Avviso su ciò che è appena successo. Un errore resta finché non lo si chiude. */
 export function NoticeBar() {
@@ -21,7 +22,7 @@ export function NoticeBar() {
     if (notice === null || notice.kind === 'failed') {
       return;
     }
-    const timer = setTimeout(changes.closeNotice, notice.kind === 'done' ? LONG_MS : SHORT_MS);
+    const timer = setTimeout(changes.closeNotice, SHORT.has(notice.kind) ? SHORT_MS : LONG_MS);
     return () => clearTimeout(timer);
   }, [notice, changes]);
 
@@ -45,7 +46,7 @@ export function NoticeBar() {
     // Sempre presente: i lettori di schermo annunciano solo ciò che cambia in un elemento già noto.
     <div role="status" className={notice === null ? 'sr-only' : 'toast'}>
       {notice !== null && textOf(notice, messages)}
-      {notice?.kind === 'done' && (
+      {(notice?.kind === 'done' || notice?.kind === 'work_stashed') && (
         <button type="button" onClick={() => void changes.undo()}>
           <Icon name="undo" />
           {undo.button}
@@ -64,6 +65,12 @@ function textOf(
       return notices.done(notice.change);
     case 'undone':
       return notices.undone(notice.change);
+    case 'work_stashed':
+      return `${notices.done(notice.change)}. ${notices.workStashed}`;
+    case 'blocked':
+      return notices.blocked(notice.files);
+    case 'conflicts':
+      return notices.conflicts;
     case 'interrupted':
       return notices.interrupted;
   }

@@ -1,11 +1,20 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { type BranchActions, createBranchActions } from './branch-actions';
 import { type ChangesState, INITIAL_CHANGES } from './changes-state';
 import { type ChangingParts, createChanging } from './changing';
 import { type CommitActions, createCommitActions } from './commit-actions';
 import { createFileActions, type FileActions } from './file-actions';
 import { createLineActions, type LineActions } from './line-actions';
+import { createStashActions, type StashActions } from './stash-actions';
+import { createWorkTreeActions, type WorkTreeActions } from './work-tree-actions';
 
-export interface ChangesActions extends FileActions, LineActions, CommitActions {
+export interface ChangesActions
+  extends FileActions,
+    LineActions,
+    CommitActions,
+    BranchActions,
+    StashActions,
+    WorkTreeActions {
   /** Rilegge che cosa si può annullare. */
   readonly readUndo: () => Promise<void>;
   readonly closeNotice: () => void;
@@ -27,6 +36,9 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
       ...createFileActions(parts, changing),
       ...createLineActions(parts, changing),
       ...createCommitActions(parts, changing),
+      ...createBranchActions(parts, changing),
+      ...createStashActions(parts, changing),
+      ...createWorkTreeActions(parts, changing),
       readUndo: async () => {
         const undo = await transport.call('undo.next', { repository: repository.id });
         if (undo.ok === true) {

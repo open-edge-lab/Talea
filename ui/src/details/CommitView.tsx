@@ -1,7 +1,9 @@
 import type { ReactNode, RefObject } from 'react';
+import { Icon } from '../components/Icon';
 import { useNow } from '../components/use-now';
 import type { CommitDetails, CommitId, Signature } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import { useMenu } from '../menus/MenuProvider';
 import { useActions, useWorkspaceState } from '../workspace/context';
 import type { CommitContents } from '../workspace/workspace-state';
 import { FileList } from './FileList';
@@ -30,6 +32,7 @@ export function CommitView(props: {
             {paragraph}
           </p>
         ))}
+        <Actions details={details} />
         <Facts details={details} />
       </div>
       {files.length === 0 ? (
@@ -46,14 +49,42 @@ export function CommitView(props: {
   );
 }
 
+/** Le stesse azioni del tasto destro, per chi non lo usa. */
+function Actions(props: { readonly details: CommitDetails }) {
+  const { id, subject } = props.details;
+  const { menus } = useMessages().changing;
+  const openMenu = useMenu();
+  const isStash = useIsStash(id);
+  return (
+    isStash === false && (
+      <button
+        type="button"
+        aria-haspopup="menu"
+        onClick={(event) => {
+          const { left, bottom } = event.currentTarget.getBoundingClientRect();
+          openMenu({ clientX: left, clientY: bottom + 4 }, { kind: 'commit', commit: id, subject });
+        }}
+        className="button h-7 px-2.5"
+      >
+        {menus.ofCommit}
+        <Icon name="down" isSmall />
+      </button>
+    )
+  );
+}
+
+function useIsStash(id: CommitId): boolean {
+  return useWorkspaceState(
+    ({ references }) =>
+      references.kind === 'ready' && references.value.stashes.some(({ commit }) => commit === id),
+  );
+}
+
 function Facts(props: { readonly details: CommitDetails }) {
   const { author, committer, parents, id } = props.details;
   const { details, dates } = useMessages();
   const now = useNow();
-  const isStash = useWorkspaceState(
-    ({ references }) =>
-      references.kind === 'ready' && references.value.stashes.some(({ commit }) => commit === id),
-  );
+  const isStash = useIsStash(id);
   return (
     <dl className="mt-3.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3.5 gap-y-1.25">
       <Fact name={details.author}>

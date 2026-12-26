@@ -2,8 +2,11 @@ import { memo } from 'react';
 import { Highlighted } from '../components/Highlighted';
 import { Icon } from '../components/Icon';
 import { ShortenedName } from '../components/ShortenedName';
-import type { HistoryRow } from '../generated/api';
+import type { CommitId, HistoryRow } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import { useMenu } from '../menus/MenuProvider';
+import type { MenuSubject } from '../menus/menu-subject';
+import { useChanges, useWorkspaceState } from '../workspace/context';
 import { ROW_HEIGHT } from './geometry';
 import type { GraphLabel } from './labels';
 
@@ -28,6 +31,8 @@ export const GraphRow = memo(function GraphRow(props: GraphRowProps) {
   const { index, row, labels, isDimmed, now } = props;
   const messages = useMessages();
   const words = isDimmed === true ? [] : props.words;
+  const openMenu = useMenu();
+  const subject = useMenuSubject(row);
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: la tastiera è gestita dall'elenco che la contiene
     <div
@@ -39,8 +44,12 @@ export const GraphRow = memo(function GraphRow(props: GraphRowProps) {
       className="graph-row graph-item"
       style={{ top: index * ROW_HEIGHT }}
       onClick={() => props.onSelect(index)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openMenu(event, subject);
+      }}
     >
-      <Labels labels={labels} lane={row.color} />
+      <Labels labels={labels} lane={row.color} commit={row.id} />
       <span />
       <span className={row.kind === 'merge' ? 'text-muted' : undefined}>
         <Highlighted text={row.subject} words={words} />
@@ -60,6 +69,18 @@ export const GraphRow = memo(function GraphRow(props: GraphRowProps) {
   );
 });
 
+/** Uno stash nel grafo è un commit, ma ci si fanno cose diverse. */
+function useMenuSubject({ id, kind, subject }: HistoryRow): MenuSubject {
+  const message = useWorkspaceState(({ references }) =>
+    kind === 'stash' && references.kind === 'ready'
+      ? references.value.stashes.find(({ commit }) => commit === id)?.message
+      : undefined,
+  );
+  return message === undefined
+    ? { kind: 'commit', commit: id, subject }
+    : { kind: 'stash', commit: id, message };
+}
+
 /** Parole cercate con cui comincia lo SHA. */
 function idWords(id: string, words: readonly string[]): readonly string[] {
   return words
@@ -71,8 +92,24 @@ export function graphRowId(index: number): string {
   return `graph-row-${index}`;
 }
 
-function Labels(props: { readonly labels: readonly GraphLabel[]; readonly lane: number }) {
+function subjectOf(label: GraphLabel, commit: CommitId): MenuSubject {
+  const { kind, name, remote, isCurrent } = label;
+  if (remote !== null) {
+    return { kind: 'remote_branch', remote, name, commit };
+  }
+  return kind === 'tag'
+    ? { kind: 'tag', name, commit }
+    : { kind: 'local_branch', name, commit, isCurrent };
+}
+
+function Labels(props: {
+  readonly labels: readonly GraphLabel[];
+  readonly lane: number;
+  readonly commit: CommitId;
+}) {
   const messages = useMessages();
+  const openMenu = useMenu();
+  const changes = useChanges();
   const [first, ...others] = props.labels;
   if (first === undefined) {
     return <span />;
@@ -82,11 +119,24 @@ function Labels(props: { readonly labels: readonly GraphLabel[]; readonly lane: 
       {others.length > 0 && (
         <span className="shrink-0 px-1.5 text-xs text-muted">+{others.length}</span>
       )}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: le stesse azioni sono nel pannello dei riferimenti */}
       <span
         className="graph-label"
         data-kind={first.kind}
         data-current={first.isCurrent}
         data-lane={first.kind === 'tag' ? undefined : props.lane}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          openMenu(event, subjectOf(first, props.commit));
+        }}
+        onDoubleClick={() => {
+          if (first.remote !== null) {
+            void changes.switchToRemote(first.remote, first.name);
+          } else if (first.kind === 'local' && first.isCurrent === false) {
+            void changes.switchTo(first.name);
+          }
+        }}
       >
         <Icon name={first.kind} />
         {first.isAlsoRemote === true && <Icon name="remote" />}

@@ -1,9 +1,17 @@
 import { useMessages } from '../i18n/language';
 import { useChangesState } from '../workspace/context';
+import {
+  DeleteUnmergedQuestion,
+  NewBranchQuestion,
+  NewTagQuestion,
+  RenameBranchQuestion,
+} from './BranchQuestions';
 import { DiscardAllQuestion, DiscardLinesQuestion, DiscardQuestion } from './DiscardQuestion';
+import { NewFolderQuestion, RemoveFolderQuestion } from './FolderQuestions';
 import { IdentityQuestion } from './IdentityQuestion';
 import { QuestionForm } from './QuestionForm';
 import type { OpenQuestion, Question } from './question';
+import { DropStashQuestion, InTheWayQuestion } from './StashQuestions';
 import { TrustQuestion } from './TrustQuestion';
 
 /** Domanda in attesa di risposta, se c'è. */
@@ -28,6 +36,22 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <IdentityQuestion question={question} close={close} />;
     case 'amend_pushed':
       return <AmendPushedQuestion question={question} close={close} />;
+    case 'in_the_way':
+      return <InTheWayQuestion question={question} close={close} />;
+    case 'new_branch':
+      return <NewBranchQuestion question={question} close={close} />;
+    case 'rename_branch':
+      return <RenameBranchQuestion question={question} close={close} />;
+    case 'delete_unmerged':
+      return <DeleteUnmergedQuestion question={question} close={close} />;
+    case 'new_tag':
+      return <NewTagQuestion question={question} close={close} />;
+    case 'drop_stash':
+      return <DropStashQuestion question={question} close={close} />;
+    case 'new_folder':
+      return <NewFolderQuestion question={question} close={close} />;
+    case 'remove_folder':
+      return <RemoveFolderQuestion question={question} close={close} />;
   }
 }
 

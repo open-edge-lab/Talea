@@ -4,6 +4,7 @@ import { DetailsPanel } from '../details/DetailsPanel';
 import { DifferenceView } from '../diff/DifferenceView';
 import { Graph } from '../graph/Graph';
 import { useMessages } from '../i18n/language';
+import { MenuProvider } from '../menus/MenuProvider';
 import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { ResultsBar } from '../search/ResultsBar';
@@ -29,48 +30,50 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
   useShortcuts(searchInput);
 
   return (
-    <div
-      className="workspace"
-      style={{
-        '--references': `${isShowingReferences === true ? widths.references : 0}px`,
-        '--details': `${widths.details}px`,
-      }}
-    >
-      <Toolbar
-        opener={props.opener}
-        searchInput={searchInput}
-        onToggleReferences={() => setIsShowingReferences(!isShowingReferences)}
-      />
-      {isShowingReferences === true && (
-        <>
-          <ReferencesPanel />
-          <PanelHandle
-            label={messages.references.title}
-            side="left"
-            width={widths.references}
-            onResize={(references) => setWidths({ references })}
-          />
-        </>
-      )}
-      <main className="workspace-center">
-        {/* Nascosto senza toglierlo: al ritorno si ritrova lo stesso punto. */}
-        <div className={openFile === null ? 'contents' : 'invisible contents'}>
-          <ResultsBar />
-          <Graph isCovered={openFile !== null} />
-        </div>
-        {openFile !== null && <DifferenceView file={openFile} />}
-      </main>
-      <PanelHandle
-        label={messages.details.title}
-        side="right"
-        width={widths.details}
-        onResize={(details) => setWidths({ details })}
-      />
-      <DetailsPanel />
-      <Footer />
-      <NoticeBar />
-      <CurrentQuestion />
-    </div>
+    <MenuProvider>
+      <div
+        className="workspace"
+        style={{
+          '--references': `${isShowingReferences === true ? widths.references : 0}px`,
+          '--details': `${widths.details}px`,
+        }}
+      >
+        <Toolbar
+          opener={props.opener}
+          searchInput={searchInput}
+          onToggleReferences={() => setIsShowingReferences(!isShowingReferences)}
+        />
+        {isShowingReferences === true && (
+          <>
+            <ReferencesPanel />
+            <PanelHandle
+              label={messages.references.title}
+              side="left"
+              width={widths.references}
+              onResize={(references) => setWidths({ references })}
+            />
+          </>
+        )}
+        <main className="workspace-center">
+          {/* Nascosto senza toglierlo: al ritorno si ritrova lo stesso punto. */}
+          <div className={openFile === null ? 'contents' : 'invisible contents'}>
+            <ResultsBar />
+            <Graph isCovered={openFile !== null} />
+          </div>
+          {openFile !== null && <DifferenceView file={openFile} />}
+        </main>
+        <PanelHandle
+          label={messages.details.title}
+          side="right"
+          width={widths.details}
+          onResize={(details) => setWidths({ details })}
+        />
+        <DetailsPanel />
+        <Footer />
+        <NoticeBar />
+        <CurrentQuestion />
+      </div>
+    </MenuProvider>
   );
 }
 

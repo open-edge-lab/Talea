@@ -4,6 +4,7 @@ import { useNow } from '../components/use-now';
 import { rowsIn, useVisibleRows } from '../components/use-visible-rows';
 import { isReading } from '../history/history-store';
 import { useMessages } from '../i18n/language';
+import { useMenu } from '../menus/MenuProvider';
 import { useActions, useHistoryState, useWorkspace, useWorkspaceState } from '../workspace/context';
 import type { Selection } from '../workspace/workspace-state';
 import { ChangesRow } from './ChangesRow';
@@ -28,6 +29,7 @@ export function Graph(props: {
   const actions = useActions();
   const messages = useMessages();
   const now = useNow();
+  const openMenu = useMenu();
   const viewport = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const history = useHistoryState((state) => state);
@@ -99,6 +101,16 @@ export function Graph(props: {
       aria-activedescendant={selected === null ? undefined : graphRowId(selected)}
       aria-busy={isReading(history)}
       onKeyDown={onKeyDown}
+      onContextMenu={(event) => {
+        // Dalla tastiera il menu riguarda la riga scelta, che non ha mai il fuoco.
+        const isOnRow = event.target !== event.currentTarget;
+        const chosen = rows[(selected ?? -1) - first]?.row;
+        if (isOnRow === false && chosen !== undefined) {
+          event.preventDefault();
+          const { id: commit, subject } = chosen;
+          openMenu(event, { kind: 'commit', commit, subject });
+        }
+      }}
       className="graph"
       style={{ '--graph-width': `${geometry.width}px` }}
     >
