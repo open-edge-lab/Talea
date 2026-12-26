@@ -33,10 +33,21 @@ sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
   al tuo computer.
 - **Il tuo Git.** Talea usa il `git` che hai installato, quindi va d'accordo con il terminale.
 
-## Provarlo
+## Installarlo
 
-Non ci sono ancora programmi di installazione. Per compilarlo servono Git 2.37 o successivo,
-[Rust](https://rustup.rs), Node.js 22 e le
+I pacchetti sono nella [pagina delle versioni](https://github.com/open-edge-lab/Talea/releases). Serve anche
+Git 2.37 o successivo.
+
+- `Talea-…` installa la finestra, su Windows 10 e 11, macOS 14.5 o successivo e Linux.
+- `talea-cli-…` è la versione nel browser: un solo programma, da avviare con
+  `talea serve --root cartella/dei/tuoi/repository`.
+
+Non sono ancora firmati, quindi Windows e macOS avvisano la prima volta. Se manca il pacchetto per il tuo
+sistema, puoi compilarlo.
+
+## Compilarlo
+
+Servono Git 2.37 o successivo, [Rust](https://rustup.rs), Node.js 22 e le
 [librerie di sistema richieste da Tauri](https://tauri.app/start/prerequisites/).
 
 ```bash
@@ -68,7 +79,7 @@ aperto la finestra, e macOS non è mai stato provato: se ne hai uno, raccontarci
 2. Remoti: clone, fetch, push, pull request su GitHub e merge request su GitLab
 3. Un editor per i conflitti
 4. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
-5. Programmi di installazione per Windows, macOS e Linux
+5. Pacchetti firmati, e un servizio che parte con il computer
 
 ## Contribuire
 

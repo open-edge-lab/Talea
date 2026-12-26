@@ -34,10 +34,21 @@ commits come next. If you would like to help, [you are welcome](#contributing).
   computer only.
 - **Your own Git.** Talea runs the `git` you have installed, so it agrees with your terminal.
 
-## Try it
+## Install
 
-There are no installers yet. To build it you need Git 2.37 or later, [Rust](https://rustup.rs), Node.js 22
-and the [system libraries that Tauri requires](https://tauri.app/start/prerequisites/).
+The packages are on the [releases page](https://github.com/open-edge-lab/Talea/releases). You also need Git
+2.37 or later.
+
+- `Talea-…` installs the window, on Windows 10 and 11, macOS 14.5 or later and Linux.
+- `talea-cli-…` is the browser version: a single program, to start with `talea serve --root path/to/your/repositories`.
+
+They are not signed yet, so Windows and macOS warn you the first time. If the package for your system is
+missing, you can build it.
+
+## Build it yourself
+
+You need Git 2.37 or later, [Rust](https://rustup.rs), Node.js 22 and the
+[system libraries that Tauri requires](https://tauri.app/start/prerequisites/).
 
 ```bash
 git clone https://github.com/open-edge-lab/Talea.git
@@ -68,7 +79,7 @@ the window yet, and macOS is untested: if you have one of them, telling us what 
 2. Remotes: clone, fetch, push, pull requests on GitHub and merge requests on GitLab
 3. An editor for conflicts
 4. An MCP server, to let an external LLM work on a repository within the limits you set
-5. Installers for Windows, macOS and Linux
+5. Signed packages, and a service that starts with your computer
 
 ## Contributing
 
