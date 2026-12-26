@@ -54,7 +54,11 @@ impl App {
         let elapsed_ms = started.elapsed().as_millis();
         span.in_scope(|| match &result {
             Ok(_) => tracing::info!(elapsed_ms, "operation completed"),
-            Err(error) => tracing::warn!(elapsed_ms, %error, "operation failed"),
+            Err(error) => {
+                tracing::warn!(elapsed_ms, code = ?error.code, "operation failed");
+                // Può contenere nomi di file e ciò che ha scritto un hook: solo per chi lo chiede.
+                tracing::debug!(detail = error.detail, "details of the failure");
+            }
         });
         result.map_err(|error| error.for_request(request_id))
     }
@@ -67,7 +71,7 @@ impl App {
         };
         watch.await.map_err(|error| {
             let error = error.for_request(self.next_request_id());
-            tracing::warn!(request_id = %error.request_id, ?error, "repository not watched");
+            tracing::warn!(request_id = %error.request_id, code = ?error.code, "repository not watched");
             error
         })
     }
