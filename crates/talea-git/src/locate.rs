@@ -1,12 +1,13 @@
 //! Ricerca di git sul PC e preparazione dell'ambiente in cui avviarlo.
 
+use std::borrow::Cow;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::error::GitError;
-use crate::process::{self, Console, ProcessLimits, ProcessRequest};
+use crate::process::{self, Bond, Console, ProcessLimits, ProcessRequest};
 use crate::version::GitVersion;
 
 const EXECUTABLE: &str = if cfg!(windows) { "git.exe" } else { "git" };
@@ -28,6 +29,9 @@ pub struct SearchEnvironment {
     pub path: OsString,
     /// Cartelle tipiche, utili quando un'app grafica riceve un PATH incompleto.
     pub known_folders: Vec<PathBuf>,
+    /// Variabili da dare a ogni comando di git. Servono alle prove, che non devono dipendere dalla
+    /// configurazione del PC né modificarla.
+    pub variables: Vec<(&'static str, OsString)>,
 }
 
 impl SearchEnvironment {
@@ -36,6 +40,7 @@ impl SearchEnvironment {
             explicit: env::var_os(EXPLICIT_GIT_VARIABLE).map(PathBuf::from),
             path: env::var_os("PATH").unwrap_or_default(),
             known_folders: known_folders(),
+            variables: Vec::new(),
         }
     }
 
@@ -81,6 +86,7 @@ pub struct GitInstallation {
     path: OsString,
     version: GitVersion,
     reading_console: Console,
+    variables: Vec<(&'static str, OsString)>,
 }
 
 impl GitInstallation {
@@ -108,12 +114,14 @@ impl GitInstallation {
             });
         }
         let direct = DirectExecutable::beside(Path::new(exec_path.trim()));
+        let variables = environment.variables.clone();
         Ok(match direct {
             Some(direct) => Self {
                 path: direct.extend_path(&environment.path),
                 executable: direct.executable,
                 version,
                 reading_console: Console::Absent,
+                variables,
             },
             None => Self {
                 executable: found,
@@ -121,6 +129,7 @@ impl GitInstallation {
                 version,
                 // Su Windows potrebbe essere un avviatore, che lancia a sua volta git.
                 reading_console: Console::Hidden,
+                variables,
             },
         })
     }
@@ -142,6 +151,11 @@ impl GitInstallation {
     pub(crate) fn reading_console(&self) -> Console {
         self.reading_console
     }
+
+    pub(crate) fn variables(&self) -> impl Iterator<Item = (Cow<'static, str>, OsString)> {
+        let variables = self.variables.iter();
+        variables.map(|(name, value)| (Cow::from(*name), value.clone()))
+    }
 }
 
 async fn probe(executable: &Path, argument: &'static str) -> Result<String, GitError> {
@@ -153,6 +167,7 @@ async fn probe(executable: &Path, argument: &'static str) -> Result<String, GitE
         removed_variables: &[],
         limits: PROBE_LIMITS,
         console: Console::Hidden,
+        bond: Bond::Tied,
         input: Vec::new(),
     })
     .await
@@ -220,6 +235,7 @@ mod tests {
             explicit: Some(absolute("custom-git")),
             path: absolute("bin").into_os_string(),
             known_folders: vec![absolute("known")],
+            variables: Vec::new(),
         };
         assert_eq!(environment.candidates(), [absolute("custom-git")]);
     }
@@ -231,6 +247,7 @@ mod tests {
             explicit: None,
             path,
             known_folders: vec![absolute("known")],
+            variables: Vec::new(),
         };
         assert_eq!(
             environment.candidates(),

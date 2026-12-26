@@ -9,15 +9,19 @@ mod discovery;
 mod history;
 mod inherited_environment;
 mod installation;
+mod paused;
+mod programs;
 mod references;
+mod stage;
 mod untrusted_repository;
 mod work_tree_status;
 
 use std::path::Path;
 
-use talea_core::WorkTreeStatus;
+use talea_core::{RepositoryLayout, WorkTreeStatus};
 use talea_git::{
-    Git, GitError, GitInstallation, SearchEnvironment, discover_repository, read_status,
+    ChangingGit, Git, GitError, GitInstallation, SearchEnvironment, discover_repository,
+    read_status,
 };
 use talea_testkit::TestRepository;
 
@@ -26,6 +30,30 @@ async fn installed_git() -> Git {
         .await
         .unwrap();
     Git::new(installation)
+}
+
+/// Repository di prova con il git che lo modifica, isolato dalla configurazione del PC.
+struct Workshop {
+    test: TestRepository,
+    git: ChangingGit,
+    layout: RepositoryLayout,
+}
+
+impl Workshop {
+    async fn new(test: TestRepository) -> Self {
+        let search = SearchEnvironment {
+            variables: test.variables(),
+            ..SearchEnvironment::from_process()
+        };
+        let git = Git::new(GitInstallation::find(&search).await.unwrap());
+        let layout = discover_repository(&git, test.work_tree()).await.unwrap();
+        let git = git.for_changes();
+        Self { test, git, layout }
+    }
+
+    async fn status(&self) -> WorkTreeStatus {
+        read_status(self.git.reader(), &self.layout).await.unwrap()
+    }
 }
 
 /// Riconosce il repository e ne legge lo stato, come fa l'applicazione.

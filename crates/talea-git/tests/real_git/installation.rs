@@ -23,6 +23,7 @@ async fn missing_git_reports_where_it_was_searched() {
         explicit: None,
         path: empty.path().into(),
         known_folders: Vec::new(),
+        variables: Vec::new(),
     };
     let error = GitInstallation::find(&environment).await.unwrap_err();
     assert!(matches!(error, GitError::NotFound { searched } if searched.len() == 1));
@@ -36,6 +37,7 @@ async fn hooks_run_even_with_a_minimal_path() {
         explicit: None,
         path: found.parent().unwrap().into(),
         known_folders: Vec::new(),
+        variables: Vec::new(),
     };
     let installation = GitInstallation::find(&environment).await.unwrap();
     let repository = TestRepository::with_commit();

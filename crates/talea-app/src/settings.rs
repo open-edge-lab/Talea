@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryLayout};
 use tempfile::NamedTempFile;
 
-pub(crate) use self::trusted::{ChosenCommands, chosen_by_repository};
+pub(crate) use self::trusted::{ChosenPrograms, chosen_by_repository};
 use self::trusted::{TrustedPlace, TrustedRepository};
 
 const FILE: &str = "settings.json";
@@ -99,17 +99,17 @@ impl Settings {
         .await
     }
 
-    /// Comandi per cui l'utente si fida di un repository, o `None` se non si fida.
-    pub(crate) async fn trusted_commands(
+    /// Programmi per cui l'utente si fida di un repository, o `None` se non si fida.
+    pub(crate) async fn trusted_programs(
         &self,
         layout: &RepositoryLayout,
-    ) -> Result<Option<ChosenCommands>, OperationError> {
+    ) -> Result<Option<ChosenPrograms>, OperationError> {
         let layout = layout.clone();
         self.read(move |stored| {
             let place = TrustedPlace::of(&layout)?;
             let mut known = stored.trusted_repositories.iter();
             let trusted = known.find(|repository| repository.is_at(&place))?;
-            Some(trusted.commands().clone())
+            Some(trusted.programs().clone())
         })
         .await
     }
@@ -117,7 +117,7 @@ impl Settings {
     pub(crate) async fn trust(
         &self,
         layout: &RepositoryLayout,
-        commands: ChosenCommands,
+        programs: ChosenPrograms,
     ) -> Result<(), OperationError> {
         let layout = layout.clone();
         self.change(move |stored| {
@@ -128,7 +128,7 @@ impl Settings {
             };
             let trusted = &mut stored.trusted_repositories;
             trusted.retain(|known| !known.is_at(&place));
-            trusted.push(TrustedRepository::new(place, commands));
+            trusted.push(TrustedRepository::new(place, programs));
             Ok(())
         })
         .await

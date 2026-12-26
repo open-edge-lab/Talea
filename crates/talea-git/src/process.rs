@@ -1,6 +1,6 @@
 //! Avvio di un processo con limiti di tempo e di output.
-//!
-//! Se il chiamante abbandona l'attesa, il processo e i suoi figli vengono chiusi.
+
+mod change;
 
 use std::borrow::Cow;
 use std::ffi::OsString;
@@ -12,6 +12,8 @@ use std::time::Duration;
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::ChildStdin;
+
+pub(crate) use self::change::run_change;
 
 /// Quanto basta per un messaggio di errore; il resto viene letto e scartato.
 const STDERR_LIMIT_BYTES: u64 = 64 * 1024;
@@ -33,6 +35,16 @@ pub(crate) enum Console {
     Absent,
 }
 
+/// Quanto un processo dipende da chi lo ha avviato.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Bond {
+    /// Se nessuno lo aspetta più si chiude, con tutto ciò che ha avviato: vale per le letture.
+    Tied,
+    /// Va fino in fondo anche se Talea si chiude, e può lasciare accesi altri programmi: vale per le
+    /// modifiche, da cui parte per esempio `gpg-agent`.
+    Loose,
+}
+
 #[derive(Debug)]
 pub(crate) struct ProcessRequest<'a> {
     pub(crate) program: &'a Path,
@@ -42,6 +54,7 @@ pub(crate) struct ProcessRequest<'a> {
     pub(crate) removed_variables: &'static [&'static str],
     pub(crate) limits: ProcessLimits,
     pub(crate) console: Console,
+    pub(crate) bond: Bond,
     /// Testo da consegnare al processo. Se è vuoto il processo non riceve nulla.
     pub(crate) input: Vec<u8>,
 }
@@ -65,6 +78,8 @@ pub(crate) enum ProcessError {
     Communication(io::Error),
     TimedOut(Duration),
     OutputTooLarge(u64),
+    /// Fermato dall'utente.
+    Interrupted,
 }
 
 pub(crate) async fn run(request: ProcessRequest<'_>) -> Result<ProcessOutput, ProcessError> {
@@ -106,9 +121,10 @@ async fn run_to_completion(
     Ok(FinishedProcess { status, stderr })
 }
 
-/// Processo in corso: se viene abbandonato prima della fine, chiude tutto il suo albero.
+/// Processo in corso. Se viene abbandonato prima della fine, segue il proprio [`Bond`].
 struct RunningProcess {
     child: Box<dyn ChildWrapper>,
+    bond: Bond,
     finished: bool,
 }
 
@@ -135,10 +151,13 @@ impl RunningProcess {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
         });
-        command.wrap(KillOnDrop);
+        if request.bond == Bond::Tied {
+            command.wrap(KillOnDrop);
+        }
         prepare_for_platform(&mut command, request.console);
         Ok(Self {
             child: command.spawn()?,
+            bond: request.bond,
             finished: false,
         })
     }
@@ -163,7 +182,8 @@ impl RunningProcess {
 
 impl Drop for RunningProcess {
     fn drop(&mut self) {
-        if !self.finished
+        if self.bond == Bond::Tied
+            && !self.finished
             && let Err(error) = self.child.start_kill()
         {
             tracing::warn!(%error, "could not stop an abandoned process");

@@ -46,7 +46,11 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::PathNotFound
         | ErrorCode::RepositoryNotFound
         | ErrorCode::RepositoryNotOpen => StatusCode::NOT_FOUND,
-        ErrorCode::FilterCommandsChanged
+        ErrorCode::ProgramsNotTrusted
+        | ErrorCode::ProgramsChanged
+        | ErrorCode::ChangeInterrupted
+        | ErrorCode::FilesChanged
+        | ErrorCode::RepositoryBusy
         | ErrorCode::RepositoryNotTrusted
         | ErrorCode::RepositoryNotWatchable
         | ErrorCode::RepositoryWithoutWorkTree => StatusCode::CONFLICT,

@@ -1,5 +1,6 @@
 //! Unico punto da cui Talea avvia git.
 
+mod changing;
 mod invocation;
 mod protections;
 mod reading;
@@ -11,13 +12,14 @@ use std::time::Instant;
 
 use talea_core::RepositoryLayout;
 
+pub use self::changing::ChangingGit;
 pub(crate) use self::invocation::ConfigOverride;
 use self::invocation::{Invocation, Programs};
 use self::protections::{Protections, REPOSITORY_VARIABLES};
 pub use self::reading::Reading;
 use crate::error::GitError;
 use crate::locate::GitInstallation;
-use crate::process::{self, Console, ProcessError, ProcessRequest};
+use crate::process::{self, Bond, Console, ProcessError, ProcessRequest};
 use crate::version::GitVersion;
 
 /// Git pronto all'uso. Si può clonare liberamente: le copie condividono la stessa installazione.
@@ -109,6 +111,7 @@ impl Git {
             set_variables: self
                 .protections
                 .variables(&self.installation, invocation.programs)
+                .chain(self.installation.variables())
                 .chain(invocation.variables)
                 .collect(),
             removed_variables: REPOSITORY_VARIABLES,
@@ -117,6 +120,7 @@ impl Git {
                 Programs::Unreachable => self.installation.reading_console(),
                 Programs::Filters => Console::Hidden,
             },
+            bond: Bond::Tied,
             input: invocation.input,
         };
         // In un'allocazione a sé: è grande, e chi legge più cose insieme ne tiene diverse.

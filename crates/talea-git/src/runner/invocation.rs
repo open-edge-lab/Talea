@@ -102,7 +102,7 @@ const WORK_TREE: &str = "GIT_WORK_TREE";
 
 /// Indica a git le cartelle verificate all'apertura, invece di lasciargliele cercare di nuovo: se
 /// `.git` venisse sostituito, git finirebbe su dati mai controllati.
-fn location_variables(repository: &RepositoryLayout) -> Vec<Variable> {
+pub fn location_variables(repository: &RepositoryLayout) -> Vec<Variable> {
     match repository {
         RepositoryLayout::Bare { git_dir } => vec![("GIT_DIR".into(), git_dir.into())],
         RepositoryLayout::WorkTree {

@@ -5,6 +5,7 @@ mod parser;
 use talea_core::{RepositoryLayout, WorkTreeStatus};
 
 use crate::error::GitError;
+use crate::paused::read_paused;
 use crate::runner::Git;
 
 const COMMAND: &str = "status";
@@ -34,8 +35,10 @@ pub async fn read_status(
     }
     let reading = git.reading(repository, COMMAND, ARGUMENTS);
     let output = reading.of_work_files().output().await?;
-    parser::parse(&output).map_err(|reason| GitError::InvalidOutput {
+    let mut status = parser::parse(&output).map_err(|reason| GitError::InvalidOutput {
         command: COMMAND,
         reason: reason.to_string(),
-    })
+    })?;
+    status.paused = read_paused(git, repository).await?;
+    Ok(status)
 }

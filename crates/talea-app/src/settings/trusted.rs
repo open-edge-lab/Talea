@@ -4,33 +4,43 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use talea_core::{FilterCommand, RepositoryLayout};
+use talea_core::{Program, RepositoryLayout};
 
 use super::milliseconds;
 
-/// Comandi scelti da un repository, per nome dell'impostazione.
-pub type ChosenCommands = BTreeMap<String, String>;
+/// Programmi scelti da un repository: che cosa li indica, e il comando.
+pub type ChosenPrograms = BTreeMap<String, String>;
 
-/// Fra i comandi che potrebbero partire, quelli scelti dal repository: gli altri li ha già scelti
+/// Fra i programmi che potrebbero partire, quelli scelti dal repository: gli altri li ha già scelti
 /// l'utente.
-pub fn chosen_by_repository(commands: &[FilterCommand]) -> ChosenCommands {
-    let chosen = commands.iter().filter(|command| command.is_from_repository);
+pub fn chosen_by_repository(programs: &[Program]) -> ChosenPrograms {
+    let mut chosen = ChosenPrograms::new();
+    for program in programs.iter().filter(|program| program.is_from_repository) {
+        chosen
+            .entry(program.origin.clone())
+            // Di un'impostazione ripetuta contano tutti i valori.
+            .and_modify(|known| {
+                known.push('\n');
+                known.push_str(&program.command);
+            })
+            .or_insert_with(|| program.command.clone());
+    }
     chosen
-        .map(|command| (command.setting.clone(), command.command.clone()))
-        .collect()
 }
 
-/// Repository di cui l'utente si fida, con i comandi che ha visto quando lo ha deciso.
+/// Repository di cui l'utente si fida, con i programmi che ha visto quando lo ha deciso.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct TrustedRepository {
     place: TrustedPlace,
-    commands: ChosenCommands,
+    /// Fino alla 0.1.0 erano solo i comandi dei filtri.
+    #[serde(alias = "commands")]
+    programs: ChosenPrograms,
 }
 
 /// Cartella a cui vale la fiducia. Un altro repository messo allo stesso posto non la eredita, e
-/// nemmeno un'altra cartella di lavoro che si serve degli stessi dati di git: i comandi possono avviare
-/// programmi che stanno fra i file di lavoro.
+/// nemmeno un'altra cartella di lavoro che si serve degli stessi dati di git: i programmi possono stare
+/// fra i file di lavoro.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct TrustedPlace {
@@ -63,15 +73,15 @@ impl TrustedPlace {
 }
 
 impl TrustedRepository {
-    pub fn new(place: TrustedPlace, commands: ChosenCommands) -> Self {
-        Self { place, commands }
+    pub fn new(place: TrustedPlace, programs: ChosenPrograms) -> Self {
+        Self { place, programs }
     }
 
     pub fn is_at(&self, place: &TrustedPlace) -> bool {
         self.place == *place
     }
 
-    pub fn commands(&self) -> &ChosenCommands {
-        &self.commands
+    pub fn programs(&self) -> &ChosenPrograms {
+        &self.programs
     }
 }

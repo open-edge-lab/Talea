@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { FailureNotice } from '../components/FailureNotice';
-import type { FilterCommand } from '../generated/api';
+import type { Program } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import type { Failure } from '../transport/transport';
 import { useActions } from './context';
 
-/** Dà fiducia al repository aperto, per i comandi che l'utente ha davanti. */
-export function TrustButton(props: { readonly commands: readonly FilterCommand[] }) {
+/** Dà fiducia al repository aperto, per i programmi che l'utente ha davanti. */
+export function TrustButton(props: { readonly programs: readonly Program[] }) {
   const { trust: messages } = useMessages();
   const actions = useActions();
-  return <Command label={messages.trust} run={() => actions.trust(props.commands)} />;
+  return <Command label={messages.trust} run={() => actions.trust(props.programs)} />;
 }
 
 export function DistrustButton() {

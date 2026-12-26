@@ -29,6 +29,7 @@ export const cleanStatus: WorkTreeStatus = {
   head: { kind: 'branch', name: 'main', commit: commitId('a') },
   upstream: null,
   stashCount: 0,
+  paused: null,
   staged: [],
   unstaged: [],
   untracked: [],
@@ -111,7 +112,7 @@ const ANSWERS: Answers = {
   'repo.open': ({ path }) => workTree(path),
   'repo.recent': () => [],
   'repo.forget': () => null,
-  'repo.filters': () => ({ isTrusted: false, isNeeded: false, commands: [] }),
+  'repo.programs': () => ({ isTrusted: false, usesFilters: false, programs: [] }),
   'repo.trust': () => null,
   'repo.distrust': () => null,
   'repo.status': () => cleanStatus,
@@ -146,6 +147,8 @@ const ANSWERS: Answers = {
   'diff.unstaged': () => difference,
   'diff.conflicted': () => difference,
   'diff.untracked': () => difference,
+  'stage.files': () => null,
+  'unstage.files': () => null,
 };
 
 export interface TestEngine {

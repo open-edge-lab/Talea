@@ -51,6 +51,8 @@ pub(super) fn parse(output: &[u8]) -> Result<WorkTreeStatus, StatusParseError> {
         head: headers.head()?,
         upstream: headers.upstream(),
         stash_count: headers.stash_count,
+        // Non fa parte di questa risposta di git.
+        paused: None,
         staged: files.staged,
         unstaged: files.unstaged,
         untracked: files.untracked,

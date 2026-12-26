@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { FilterCommand, Repository, RepositoryChange } from '../generated/api';
+import type { Program, Repository, RepositoryChange } from '../generated/api';
 import { createHistoryStore, type HistoryStore } from '../history/history-store';
 import { settled } from '../state/loadable';
 import { isSame } from '../state/use-loaded';
@@ -17,11 +17,11 @@ export interface WorkspaceActions extends ViewActions, SelectionActions {
   /** Rilegge ciò che può essere cambiato, o tutto. La storia segue da sola i riferimenti. */
   readonly refresh: (change?: RepositoryChange) => Promise<void>;
   /**
-   * Accende i filtri del repository, se i suoi comandi sono ancora quelli mostrati all'utente.
+   * Permette ai programmi del repository di partire, se sono ancora quelli mostrati all'utente.
    * Restituisce il motivo se non è riuscito.
    */
-  readonly trust: (commands: readonly FilterCommand[]) => Promise<Failure | null>;
-  /** Spegne i filtri. */
+  readonly trust: (programs: readonly Program[]) => Promise<Failure | null>;
+  /** Torna a tenerli spenti. */
   readonly distrust: () => Promise<Failure | null>;
   readonly close: () => void;
 }
@@ -129,7 +129,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
 
   async function changeTrust(change: Promise<Result<null>>): Promise<Failure | null> {
     const result = await change;
-    // Anche dopo un rifiuto: se i comandi sono cambiati vanno mostrati di nuovo.
+    // Anche dopo un rifiuto: se i programmi sono cambiati vanno mostrati di nuovo.
     state.setState({ trustChanges: state.getState().trustChanges + 1 });
     if (result.ok === false) {
       return result.failure;
@@ -156,8 +156,8 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
       ...selection,
       start,
       refresh,
-      trust: (commands) =>
-        changeTrust(transport.call('repo.trust', { repository: repository.id, commands })),
+      trust: (programs) =>
+        changeTrust(transport.call('repo.trust', { repository: repository.id, programs })),
       distrust: () => changeTrust(transport.call('repo.distrust', { repository: repository.id })),
       close: () => {
         placement.close();

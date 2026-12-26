@@ -93,6 +93,13 @@ impl RepositoryLayout {
         }
     }
 
+    /// Cartella con lo stage e le operazioni in corso di questa cartella di lavoro.
+    pub fn git_dir(&self) -> &Path {
+        match self {
+            Self::Bare { git_dir } | Self::WorkTree { git_dir, .. } => git_dir,
+        }
+    }
+
     /// Cartella condivisa: due cartelle di lavoro collegate hanno lo stesso valore.
     pub fn common_dir(&self) -> &Path {
         match self {

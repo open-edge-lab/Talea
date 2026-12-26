@@ -52,9 +52,48 @@ impl TryFrom<String> for RepositoryPath {
     }
 }
 
+/// File scelti dall'utente: sempre almeno uno.
+///
+/// Per git un elenco vuoto vuol dire "tutti": non deve poterci arrivare per sbaglio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "Vec<RepositoryPath>", into = "Vec<RepositoryPath>")]
+pub struct ChosenFiles(Vec<RepositoryPath>);
+
+#[derive(Debug, Error)]
+#[error("no file was chosen")]
+pub struct NoFileChosen;
+
+impl ChosenFiles {
+    pub fn iter(&self) -> impl Iterator<Item = &RepositoryPath> {
+        self.0.iter()
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(RepositoryPath::as_str)
+    }
+}
+
+impl TryFrom<Vec<RepositoryPath>> for ChosenFiles {
+    type Error = NoFileChosen;
+
+    fn try_from(files: Vec<RepositoryPath>) -> Result<Self, NoFileChosen> {
+        if files.is_empty() {
+            Err(NoFileChosen)
+        } else {
+            Ok(Self(files))
+        }
+    }
+}
+
+impl From<ChosenFiles> for Vec<RepositoryPath> {
+    fn from(files: ChosenFiles) -> Self {
+        files.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::RepositoryPath;
+    use super::{ChosenFiles, RepositoryPath};
 
     #[test]
     fn paths_that_lead_elsewhere_are_refused() {
@@ -100,5 +139,13 @@ mod tests {
     fn invalid_text_is_refused_at_the_boundary() {
         assert!(serde_json::from_str::<RepositoryPath>(r#""a/b""#).is_ok());
         assert!(serde_json::from_str::<RepositoryPath>(r#""../b""#).is_err());
+    }
+
+    #[test]
+    fn an_empty_choice_is_refused() {
+        assert!(serde_json::from_str::<ChosenFiles>("[]").is_err());
+        assert!(serde_json::from_str::<ChosenFiles>(r#"["a", "../b"]"#).is_err());
+        let chosen: ChosenFiles = serde_json::from_str(r#"["a", "b"]"#).unwrap();
+        assert_eq!(chosen.names().collect::<Vec<_>>(), ["a", "b"]);
     }
 }

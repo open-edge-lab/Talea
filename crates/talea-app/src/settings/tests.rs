@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use talea_core::{Repository, RepositoryLayout};
 
-use super::{ChosenCommands, FILE, INVALID, MOST_RECENT, Settings};
+use super::{ChosenPrograms, FILE, INVALID, MOST_RECENT, Settings};
 
 fn repository(folder: &Path) -> Repository {
     Repository::new(RepositoryLayout::WorkTree {
@@ -63,10 +63,10 @@ async fn trust_belongs_to_a_repository_and_not_to_its_place() {
     let folder = tempfile::tempdir().unwrap();
     let settings = Settings::forgetful();
     let layout = repository(folder.path()).layout;
-    let seen = ChosenCommands::from([("filter.upper.clean".into(), "tr a-z A-Z".into())]);
+    let seen = ChosenPrograms::from([("filter.upper.clean".into(), "tr a-z A-Z".into())]);
     let is_trusted = async |layout: &RepositoryLayout| {
-        let commands = settings.trusted_commands(layout).await.unwrap();
-        commands.is_some_and(|commands| commands == seen)
+        let programs = settings.trusted_programs(layout).await.unwrap();
+        programs.is_some_and(|programs| programs == seen)
     };
     std::fs::create_dir(folder.path().join(".git")).unwrap();
     assert!(!is_trusted(&layout).await);

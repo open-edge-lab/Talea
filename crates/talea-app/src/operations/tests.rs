@@ -69,6 +69,38 @@ async fn work_trees_outside_the_allowed_folders_are_not_revealed() {
     assert_eq!(list(allowed).await, 2);
 }
 
+/// Un hook partirebbe con il primo commit: prima di ogni modifica l'utente deve averlo visto.
+#[tokio::test]
+async fn a_repository_with_programs_changes_only_after_trust() {
+    let test = TestRepository::with_commit();
+    test.write("README.md", "changed\n");
+    let app = app(FolderAccess::Everywhere, &Settings::forgetful());
+    let id = open(&app, &test).await;
+    let stage = json!({ "repository": id, "files": ["README.md"] });
+    let staged = async || {
+        let status = app.call("repo.status", json!({ "repository": id }));
+        status.await.unwrap()["staged"].as_array().unwrap().len()
+    };
+
+    // Senza programmi suoi non c'è nulla da chiedere.
+    app.call("stage.files", stage.clone()).await.unwrap();
+    assert_eq!(staged().await, 1);
+    app.call("unstage.files", stage.clone()).await.unwrap();
+    assert_eq!(staged().await, 0);
+
+    test.git(&["config", "core.hooksPath", ".husky"]);
+    let refused = app.call("stage.files", stage.clone()).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::ProgramsNotTrusted);
+    assert_eq!(staged().await, 0);
+
+    let input = json!({ "repository": id, "paths": [] });
+    let programs = app.call("repo.programs", input).await.unwrap();
+    let trust = json!({ "repository": id, "programs": programs["programs"] });
+    app.call("repo.trust", trust).await.unwrap();
+    app.call("stage.files", stage).await.unwrap();
+    assert_eq!(staged().await, 1);
+}
+
 /// Con il filtro spento il file sembra modificato; con la fiducia dell'utente non più.
 #[tokio::test]
 async fn filters_run_only_in_a_trusted_repository() {
@@ -85,38 +117,38 @@ async fn filters_run_only_in_a_trusted_repository() {
         let status = app.call("repo.status", input).await.unwrap();
         status["unstaged"].as_array().unwrap().len()
     };
-    let filters = async || {
+    let programs = async || {
         let input = json!({ "repository": id, "paths": ["README.md"] });
-        app.call("repo.filters", input).await.unwrap()
+        app.call("repo.programs", input).await.unwrap()
     };
 
     assert_eq!(unstaged().await, 1);
-    let asleep = filters().await;
-    assert_eq!(asleep["isNeeded"], true);
+    let asleep = programs().await;
+    assert_eq!(asleep["usesFilters"], true);
     assert_eq!(asleep["isTrusted"], false);
     // Prima di decidere, l'utente vede il comando che partirebbe.
     let command = json!({
-        "setting": "filter.upper.clean",
+        "origin": "filter.upper.clean",
         "command": "tr a-z A-Z",
         "isFromRepository": true,
     });
-    assert_eq!(asleep["commands"][0], command);
+    assert_eq!(asleep["programs"][0], command);
 
-    let trust = json!({ "repository": id, "commands": asleep["commands"] });
+    let trust = json!({ "repository": id, "programs": asleep["programs"] });
     // Fra la domanda e la risposta il repository potrebbe aver scelto altro.
     test.git(&["config", "filter.upper.clean", "tr a-z C-Z"]);
     let refused = app.call("repo.trust", trust.clone()).await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::FilterCommandsChanged);
+    assert_eq!(refused.code, ErrorCode::ProgramsChanged);
     test.git(&["config", "filter.upper.clean", "tr a-z A-Z"]);
 
     app.call("repo.trust", trust).await.unwrap();
     assert_eq!(unstaged().await, 0);
-    assert_eq!(filters().await["isTrusted"], true);
+    assert_eq!(programs().await["isTrusted"], true);
 
     // Con un comando diverso si torna a chiedere, e se torna quello di prima la fiducia vale ancora.
     test.git(&["config", "filter.upper.clean", "tr a-z B-Z"]);
     assert_eq!(unstaged().await, 1);
-    assert_eq!(filters().await["isTrusted"], false);
+    assert_eq!(programs().await["isTrusted"], false);
     test.git(&["config", "filter.upper.clean", "tr a-z A-Z"]);
     assert_eq!(unstaged().await, 0);
 

@@ -1,0 +1,133 @@
+//! Processo che modifica qualcosa: va fino in fondo, a meno che qualcuno chieda di fermarlo.
+
+use std::io;
+use std::pin::pin;
+use std::time::Duration;
+
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::time::{sleep, timeout};
+use tokio_util::sync::CancellationToken;
+
+use super::{
+    ProcessError, ProcessOutput, ProcessRequest, READ_BUFFER_BYTES, RunningProcess, write_input,
+};
+
+/// Attesa dell'output dopo la fine del processo. Un programma lasciato acceso da un hook può tenerlo
+/// aperto per sempre.
+const LAST_OUTPUT: Duration = Duration::from_millis(250);
+
+/// Tempo per chiudersi in ordine, togliendo i propri file temporanei.
+#[cfg(unix)]
+const ORDERLY_STOP: Duration = Duration::from_secs(2);
+
+/// Quanto si conserva di ciò che scrive: conta la fine, dove di solito c'è il motivo di un rifiuto.
+const LARGEST_OUTPUT_BYTES: usize = 64 * 1024;
+
+/// Come [`super::run`], per un processo che può avviarne altri destinati a sopravvivergli.
+pub(crate) async fn run_change(
+    request: ProcessRequest<'_>,
+    interruption: &CancellationToken,
+) -> Result<ProcessOutput, ProcessError> {
+    let mut process = RunningProcess::start(&request).map_err(ProcessError::Start)?;
+    let stdin = process.child.stdin().take();
+    let (stdout, stderr) = process.take_output().map_err(ProcessError::Communication)?;
+    let (mut output, mut errors) = (Tail::default(), Tail::default());
+    let ended = {
+        let mut exchange = pin!(async {
+            tokio::try_join!(
+                output.read(stdout),
+                errors.read(stderr),
+                write_input(stdin, &request.input)
+            )
+        });
+        let mut limit = pin!(sleep(request.limits.time));
+        let mut is_exchanging = true;
+        let ended = loop {
+            tokio::select! {
+                exchanged = &mut exchange, if is_exchanging => {
+                    is_exchanging = false;
+                    if let Err(error) = exchanged {
+                        // Com'è andata lo dice comunque il codice di uscita.
+                        tracing::debug!(?error, "the output of a change was interrupted");
+                    }
+                }
+                status = process.wait() => break status.map_err(ProcessError::Communication),
+                () = interruption.cancelled() => break Err(ProcessError::Interrupted),
+                () = &mut limit => break Err(ProcessError::TimedOut(request.limits.time)),
+            }
+        };
+        if ended.is_ok() && is_exchanging {
+            // Alla scadenza si usa ciò che è arrivato: chi tiene aperto l'output non è più git.
+            let _is_complete = timeout(LAST_OUTPUT, &mut exchange).await.is_ok();
+        }
+        ended
+    };
+    match ended {
+        Ok(status) => Ok(ProcessOutput {
+            status,
+            stdout: output.into_bytes(),
+            stderr: errors.into_text(),
+        }),
+        Err(error) => {
+            if let Err(error) = process.stop().await {
+                tracing::warn!(%error, "could not stop a change");
+            }
+            Err(error)
+        }
+    }
+}
+
+/// Fine di un testo, di cui l'inizio si può perdere.
+#[derive(Debug, Default)]
+struct Tail(Vec<u8>);
+
+impl Tail {
+    async fn read(&mut self, mut reader: impl AsyncRead + Unpin) -> Result<(), ProcessError> {
+        let mut buffer = vec![0; READ_BUFFER_BYTES];
+        loop {
+            let read = reader.read(&mut buffer).await;
+            match read.map_err(ProcessError::Communication)? {
+                0 => return Ok(()),
+                read => self.push(&buffer[..read]),
+            }
+        }
+    }
+
+    fn push(&mut self, part: &[u8]) {
+        self.0.extend_from_slice(part);
+        let excess = self.0.len().saturating_sub(LARGEST_OUTPUT_BYTES);
+        self.0.drain(..excess);
+    }
+
+    fn into_bytes(self) -> Vec<u8> {
+        self.0
+    }
+
+    fn into_text(self) -> String {
+        String::from_utf8_lossy(&self.0).trim_end().to_owned()
+    }
+}
+
+impl RunningProcess {
+    /// Chiude il processo e tutto ciò che ha avviato, e aspetta che abbia lasciato i suoi file.
+    #[cfg(windows)]
+    async fn stop(&mut self) -> io::Result<()> {
+        self.child.start_kill()?;
+        self.wait().await.map(drop)
+    }
+
+    /// Prima lo chiede con garbo: così git toglie i file con cui aveva prenotato una scrittura.
+    #[cfg(unix)]
+    async fn stop(&mut self) -> io::Result<()> {
+        const TERMINATE: i32 = 15;
+        self.child.signal(TERMINATE)?;
+        if let Ok(ended) = timeout(ORDERLY_STOP, self.wait()).await {
+            return ended.map(drop);
+        }
+        self.child.start_kill()?;
+        self.wait().await.map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests;

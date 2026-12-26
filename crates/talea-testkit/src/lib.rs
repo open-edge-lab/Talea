@@ -3,11 +3,22 @@
 // Crate usato solo dai test: un'operazione di preparazione che fallisce deve fermarli subito.
 #![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tempfile::TempDir;
+
+/// Configurazione globale di git durante le prove, al posto di quella del PC.
+const GLOBAL_CONFIG: &str = "[user]
+\tname = Test User
+\temail = test@example.com
+[core]
+\tautocrlf = false
+[commit]
+\tgpgsign = false
+";
 
 /// Repository in una cartella temporanea, eliminata alla fine del test.
 #[derive(Debug)]
@@ -22,11 +33,26 @@ impl TestRepository {
         Self::in_folder("repository")
     }
 
+    /// Come [`Self::unborn`], con i riferimenti in tabelle (`reftable`) dove git lo sa fare. Le versioni
+    /// meno recenti ignorano la richiesta.
+    pub fn unborn_with_tables() -> Self {
+        let repository = Self::unborn();
+        fs::remove_dir_all(repository.work_tree.join(".git")).expect("git folder");
+        let status = repository
+            .command(&["init", "--quiet", "--initial-branch=main", "--template="])
+            .env("GIT_DEFAULT_REF_FORMAT", "reftable")
+            .status()
+            .expect("git must be installed");
+        assert!(status.success(), "git init failed");
+        repository
+    }
+
     /// Come [`Self::unborn`], con il nome della cartella scelto dal test.
     pub fn in_folder(name: &str) -> Self {
         let folder = tempfile::tempdir().expect("temporary folder");
         let work_tree = folder.path().join(name);
         fs::create_dir(&work_tree).expect("work tree folder");
+        fs::write(folder.path().join("global.gitconfig"), GLOBAL_CONFIG).expect("global config");
         let repository = Self { folder, work_tree };
         // Senza gli hook di esempio, che git copierebbe uno per uno a ogni test.
         repository.git(&["init", "--quiet", "--initial-branch=main", "--template="]);
@@ -76,6 +102,11 @@ impl TestRepository {
         assert!(status.success(), "the commit {message:?} failed");
     }
 
+    /// Contenuto di un file di lavoro, o `None` se manca.
+    pub fn read(&self, path: &str) -> Option<Vec<u8>> {
+        fs::read(self.work_tree.join(path)).ok()
+    }
+
     /// Esegue git e ne restituisce l'output senza spazi finali.
     pub fn git(&self, arguments: &[&str]) -> String {
         let output = self
@@ -119,23 +150,25 @@ impl TestRepository {
         );
     }
 
-    /// Git isolato dalla configurazione del PC, con identità fittizia.
+    /// Variabili che isolano git dalla configurazione del PC e gli danno un'identità fittizia.
+    ///
+    /// Vanno date anche al codice sotto prova, se modifica il repository.
+    pub fn variables(&self) -> Vec<(&'static str, OsString)> {
+        vec![
+            ("GIT_CONFIG_NOSYSTEM", "1".into()),
+            ("GIT_CONFIG_GLOBAL", self.global_config().into()),
+        ]
+    }
+
+    pub fn global_config(&self) -> PathBuf {
+        self.folder.path().join("global.gitconfig")
+    }
+
     fn command(&self, arguments: &[&str]) -> Command {
         let mut command = Command::new("git");
         command
             .current_dir(&self.work_tree)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env(
-                "GIT_CONFIG_GLOBAL",
-                self.folder.path().join("missing-config"),
-            )
-            .args([
-                "-c",
-                "user.name=Test User",
-                "-c",
-                "user.email=test@example.com",
-            ])
-            .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
+            .envs(self.variables())
             .args(arguments);
         command
     }

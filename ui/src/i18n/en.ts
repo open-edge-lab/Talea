@@ -41,12 +41,12 @@ export const en: Messages = {
   trust: {
     sleepingFilters:
       'Some files go through a filter, a program that Git runs to convert them. It stays off until you trust this repository, and meanwhile files can look modified even when they are not.',
-    commandsOfRepository:
-      'If you trust it, Git will be able to run these commands, chosen by the repository:',
-    onlyYourCommands:
+    programsOfRepository:
+      'If you trust it, Git will be able to run these programs, chosen by the repository:',
+    onlyYourPrograms:
       'If you trust it, Git will only run programs already set up on this computer: the repository has not chosen any other.',
     trust: 'I trust this repository',
-    trusted: 'You trust this repository: its filters are on.',
+    trusted: 'You trust this repository: its programs can run.',
     distrust: 'Stop trusting it',
   },
   toolbar: {
@@ -208,8 +208,14 @@ export const en: Messages = {
     repository_without_work_tree: 'This repository has no working folder.',
     repository_not_watchable:
       'Changes in this folder cannot be noticed automatically: use Refresh.',
-    filter_commands_changed:
-      'Meanwhile the repository changed its commands. Read them again above before deciding.',
+    repository_busy:
+      'Another program is using the repository. If none is, a Git command was interrupted and left the file index.lock behind.',
+    files_changed: 'The files have changed in the meantime, so nothing was modified. Try again.',
+    programs_not_trusted:
+      'This repository runs programs of its own, and you have not trusted it yet.',
+    programs_changed:
+      'Meanwhile the repository changed its programs. Read them again above before deciding.',
+    change_interrupted: 'The operation was interrupted.',
     settings_not_saved: 'Talea could not save its settings.',
     operation_unknown: 'This feature is not available in the current version.',
     operation_input_invalid: 'The request is not valid.',

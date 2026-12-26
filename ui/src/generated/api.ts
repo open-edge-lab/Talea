@@ -57,6 +57,13 @@ export interface ChangedLines {
   readonly removed: number;
 }
 
+/**
+ * File scelti dall'utente: sempre almeno uno.
+ *
+ * Per git un elenco vuoto vuol dire "tutti": non deve poterci arrivare per sbaglio.
+ */
+export type ChosenFiles = ReadonlyArray<RepositoryPath>;
+
 export interface CommitDetails {
   readonly author: Signature;
   /**
@@ -203,7 +210,11 @@ export type ErrorCode =
   | 'repository_outside_allowed_roots'
   | 'repository_without_work_tree'
   | 'repository_not_watchable'
-  | 'filter_commands_changed'
+  | 'repository_busy'
+  | 'files_changed'
+  | 'programs_not_trusted'
+  | 'programs_changed'
+  | 'change_interrupted'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -228,38 +239,6 @@ export type FileDifference =
   | { readonly kind: 'binary' }
   | { readonly kind: 'too_large' }
   | { readonly kind: 'same_content' };
-
-/**
- * Comando che può partire quando git confronta o scrive i file di un repository.
- */
-export interface FilterCommand {
-  readonly command: string;
-  /**
-   * Vero se l'ha scelto il repository; falso se viene dalla configurazione dell'utente o del PC.
-   */
-  readonly isFromRepository: boolean;
-  /**
-   * Impostazione che lo indica, per esempio `filter.lfs.process`.
-   */
-  readonly setting: string;
-}
-
-export interface FilterUse {
-  /**
-   * Tutti i comandi che i filtri possono avviare, prima quelli scelti dal repository. Non dipendono
-   * dai file indicati: con la fiducia dell'utente può partire ognuno di loro.
-   */
-  readonly commands: ReadonlyArray<FilterCommand>;
-  /**
-   * Vero se uno dei file indicati passa da un filtro.
-   */
-  readonly isNeeded: boolean;
-  /**
-   * Vero se l'utente si fida del repository: i filtri sono attivi. Altrimenti restano spenti, e
-   * un file che ne ha bisogno può sembrare modificato anche se non lo è.
-   */
-  readonly isTrusted: boolean;
-}
 
 /**
  * Che cosa basta fare con un repository malevolo perché possa eseguire codice.
@@ -466,6 +445,52 @@ export type PartKind =
   | 'added';
 
 /**
+ * Operazione che aspetta l'utente, di solito per dei conflitti da risolvere.
+ *
+ * Si legge sempre dal repository: può essere iniziata anche da un altro programma.
+ */
+export type PausedOperation =
+  | { readonly commit: CommitId; readonly from: string | null; readonly kind: 'merge' }
+  | { readonly branch: string | null; readonly kind: 'rebase'; readonly onto: CommitId; readonly step: number; readonly total: number }
+  | { readonly commit: CommitId | null; readonly kind: 'cherry_pick' }
+  | { readonly commit: CommitId | null; readonly kind: 'revert' }
+  | { readonly kind: 'apply_patches' };
+
+/**
+ * Programma che può partire mentre git lavora su un repository.
+ */
+export interface Program {
+  readonly command: string;
+  /**
+   * Vero se l'ha scelto il repository; falso se viene dalla configurazione dell'utente o del PC.
+   */
+  readonly isFromRepository: boolean;
+  /**
+   * Che cosa lo indica: un'impostazione come `filter.lfs.process`, o un hook come
+   * `hooks/pre-commit`.
+   */
+  readonly origin: string;
+}
+
+export interface ProgramUse {
+  /**
+   * Vero se l'utente si fida del repository: i suoi programmi possono partire. Altrimenti il
+   * repository si può solo leggere, e un file che passa da un filtro può sembrare modificato anche
+   * se non lo è.
+   */
+  readonly isTrusted: boolean;
+  /**
+   * Tutti i programmi, prima quelli scelti dal repository. Non dipendono dai file indicati: con la
+   * fiducia dell'utente può partire ognuno di loro.
+   */
+  readonly programs: ReadonlyArray<Program>;
+  /**
+   * Vero se uno dei file indicati passa da un filtro.
+   */
+  readonly usesFilters: boolean;
+}
+
+/**
  * Repository aperto di recente.
  */
 export interface RecentRepository {
@@ -523,14 +548,6 @@ export interface RepoDistrustInput {
   readonly repository: RepositoryId;
 }
 
-export interface RepoFiltersInput {
-  /**
-   * Percorsi relativi alla radice. Contano solo i primi mille.
-   */
-  readonly paths: ReadonlyArray<string>;
-  readonly repository: RepositoryId;
-}
-
 export interface RepoForgetInput {
   /**
    * Percorso, come compare nell'elenco.
@@ -545,6 +562,14 @@ export interface RepoOpenInput {
   readonly path: string;
 }
 
+export interface RepoProgramsInput {
+  /**
+   * Percorsi relativi alla radice, per sapere se passano da un filtro. Contano solo i primi mille.
+   */
+  readonly paths: ReadonlyArray<string>;
+  readonly repository: RepositoryId;
+}
+
 export type RepoRecentInput = Record<string, never>;
 
 export interface RepoStatusInput {
@@ -553,9 +578,9 @@ export interface RepoStatusInput {
 
 export interface RepoTrustInput {
   /**
-   * Comandi mostrati all'utente, come li ha descritti `repo.filters`.
+   * Programmi mostrati all'utente, come li ha descritti `repo.programs`.
    */
-  readonly commands: ReadonlyArray<FilterCommand>;
+  readonly programs: ReadonlyArray<Program>;
   readonly repository: RepositoryId;
 }
 
@@ -626,6 +651,14 @@ export interface Signature {
   readonly name: string;
 }
 
+export interface StageFilesInput {
+  /**
+   * Anche nuovi o eliminati.
+   */
+  readonly files: ChosenFiles;
+  readonly repository: RepositoryId;
+}
+
 /**
  * Modifiche messe da parte.
  */
@@ -647,6 +680,14 @@ export interface Tag {
   readonly name: string;
 }
 
+export interface UnstageFilesInput {
+  /**
+   * Di un file rinominato vanno indicati entrambi i nomi.
+   */
+  readonly files: ChosenFiles;
+  readonly repository: RepositoryId;
+}
+
 /**
  * Branch remoto seguito da quello corrente.
  */
@@ -663,6 +704,10 @@ export type Upstream =
 export interface WorkTreeStatus {
   readonly conflicted: ReadonlyArray<ConflictedFile>;
   readonly head: Head;
+  /**
+   * Merge, rebase o altro che aspetta l'utente.
+   */
+  readonly paused: PausedOperation | null;
   readonly staged: ReadonlyArray<FileChange>;
   readonly stashCount: number;
   readonly unstaged: ReadonlyArray<FileChange>;
@@ -693,12 +738,14 @@ export interface Operations {
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
   readonly 'repo.distrust': { readonly input: RepoDistrustInput; readonly output: null };
-  readonly 'repo.filters': { readonly input: RepoFiltersInput; readonly output: FilterUse };
   readonly 'repo.forget': { readonly input: RepoForgetInput; readonly output: null };
   readonly 'repo.open': { readonly input: RepoOpenInput; readonly output: Repository };
+  readonly 'repo.programs': { readonly input: RepoProgramsInput; readonly output: ProgramUse };
   readonly 'repo.recent': { readonly input: RepoRecentInput; readonly output: ReadonlyArray<RecentRepository> };
   readonly 'repo.status': { readonly input: RepoStatusInput; readonly output: WorkTreeStatus };
   readonly 'repo.trust': { readonly input: RepoTrustInput; readonly output: null };
+  readonly 'stage.files': { readonly input: StageFilesInput; readonly output: null };
+  readonly 'unstage.files': { readonly input: UnstageFilesInput; readonly output: null };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -817,7 +864,11 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'repository_outside_allowed_roots') ||
     (value === 'repository_without_work_tree') ||
     (value === 'repository_not_watchable') ||
-    (value === 'filter_commands_changed') ||
+    (value === 'repository_busy') ||
+    (value === 'files_changed') ||
+    (value === 'programs_not_trusted') ||
+    (value === 'programs_changed') ||
+    (value === 'change_interrupted') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||
@@ -845,20 +896,6 @@ export function isFileDifference(value: unknown): value is FileDifference {
     value.kind === 'too_large') ||
     (isRecord(value) &&
     value.kind === 'same_content'));
-}
-
-export function isFilterCommand(value: unknown): value is FilterCommand {
-  return isRecord(value) &&
-    typeof value.command === 'string' &&
-    typeof value.isFromRepository === 'boolean' &&
-    typeof value.setting === 'string';
-}
-
-export function isFilterUse(value: unknown): value is FilterUse {
-  return isRecord(value) &&
-    Array.isArray(value.commands) && value.commands.every((item: unknown) => isFilterCommand(item)) &&
-    typeof value.isNeeded === 'boolean' &&
-    typeof value.isTrusted === 'boolean';
 }
 
 export function isGitDanger(value: unknown): value is GitDanger {
@@ -956,6 +993,45 @@ export function isPartKind(value: unknown): value is PartKind {
   return ((value === 'same') ||
     (value === 'removed') ||
     (value === 'added'));
+}
+
+export function isPausedOperation(value: unknown): value is PausedOperation {
+  return ((isRecord(value) &&
+    isCommitId(value.commit) &&
+    ((typeof value.from === 'string') ||
+    (value.from === null)) &&
+    value.kind === 'merge') ||
+    (isRecord(value) &&
+    ((typeof value.branch === 'string') ||
+    (value.branch === null)) &&
+    value.kind === 'rebase' &&
+    isCommitId(value.onto) &&
+    typeof value.step === 'number' &&
+    typeof value.total === 'number') ||
+    (isRecord(value) &&
+    ((isCommitId(value.commit)) ||
+    (value.commit === null)) &&
+    value.kind === 'cherry_pick') ||
+    (isRecord(value) &&
+    ((isCommitId(value.commit)) ||
+    (value.commit === null)) &&
+    value.kind === 'revert') ||
+    (isRecord(value) &&
+    value.kind === 'apply_patches'));
+}
+
+export function isProgram(value: unknown): value is Program {
+  return isRecord(value) &&
+    typeof value.command === 'string' &&
+    typeof value.isFromRepository === 'boolean' &&
+    typeof value.origin === 'string';
+}
+
+export function isProgramUse(value: unknown): value is ProgramUse {
+  return isRecord(value) &&
+    typeof value.isTrusted === 'boolean' &&
+    Array.isArray(value.programs) && value.programs.every((item: unknown) => isProgram(item)) &&
+    typeof value.usesFilters === 'boolean';
 }
 
 export function isRecentRepository(value: unknown): value is RecentRepository {
@@ -1056,6 +1132,8 @@ export function isWorkTreeStatus(value: unknown): value is WorkTreeStatus {
   return isRecord(value) &&
     Array.isArray(value.conflicted) && value.conflicted.every((item: unknown) => isConflictedFile(item)) &&
     isHead(value.head) &&
+    ((isPausedOperation(value.paused)) ||
+    (value.paused === null)) &&
     Array.isArray(value.staged) && value.staged.every((item: unknown) => isFileChange(item)) &&
     typeof value.stashCount === 'number' &&
     Array.isArray(value.unstaged) && value.unstaged.every((item: unknown) => isFileChange(item)) &&
@@ -1086,10 +1164,12 @@ export const outputGuards: {
   'refs.known': isReferences,
   'refs.list': isReferences,
   'repo.distrust': (value): value is null => value === null,
-  'repo.filters': isFilterUse,
   'repo.forget': (value): value is null => value === null,
   'repo.open': isRepository,
+  'repo.programs': isProgramUse,
   'repo.recent': (value): value is ReadonlyArray<RecentRepository> => Array.isArray(value) && value.every((item: unknown) => isRecentRepository(item)),
   'repo.status': isWorkTreeStatus,
   'repo.trust': (value): value is null => value === null,
+  'stage.files': (value): value is null => value === null,
+  'unstage.files': (value): value is null => value === null,
 };

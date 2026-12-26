@@ -7,7 +7,7 @@ import type { OpeningState } from '../state/repository-store';
 import type { Shell } from '../transport/session';
 import { useWorkspace } from './context';
 import { DistrustButton } from './TrustButton';
-import { useFilters } from './use-filters';
+import { usePrograms } from './use-programs';
 
 /** Modo di aprire un altro repository. */
 export interface RepositoryOpener {
@@ -62,9 +62,9 @@ const NO_FILES: readonly string[] = [];
 /** Ricorda all'utente la fiducia data, con il modo di toglierla. */
 function TrustStatus() {
   const { trust: messages } = useMessages();
-  const filters = useFilters(NO_FILES);
+  const programs = usePrograms(NO_FILES);
   return (
-    filters?.isTrusted === true && (
+    programs?.isTrusted === true && (
       <div className="flex items-center justify-between gap-4">
         <p>{messages.trusted}</p>
         <DistrustButton />

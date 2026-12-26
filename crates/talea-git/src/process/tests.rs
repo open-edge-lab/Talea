@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Console, ProcessError, ProcessLimits, ProcessRequest, run};
+use super::{Bond, Console, ProcessError, ProcessLimits, ProcessRequest, run};
 use crate::locate::{GitInstallation, SearchEnvironment};
 
 /// Esegue uno script con la shell di git, in una cartella temporanea.
@@ -26,6 +26,7 @@ async fn run_script(
         removed_variables: &[],
         limits,
         console: Console::Hidden,
+        bond: Bond::Tied,
         input: Vec::new(),
     })
     .await

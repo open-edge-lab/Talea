@@ -199,6 +199,7 @@ async fn missing_git_is_described_instead_of_failing() {
         explicit: None,
         path: "".into(),
         known_folders: Vec::new(),
+        variables: Vec::new(),
     };
     let app = App::new(search, FolderAccess::Everywhere, Settings::forgetful());
 

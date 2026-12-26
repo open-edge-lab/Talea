@@ -33,6 +33,13 @@ pub enum GitError {
         exit_code: Option<i32>,
         stderr: String,
     },
+    #[error("git {command} was interrupted by the user")]
+    Interrupted { command: String },
+    #[error("another program is changing the repository: {} exists", lock.display())]
+    Busy { lock: PathBuf },
+    /// La richiesta si basava su qualcosa che nel frattempo è cambiato.
+    #[error("the files are no longer as they were shown: {reason}")]
+    Outdated { reason: String },
     #[error("unexpected output from git {command}: {reason}")]
     InvalidOutput {
         command: &'static str,
@@ -61,6 +68,7 @@ impl GitError {
                 command,
                 limit_bytes,
             },
+            ProcessError::Interrupted => Self::Interrupted { command },
         }
     }
 
@@ -70,6 +78,9 @@ impl GitError {
             Self::UnsupportedVersion { .. } => ErrorCode::GitVersionUnsupported,
             Self::Communication(_) | Self::Failed { .. } => ErrorCode::GitCommandFailed,
             Self::TimedOut { .. } => ErrorCode::GitTimedOut,
+            Self::Interrupted { .. } => ErrorCode::ChangeInterrupted,
+            Self::Busy { .. } => ErrorCode::RepositoryBusy,
+            Self::Outdated { .. } => ErrorCode::FilesChanged,
             Self::OutputTooLarge { .. } | Self::InvalidOutput { .. } => ErrorCode::GitOutputInvalid,
             Self::MissingDirectory { .. } | Self::MissingFile { .. } => ErrorCode::PathNotFound,
             Self::NotARepository { .. } => ErrorCode::RepositoryNotFound,

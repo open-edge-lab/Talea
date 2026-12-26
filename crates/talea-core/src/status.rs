@@ -3,6 +3,7 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::paused::PausedOperation;
 use crate::repository::Head;
 
 /// Differenze fra ultimo commit, stage e cartella di lavoro.
@@ -16,6 +17,8 @@ pub struct WorkTreeStatus {
     /// Branch remoto seguito, se configurato.
     pub upstream: Option<Upstream>,
     pub stash_count: u32,
+    /// Merge, rebase o altro che aspetta l'utente.
+    pub paused: Option<PausedOperation>,
     pub staged: Vec<FileChange>,
     pub unstaged: Vec<FileChange>,
     pub untracked: Vec<String>,

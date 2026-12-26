@@ -66,7 +66,11 @@ fn classify_git_file(path: &Path) -> RepositoryChange {
         Some("refs" | "packed-refs" | "reftable" | "worktrees") => REFERENCES,
         // Togliere uno stash che non è l'ultimo riscrive solo il suo log.
         Some("logs") if path.starts_with("logs/refs/stash") => REFERENCES,
-        Some("index" | "info") => FILES,
+        // Gli ultimi compaiono e spariscono con un merge, un rebase o simili.
+        Some(
+            "index" | "info" | "MERGE_HEAD" | "CHERRY_PICK_HEAD" | "REVERT_HEAD" | "rebase-merge"
+            | "rebase-apply" | "sequencer",
+        ) => FILES,
         _ => NOTHING,
     }
 }
@@ -92,6 +96,8 @@ mod tests {
             ("src/main.rs", FILES),
             ("vendor/other/.git/HEAD", FILES),
             (".git/index", FILES),
+            (".git/MERGE_HEAD", FILES),
+            (".git/rebase-merge/msgnum", FILES),
             (".git/HEAD", RepositoryChange::EVERYTHING),
             (".git/refs/heads/feature/one", REFERENCES),
             (".git/packed-refs", REFERENCES),

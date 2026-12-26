@@ -42,11 +42,11 @@ export const it: Messages = {
   trust: {
     sleepingFilters:
       'Alcuni file passano da un filtro, cioè da un programma che Git avvia per convertirli. Resta spento finché non ti fidi di questo repository, e nel frattempo i file possono sembrare modificati anche se non lo sono.',
-    commandsOfRepository: 'Se ti fidi, Git potrà avviare questi comandi, scelti dal repository:',
-    onlyYourCommands:
+    programsOfRepository: 'Se ti fidi, Git potrà avviare questi programmi, scelti dal repository:',
+    onlyYourPrograms:
       'Se ti fidi, Git avvierà solo programmi già configurati su questo PC: il repository non ne ha scelti altri.',
     trust: 'Mi fido di questo repository',
-    trusted: 'Ti fidi di questo repository: i suoi filtri sono attivi.',
+    trusted: 'Ti fidi di questo repository: i suoi programmi possono partire.',
     distrust: 'Non fidarti più',
   },
   toolbar: {
@@ -207,8 +207,14 @@ export const it: Messages = {
     repository_without_work_tree: 'Questo repository non ha una cartella di lavoro.',
     repository_not_watchable:
       'Non è possibile accorgersi da soli delle novità in questa cartella: usa Aggiorna.',
-    filter_commands_changed:
-      'Nel frattempo il repository ha cambiato i suoi comandi. Rileggili qui sopra prima di decidere.',
+    repository_busy:
+      'Un altro programma sta usando il repository. Se nessuno lo sta usando, un comando di Git si è interrotto e ha lasciato il file index.lock.',
+    files_changed: 'Nel frattempo i file sono cambiati, quindi non ho modificato nulla. Riprova.',
+    programs_not_trusted:
+      'Questo repository avvia dei suoi programmi, e non hai ancora detto di fidarti.',
+    programs_changed:
+      'Nel frattempo il repository ha cambiato i suoi programmi. Rileggili qui sopra prima di decidere.',
+    change_interrupted: 'Operazione interrotta.',
     settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',
     operation_unknown: 'Questa funzione non è disponibile nella versione in uso.',
     operation_input_invalid: 'La richiesta non è valida.',

@@ -138,10 +138,10 @@ describe('Workspace', () => {
     const engine = startEngine();
     let isTrusted = false;
     engine.answer('repo.status', () => (isTrusted === true ? cleanStatus : changed));
-    const chosen = { setting: 'filter.a.clean', command: 'clean\u202e%f', isFromRepository: true };
-    const installed = { setting: 'filter.lfs.clean', command: 'git-lfs', isFromRepository: false };
-    const commands = [chosen, installed];
-    engine.answer('repo.filters', () => ({ isTrusted, isNeeded: true, commands }));
+    const chosen = { origin: 'filter.a.clean', command: 'clean\u202e%f', isFromRepository: true };
+    const installed = { origin: 'filter.lfs.clean', command: 'git-lfs', isFromRepository: false };
+    const programs = [chosen, installed];
+    engine.answer('repo.programs', () => ({ isTrusted, usesFilters: true, programs }));
     engine.answer('repo.trust', () => {
       isTrusted = true;
       return null;
@@ -154,28 +154,30 @@ describe('Workspace', () => {
     expect(await screen.findByRole('option', { name: 'Nessuna modifica locale' })).toBeDefined();
     // Si conferma ciò che si è visto, non ciò che il repository contiene in quel momento.
     const confirmed = engine.calls.find(({ name }) => name === 'repo.trust')?.input;
-    expect(confirmed).toMatchObject({ commands });
+    expect(confirmed).toMatchObject({ programs });
 
     await user.click(screen.getByRole('button', { name: 'talea' }));
     expect(await screen.findByRole('button', { name: 'Non fidarti più' })).toBeDefined();
   });
 
-  it('shows the commands again when they changed before the answer', async () => {
+  it('shows the programs again when they changed before the answer', async () => {
     const engine = startEngine();
     engine.answer('repo.status', () => changed);
     let command = 'seen';
-    engine.answer('repo.filters', () => ({
+    engine.answer('repo.programs', () => ({
       isTrusted: false,
-      isNeeded: true,
-      commands: [{ setting: 'filter.a.clean', command, isFromRepository: true }],
+      usesFilters: true,
+      programs: [{ origin: 'filter.a.clean', command, isFromRepository: true }],
     }));
     const user = await openRepository(engine);
     expect((await screen.findByTitle('filter.a.clean')).textContent).toBe('seen');
 
     command = 'swapped';
-    engine.refuse('repo.trust', 'filter_commands_changed');
+    engine.refuse('repo.trust', 'programs_changed');
     await user.click(screen.getByRole('button', { name: 'Mi fido di questo repository' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('ha cambiato i suoi comandi');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'ha cambiato i suoi programmi',
+    );
     await waitFor(() => expect(screen.getByTitle('filter.a.clean').textContent).toBe('swapped'));
   });
 

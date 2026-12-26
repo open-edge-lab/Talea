@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use talea_core::{ErrorCode, FilterCommand, OperationError, RepositoryId, Risk};
-use talea_git::{Git, GitInstallation, SearchEnvironment, read_filter_commands};
+use talea_core::{ErrorCode, OperationError, Program, RepositoryId, Risk};
+use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
 use crate::folder_access::FolderAccess;
@@ -53,12 +53,12 @@ impl AppState {
         repository: &OpenRepository,
     ) -> Result<Git, OperationError> {
         let git = self.git().await?;
-        let seen = self.settings.trusted_commands(repository.layout()).await?;
+        let seen = self.settings.trusted_programs(repository.layout()).await?;
         let is_trusted = match seen {
-            // Quasi sempre: così non serve chiedere a git quali siano i comandi.
+            // Quasi sempre: così non serve chiedere a git quali siano i programmi.
             None => false,
             // Se da allora sono cambiati, l'utente deve poterli rivedere.
-            Some(seen) => seen == chosen_by_repository(&self.filter_commands(repository).await?),
+            Some(seen) => seen == chosen_by_repository(&self.programs(repository).await?),
         };
         Ok(if is_trusted {
             git.running_filters()
@@ -67,12 +67,31 @@ impl AppState {
         })
     }
 
-    /// Comandi che i filtri del repository possono avviare.
-    pub(crate) async fn filter_commands(
+    /// Git per modificare un repository. Se quest'ultimo ha programmi suoi, solo quando l'utente se ne
+    /// fida: un hook o un filtro parte anche mentre si prepara un commit.
+    pub(crate) async fn changing_git(
         &self,
         repository: &OpenRepository,
-    ) -> Result<Vec<FilterCommand>, OperationError> {
-        let read = read_filter_commands(self.git().await?, repository.layout());
+    ) -> Result<ChangingGit, OperationError> {
+        let chosen = chosen_by_repository(&self.programs(repository).await?);
+        if !chosen.is_empty() {
+            let trusted = self.settings.trusted_programs(repository.layout()).await?;
+            if trusted != Some(chosen) {
+                return Err(OperationError::new(
+                    ErrorCode::ProgramsNotTrusted,
+                    "the repository runs programs that the user has not approved",
+                ));
+            }
+        }
+        Ok(self.git().await?.for_changes())
+    }
+
+    /// Programmi che git può avviare lavorando sul repository.
+    pub(crate) async fn programs(
+        &self,
+        repository: &OpenRepository,
+    ) -> Result<Vec<Program>, OperationError> {
+        let read = read_programs(self.git().await?, repository.layout());
         Ok(repository.queue().run(Risk::Read, read).await?)
     }
 
