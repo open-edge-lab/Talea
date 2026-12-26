@@ -12,6 +12,44 @@ I tempi sono la mediana di 15 ripetizioni e dipendono da quanto il PC è occupat
 riferimento dicono quanto ci mette `git` da solo nello stesso momento. Le misure lavorano su una
 cartella dei dati temporanea e non modificano il repository indicato.
 
+## Fase 1 — 26 dicembre 2026
+
+Stesso PC e stesso repository della Fase 0: `xllama.cpp`, 13.600 commit e 5.259 file modificati. Il PC
+era in parte occupato da altro, come mostrano le righe di riferimento.
+
+| Dal clic dell'utente, nella finestra | Misurato | Obiettivo |
+|---|---:|---:|
+| Prime righe del grafo | 245 ms | 300 ms |
+| Storia completa | 552 ms | 1 s |
+| Un commit fatto da un altro programma compare dopo | 336 ms | 1 s |
+| Scorrimento: durata tipica di un fotogramma | 16,7 ms | 16,7 ms |
+| Scorrimento: fotogrammi in ritardo | 1 su 178 | |
+
+| Peso | Misurato | Obiettivo |
+|---|---:|---:|
+| Eseguibile `talea`, interfaccia compresa | 9,2 MB | 15 MB |
+| Eseguibile della finestra | 11,6 MB | |
+| Memoria del servizio a riposo | 7,9 MB | 30 MB |
+| Memoria del servizio con il repository aperto | 14,2 MB | 40 MB |
+| Memoria della finestra con il repository aperto, solo Talea | 17,1 MB | |
+| Memoria della finestra con il repository aperto, WebView compresa | 268 MB | |
+
+| Tempo del servizio | Misurato |
+|---|---:|
+| Riferimento: una chiamata a `git` dal terminale | 48 ms |
+| Riferimento: `git status` dal terminale | 114 ms |
+| `repo.open` | 105 ms |
+| `repo.status` | 257 ms |
+| `refs.list` | 114 ms |
+| `history.rows`, 200 righe a metà della storia | 6 ms |
+| `history.find`, una parola in tutta la storia | 28 ms |
+
+I dati della finestra "WebView compresa" sommano tutti i processi del motore del browser, che Windows
+condivide in parte con le altre app: è il limite superiore, non quanto si risparmia chiudendo Talea.
+
+All'apertura i processi di `git` partono uno dopo l'altro. Insieme si rallentano a vicenda: con lo stato
+dei file letto nello stesso momento, le prime righe arrivavano in 324 ms.
+
 ## Fase 0 — 25 dicembre 2026
 
 Windows 11, 8 thread, 16 GB di RAM, Git 2.37.2. Repository: `xllama.cpp`, 13.600 commit e 5.259 file
