@@ -21,7 +21,7 @@ export const pausedEn: PausedMessages = {
       case 'cherry_pick':
         return `${theirs} into ${ours}`;
       case 'rebase':
-        return `${theirs} from ${ours}`;
+        return `${theirs} onto ${ours}`;
       case 'revert':
       case 'apply_patches':
         return null;
@@ -67,7 +67,7 @@ export const pausedEn: PausedMessages = {
     resolution === 'edited' ? 'resolved by hand' : `version of ${sides[resolution]}`,
   keep: 'Keep',
   keepVersion: (side) => `Keep the version of ${side}`,
-  edit: 'In the editor…',
+  edit: 'Editor…',
   resolve: 'Mark as resolved',
   sides: {
     stash: 'stash',
