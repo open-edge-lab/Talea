@@ -3,6 +3,7 @@ import { Icon, type IconName } from '../components/Icon';
 import type { BranchDistance } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useMenu } from '../menus/MenuProvider';
+import { useBranchDragging } from '../menus/use-branch-dragging';
 import { useActions, useChanges, useWorkspaceState } from '../workspace/context';
 import type { PanelRow, ReferenceItem, SectionKind } from './rows';
 
@@ -87,6 +88,7 @@ function Reference(props: {
   const { commit, branch, subject } = item;
   const openMenu = useMenu();
   const changes = useChanges();
+  const dragging = useBranchDragging(subject);
   const isHidden = useWorkspaceState((state) => branch !== null && state.hidden.has(branch));
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: il menu si apre anche dal pulsante che contiene
@@ -95,6 +97,7 @@ function Reference(props: {
       style={{ top: props.top, paddingLeft: indent(depth) }}
       data-current={item.isCurrent}
       data-hidden={isHidden}
+      {...dragging}
       onContextMenu={(event) => {
         event.preventDefault();
         openMenu(event, subject);

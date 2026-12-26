@@ -1,4 +1,4 @@
-import type { CommitId } from '../generated/api';
+import type { AnyBranch, BranchRelation, CommitId } from '../generated/api';
 
 /** Ciò su cui si può agire con il tasto destro. */
 export type MenuSubject =
@@ -17,7 +17,14 @@ export type MenuSubject =
   | { readonly kind: 'tag'; readonly name: string; readonly commit: CommitId }
   | { readonly kind: 'stash'; readonly commit: CommitId; readonly message: string }
   | { readonly kind: 'work_tree'; readonly folder: string; readonly isCurrent: boolean }
-  | { readonly kind: 'commit'; readonly commit: CommitId; readonly subject: string };
+  | { readonly kind: 'commit'; readonly commit: CommitId; readonly subject: string }
+  /** Un branch lasciato su un altro. Uno dei due è quello corrente. */
+  | {
+      readonly kind: 'drop';
+      /** Quello che non è corrente. */
+      readonly other: AnyBranch;
+      readonly title: string;
+    };
 
 /** Voce di un menu. */
 export interface MenuEntry {
@@ -31,6 +38,28 @@ export interface MenuEntry {
 
 /** Voci nell'ordine in cui compaiono; `null` è una riga di separazione. */
 export type MenuEntries = readonly (MenuEntry | null)[];
+
+/** Distanza del branch corrente da un altro, o `null` se non la si conosce. */
+export type Relation = BranchRelation | null;
+
+/** Branch diverso da quello corrente di cui il menu mostra le azioni, se ce n'è uno. */
+export function otherBranchOf(subject: MenuSubject): AnyBranch | null {
+  if (subject.kind === 'drop') {
+    return subject.other;
+  }
+  return subject.kind === 'local_branch' && subject.isCurrent === true ? null : branchOf(subject);
+}
+
+export function branchOf(subject: MenuSubject): AnyBranch | null {
+  switch (subject.kind) {
+    case 'local_branch':
+      return { kind: 'local', name: subject.name };
+    case 'remote_branch':
+      return { kind: 'remote', remote: subject.remote, name: subject.name };
+    default:
+      return null;
+  }
+}
 
 /** Toglie le separazioni all'inizio, alla fine e ripetute. */
 export function tidy(entries: MenuEntries): MenuEntries {

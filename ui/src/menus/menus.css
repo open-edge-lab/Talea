@@ -1,4 +1,9 @@
 @layer components {
+  /* Branch su cui si può lasciare quello che si trascina. */
+  [data-drop-target="true"] {
+    @apply outline-text rounded-sm outline-2 outline-dashed;
+  }
+
   .menu {
     @apply border-line bg-field fixed z-30 max-w-115 min-w-65 rounded-[7px] border p-1.5 outline-none;
     box-shadow: 0 12px 32px rgb(10 20 22 / 0.28);

@@ -1,4 +1,12 @@
-import type { CommitId, IdentityScope, KnownIdentity, Program } from '../generated/api';
+import type {
+  CommitId,
+  Editor,
+  IdentityScope,
+  KnownEditor,
+  KnownIdentity,
+  PausedOperation,
+  Program,
+} from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { ListedFile } from '../workspace/files';
 import type { NameProblem } from './names';
@@ -69,7 +77,27 @@ export type Question =
       readonly proposal: string;
       readonly confirm: Confirm<[folder: string]>;
     }
-  | { readonly kind: 'remove_folder'; readonly folder: string; readonly confirm: Confirm };
+  | { readonly kind: 'remove_folder'; readonly folder: string; readonly confirm: Confirm }
+  /** Commit già in un remoto, che l'operazione riscriverebbe o toglierebbe dal branch. */
+  | { readonly kind: 'rewrite_published'; readonly commits: number; readonly confirm: Confirm }
+  | {
+      readonly kind: 'reset_hard';
+      readonly commit: CommitId;
+      /** Quanti dei commit che escono dal branch sono già in un remoto. */
+      readonly published: number;
+      readonly confirm: Confirm;
+    }
+  | {
+      readonly kind: 'abandon_paused';
+      readonly paused: PausedOperation['kind'];
+      readonly confirm: Confirm;
+    }
+  /** Quale editor usare per i file in conflitto. */
+  | {
+      readonly kind: 'editor';
+      readonly editors: readonly Editor[];
+      readonly confirm: Confirm<[editor: KnownEditor]>;
+    };
 
 /** Problemi che dipendono dagli altri nomi del repository. */
 type CheckName = (name: string) => NameProblem | null;

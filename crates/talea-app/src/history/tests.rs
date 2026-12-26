@@ -214,6 +214,30 @@ async fn distances_compare_each_branch_with_the_one_it_follows() {
 }
 
 #[tokio::test]
+async fn the_current_branch_is_compared_with_any_other() {
+    let test = TestRepository::unborn();
+    commit(&test, "Start", 100);
+    test.git(&["branch", "old"]);
+    commit(&test, "Mine", 200);
+    test.git(&["checkout", "--quiet", "-b", "far", "old"]);
+    commit(&test, "Theirs", 300);
+    test.git(&["update-ref", "refs/remotes/origin/far", "far"]);
+    test.git(&["checkout", "--quiet", "main"]);
+    let opened = Opened::new(&test).await;
+    let relation = async |branch: Value| {
+        let input = json!({ "branch": branch });
+        opened.call("refs.relation", input).await
+    };
+
+    let old = relation(json!({ "kind": "local", "name": "old" })).await;
+    assert_eq!(old, json!({ "ahead": 1, "behind": 0 }));
+    let far = json!({ "kind": "remote", "remote": "origin", "name": "far" });
+    assert_eq!(relation(far).await, json!({ "ahead": 1, "behind": 1 }));
+    let missing = json!({ "kind": "local", "name": "missing" });
+    assert_eq!(relation(missing).await, Value::Null);
+}
+
+#[tokio::test]
 async fn repository_without_commits_has_no_rows() {
     let test = TestRepository::unborn();
     let opened = Opened::new(&test).await;

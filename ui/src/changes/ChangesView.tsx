@@ -3,6 +3,8 @@ import { Icon, type IconName } from '../components/Icon';
 import { FileList } from '../details/FileList';
 import type { WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import { ConflictList } from '../paused/ConflictList';
+import { useSides } from '../paused/use-sides';
 import { useChanges } from '../workspace/context';
 import {
   type ChangeList,
@@ -18,24 +20,29 @@ import { FilterNotice } from './FilterNotice';
 export function ChangesView(props: { readonly status: WorkTreeStatus }) {
   const { status } = props;
   const viewport = useRef<HTMLDivElement>(null);
-  const { details } = useMessages();
+  const { details, changing } = useMessages();
+  const sides = useSides(status);
+  const { paused } = status;
+  const heading = paused === null ? null : changing.paused.heading(paused.kind, sides);
   return (
     <div className="flex h-full flex-col">
       <div ref={viewport} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {/* Un solo figlio: chi disegna solo le righe visibili ne osserva l'altezza. */}
         <div>
-          <h1 className="px-4 pt-4 pb-3 text-[17px] leading-[1.3] font-[650]">
-            {details.localChanges}
+          <h1 className="px-4 pt-4 pb-3 text-[17px] leading-[1.3] font-[650] wrap-anywhere">
+            {heading ?? details.localChanges}
           </h1>
+          <ConflictList status={status} />
           {status.unstaged.length > 0 && <FilterNotice status={status} />}
-          {countChanges(status) === 0 ? (
+          {countChanges(status) + status.resolved.length === 0 ? (
             <p className="px-4 text-muted">{details.clean}</p>
           ) : (
             <Lists status={status} viewport={viewport} />
           )}
         </div>
       </div>
-      {status.paused === null && <CommitBox status={status} />}
+      {/* Un commit concluderebbe anche l'operazione in pausa: quello si fa dalla sua striscia. */}
+      {status.paused === null && status.conflicted.length === 0 && <CommitBox status={status} />}
     </div>
   );
 }
@@ -49,21 +56,12 @@ function Lists({ status, viewport }: ListsProps) {
   const { changing, sections } = useMessages();
   const { files: messages } = changing;
   const changes = useChanges();
-  const conflicted = filesOfList(status, 'conflicted');
   const unstaged = filesOfList(status, 'unstaged');
   const staged = filesOfList(status, 'staged');
   const discardable = [...unstaged, ...staged].filter((file) => isRepository(file) === false);
   const commandsOf = (file: ListedFile) => <Commands file={file} />;
   return (
     <>
-      {conflicted.length > 0 && (
-        <FileList
-          title={sections.conflicted}
-          files={conflicted}
-          lineCounts={null}
-          viewport={viewport}
-        />
-      )}
       <FileList
         title={sections.unstaged}
         files={unstaged}
@@ -73,7 +71,7 @@ function Lists({ status, viewport }: ListsProps) {
         commands={
           unstaged.length > 0 && (
             <>
-              {conflicted.length === 0 && (
+              {status.paused === null && status.conflicted.length === 0 && (
                 <Link
                   label={messages.discardAll}
                   onClick={() => changes.discardAll(new Set(discardable.map(keyOf)).size)}

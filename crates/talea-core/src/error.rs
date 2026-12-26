@@ -44,6 +44,8 @@ pub enum ErrorCode {
     ConflictMarkersLeft,
     CannotFastForward,
     NoCommits,
+    EditorUnknown,
+    EditorNotStarted,
     NothingToUndo,
     NothingToStash,
     UndoNotPossible,

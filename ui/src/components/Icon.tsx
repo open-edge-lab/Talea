@@ -71,6 +71,8 @@ const SHAPES = {
   plus: <path d="M8 3.4v9.2M3.4 8h9.2" />,
   minus: <path d="M3.4 8h9.2" />,
   discard: <path d="M3 4.6h10M6.2 4.6V3h3.6v1.6M4.4 4.6l.6 8.4h6l.6-8.4" />,
+  warning: <path d="M8 2.8 14 13H2zM8 6.6v3.2M8 11.4v.2" />,
+  check: <path d="m3.4 8.4 3 3 6.2-6.6" />,
   refresh: <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.6v2.8h-2.8" />,
 } satisfies Readonly<Record<string, ReactNode>>;
 

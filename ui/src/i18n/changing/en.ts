@@ -1,5 +1,6 @@
 import { describeDone, nameOfChange } from './changes-en';
 import type { ChangingMessages } from './messages';
+import { pausedEn } from './paused-en';
 import { questionsEn } from './questions-en';
 
 export const changingEn: ChangingMessages = {
@@ -39,6 +40,7 @@ export const changingEn: ChangingMessages = {
   undo: {
     button: 'Undo',
     nothing: 'Nothing to undo',
+    paused: 'Complete or abandon the paused operation first',
     next: (change) => `Undo: ${nameOfChange(change)}`,
   },
   notices: {
@@ -49,6 +51,10 @@ export const changingEn: ChangingMessages = {
     blocked: (files) =>
       `Nothing changed, because local changes to ${files.join(', ')} would be lost. Commit them or put them aside, then try again.`,
     conflicts: 'Some files have two versions: choose which one to keep.',
+    workWaiting: 'The changes put aside come back at the end.',
+    abandoned: 'Everything is as it was',
+    dragHint: 'Drag a branch from or to the one you are working on',
+    busy: 'In progress…',
     unchanged: 'Nothing changed: the branch already contains these changes',
     close: 'Close',
   },
@@ -67,6 +73,13 @@ export const changingEn: ChangingMessages = {
     openFolder: 'Open this folder',
     removeFolder: 'Delete the folder…',
     detach: 'Switch to this commit, without a branch',
+    merge: (branch, into) => `Merge ${branch} into ${into}`,
+    fastForward: (branch, head) => `Move ${head} to where ${branch} is`,
+    rebase: (branch, head) => `Start ${head} from ${branch}`,
+    cherryPick: (head) => `Copy to ${head}`,
+    revert: 'Create the opposite commit',
+    reset: (head) => `Move ${head} back here, keep the changes`,
+    resetHard: (head) => `Move ${head} back here, discard everything…`,
     ofCommit: 'Commit actions',
   },
   toolbar: {
@@ -75,5 +88,6 @@ export const changingEn: ChangingMessages = {
     stash: 'Stash',
     stashHint: 'Put local changes aside',
   },
+  paused: pausedEn,
   questions: questionsEn,
 };

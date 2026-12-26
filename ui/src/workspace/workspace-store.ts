@@ -42,7 +42,12 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   const placement = createPlacement(parts);
   const view = createViewActions(parts, placement);
   const selection = createSelectionActions(parts, placement, view);
-  const changes = createChangesStore({ ...parts, refresh, trust });
+  const changes = createChangesStore({
+    ...parts,
+    refresh,
+    trust,
+    showChanges: selection.selectChanges,
+  });
   let wanted: RepositoryChange | null = null;
   let refreshing: Promise<void> | null = null;
 

@@ -5,6 +5,7 @@ import { DifferenceView } from '../diff/DifferenceView';
 import { Graph } from '../graph/Graph';
 import { useMessages } from '../i18n/language';
 import { MenuProvider } from '../menus/MenuProvider';
+import { PausedBar } from '../paused/PausedBar';
 import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { ResultsBar } from '../search/ResultsBar';
@@ -55,12 +56,15 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
           </>
         )}
         <main className="workspace-center">
-          {/* Nascosto senza toglierlo: al ritorno si ritrova lo stesso punto. */}
-          <div className={openFile === null ? 'contents' : 'invisible contents'}>
-            <ResultsBar />
-            <Graph isCovered={openFile !== null} />
+          <PausedBar />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {/* Nascosto senza toglierlo: al ritorno si ritrova lo stesso punto. */}
+            <div className={openFile === null ? 'contents' : 'invisible contents'}>
+              <ResultsBar />
+              <Graph isCovered={openFile !== null} />
+            </div>
+            {openFile !== null && <DifferenceView file={openFile} />}
           </div>
-          {openFile !== null && <DifferenceView file={openFile} />}
         </main>
         <PanelHandle
           label={messages.details.title}

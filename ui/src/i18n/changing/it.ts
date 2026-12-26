@@ -1,5 +1,6 @@
 import { describeDone, nameOfChange } from './changes-it';
 import type { ChangingMessages } from './messages';
+import { pausedIt } from './paused-it';
 import { questionsIt } from './questions-it';
 
 export const changingIt: ChangingMessages = {
@@ -39,6 +40,7 @@ export const changingIt: ChangingMessages = {
   undo: {
     button: 'Annulla',
     nothing: 'Niente da annullare',
+    paused: 'Prima completa o abbandona l’operazione in pausa',
     next: (change) => `Annulla: ${nameOfChange(change)}`,
   },
   notices: {
@@ -49,6 +51,10 @@ export const changingIt: ChangingMessages = {
     blocked: (files) =>
       `Non è cambiato nulla, perché si perderebbero le modifiche locali a ${files.join(', ')}. Registrale in un commit o mettile da parte, poi riprova.`,
     conflicts: 'Alcuni file hanno due versioni: scegli quale tenere.',
+    workWaiting: 'Le modifiche messe da parte tornano alla fine.',
+    abandoned: 'Tutto è tornato com’era',
+    dragHint: 'Trascina un branch da o verso quello su cui lavori',
+    busy: 'In corso…',
     unchanged: 'Non è cambiato nulla: il branch contiene già queste modifiche',
     close: 'Chiudi',
   },
@@ -67,6 +73,13 @@ export const changingIt: ChangingMessages = {
     openFolder: 'Apri questa cartella',
     removeFolder: 'Elimina la cartella…',
     detach: 'Passa a questo commit, senza branch',
+    merge: (branch, into) => `Unisci ${branch} in ${into}`,
+    fastForward: (branch, head) => `Porta ${head} dove si trova ${branch}`,
+    rebase: (branch, head) => `Fai partire ${head} da ${branch}`,
+    cherryPick: (head) => `Copia su ${head}`,
+    revert: 'Crea il commit contrario',
+    reset: (head) => `Riporta ${head} qui, tieni le modifiche`,
+    resetHard: (head) => `Riporta ${head} qui, scarta tutto…`,
     ofCommit: 'Azioni sul commit',
   },
   toolbar: {
@@ -75,5 +88,6 @@ export const changingIt: ChangingMessages = {
     stash: 'Stash',
     stashHint: 'Metti da parte le modifiche locali',
   },
+  paused: pausedIt,
   questions: questionsIt,
 };

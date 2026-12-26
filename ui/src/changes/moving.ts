@@ -20,20 +20,21 @@ export async function move(changing: Changing, run: Move, change: UndoLabel): Pr
   }
   const answer = { isDone: false };
   const confirm = async () => {
-    answer.isDone = await finish(changing, await run('put_aside'), change);
+    answer.isDone = await finish(changing, await run('put_aside'), change, true);
     return null;
   };
   await ask({ kind: 'in_the_way', files: result.value.files, confirm });
   return answer.isDone;
 }
 
-/** Rilegge il repository e racconta com'è andata. */
+/** Rilegge il repository e racconta com'è andata. `isWorkAside` se le modifiche locali sono da parte. */
 export async function finish(
   changing: Changing,
   result: Result<ChangeOutcome> | null,
   change: UndoLabel,
+  isWorkAside = false,
 ): Promise<boolean> {
-  const { changes, settle } = changing;
+  const { changes, settle, showChanges } = changing;
   if (result?.ok !== true) {
     await settle(result, EVERYTHING);
     return false;
@@ -51,7 +52,8 @@ export async function finish(
       return false;
     case 'conflicts':
       await settle(result, EVERYTHING);
-      changes.setState({ notice: { kind: 'conflicts' } });
+      changes.setState({ notice: { kind: 'conflicts', isWorkWaiting: isWorkAside } });
+      showChanges();
       return false;
     case 'unchanged':
       await settle(result, EVERYTHING);
@@ -60,6 +62,7 @@ export async function finish(
     case 'paused':
       // Che cosa manca lo dice la striscia dell'operazione in pausa.
       await settle(result, EVERYTHING);
+      showChanges();
       return false;
     case 'refused':
       await settle(result, EVERYTHING);

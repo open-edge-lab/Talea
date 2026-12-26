@@ -1,134 +1,95 @@
-import {
-  collectErrors,
-  commitRow,
-  detailsOf,
-  historyOf,
-  openRepository,
-} from '../support/interface.ts';
-import { repositoryWithHistory, type TestRepository } from '../support/repository.ts';
+import { collectErrors, commitRow, detailsOf, openRepository } from '../support/interface.ts';
+import { TestRepository } from '../support/repository.ts';
 import { expect, test } from '../support/shell.ts';
 
 let repository: TestRepository;
 test.beforeEach(() => {
-  repository = repositoryWithHistory();
+  repository = new TestRepository('storia');
+  const lines = (first: string) => `${first}\n2\n3\n4\n5\n6\n7\n8\n`;
+  repository.write('shared.txt', lines('1'));
+  repository.commit('First commit');
+  repository.git(['switch', '--quiet', '--create', 'topic']);
+  repository.write('shared.txt', lines('topic'));
+  repository.write('topic.txt', 'topic\n');
+  repository.commit('Topic work');
+  repository.git(['switch', '--quiet', 'main']);
+  repository.write('shared.txt', lines('main'));
+  repository.commit('Main work');
 });
 test.afterEach(() => repository.remove());
 
-test('walks through the history and the files of a commit', async ({ openInterface }) => {
+test('merges a branch, resolves the conflict and goes back', async ({ openInterface }) => {
+  repository.write('notes.txt', 'mine\n');
+  const before = repository.read(['rev-parse', 'HEAD']);
   const page = await openInterface(repository);
   const errors = collectErrors(page);
   await openRepository(page, repository.path);
+  const details = detailsOf(page);
+  const references = page.getByRole('navigation', { name: 'Riferimenti' });
 
-  // Si parte dal commit su cui si lavora.
-  const merge = commitRow(page, /Merge/);
-  await expect(merge).toHaveAttribute('aria-selected', 'true');
-  await expect(detailsOf(page).getByRole('heading', { level: 1 })).toHaveText(
-    'Merge the side work',
-  );
+  await references.getByTitle('topic').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Unisci topic in main/ }).click();
+  await expect(page.getByText('Unione in pausa.').first()).toBeVisible();
+  const complete = page.getByRole('button', { name: 'Completa l’unione' });
+  await expect(complete).toBeDisabled();
+  await expect(details).toContainText('cambiato da entrambi');
 
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await expect(detailsOf(page).getByRole('heading', { level: 1 })).toHaveText('Commit 300');
-  await page.keyboard.press('Enter');
-  const difference = page.getByRole('region', { name: 'Differenze' });
-  await expect(difference.locator('[data-change=added]')).toContainText('line 300');
-  await page.keyboard.press('Escape');
-  await expect(difference).toBeHidden();
+  await details.getByRole('button', { name: 'topic', exact: true }).click();
+  await expect(details).toContainText('versione di topic');
+  await complete.click();
+  await expect(commitRow(page, /Merge branch 'topic'/)).toBeVisible();
+  expect(repository.read(['show', 'HEAD:shared.txt'])).toContain('topic\n2');
+  expect(repository.read(['status', '--porcelain'])).toBe('?? notes.txt');
 
-  // Le righe lontane arrivano mentre si scorre.
-  await page.keyboard.press('End');
-  await expect(commitRow(page, /Commit 1(?!\d)/)).toBeVisible();
-  await expect(detailsOf(page)).toContainText('Nessuno, è il primo commit');
-  await page.keyboard.press('Home');
-  await expect(merge).toBeInViewport();
+  await page.getByRole('status').getByRole('button', { name: 'Annulla' }).click();
+  await expect(commitRow(page, /Merge branch/)).toHaveCount(0);
+  expect(repository.read(['rev-parse', 'HEAD'])).toBe(before);
   expect(errors).toEqual([]);
 });
 
-test('colors the code without blocking the page', async ({ openInterface }) => {
-  repository.write('Città.cs', 'public class Città { } // però\n');
-  // Un file così occuperebbe l'analizzatore per una decina di secondi.
-  repository.write('slow.yaml', '- '.repeat(20_000));
-  repository.commit('Code');
+test('starts a rebase by dragging, and abandons it', async ({ openInterface }) => {
+  const before = repository.read(['rev-parse', 'HEAD']);
   const page = await openInterface(repository);
   const errors = collectErrors(page);
-  await openRepository(page, repository.path);
-  const difference = page.getByRole('region', { name: 'Differenze' });
-
-  await detailsOf(page).getByRole('button', { name: 'slow.yaml' }).click();
-  await expect(difference.locator('[data-change=added]')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(difference).toBeHidden({ timeout: 1000 });
-
-  await detailsOf(page).getByRole('button', { name: 'Città.cs' }).click();
-  await expect(difference.locator('.code-keyword')).toHaveText(['public', 'class']);
-  await expect(difference.locator('.code-comment')).toHaveText('// però');
-  expect(errors).toEqual([]);
-});
-
-test('goes to a branch, sees it alone and hides it', async ({ openInterface }) => {
-  const page = await openInterface(repository);
   await openRepository(page, repository.path);
   const references = page.getByRole('navigation', { name: 'Riferimenti' });
-  const side = references.getByRole('button', { name: 'ramo-è-🌱' });
+  const branch = (name: string) =>
+    references.locator('.reference').filter({ has: page.getByTitle(name, { exact: true }) });
 
-  await side.click();
-  await expect(commitRow(page, /Side work/)).toHaveAttribute('aria-selected', 'true');
-
-  // I comandi compaiono solo sul branch sotto il puntatore.
-  await references.getByRole('button', { name: 'Mostra solo questo branch' }).click();
-  await expect(commitRow(page, /Merge/)).toHaveCount(0);
-  await expect(commitRow(page, /Side work/)).toBeVisible();
-  await page.getByRole('button', { name: 'Solo feature/ramo-è-🌱' }).click();
-  await expect(commitRow(page, /Merge/)).toBeVisible();
+  await branch('main').dragTo(branch('topic'));
+  await page.getByRole('menuitem', { name: /^Fai partire main da topic/ }).click();
+  await expect(page.getByText('Rebase in pausa, commit 1 di 1.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Abbandona il rebase' }).click();
+  const question = page.getByRole('dialog', { name: 'Abbandonare il rebase?' });
+  await question.getByRole('button', { name: 'Abbandona il rebase' }).click();
+  await expect(page.getByText('Tutto è tornato com’era')).toBeVisible();
+  expect(repository.read(['branch', '--show-current'])).toBe('main');
+  expect(repository.read(['rev-parse', 'HEAD'])).toBe(before);
+  expect(errors).toEqual([]);
 });
 
-test('finds commits and shows only the results', async ({ openInterface }) => {
+test('copies a commit and goes back to an older one', async ({ openInterface }) => {
+  repository.git(['switch', '--quiet', 'topic']);
+  repository.write('extra.txt', 'extra\n');
+  repository.commit('Extra file');
+  repository.git(['switch', '--quiet', 'main']);
   const page = await openInterface(repository);
+  const errors = collectErrors(page);
   await openRepository(page, repository.path);
-  await expect(historyOf(page)).toBeFocused();
 
-  await page.keyboard.press('/');
-  await page.keyboard.type('commit 29');
-  await expect(page.getByText('13 commit trovati')).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(commitRow(page, 'Commit 299')).toHaveAttribute('aria-selected', 'true');
+  await commitRow(page, 'Extra file').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Copia su main/ }).click();
+  await expect(page.getByText('Commit copiato')).toBeVisible();
+  await expect(commitRow(page, 'Extra file')).toHaveCount(2);
+  expect(repository.read(['log', '-1', '--format=%s'])).toBe('Extra file');
 
-  await page.getByRole('button', { name: 'Mostra solo questi' }).click();
-  await expect(historyOf(page).getByRole('option')).toHaveCount(13);
-  await page.getByRole('button', { name: 'Azzera ricerca' }).click();
-  await expect(commitRow(page, 'Commit 300')).toBeVisible();
-});
-
-test('shows the history of a single file', async ({ openInterface }) => {
-  const page = await openInterface(repository);
-  await openRepository(page, repository.path);
-  await commitRow(page, /Side work/).click();
-  await detailsOf(page).getByRole('button', { name: 'side.txt' }).click();
-  await page.getByRole('button', { name: 'Storia del file' }).click();
-
-  await expect(page.getByText('1 commit trovato')).toBeVisible();
-  await expect(historyOf(page).getByRole('option')).toHaveCount(1);
-  await expect(commitRow(page, /Side work/)).toHaveAttribute('aria-selected', 'true');
-});
-
-test('keeps still what is on screen when new commits arrive', async ({ openInterface }) => {
-  const page = await openInterface(repository);
-  await openRepository(page, repository.path);
-  await expect(commitRow(page, /Merge/)).toHaveAttribute('aria-selected', 'true');
-  await historyOf(page).hover();
-  await page.mouse.wheel(0, 3000);
-  const middle = commitRow(page, /Commit 190(?!\d)/);
-  await expect(middle).toBeInViewport();
-  const before = await middle.boundingBox();
-
-  repository.write('new.txt', 'new');
-  repository.commit('From a terminal');
-  await expect(page.getByText('303 commit')).toBeVisible();
-  await expect.poll(async () => (await middle.boundingBox())?.y).toBe(before?.y);
-
-  // La prima riga è quella delle modifiche locali.
-  await historyOf(page).press('Home');
-  await expect(commitRow(page, 'Nessuna modifica locale')).toHaveAttribute('aria-selected', 'true');
-  await historyOf(page).press('ArrowDown');
-  await expect(commitRow(page, 'From a terminal')).toHaveAttribute('aria-selected', 'true');
+  await commitRow(page, 'First commit').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /scarta tutto…/ }).click();
+  await page.getByRole('button', { name: 'Scarta tutto' }).click();
+  await expect(page.getByText(/^Il branch è tornato a/)).toBeVisible();
+  expect(repository.read(['log', '-1', '--format=%s'])).toBe('First commit');
+  await page.getByRole('status').getByRole('button', { name: 'Annulla' }).click();
+  await expect(commitRow(page, 'Extra file')).toHaveCount(2);
+  expect(repository.read(['log', '-1', '--format=%s'])).toBe('Extra file');
+  expect(errors).toEqual([]);
 });

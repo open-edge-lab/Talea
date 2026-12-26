@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
-use talea_core::{ErrorCode, OperationError, Program, RepositoryId, Risk};
+use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
 use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
 use crate::changes::TrashCan;
+use crate::editor::{EditorEnvironment, Launch};
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
@@ -19,6 +20,7 @@ pub struct AppParts {
     pub folder_access: FolderAccess,
     pub settings: Settings,
     pub trash: TrashCan,
+    pub editors: EditorEnvironment,
 }
 
 impl AppParts {
@@ -29,6 +31,7 @@ impl AppParts {
             folder_access,
             settings,
             trash: TrashCan::System,
+            editors: EditorEnvironment::of_this_computer(),
         }
     }
 }
@@ -41,6 +44,7 @@ pub struct AppState {
     folder_access: FolderAccess,
     settings: Settings,
     trash: TrashCan,
+    editors: EditorEnvironment,
 }
 
 impl AppState {
@@ -50,6 +54,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            editors,
         } = parts;
         Self {
             search,
@@ -58,6 +63,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            editors,
         }
     }
 
@@ -170,6 +176,19 @@ impl AppState {
 
     pub(crate) fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    pub(crate) fn editors(&self) -> &EditorEnvironment {
+        &self.editors
+    }
+
+    /// Editor con cui aprire i file di un repository.
+    pub(crate) async fn editor_for(
+        &self,
+        git: &Git,
+        layout: &RepositoryLayout,
+    ) -> Result<Launch, OperationError> {
+        self.editors.choose(git, layout, &self.settings).await
     }
 
     pub(crate) fn trash(&self) -> &TrashCan {

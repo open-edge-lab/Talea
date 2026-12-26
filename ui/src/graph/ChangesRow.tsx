@@ -1,4 +1,5 @@
 import { useMessages } from '../i18n/language';
+import { useWorkspaceState } from '../workspace/context';
 import { graphRowId } from './GraphRow';
 
 /** Prima riga del grafo: ciò che non è ancora in un commit. */
@@ -10,6 +11,16 @@ export function ChangesRow(props: {
 }) {
   const { count } = props;
   const messages = useMessages();
+  const { paused: words } = messages.changing;
+  const status = useWorkspaceState((state) =>
+    state.status?.kind === 'ready' ? state.status.value : null,
+  );
+  const paused = status?.paused ?? null;
+  const left = status?.conflicted.length ?? 0;
+  const text =
+    paused === null
+      ? messages.graph.changes(count ?? 0)
+      : `${words.title(paused)} ${words.left(left)}`;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: la tastiera è gestita dall'elenco che la contiene
     <div
@@ -17,12 +28,15 @@ export function ChangesRow(props: {
       id={graphRowId(0)}
       aria-selected={props.isSelected}
       tabIndex={-1}
-      className={`graph-row graph-item top-0 ${count === 0 ? 'text-muted' : 'font-semibold'}`}
+      className={`graph-row graph-item top-0 ${
+        count === 0 && paused === null ? 'text-muted' : 'font-semibold'
+      }`}
       onClick={() => props.onSelect(0)}
     >
       <span />
       <span />
-      <span>{count !== null && messages.graph.changes(count)}</span>
+      {/* Nessuno ha ancora firmato queste modifiche: il testo può prendersi anche le altre colonne. */}
+      <span className="col-[3/-1]">{count !== null && text}</span>
     </div>
   );
 }

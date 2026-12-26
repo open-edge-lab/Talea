@@ -175,6 +175,7 @@ export const it: Messages = {
     binary: 'File binario: non ci sono righe da confrontare.',
     tooLarge: 'File troppo grande per mostrarne le differenze.',
     sameContent: 'Il contenuto non cambia: sono diversi solo il nome o i permessi.',
+    sameAsLast: 'Per ora il file è uguale a quello dell’ultimo commit.',
     expand: (lines) =>
       lines === 1 ? 'Mostra 1 riga uguale' : `Mostra ${integers.format(lines)} righe uguali`,
     noFinalNewline: 'Manca l’a capo alla fine del file',
@@ -233,6 +234,8 @@ export const it: Messages = {
     work_tree_has_changes: 'La cartella contiene modifiche che non sono in nessun commit.',
     operation_paused: 'C’è un’operazione in pausa: completala o abbandonala prima di continuare.',
     nothing_to_undo: 'Non c’è nulla da annullare.',
+    editor_unknown: 'Non so con quale editor aprire il file.',
+    editor_not_started: 'L’editor non si è aperto. Controlla quello scelto in Git (core.editor).',
     nothing_paused: 'Non c’è nessuna operazione in pausa.',
     conflicts_left: 'Restano dei file in conflitto: scegli prima una versione per ognuno.',
     conflict_markers_left:

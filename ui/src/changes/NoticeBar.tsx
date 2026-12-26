@@ -10,7 +10,7 @@ import { HookRefusal } from './HookRefusal';
 const SHORT_MS = 2600;
 /** Un avviso da leggere con calma, o che propone di tornare indietro. */
 const LONG_MS = 7000;
-const SHORT: ReadonlySet<Notice['kind']> = new Set(['undone', 'interrupted']);
+const SHORT: ReadonlySet<Notice['kind']> = new Set(['undone', 'interrupted', 'abandoned']);
 
 /** Avviso su ciò che è appena successo. Un errore resta finché non lo si chiude. */
 export function NoticeBar() {
@@ -18,6 +18,7 @@ export function NoticeBar() {
   const messages = useMessages();
   const changes = useChanges();
   const notice = useChangesState((state) => state.notice);
+  const isBusy = useChangesState((state) => state.isBusy);
 
   useEffect(() => {
     if (notice === null || notice.kind === 'failed' || notice.kind === 'refused') {
@@ -49,8 +50,9 @@ export function NoticeBar() {
   }
   return (
     // Sempre presente: i lettori di schermo annunciano solo ciò che cambia in un elemento già noto.
-    <div role="status" className={notice === null ? 'sr-only' : 'toast'}>
+    <div role="status" className={notice === null && isBusy === false ? 'sr-only' : 'toast'}>
       {notice !== null && textOf(notice, messages)}
+      {notice === null && isBusy === true && notices.busy}
       {(notice?.kind === 'done' || notice?.kind === 'work_stashed') && (
         <button type="button" onClick={() => void changes.undo()}>
           <Icon name="undo" />
@@ -75,7 +77,13 @@ function textOf(
     case 'blocked':
       return notices.blocked(notice.files);
     case 'conflicts':
-      return notices.conflicts;
+      return notice.isWorkWaiting === true
+        ? `${notices.conflicts} ${notices.workWaiting}`
+        : notices.conflicts;
+    case 'abandoned':
+      return notices.abandoned;
+    case 'drag_hint':
+      return notices.dragHint;
     case 'unchanged':
       return notices.unchanged;
     case 'interrupted':

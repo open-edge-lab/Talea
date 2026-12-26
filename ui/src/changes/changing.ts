@@ -1,6 +1,6 @@
 import type { StoreApi } from 'zustand/vanilla';
-import type { Program, RepositoryChange, UndoLabel } from '../generated/api';
-import type { Question } from '../questions/question';
+import type { IdentityScope, Program, RepositoryChange, UndoLabel } from '../generated/api';
+import type { Question, WrittenIdentity } from '../questions/question';
 import type { Failure, InputOf, OperationName, OutputOf, Result } from '../transport/transport';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import type { ChangesState } from './changes-state';
@@ -11,8 +11,8 @@ export interface Changing {
   /** Fa una domanda. È vera se l'utente ha accettato e ciò che ha deciso è riuscito. */
   readonly ask: (question: Question) => Promise<boolean>;
   /**
-   * Chiama un'operazione che modifica il repository. Se questo ha dei programmi suoi, la prima volta
-   * chiede all'utente se si fida; `null` se preferisce di no.
+   * Chiama un'operazione che modifica il repository, chiedendo prima ciò che manca: se l'utente si fida
+   * dei programmi del repository, e come si chiama. `null` se preferisce lasciar perdere.
    */
   readonly call: <N extends OperationName>(
     name: N,
@@ -24,12 +24,25 @@ export interface Changing {
     refresh: RepositoryChange,
     change?: UndoLabel,
   ) => Promise<void>;
+  /** Mostra le modifiche locali, dove si trovano i conflitti da risolvere. */
+  readonly showChanges: () => void;
 }
 
 export interface ChangingParts extends WorkspaceParts {
   readonly refresh: (change: RepositoryChange) => Promise<void>;
   readonly trust: (programs: readonly Program[]) => Promise<Failure | null>;
+  readonly showChanges: () => void;
 }
+
+/** Dopo quanto si dice che una modifica è in corso. */
+const SLOW_MS = 700;
+/** Lo mostrano già da sole, nel loro riquadro. */
+const WITH_PROGRESS: ReadonlySet<OperationName> = new Set([
+  'commit.create',
+  'commit.amend',
+  'paused.continue',
+  'paused.skip',
+]);
 
 export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesState>): Changing {
   const { transport, repository } = parts;
@@ -71,16 +84,54 @@ export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesSt
     return seen.isOutdated === true ? askTrust(true) : isDone;
   }
 
+  /** Chiede nome ed email, che finiscono in ogni commit. */
+  async function askIdentity(): Promise<boolean> {
+    const read = await transport.call('identity.read', { repository: repository.id });
+    const known = read.ok === true ? read.value : { name: null, email: null };
+    const confirm = async (identity: WrittenIdentity, scope: IdentityScope) => {
+      const saved = await call('identity.save', { repository: repository.id, identity, scope });
+      return saved?.ok === false ? saved.failure : null;
+    };
+    return ask({ kind: 'identity', known, confirm });
+  }
+
+  /** Una modifica che dura si annuncia: altrimenti sembrerebbe che il clic non sia servito. */
+  async function run<N extends OperationName>(
+    name: N,
+    input: InputOf<N>,
+  ): Promise<Result<OutputOf<N>>> {
+    const isSilent = WITH_PROGRESS.has(name);
+    const timer = setTimeout(() => changes.setState({ isBusy: isSilent === false }), SLOW_MS);
+    try {
+      return await transport.call(name, input);
+    } finally {
+      clearTimeout(timer);
+      changes.setState({ isBusy: false });
+    }
+  }
+
+  async function call<N extends OperationName>(
+    name: N,
+    input: InputOf<N>,
+  ): Promise<Result<OutputOf<N>> | null> {
+    const result = await run(name, input);
+    if (result.ok === true) {
+      return result;
+    }
+    if (isError(result.failure, 'programs_not_trusted') === true) {
+      return (await askTrust()) === true ? call(name, input) : null;
+    }
+    if (isError(result.failure, 'identity_unknown') === true) {
+      return (await askIdentity()) === true ? call(name, input) : null;
+    }
+    return result;
+  }
+
   return {
     changes,
     ask,
-    call: async (name, input) => {
-      const result = await transport.call(name, input);
-      if (result.ok === true || isError(result.failure, 'programs_not_trusted') === false) {
-        return result;
-      }
-      return (await askTrust()) === true ? transport.call(name, input) : null;
-    },
+    call,
+    showChanges: parts.showChanges,
     settle: async (result, refresh, change) => {
       if (result?.ok === false) {
         changes.setState({ notice: { kind: 'failed', failure: result.failure } });

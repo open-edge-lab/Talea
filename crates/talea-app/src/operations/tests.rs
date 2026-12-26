@@ -5,6 +5,7 @@ mod branches;
 mod choices;
 mod commits;
 mod discards;
+mod editors;
 mod lines;
 mod merges;
 mod paused;

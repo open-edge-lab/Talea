@@ -97,8 +97,12 @@ function Content(props: {
       return <p className="p-4 text-muted">{messages.binary}</p>;
     case 'too_large':
       return <p className="p-4 text-muted">{messages.tooLarge}</p>;
-    case 'same_content':
-      return <p className="p-4 text-muted">{messages.sameContent}</p>;
+    case 'same_content': {
+      // In un conflitto vuol dire che nel file c'è ancora la versione dell'ultimo commit.
+      const isConflict = file.source.kind === 'conflicted';
+      const text = isConflict === true ? messages.sameAsLast : messages.sameContent;
+      return <p className="p-4 text-muted">{text}</p>;
+    }
   }
 }
 

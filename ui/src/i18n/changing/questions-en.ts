@@ -130,4 +130,40 @@ export const questionsEn: QuestionMessages = {
     yes: 'Delete the folder',
     no: 'Keep it',
   },
+  rewritePublished: {
+    title: 'Rewrite commits that were already sent?',
+    explanation: (commits) =>
+      `${commits === 1 ? 'One commit is' : `${commits} commits are`} already in a remote: whoever uses it would end up with two versions of the same story.`,
+    yes: 'Go on anyway',
+    no: 'Leave it as it is',
+  },
+  resetHard: {
+    title: (head, commit) => `Move ${head} back to ${commit} and discard everything?`,
+    explanation:
+      'Later commits leave the branch and local changes are lost. Only new files that were never staged stay.',
+    yes: 'Discard everything',
+    no: 'Leave it as it is',
+  },
+  abandonPaused: {
+    title: {
+      merge: 'Abandon the merge?',
+      rebase: 'Abandon the rebase?',
+      cherry_pick: 'Abandon the copy?',
+      revert: 'Abandon the opposite commit?',
+      apply_patches: 'Abandon the patches?',
+    },
+    explanation:
+      'The choices made on the conflicts are lost. Everything else goes back to how it was before starting.',
+    no: 'Keep working on it',
+  },
+  editor: {
+    title: 'With which editor?',
+    explanation:
+      'You have not chosen an editor in Git, or it only opens in a terminal. Talea will remember your choice.',
+    nothingFound:
+      'You have not chosen an editor in Git, or it only opens in a terminal, and no other was found on this PC.',
+    elsewhere: 'To use another one, tell Git:',
+    yes: 'Use this one',
+    no: 'Close',
+  },
 };

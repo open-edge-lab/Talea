@@ -6,6 +6,7 @@ import type { CommitId, HistoryRow } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useMenu } from '../menus/MenuProvider';
 import type { MenuSubject } from '../menus/menu-subject';
+import { useBranchDragging } from '../menus/use-branch-dragging';
 import { useChanges, useWorkspaceState } from '../workspace/context';
 import { ROW_HEIGHT } from './geometry';
 import type { GraphLabel } from './labels';
@@ -102,47 +103,63 @@ function subjectOf(label: GraphLabel, commit: CommitId): MenuSubject {
     : { kind: 'local_branch', name, commit, isCurrent };
 }
 
+/** L'etichetta più importante di un commit, e quante altre ne ha. */
 function Labels(props: {
   readonly labels: readonly GraphLabel[];
   readonly lane: number;
   readonly commit: CommitId;
 }) {
-  const messages = useMessages();
-  const openMenu = useMenu();
-  const changes = useChanges();
-  const [first, ...others] = props.labels;
+  const { labels, lane, commit } = props;
+  const [first, ...others] = labels;
   if (first === undefined) {
     return <span />;
   }
   return (
-    <span className="graph-labels" title={props.labels.map(({ name }) => name).join('\n')}>
+    <span className="graph-labels" title={labels.map(({ name }) => name).join('\n')}>
       {others.length > 0 && (
         <span className="shrink-0 px-1.5 text-xs text-muted">+{others.length}</span>
       )}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: le stesse azioni sono nel pannello dei riferimenti */}
-      <span
-        className="graph-label"
-        data-kind={first.kind}
-        data-current={first.isCurrent}
-        data-lane={first.kind === 'tag' ? undefined : props.lane}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          openMenu(event, subjectOf(first, props.commit));
-        }}
-        onDoubleClick={() => {
-          if (first.remote !== null) {
-            void changes.switchToRemote(first.remote, first.name);
-          } else if (first.kind === 'local' && first.isCurrent === false) {
-            void changes.switchTo(first.name);
-          }
-        }}
-      >
-        <Icon name={first.kind} />
-        {first.isAlsoRemote === true && <Icon name="remote" />}
-        <span className="sr-only">{messages.graph.labelKinds[first.kind]}</span>
-        <ShortenedName name={first.name} />
-      </span>
+      <Label label={first} lane={lane} commit={commit} />
+    </span>
+  );
+}
+
+function Label(props: {
+  readonly label: GraphLabel;
+  readonly lane: number;
+  readonly commit: CommitId;
+}) {
+  const { label, lane, commit } = props;
+  const messages = useMessages();
+  const openMenu = useMenu();
+  const changes = useChanges();
+  const subject = subjectOf(label, commit);
+  const dragging = useBranchDragging(subject);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: le stesse azioni sono nel pannello dei riferimenti
+    <span
+      className="graph-label"
+      data-kind={label.kind}
+      data-current={label.isCurrent}
+      data-lane={label.kind === 'tag' ? undefined : lane}
+      {...dragging}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openMenu(event, subject);
+      }}
+      onDoubleClick={() => {
+        if (label.remote !== null) {
+          void changes.switchToRemote(label.remote, label.name);
+        } else if (label.kind === 'local' && label.isCurrent === false) {
+          void changes.switchTo(label.name);
+        }
+      }}
+    >
+      <Icon name={label.kind} />
+      {label.isAlsoRemote === true && <Icon name="remote" />}
+      <span className="sr-only">{messages.graph.labelKinds[label.kind]}</span>
+      <ShortenedName name={label.name} />
     </span>
   );
 }

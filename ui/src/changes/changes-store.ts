@@ -4,7 +4,9 @@ import { type ChangesState, INITIAL_CHANGES } from './changes-state';
 import { type ChangingParts, createChanging } from './changing';
 import { type CommitActions, createCommitActions } from './commit-actions';
 import { createFileActions, type FileActions } from './file-actions';
+import { createHistoryActions, type HistoryActions } from './history-actions';
 import { createLineActions, type LineActions } from './line-actions';
+import { createPausedActions, type PausedActions } from './paused-actions';
 import { createStashActions, type StashActions } from './stash-actions';
 import { createWorkTreeActions, type WorkTreeActions } from './work-tree-actions';
 
@@ -13,11 +15,15 @@ export interface ChangesActions
     LineActions,
     CommitActions,
     BranchActions,
+    HistoryActions,
+    PausedActions,
     StashActions,
     WorkTreeActions {
   /** Rilegge che cosa si può annullare. */
   readonly readUndo: () => Promise<void>;
   readonly closeNotice: () => void;
+  /** Un branch è stato lasciato su un altro, ma nessuno dei due è quello corrente. */
+  readonly explainDragging: () => void;
 }
 
 /** Modifiche al repository aperto: quelle in corso e quelle appena fatte. */
@@ -37,6 +43,8 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
       ...createLineActions(parts, changing),
       ...createCommitActions(parts, changing),
       ...createBranchActions(parts, changing),
+      ...createHistoryActions(parts, changing),
+      ...createPausedActions(parts, changing),
       ...createStashActions(parts, changing),
       ...createWorkTreeActions(parts, changing),
       readUndo: async () => {
@@ -46,6 +54,7 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
         }
       },
       closeNotice: () => state.setState({ notice: null }),
+      explainDragging: () => state.setState({ notice: { kind: 'drag_hint' } }),
     },
   };
 }

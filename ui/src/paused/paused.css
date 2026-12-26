@@ -1,0 +1,47 @@
+@layer components {
+  .paused {
+    @apply border-line flex min-h-11.5 shrink-0 items-center gap-2.5 border-b py-1.5 pr-3 pl-4;
+    background: color-mix(in oklab, var(--changed) 18%, var(--panel));
+
+    > .icon {
+      color: var(--changed);
+    }
+
+    .button {
+      @apply shrink-0 whitespace-nowrap;
+    }
+  }
+
+  .conflict {
+    @apply border-line grid grid-cols-[minmax(0,1fr)] gap-1.5 border-t px-4 pt-2 pb-3;
+  }
+
+  .conflict-file {
+    @apply flex h-5.5 min-w-0 items-center gap-2.5 text-left whitespace-nowrap;
+
+    &:enabled:hover {
+      @apply underline;
+    }
+  }
+
+  /* Scelte una accanto all'altra: quella fatta resta premuta. */
+  .conflict-choices {
+    @apply border-line flex min-w-0 overflow-hidden rounded-md border;
+
+    button {
+      @apply h-7 min-w-0 truncate px-2.5;
+    }
+
+    button + button {
+      @apply border-line border-l;
+    }
+
+    button:hover {
+      @apply bg-hover;
+    }
+
+    button[aria-pressed="true"] {
+      @apply bg-text text-surface;
+    }
+  }
+}

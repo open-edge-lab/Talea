@@ -177,6 +177,7 @@ export const en: Messages = {
     binary: 'Binary file: there are no lines to compare.',
     tooLarge: 'This file is too large to show its differences.',
     sameContent: 'The content is the same: only the name or the permissions are different.',
+    sameAsLast: 'For now the file is the same as in the last commit.',
     expand: (lines) =>
       lines === 1 ? 'Show 1 unchanged line' : `Show ${integers.format(lines)} unchanged lines`,
     noFinalNewline: 'No newline at the end of the file',
@@ -234,6 +235,8 @@ export const en: Messages = {
     work_tree_has_changes: 'The folder contains changes that are not in any commit.',
     operation_paused: 'An operation is paused: complete it or abandon it before going on.',
     nothing_to_undo: 'There is nothing to undo.',
+    editor_unknown: 'There is no known editor to open the file with.',
+    editor_not_started: 'The editor did not open. Check the one chosen in Git (core.editor).',
     nothing_paused: 'There is no paused operation.',
     conflicts_left: 'Some files are still in conflict: choose a version for each of them first.',
     conflict_markers_left:

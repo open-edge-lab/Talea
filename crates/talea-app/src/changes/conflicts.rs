@@ -50,6 +50,19 @@ pub async fn reopen_for_editing(
     change_conflict(turn, path, label, work).await
 }
 
+/// Come [`reopen_for_editing`], ma un conflitto ancora aperto resta com'è.
+pub async fn reopen_if_resolved(
+    turn: &ChangeTurn,
+    path: &RepositoryPath,
+) -> Result<(), OperationError> {
+    let staged = StagedFile::read(turn.git().reader(), turn.layout(), path).await?;
+    if staged.has_conflict() {
+        Ok(())
+    } else {
+        reopen_for_editing(turn, path).await
+    }
+}
+
 async fn change_conflict(
     turn: &ChangeTurn,
     path: &RepositoryPath,

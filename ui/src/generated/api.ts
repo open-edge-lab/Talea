@@ -79,6 +79,20 @@ export interface BranchDistance {
   readonly branch: string;
 }
 
+/**
+ * Distanza fra il branch corrente e un altro.
+ */
+export interface BranchRelation {
+  /**
+   * Commit presenti solo in quello corrente.
+   */
+  readonly ahead: number;
+  /**
+   * Commit presenti solo nell'altro.
+   */
+  readonly behind: number;
+}
+
 export interface BranchRenameInput {
   readonly name: ReferenceName;
   readonly newName: ReferenceName;
@@ -267,6 +281,14 @@ export type ConflictKind =
   | 'deleted_by_us'
   | 'deleted_by_them';
 
+export interface ConflictOpenEditorInput {
+  /**
+   * Se era già risolto torna in conflitto, con tutte e due le versioni.
+   */
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+}
+
 export interface ConflictReopenInput {
   readonly path: RepositoryPath;
   readonly repository: RepositoryId;
@@ -391,6 +413,23 @@ export type EdgeStyle =
   | 'dashed';
 
 /**
+ * Editor trovato sul PC.
+ */
+export interface Editor {
+  readonly id: KnownEditor;
+  /**
+   * Nome del prodotto, uguale in ogni lingua.
+   */
+  readonly name: string;
+}
+
+export interface EditorChooseInput {
+  readonly editor: KnownEditor;
+}
+
+export type EditorListInput = Record<string, never>;
+
+/**
  * Codice stabile di un errore, tradotto dall'interfaccia in un testo per l'utente.
  *
  * I tipi TypeScript generati obbligano `ui/src/i18n` ad avere un testo per ogni codice.
@@ -429,6 +468,8 @@ export type ErrorCode =
   | 'conflict_markers_left'
   | 'cannot_fast_forward'
   | 'no_commits'
+  | 'editor_unknown'
+  | 'editor_not_started'
   | 'nothing_to_undo'
   | 'nothing_to_stash'
   | 'undo_not_possible'
@@ -666,6 +707,20 @@ export type IdentityScope =
   | 'only_here'
   | 'everywhere';
 
+export type KnownEditor =
+  | 'visual_studio_code'
+  | 'vs_codium'
+  | 'cursor'
+  | 'zed'
+  | 'sublime_text'
+  | 'notepad_plus_plus'
+  | 'notepad'
+  | 'text_edit'
+  | 'gnome_text_editor'
+  | 'gedit'
+  | 'kate'
+  | 'mousepad';
+
 /**
  * Identità come la conosce git: può mancarne una parte.
  */
@@ -853,6 +908,11 @@ export interface RefsKnownInput {
 }
 
 export interface RefsListInput {
+  readonly repository: RepositoryId;
+}
+
+export interface RefsRelationInput {
+  readonly branch: AnyBranch;
   readonly repository: RepositoryId;
 }
 
@@ -1225,6 +1285,7 @@ export interface Operations {
   readonly 'commit.revert': { readonly input: CommitRevertInput; readonly output: ChangeOutcome };
   readonly 'commit.show': { readonly input: CommitShowInput; readonly output: CommitDetails };
   readonly 'conflict.choose': { readonly input: ConflictChooseInput; readonly output: null };
+  readonly 'conflict.open_editor': { readonly input: ConflictOpenEditorInput; readonly output: null };
   readonly 'conflict.reopen': { readonly input: ConflictReopenInput; readonly output: null };
   readonly 'conflict.resolve': { readonly input: ConflictResolveInput; readonly output: null };
   readonly 'diff.commit': { readonly input: DiffCommitInput; readonly output: FileDifference };
@@ -1235,6 +1296,8 @@ export interface Operations {
   readonly 'discard.all': { readonly input: DiscardAllInput; readonly output: null };
   readonly 'discard.files': { readonly input: DiscardFilesInput; readonly output: null };
   readonly 'discard.lines': { readonly input: DiscardLinesInput; readonly output: null };
+  readonly 'editor.choose': { readonly input: EditorChooseInput; readonly output: null };
+  readonly 'editor.list': { readonly input: EditorListInput; readonly output: ReadonlyArray<Editor> };
   readonly 'head.detach': { readonly input: HeadDetachInput; readonly output: ChangeOutcome };
   readonly 'history.authors': { readonly input: HistoryAuthorsInput; readonly output: ReadonlyArray<string> };
   readonly 'history.colors': { readonly input: HistoryColorsInput; readonly output: ReadonlyArray<BranchColor> };
@@ -1253,6 +1316,7 @@ export interface Operations {
   readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
+  readonly 'refs.relation': { readonly input: RefsRelationInput; readonly output: BranchRelation | null };
   readonly 'repo.distrust': { readonly input: RepoDistrustInput; readonly output: null };
   readonly 'repo.forget': { readonly input: RepoForgetInput; readonly output: null };
   readonly 'repo.open': { readonly input: RepoOpenInput; readonly output: Repository };
@@ -1313,6 +1377,12 @@ export function isBranchDistance(value: unknown): value is BranchDistance {
     typeof value.ahead === 'number' &&
     typeof value.behind === 'number' &&
     typeof value.branch === 'string';
+}
+
+export function isBranchRelation(value: unknown): value is BranchRelation {
+  return isRecord(value) &&
+    typeof value.ahead === 'number' &&
+    typeof value.behind === 'number';
 }
 
 export function isChangeKind(value: unknown): value is ChangeKind {
@@ -1424,6 +1494,12 @@ export function isEdgeStyle(value: unknown): value is EdgeStyle {
     (value === 'dashed'));
 }
 
+export function isEditor(value: unknown): value is Editor {
+  return isRecord(value) &&
+    isKnownEditor(value.id) &&
+    typeof value.name === 'string';
+}
+
 export function isErrorCode(value: unknown): value is ErrorCode {
   return ((value === 'git_not_found') ||
     (value === 'git_version_unsupported') ||
@@ -1458,6 +1534,8 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'conflict_markers_left') ||
     (value === 'cannot_fast_forward') ||
     (value === 'no_commits') ||
+    (value === 'editor_unknown') ||
+    (value === 'editor_not_started') ||
     (value === 'nothing_to_undo') ||
     (value === 'nothing_to_stash') ||
     (value === 'undo_not_possible') ||
@@ -1557,6 +1635,21 @@ export function isHistoryRows(value: unknown): value is HistoryRows {
     typeof value.revision === 'number' &&
     typeof value.rowCount === 'number' &&
     Array.isArray(value.rows) && value.rows.every((item: unknown) => isHistoryRow(item));
+}
+
+export function isKnownEditor(value: unknown): value is KnownEditor {
+  return ((value === 'visual_studio_code') ||
+    (value === 'vs_codium') ||
+    (value === 'cursor') ||
+    (value === 'zed') ||
+    (value === 'sublime_text') ||
+    (value === 'notepad_plus_plus') ||
+    (value === 'notepad') ||
+    (value === 'text_edit') ||
+    (value === 'gnome_text_editor') ||
+    (value === 'gedit') ||
+    (value === 'kate') ||
+    (value === 'mousepad'));
 }
 
 export function isKnownIdentity(value: unknown): value is KnownIdentity {
@@ -1859,6 +1952,7 @@ export const outputGuards: {
   'commit.revert': isChangeOutcome,
   'commit.show': isCommitDetails,
   'conflict.choose': (value): value is null => value === null,
+  'conflict.open_editor': (value): value is null => value === null,
   'conflict.reopen': (value): value is null => value === null,
   'conflict.resolve': (value): value is null => value === null,
   'diff.commit': isFileDifference,
@@ -1869,6 +1963,8 @@ export const outputGuards: {
   'discard.all': (value): value is null => value === null,
   'discard.files': (value): value is null => value === null,
   'discard.lines': (value): value is null => value === null,
+  'editor.choose': (value): value is null => value === null,
+  'editor.list': (value): value is ReadonlyArray<Editor> => Array.isArray(value) && value.every((item: unknown) => isEditor(item)),
   'head.detach': isChangeOutcome,
   'history.authors': (value): value is ReadonlyArray<string> => Array.isArray(value) && value.every((item: unknown) => typeof item === 'string'),
   'history.colors': (value): value is ReadonlyArray<BranchColor> => Array.isArray(value) && value.every((item: unknown) => isBranchColor(item)),
@@ -1887,6 +1983,8 @@ export const outputGuards: {
   'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
   'refs.known': isReferences,
   'refs.list': isReferences,
+  'refs.relation': (value): value is BranchRelation | null => ((isBranchRelation(value)) ||
+    (value === null)),
   'repo.distrust': (value): value is null => value === null,
   'repo.forget': (value): value is null => value === null,
   'repo.open': isRepository,

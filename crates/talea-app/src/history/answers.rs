@@ -3,13 +3,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use talea_core::CommitId;
 use talea_core::history::distance;
+use talea_core::{AnyBranch, CommitId};
 
 use super::loaded::{Loaded, NotYet};
 use super::query::HistoryQuery;
 use super::view::{HistoryView, named_branches};
-use crate::operations::{BranchColor, BranchDistance, HistoryMatches, HistoryPlace};
+use crate::operations::{
+    BranchColor, BranchDistance, BranchRelation, HistoryMatches, HistoryPlace,
+};
 
 impl Loaded {
     pub fn locate(&mut self, view: &HistoryView, commit: CommitId) -> Result<HistoryPlace, NotYet> {
@@ -93,5 +95,32 @@ impl Loaded {
             })
         });
         Ok(distances.collect())
+    }
+
+    /// Distanza fra il branch corrente e un altro. Niente se uno dei due non ha commit.
+    pub fn relation(&mut self, branch: &AnyBranch) -> Result<Option<BranchRelation>, NotYet> {
+        let references = self.complete()?;
+        let other = match branch {
+            AnyBranch::Local { name } => {
+                let mut known = references.branches.iter();
+                let known = known.find(|known| known.name == name.as_str());
+                known.map(|known| known.commit)
+            }
+            AnyBranch::Remote { remote, name } => {
+                let mut known = references.remote_branches.iter();
+                let known = known
+                    .find(|known| known.remote == remote.as_str() && known.name == name.as_str());
+                known.map(|known| known.commit)
+            }
+        };
+        let place = |commit: Option<CommitId>| self.store.find(commit?);
+        let relation = place(references.head.commit()).zip(place(other));
+        Ok(relation.map(|(current, other)| {
+            let distance = distance(&self.store, current, other);
+            BranchRelation {
+                ahead: distance.ahead,
+                behind: distance.behind,
+            }
+        }))
     }
 }

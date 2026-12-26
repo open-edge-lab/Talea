@@ -140,6 +140,7 @@ export interface Messages {
     readonly binary: string;
     readonly tooLarge: string;
     readonly sameContent: string;
+    readonly sameAsLast: string;
     readonly expand: (lines: number) => string;
     readonly noFinalNewline: string;
   };

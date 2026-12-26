@@ -25,7 +25,9 @@ pub use self::branches::{
     rename_branch, switch_branch, track_branch,
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
-pub use self::conflicts::{choose_version, reopen_for_editing, resolve_as_edited};
+pub use self::conflicts::{
+    choose_version, reopen_for_editing, reopen_if_resolved, resolve_as_edited,
+};
 pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;
 pub use self::local_work::{LocalWork, Scope, changed_files, choose};

@@ -144,6 +144,17 @@ impl GitInstallation {
         &self.path
     }
 
+    /// Shell a cui git affida i comandi scritti nella configurazione dell'utente.
+    pub fn shell(&self) -> PathBuf {
+        if cfg!(not(windows)) {
+            return PathBuf::from("/bin/sh");
+        }
+        let folders = env::split_paths(&self.path);
+        let mut shells = folders.map(|folder| folder.join("sh.exe"));
+        let found = shells.find(|shell| shell.is_absolute() && shell.is_file());
+        found.unwrap_or_else(|| PathBuf::from("sh.exe"))
+    }
+
     pub fn version(&self) -> GitVersion {
         self.version
     }

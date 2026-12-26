@@ -1,147 +1,67 @@
+import { useMemo } from 'react';
+import type { ChangesActions } from '../changes/changes-store';
+import type { CommitId } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import type { Messages } from '../i18n/messages';
+import { nameOfHead } from '../paused/sides';
 import { useChanges, useWorkspace, useWorkspaceState } from '../workspace/context';
-import { type MenuEntries, type MenuSubject, tidy } from './menu-subject';
+import { branchEntries, joiningEntries } from './branch-entries';
+import { commitEntries, stashEntries, tagEntries, workTreeEntries } from './commit-entries';
+import { type MenuEntries, type MenuSubject, type Relation, tidy } from './menu-subject';
+
+/** Ciò che serve alle voci di un menu. */
+export interface MenuTools {
+  readonly messages: Messages['changing']['menus'];
+  readonly changes: ChangesActions;
+  readonly openRepository: (folder: string) => void;
+  /** Con un'operazione in pausa si può fare solo ciò che non la tocca. */
+  readonly isPaused: boolean;
+  /** Commit su cui si lavora. */
+  readonly head: CommitId | null;
+  readonly headName: string;
+  readonly localBranches: readonly string[];
+}
 
 /** Che cosa si può fare con ciò che è stato indicato. */
-export function useMenuEntries(subject: MenuSubject): MenuEntries {
+export function useMenuEntries(subject: MenuSubject, relation: Relation): MenuEntries {
+  const tools = useMenuTools();
+  switch (subject.kind) {
+    case 'local_branch':
+    case 'remote_branch':
+      return tidy(branchEntries(subject, tools, relation));
+    case 'drop':
+      return tools.isPaused === true ? [] : joiningEntries(subject.other, tools, relation);
+    case 'tag':
+      return tagEntries(subject, tools);
+    case 'stash':
+      return tidy(stashEntries(subject, tools));
+    case 'work_tree':
+      return workTreeEntries(subject, tools);
+    case 'commit':
+      return tidy(commitEntries(subject, tools));
+  }
+}
+
+function useMenuTools(): MenuTools {
   const { menus: messages } = useMessages().changing;
   const { openRepository } = useWorkspace();
   const changes = useChanges();
-  const isPaused = useWorkspaceState(
-    ({ status }) => status?.kind === 'ready' && status.value.paused !== null,
-  );
-  const hasLocal = useWorkspaceState(
-    ({ references }) =>
-      subject.kind === 'remote_branch' &&
-      references.kind === 'ready' &&
-      references.value.branches.some(({ name }) => name === subject.name),
-  );
-  const open = (folder: string) => void openRepository(folder);
-  const branchHere = (commit: string) => ({
-    label: messages.branchHere,
-    run: () => void changes.createBranch(commit),
-  });
-
-  switch (subject.kind) {
-    case 'local_branch': {
-      const { name, commit, isCurrent } = subject;
-      const elsewhere = isCurrent === false && isPaused === false;
-      return tidy([
-        ...(elsewhere === true
-          ? [
-              {
-                label: messages.switchTo(name),
-                detail: 'switch',
-                run: () => void changes.switchTo(name),
-              },
-            ]
-          : []),
-        null,
-        branchHere(commit),
-        ...(isCurrent === false
-          ? [
-              {
-                label: messages.openElsewhere,
-                detail: 'worktree',
-                run: () => void changes.addWorkTree({ kind: 'local', name }, open),
-              },
-            ]
-          : []),
-        null,
-        { label: messages.rename, run: () => void changes.renameBranch(name) },
-        ...(isCurrent === false
-          ? [
-              {
-                label: messages.delete,
-                isDangerous: true,
-                run: () => void changes.deleteBranch(name),
-              },
-            ]
-          : []),
-      ]);
-    }
-    case 'remote_branch': {
-      const { remote, name, commit } = subject;
-      const switching = {
-        label: hasLocal === true ? messages.switchTo(name) : messages.track(name),
-        detail: 'switch',
-        run: () => void changes.switchToRemote(remote, name),
-      };
-      return tidy([
-        ...(isPaused === true ? [] : [switching]),
-        null,
-        branchHere(commit),
-        ...(hasLocal === true
-          ? []
-          : [
-              {
-                label: messages.openElsewhere,
-                detail: 'worktree',
-                run: () => void changes.addWorkTree({ kind: 'remote', remote, name }, open),
-              },
-            ]),
-      ]);
-    }
-    case 'tag':
-      return [
-        branchHere(subject.commit),
-        null,
-        {
-          label: messages.deleteTag,
-          isDangerous: true,
-          run: () => void changes.deleteTag(subject.name),
-        },
-      ];
-    case 'stash': {
-      const { commit, message } = subject;
-      return tidy([
-        ...(isPaused === true
-          ? []
-          : [
-              { label: messages.pop, detail: 'pop', run: () => void changes.popStash(commit) },
-              {
-                label: messages.apply,
-                detail: 'apply',
-                run: () => void changes.applyStash(commit),
-              },
-            ]),
-        null,
-        {
-          label: messages.dropStash,
-          isDangerous: true,
-          run: () => void changes.dropStash(commit, message),
-        },
-      ]);
-    }
-    case 'work_tree':
-      return subject.isCurrent === true
-        ? []
-        : [
-            { label: messages.openFolder, run: () => open(subject.folder) },
-            null,
-            {
-              label: messages.removeFolder,
-              detail: 'worktree remove',
-              isDangerous: true,
-              run: () => void changes.removeWorkTree(subject.folder),
-            },
-          ];
-    case 'commit': {
-      const { commit } = subject;
-      return tidy([
-        branchHere(commit),
-        { label: messages.tagHere, run: () => void changes.createTag(commit) },
-        null,
-        ...(isPaused === true
-          ? []
-          : [
-              {
-                label: messages.detach,
-                detail: 'checkout',
-                run: () => void changes.switchToCommit(commit),
-              },
-            ]),
-      ]);
-    }
-  }
+  const status = useWorkspaceState((state) => state.status);
+  const references = useWorkspaceState((state) => state.references);
+  return useMemo(() => {
+    const known = references.kind === 'ready' ? references.value : null;
+    const head = known?.head ?? null;
+    const isPaused =
+      status?.kind === 'ready' &&
+      (status.value.paused !== null || status.value.conflicted.length > 0);
+    return {
+      messages,
+      changes,
+      openRepository: (folder) => void openRepository(folder),
+      isPaused,
+      head: head === null || head.kind === 'unborn' ? null : head.commit,
+      headName: head === null ? 'HEAD' : nameOfHead(head),
+      localBranches: known?.branches.map(({ name }) => name) ?? [],
+    };
+  }, [messages, changes, openRepository, status, references]);
 }

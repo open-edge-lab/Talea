@@ -1,0 +1,102 @@
+import type { KnownEditor } from '../generated/api';
+import { useMessages } from '../i18n/language';
+import { nameOfHead } from '../paused/sides';
+import { useWorkspaceState } from '../workspace/context';
+import { QuestionForm } from './QuestionForm';
+import type { OpenQuestion, Question } from './question';
+
+type Asked<K extends Question['kind']> = {
+  readonly question: Extract<Question, { kind: K }>;
+  readonly close: OpenQuestion['close'];
+};
+
+export function RewritePublishedQuestion({ question, close }: Asked<'rewrite_published'>) {
+  const { rewritePublished } = useMessages().changing.questions;
+  return (
+    <QuestionForm
+      title={rewritePublished.title}
+      yes={rewritePublished.yes}
+      no={rewritePublished.no}
+      isDangerous
+      onConfirm={question.confirm}
+      onClose={close}
+    >
+      <p>{rewritePublished.explanation(question.commits)}</p>
+    </QuestionForm>
+  );
+}
+
+export function ResetHardQuestion({ question, close }: Asked<'reset_hard'>) {
+  const { resetHard, rewritePublished, recoverable } = useMessages().changing.questions;
+  const { commit, published, confirm } = question;
+  const head = useWorkspaceState(({ references }) =>
+    references.kind === 'ready' ? nameOfHead(references.value.head) : 'HEAD',
+  );
+  return (
+    <QuestionForm
+      title={resetHard.title(head, commit.slice(0, 7))}
+      yes={resetHard.yes}
+      no={resetHard.no}
+      isDangerous
+      onConfirm={confirm}
+      onClose={close}
+    >
+      <p>{resetHard.explanation}</p>
+      {published > 0 && <p>{rewritePublished.explanation(published)}</p>}
+      <p className="text-muted">{recoverable}</p>
+    </QuestionForm>
+  );
+}
+
+export function AbandonPausedQuestion({ question, close }: Asked<'abandon_paused'>) {
+  const { abandonPaused } = useMessages().changing.questions;
+  const { abandon } = useMessages().changing.paused;
+  return (
+    <QuestionForm
+      title={abandonPaused.title[question.paused]}
+      yes={abandon[question.paused]}
+      no={abandonPaused.no}
+      isDangerous
+      onConfirm={question.confirm}
+      onClose={close}
+    >
+      <p>{abandonPaused.explanation}</p>
+    </QuestionForm>
+  );
+}
+
+/** Quello scelto in git manca, o si apre solo in un terminale. */
+export function EditorQuestion({ question, close }: Asked<'editor'>) {
+  const { editor: messages } = useMessages().changing.questions;
+  const { editors, confirm } = question;
+  const [first] = editors;
+  const chosenIn = (form: FormData): KnownEditor | undefined =>
+    editors.find(({ id }) => id === form.get('editor'))?.id;
+  return (
+    <QuestionForm
+      title={messages.title}
+      yes={messages.yes}
+      no={messages.no}
+      canConfirm={first !== undefined}
+      onConfirm={async (form) => {
+        const chosen = chosenIn(form);
+        return chosen === undefined ? null : confirm(chosen);
+      }}
+      onClose={close}
+    >
+      <p>{first === undefined ? messages.nothingFound : messages.explanation}</p>
+      <div className="grid gap-2">
+        {editors.map(({ id, name }) => (
+          <label key={id} className="flex items-center gap-2">
+            <input type="radio" name="editor" value={id} defaultChecked={id === first?.id} />
+            {name}
+          </label>
+        ))}
+      </div>
+      <p className="text-muted">{messages.elsewhere}</p>
+      <code className="rounded-sm bg-surface px-2 py-1 text-xs">
+        git config --global core.editor "code --wait"
+      </code>
+    </QuestionForm>
+  );
+}

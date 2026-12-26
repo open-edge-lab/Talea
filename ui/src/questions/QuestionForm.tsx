@@ -13,12 +13,14 @@ export function QuestionForm(props: {
   readonly yes: string;
   readonly no: string;
   readonly isDangerous?: boolean;
+  /** Falso se non c'è nulla fra cui scegliere: resta solo da chiudere. */
+  readonly canConfirm?: boolean;
   /** Fa ciò che è stato deciso, con i valori dei campi. Un fallimento lascia aperta la domanda. */
   readonly onConfirm: (form: FormData) => Promise<Failure | null>;
   readonly onClose: (isDone: boolean) => void;
   readonly children: ReactNode;
 }) {
-  const { title, yes, no, isDangerous, onConfirm, onClose, children } = props;
+  const { title, yes, no, isDangerous, canConfirm = true, onConfirm, onClose, children } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const accept = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -65,14 +67,16 @@ export function QuestionForm(props: {
           <button type="button" onClick={() => onClose(false)} className="button">
             {no}
           </button>
-          <button
-            ref={accept}
-            type="submit"
-            disabled={isRunning}
-            className={isDangerous === true ? 'button button-danger' : 'button button-primary'}
-          >
-            {yes}
-          </button>
+          {canConfirm === true && (
+            <button
+              ref={accept}
+              type="submit"
+              disabled={isRunning}
+              className={isDangerous === true ? 'button button-danger' : 'button button-primary'}
+            >
+              {yes}
+            </button>
+          )}
         </div>
       </form>
     </dialog>

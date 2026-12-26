@@ -5,7 +5,7 @@ use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
 use talea_testkit::TestRepository;
 
-use crate::{App, AppParts, FolderAccess, Settings, TrashCan};
+use crate::{App, AppParts, EditorEnvironment, FolderAccess, Settings, TrashCan};
 
 /// Repository aperto, con il git che lo modifica isolato dal PC e una cartella al posto del cestino.
 pub struct Bench {
@@ -69,6 +69,11 @@ impl Bench {
                 ..parts.search
             },
             trash: TrashCan::Folder(trash),
+            // Nessuno di quelli del PC: una prova non deve aprire finestre.
+            editors: EditorEnvironment {
+                program_folders: vec![test.parent().join("programs")],
+                ..EditorEnvironment::default()
+            },
             ..parts
         });
         let input = json!({ "path": test.work_tree() });
@@ -84,6 +89,12 @@ impl Bench {
             println!("{operation}: {error:?}");
             error.code
         })
+    }
+
+    /// Operazione che non riguarda un repository.
+    pub async fn call_general(&self, operation: &str, input: Value) -> Result<Value, ErrorCode> {
+        let answer = self.app.call(operation, input).await;
+        answer.map_err(|error| error.code)
     }
 
     pub async fn call(&self, operation: &str, input: Value) -> Value {

@@ -7,6 +7,7 @@ mod conflicts;
 mod difference;
 mod discard;
 mod discover;
+mod editor;
 mod error;
 mod filters;
 mod head;
@@ -55,6 +56,7 @@ pub use discard::{
     restore_last_commit, restore_stage, save_stage,
 };
 pub use discover::discover_repository;
+pub use editor::read_editor;
 pub use error::GitError;
 pub use filters::uses_filters;
 pub use head::{move_head, read_head};

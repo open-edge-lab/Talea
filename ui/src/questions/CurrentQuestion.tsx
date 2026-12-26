@@ -8,6 +8,12 @@ import {
 } from './BranchQuestions';
 import { DiscardAllQuestion, DiscardLinesQuestion, DiscardQuestion } from './DiscardQuestion';
 import { NewFolderQuestion, RemoveFolderQuestion } from './FolderQuestions';
+import {
+  AbandonPausedQuestion,
+  EditorQuestion,
+  ResetHardQuestion,
+  RewritePublishedQuestion,
+} from './HistoryQuestions';
 import { IdentityQuestion } from './IdentityQuestion';
 import { QuestionForm } from './QuestionForm';
 import type { OpenQuestion, Question } from './question';
@@ -52,6 +58,14 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <NewFolderQuestion question={question} close={close} />;
     case 'remove_folder':
       return <RemoveFolderQuestion question={question} close={close} />;
+    case 'rewrite_published':
+      return <RewritePublishedQuestion question={question} close={close} />;
+    case 'reset_hard':
+      return <ResetHardQuestion question={question} close={close} />;
+    case 'abandon_paused':
+      return <AbandonPausedQuestion question={question} close={close} />;
+    case 'editor':
+      return <EditorQuestion question={question} close={close} />;
   }
 }
 

@@ -133,4 +133,40 @@ export const questionsIt: QuestionMessages = {
     yes: 'Elimina la cartella',
     no: 'Tienila',
   },
+  rewritePublished: {
+    title: 'Riscrivere commit già inviati?',
+    explanation: (commits) =>
+      `${commits === 1 ? 'Un commit è già in un remoto' : `${commits} commit sono già in un remoto`}: chi lo usa si ritroverebbe con due versioni della stessa storia.`,
+    yes: 'Procedi comunque',
+    no: 'Lascia com’è',
+  },
+  resetHard: {
+    title: (head, commit) => `Riportare ${head} a ${commit} e scartare tutto?`,
+    explanation:
+      'I commit successivi escono dal branch e le modifiche locali si perdono. Restano solo i file nuovi, mai messi in stage.',
+    yes: 'Scarta tutto',
+    no: 'Lascia com’è',
+  },
+  abandonPaused: {
+    title: {
+      merge: 'Abbandonare l’unione?',
+      rebase: 'Abbandonare il rebase?',
+      cherry_pick: 'Abbandonare la copia?',
+      revert: 'Abbandonare il commit contrario?',
+      apply_patches: 'Abbandonare le patch?',
+    },
+    explanation:
+      'Le scelte fatte sui conflitti si perdono. Tutto il resto torna com’era prima di cominciare.',
+    no: 'Continua a lavorarci',
+  },
+  editor: {
+    title: 'Con quale editor?',
+    explanation:
+      'In Git non hai scelto un editor, o si apre solo in un terminale. Talea ricorderà quello che scegli.',
+    nothingFound:
+      'In Git non hai scelto un editor, o si apre solo in un terminale, e non ne ho trovati altri su questo PC.',
+    elsewhere: 'Per usarne un altro, indicalo a Git:',
+    yes: 'Usa questo',
+    no: 'Chiudi',
+  },
 };

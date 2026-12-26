@@ -1,4 +1,5 @@
 import type { UndoLabel } from '../../generated/api';
+import type { PausedMessages } from './paused-messages';
 import type { QuestionMessages } from './question-messages';
 
 /** Testi per le modifiche a un repository. */
@@ -40,6 +41,8 @@ export interface ChangingMessages {
   readonly undo: {
     readonly button: string;
     readonly nothing: string;
+    /** Un'operazione in pausa va prima conclusa. */
+    readonly paused: string;
     readonly next: (change: UndoLabel) => string;
   };
   readonly notices: {
@@ -50,6 +53,11 @@ export interface ChangingMessages {
     readonly workStashed: string;
     readonly blocked: (files: readonly string[]) => string;
     readonly conflicts: string;
+    /** Si aggiunge se delle modifiche locali aspettano la fine dell'operazione. */
+    readonly workWaiting: string;
+    readonly abandoned: string;
+    readonly dragHint: string;
+    readonly busy: string;
     /** Non c'era nulla da fare. */
     readonly unchanged: string;
     readonly close: string;
@@ -70,6 +78,14 @@ export interface ChangingMessages {
     readonly openFolder: string;
     readonly removeFolder: string;
     readonly detach: string;
+    readonly merge: (branch: string, into: string) => string;
+    readonly fastForward: (branch: string, head: string) => string;
+    readonly rebase: (branch: string, head: string) => string;
+    readonly cherryPick: (head: string) => string;
+    readonly revert: string;
+    /** Tiene le modifiche. */
+    readonly reset: (head: string) => string;
+    readonly resetHard: (head: string) => string;
     /** Pulsante che apre il menu di un commit. */
     readonly ofCommit: string;
   };
@@ -79,5 +95,6 @@ export interface ChangingMessages {
     readonly stash: string;
     readonly stashHint: string;
   };
+  readonly paused: PausedMessages;
   readonly questions: QuestionMessages;
 }

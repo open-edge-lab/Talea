@@ -32,6 +32,10 @@ pub struct Git {
 }
 
 impl Git {
+    pub fn installation(&self) -> &GitInstallation {
+        &self.installation
+    }
+
     pub fn new(installation: GitInstallation) -> Self {
         Self {
             installation: Arc::new(installation),

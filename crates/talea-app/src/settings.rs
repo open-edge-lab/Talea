@@ -19,6 +19,7 @@ use tempfile::NamedTempFile;
 
 pub(crate) use self::trusted::{ChosenPrograms, chosen_by_repository};
 use self::trusted::{TrustedPlace, TrustedRepository};
+use crate::editor::KnownEditor;
 
 const FILE: &str = "settings.json";
 const LOCK: &str = "settings.lock";
@@ -46,6 +47,10 @@ struct Stored {
     /// Dal più recente.
     recent: Vec<RecentRepository>,
     trusted_repositories: Vec<TrustedRepository>,
+    /// Editor per i file in conflitto. È un testo perché una versione più nuova di Talea può conoscerne
+    /// altri.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    editor: Option<Value>,
     /// Voci di una versione più nuova di Talea: si conservano come sono.
     #[serde(flatten)]
     unknown: Map<String, Value>,
@@ -140,6 +145,20 @@ impl Settings {
             let place = TrustedPlace::of(&layout);
             let trusted = &mut stored.trusted_repositories;
             trusted.retain(|known| !place.as_ref().is_some_and(|place| known.is_at(place)));
+            Ok(())
+        })
+        .await
+    }
+
+    /// Editor scelto dall'utente per i file in conflitto, se questa versione di Talea lo conosce.
+    pub(crate) async fn editor(&self) -> Result<Option<KnownEditor>, OperationError> {
+        self.read(|stored| serde_json::from_value(stored.editor.clone()?).ok())
+            .await
+    }
+
+    pub(crate) async fn choose_editor(&self, editor: KnownEditor) -> Result<(), OperationError> {
+        self.change(move |stored| {
+            stored.editor = Some(serde_json::to_value(editor)?);
             Ok(())
         })
         .await

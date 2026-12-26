@@ -2,6 +2,7 @@
 
 mod app;
 mod changes;
+mod editor;
 mod folder_access;
 mod folders;
 pub mod history;
@@ -18,6 +19,7 @@ mod watch;
 
 pub use app::App;
 pub use changes::{CommitOutcome, TrashCan};
+pub use editor::{EditorEnvironment, KnownEditor};
 pub use folder_access::FolderAccess;
 pub use folders::{AppFolders, FoldersError, home_folder};
 pub use logging::{LogGuard, LoggingError, start_logging};

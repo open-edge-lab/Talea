@@ -16,7 +16,7 @@ pub struct PausedSkipInput {
 
 impl Operation for PausedSkipInput {
     const NAME: &'static str = "paused.skip";
-    const RISK: Risk = Risk::Destructive;
+    const RISK: Risk = Risk::LocalWrite;
 
     type Output = ChangeOutcome;
 

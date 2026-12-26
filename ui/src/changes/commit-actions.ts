@@ -1,6 +1,5 @@
-import type { CommitOutcome, IdentityScope } from '../generated/api';
-import type { WrittenIdentity } from '../questions/question';
-import type { Failure, Result } from '../transport/transport';
+import type { CommitOutcome } from '../generated/api';
+import type { Result } from '../transport/transport';
 import { filesOfList } from '../workspace/files';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import { type CommitProgress, EMPTY_DRAFT } from './changes-state';
@@ -93,10 +92,12 @@ export function createCommitActions(parts: WorkspaceParts, changing: Changing): 
       show({ kind: 'idle' });
       return;
     }
-    show(progressOf(result));
-    if (result?.ok === false) {
-      await explain(result.failure);
+    if (result?.ok === false && isError(result.failure, 'change_interrupted') === true) {
+      show({ kind: 'idle' });
+      changes.setState({ notice: { kind: 'interrupted' } });
+      return;
     }
+    show(progressOf(result));
   }
 
   function send(message: string, isAmending: boolean): Promise<Result<CommitOutcome> | null> {
@@ -108,34 +109,6 @@ export function createCommitActions(parts: WorkspaceParts, changing: Changing): 
     const isAll = status?.kind === 'ready' && status.value.staged.length === 0;
     const files = isAll === true ? namesOfAll(filesOfList(status.value, 'unstaged')) : [];
     return call('commit.create', { repository: repository.id, message, files });
-  }
-
-  /** Dopo un fallimento che ha un rimedio, lo propone. */
-  async function explain(failure: Failure): Promise<void> {
-    if (isError(failure, 'change_interrupted') === true) {
-      show({ kind: 'idle' });
-      changes.setState({ notice: { kind: 'interrupted' } });
-    }
-    if (isError(failure, 'identity_unknown') === true) {
-      show({ kind: 'idle' });
-      await askIdentity();
-    }
-  }
-
-  async function askIdentity(): Promise<void> {
-    const known = await transport.call('identity.read', { repository: repository.id });
-    const confirm = async (identity: WrittenIdentity, scope: IdentityScope) => {
-      const input = { repository: repository.id, identity, scope };
-      const saved = await call('identity.save', input);
-      if (saved?.ok === false) {
-        return saved.failure;
-      }
-      void create();
-      return null;
-    };
-    const nobody = { name: null, email: null };
-    const answer = known.ok === true ? known.value : nobody;
-    await ask({ kind: 'identity', known: answer, confirm });
   }
 
   async function undo(): Promise<void> {

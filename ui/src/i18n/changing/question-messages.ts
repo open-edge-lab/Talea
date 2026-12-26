@@ -1,3 +1,4 @@
+import type { PausedOperation } from '../../generated/api';
 import type { NameProblem } from '../../questions/names';
 
 /** Testi di una domanda: che cosa succede, e che cosa resta com'è se si rinuncia. */
@@ -81,5 +82,25 @@ export interface QuestionMessages {
   readonly removeFolder: Answers & {
     readonly title: string;
     readonly explanation: string;
+  };
+  readonly rewritePublished: Answers & {
+    readonly title: string;
+    readonly explanation: (commits: number) => string;
+  };
+  readonly resetHard: Answers & {
+    readonly title: (head: string, commit: string) => string;
+    readonly explanation: string;
+  };
+  readonly abandonPaused: {
+    readonly title: Readonly<Record<PausedOperation['kind'], string>>;
+    readonly explanation: string;
+    readonly no: string;
+  };
+  readonly editor: Answers & {
+    readonly title: string;
+    readonly explanation: string;
+    readonly nothingFound: string;
+    /** Prima del comando con cui sceglierne un altro. */
+    readonly elsewhere: string;
   };
 }

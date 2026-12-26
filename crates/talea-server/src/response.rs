@@ -61,6 +61,8 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::FolderNotEmpty
         | ErrorCode::WorkTreeHasChanges
         | ErrorCode::OperationPaused
+        | ErrorCode::EditorUnknown
+        | ErrorCode::EditorNotStarted
         | ErrorCode::NothingPaused
         | ErrorCode::ConflictsLeft
         | ErrorCode::ConflictMarkersLeft

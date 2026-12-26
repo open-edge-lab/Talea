@@ -61,11 +61,18 @@ function UndoButton() {
   const { undo } = useMessages().changing;
   const changes = useChanges();
   const next = useChangesState((state) => state.undo);
+  const isPaused = useWorkspaceState(
+    ({ status }) => status?.kind === 'ready' && status.value.paused !== null,
+  );
+  // Durante una pausa si annullano solo le scelte sui conflitti: tutto il resto dopo.
+  const isWaiting =
+    isPaused === true && next?.kind !== 'conflict_resolved' && next?.kind !== 'conflict_reopened';
+  const about = next === null ? undo.nothing : undo.next(next);
   return (
     <button
       type="button"
-      title={next === null ? undo.nothing : undo.next(next)}
-      disabled={next === null}
+      title={isWaiting === true ? undo.paused : about}
+      disabled={next === null || isWaiting === true}
       onClick={() => void changes.undo()}
       className="tool"
     >

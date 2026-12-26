@@ -1,0 +1,129 @@
+import type {
+  ConflictSide,
+  Editor,
+  KnownEditor,
+  PausedOperation,
+  UndoLabel,
+} from '../generated/api';
+import { nameOfCommit } from '../paused/sides';
+import type { WorkspaceParts } from '../workspace/workspace-state';
+import { type Changing, isError } from './changing';
+import { finish } from './moving';
+
+const EVERYTHING = { references: true, files: true };
+const FILES = { references: false, files: true };
+
+/** Azioni su un'operazione ferma a metà e sui suoi conflitti. */
+export interface PausedActions {
+  /** Registra ciò che è stato risolto e va avanti. */
+  readonly continuePaused: () => Promise<void>;
+  readonly skipPaused: () => Promise<void>;
+  /** Chiede conferma, poi rimette tutto com'era prima di cominciare. */
+  readonly abandonPaused: () => Promise<void>;
+  /** Tiene la versione di una delle due parti, per intero. */
+  readonly chooseVersion: (path: string, side: ConflictSide) => Promise<void>;
+  /** Rimette in conflitto un file già risolto. */
+  readonly reopenConflict: (path: string) => Promise<void>;
+  /** Segna come risolto un file modificato a mano. */
+  readonly resolveConflict: (path: string) => Promise<void>;
+  /** Apre un file nell'editor dell'utente, chiedendo quale se non lo si conosce. */
+  readonly editConflict: (path: string) => Promise<void>;
+}
+
+export function createPausedActions(parts: WorkspaceParts, changing: Changing): PausedActions {
+  const { transport, repository: opened, state } = parts;
+  const repository = opened.id;
+  const { changes, ask, call, settle } = changing;
+
+  function current(): PausedOperation | null {
+    const { status } = state.getState();
+    return status?.kind === 'ready' ? status.value.paused : null;
+  }
+
+  async function advance(step: 'paused.continue' | 'paused.skip'): Promise<void> {
+    const paused = current();
+    if (paused === null || changes.getState().isResuming === true) {
+      return;
+    }
+    const { references } = state.getState();
+    const known = references.kind === 'ready' ? references.value : null;
+    const change = describe(paused, (commit) => nameOfCommit(commit, known));
+    changes.setState({ isResuming: true });
+    const result = await call(step, { repository });
+    if (result?.ok === false && isError(result.failure, 'change_interrupted') === true) {
+      await settle(null, EVERYTHING);
+      changes.setState({ notice: { kind: 'interrupted' } });
+    } else {
+      await finish(changing, result, change);
+    }
+    changes.setState({ isResuming: false });
+  }
+
+  /** Cambia un file in conflitto. Il risultato si vede nell'elenco: un avviso sarebbe di troppo. */
+  async function change(name: 'conflict.resolve' | 'conflict.reopen', path: string): Promise<void> {
+    await settle(await call(name, { repository, path }), FILES);
+  }
+
+  async function edit(path: string): Promise<void> {
+    const result = await call('conflict.open_editor', { repository, path });
+    if (result?.ok !== false || isError(result.failure, 'editor_unknown') === false) {
+      await settle(result, FILES);
+      return;
+    }
+    const found = await transport.call('editor.list', {});
+    const editors: readonly Editor[] = found.ok === true ? found.value : [];
+    const confirm = async (editor: KnownEditor) => {
+      const chosen = await transport.call('editor.choose', { editor });
+      if (chosen.ok === false) {
+        return chosen.failure;
+      }
+      void edit(path);
+      return null;
+    };
+    await ask({ kind: 'editor', editors, confirm });
+  }
+
+  return {
+    continuePaused: () => advance('paused.continue'),
+    skipPaused: () => advance('paused.skip'),
+    abandonPaused: async () => {
+      const paused = current();
+      if (paused === null) {
+        return;
+      }
+      const confirm = async () => {
+        const result = await call('paused.abort', { repository });
+        if (result?.ok === false) {
+          return result.failure;
+        }
+        await settle(result, EVERYTHING);
+        if (result !== null) {
+          changes.setState({ notice: { kind: 'abandoned' } });
+        }
+        return null;
+      };
+      await ask({ kind: 'abandon_paused', paused: paused.kind, confirm });
+    },
+    chooseVersion: async (path, side) => {
+      await settle(await call('conflict.choose', { repository, path, side }), FILES);
+    },
+    reopenConflict: (path) => change('conflict.reopen', path),
+    resolveConflict: (path) => change('conflict.resolve', path),
+    editConflict: edit,
+  };
+}
+
+/** Come chiamare un'operazione quando si conclude. */
+function describe(paused: PausedOperation, nameOf: (commit: string) => string): UndoLabel {
+  switch (paused.kind) {
+    case 'merge':
+      return { kind: 'merged', from: paused.from ?? nameOf(paused.commit) };
+    case 'rebase':
+      return { kind: 'rebased', onto: nameOf(paused.onto) };
+    case 'revert':
+      return { kind: 'reverted', subject: '' };
+    case 'cherry_pick':
+    case 'apply_patches':
+      return { kind: 'cherry_picked', subject: '' };
+  }
+}

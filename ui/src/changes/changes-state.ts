@@ -24,7 +24,14 @@ export type Notice =
   | { readonly kind: 'work_stashed'; readonly change: UndoLabel }
   /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
   | { readonly kind: 'blocked'; readonly files: readonly string[] }
-  | { readonly kind: 'conflicts' }
+  | {
+      readonly kind: 'conflicts';
+      /** Vero se delle modifiche locali aspettano la fine dell'operazione. */
+      readonly isWorkWaiting: boolean;
+    }
+  /** L'operazione in pausa è stata abbandonata. */
+  | { readonly kind: 'abandoned' }
+  | { readonly kind: 'drag_hint' }
   /** Non c'era nulla da fare. */
   | { readonly kind: 'unchanged' }
   /** Un hook non ha permesso un commit. Ciò che ha scritto di solito spiega perché. */
@@ -36,6 +43,10 @@ export type Notice =
 export interface ChangesState {
   readonly draft: CommitDraft;
   readonly commit: CommitProgress;
+  /** Vero mentre un'operazione in pausa va avanti. */
+  readonly isResuming: boolean;
+  /** Vero se una modifica sta impiegando più del solito. */
+  readonly isBusy: boolean;
   /** Ciò che Annulla riporterebbe indietro. */
   readonly undo: UndoLabel | null;
   readonly question: OpenQuestion | null;
@@ -47,6 +58,8 @@ export const EMPTY_DRAFT: CommitDraft = { subject: '', body: '', setAside: null 
 export const INITIAL_CHANGES: ChangesState = {
   draft: EMPTY_DRAFT,
   commit: { kind: 'idle' },
+  isResuming: false,
+  isBusy: false,
   undo: null,
   question: null,
   notice: null,
