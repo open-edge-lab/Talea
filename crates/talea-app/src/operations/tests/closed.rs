@@ -77,3 +77,20 @@ fn work_is_not_lost_while_undoing() {
     let test = closed_during(test, "post-checkout", &prepare, "undo.last", json!({}));
     assert_work_is_offered(test);
 }
+
+/// Chiudendola come si deve, Talea aspetta la modifica in corso e non resta nulla da riprendere.
+#[tokio::test]
+async fn a_change_is_finished_before_closing() {
+    let bench = Bench::new(work_in_progress()).await;
+    bench.user_hook("post-checkout", "touch ../running; sleep 0.5; exit 0");
+    let input = json!({ "name": "topic", "localChanges": "put_aside" });
+    tokio::select! {
+        outcome = bench.try_call("branch.switch", input) => panic!("too fast: {outcome:?}"),
+        () = bench.test.wait_for("running") => {}
+    }
+    bench.close().await;
+    assert_eq!(bench.test.git(&["branch", "--show-current"]), "topic");
+    assert_eq!(bench.text("README.md").unwrap(), "mine\n");
+    assert_eq!(bench.text("new.txt").unwrap(), "new\n");
+    assert_eq!(bench.stashes(), 0);
+}

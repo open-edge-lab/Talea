@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -53,6 +53,13 @@ export class TestWindow {
       throw new Error('the process did not start');
     }
     return pid;
+  }
+
+  /** Chiede alla finestra di chiudersi, come il suo pulsante, e aspetta che il programma finisca. */
+  async askToClose(): Promise<void> {
+    const exited = new Promise((done) => this.process.once('exit', done));
+    execFileSync('taskkill', ['/PID', String(this.pid)], { stdio: 'ignore' });
+    await exited;
   }
 
   /** Chiude la finestra conservandone i dati, per poterla riaprire com'era. */

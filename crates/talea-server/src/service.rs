@@ -83,6 +83,7 @@ impl Service {
                 .flatten()
                 .map_err(ServiceError::Stopped)?;
         }
+        self.state.app().finish_changes().await;
         Ok(())
     }
 }

@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use talea_core::{AppError, ErrorCode, OperationError, RepositoryId, RequestId, Risk};
-use tokio::task::{JoinError, JoinHandle};
-use tokio_util::task::AbortOnDropHandle;
+use tokio::task::JoinError;
+use tokio_util::task::{AbortOnDropHandle, TaskTracker};
 use tracing::Instrument;
 
 use crate::operation::{Operation, OperationVisitor};
@@ -23,7 +23,13 @@ pub struct App {
     registry: Registry,
     state: Arc<AppState>,
     requests: RequestCounter,
+    /// Modifiche in corso.
+    changes: TaskTracker,
 }
+
+/// Quanto si aspetta una modifica in corso prima di chiudere Talea. Dopo, git finisce comunque il suo comando
+/// e le modifiche messe da parte vengono proposte alla prossima apertura.
+const EXIT_PATIENCE: Duration = Duration::from_secs(30);
 
 impl App {
     pub fn new(parts: AppParts) -> Self {
@@ -33,6 +39,17 @@ impl App {
             registry,
             state: Arc::new(AppState::new(parts)),
             requests: RequestCounter::starting_at(SystemTime::now()),
+            changes: TaskTracker::new(),
+        }
+    }
+
+    /// Aspetta che finiscano le modifiche in corso. Da chiamare prima di chiudere Talea: molte hanno più di
+    /// un passo, e fermandosi in mezzo lascerebbero delle modifiche locali da parte.
+    pub async fn finish_changes(&self) {
+        self.changes.close();
+        let finished = tokio::time::timeout(EXIT_PATIENCE, self.changes.wait());
+        if finished.await.is_err() {
+            tracing::warn!("closing while a change is still running");
         }
     }
 
@@ -49,7 +66,7 @@ impl App {
         let span = tracing::info_span!("operation", name = operation.name, %request_id);
         let started = Instant::now();
         let result = operation
-            .start(Arc::clone(&self.state), input, span.clone())
+            .start(Arc::clone(&self.state), input, &self.changes, span.clone())
             .await;
         let elapsed_ms = started.elapsed().as_millis();
         span.in_scope(|| match &result {
@@ -95,13 +112,19 @@ struct RegisteredOperation {
 impl RegisteredOperation {
     /// Esegue l'operazione in un'attività propria: un errore di programmazione al suo interno
     /// diventa un errore interno e non ferma Talea.
-    async fn start(&self, state: Arc<AppState>, input: Value, span: tracing::Span) -> Outcome {
-        let task: JoinHandle<Outcome> = tokio::spawn((self.run)(state, input).instrument(span));
+    async fn start(
+        &self,
+        state: Arc<AppState>,
+        input: Value,
+        changes: &TaskTracker,
+        span: tracing::Span,
+    ) -> Outcome {
+        let work = (self.run)(state, input).instrument(span);
         let finished = match self.risk {
             // Se nessuno aspetta più la risposta, continuare a leggere è solo lavoro sprecato.
-            Risk::Read => AbortOnDropHandle::new(task).await,
+            Risk::Read => AbortOnDropHandle::new(tokio::spawn(work)).await,
             // Una modifica iniziata va sempre fino in fondo, anche se la finestra si chiude.
-            Risk::LocalWrite | Risk::Remote | Risk::Destructive => task.await,
+            Risk::LocalWrite | Risk::Remote | Risk::Destructive => changes.spawn(work).await,
         };
         finished.unwrap_or_else(|error| Err(interrupted(&error)))
     }

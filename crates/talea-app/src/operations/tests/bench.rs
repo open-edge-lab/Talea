@@ -135,6 +135,11 @@ impl Bench {
         answer.unwrap_or_else(|code| panic!("{operation} failed: {code:?}"))
     }
 
+    /// Ciò che fanno le interfacce prima di chiudersi.
+    pub async fn close(&self) {
+        self.app.finish_changes().await;
+    }
+
     /// Hook installato dall'utente per tutti i suoi repository: non serve chiedere se si fida.
     pub fn user_hook(&self, name: &str, script: &str) {
         let folder = self.test.parent().join("hooks");

@@ -1,3 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { openRepository } from '../support/interface.ts';
+import { TestRepository } from '../support/repository.ts';
 import { expect, test } from '../support/shell.ts';
 
 test('the window can only reach the engine through its own command', async ({ desktopWindow }) => {
@@ -29,5 +33,37 @@ test('the window can only reach the engine through its own command', async ({ de
     'plugin:window|close',
   ]) {
     expect(await attempt(command), command).toContain('not allowed');
+  }
+});
+
+test('the window finishes a running change before closing', async ({ desktopWindow }) => {
+  const lines = (first: string, last: string) => `${first}\n2\n3\n4\n5\n6\n7\n${last}\n`;
+  const repository = new TestRepository('chiusura');
+  try {
+    repository.write('shared.txt', lines('1', '8'));
+    repository.commit('First');
+    repository.git(['switch', '--quiet', '--create', 'topic']);
+    repository.write('shared.txt', lines('topic', '8'));
+    repository.commit('Topic');
+    repository.write('shared.txt', lines('topic', 'mine'));
+    // Il cambio di branch dura a lungo: nel frattempo le modifiche locali sono da parte.
+    repository.hook('post-checkout', 'touch ../running; sleep 2; exit 0');
+    const { page } = desktopWindow;
+    await openRepository(page, repository.path);
+    const references = page.getByRole('navigation', { name: 'Riferimenti' });
+    await references.getByTitle('main', { exact: true }).dblclick();
+    await page.getByRole('button', { name: 'Mi fido, procedi' }).click();
+    await page.getByRole('button', { name: 'Mettile da parte e procedi' }).click();
+    await expect.poll(() => existsSync(join(repository.parent, 'running'))).toBe(true);
+    expect(repository.read(['stash', 'list'])).not.toBe('');
+
+    await desktopWindow.askToClose();
+
+    expect(repository.read(['branch', '--show-current'])).toBe('main');
+    const content = readFileSync(join(repository.path, 'shared.txt'), 'utf8');
+    expect(content).toBe(lines('1', 'mine'));
+    expect(repository.read(['stash', 'list'])).toBe('');
+  } finally {
+    await repository.remove();
   }
 });

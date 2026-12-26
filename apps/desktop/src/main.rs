@@ -10,7 +10,8 @@ use std::error::Error;
 use serde_json::Value;
 use talea_app::{App, AppFolders, AppParts, FolderAccess, Settings, start_logging};
 use talea_core::{AppError, product};
-use tauri::{AppHandle, Manager, State};
+use tauri::async_runtime::block_on;
+use tauri::{AppHandle, Manager, RunEvent, State};
 
 const MAIN_WINDOW: &str = "main";
 
@@ -32,7 +33,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             watching::watch_repository,
             watching::unwatch_repository
         ])
-        .run(tauri::generate_context!())?;
+        .build(tauri::generate_context!())?
+        .run(|handle, event| {
+            if matches!(event, RunEvent::Exit) {
+                // La finestra è già chiusa. Una modifica in corso deve finire, o resterebbe a metà.
+                block_on(handle.state::<App>().finish_changes());
+            }
+        });
     Ok(())
 }
 
