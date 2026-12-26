@@ -6,6 +6,10 @@ export interface Range {
 
 /** Oltre questo prodotto fra le parole delle due righe il confronto costa più di quanto aiuti. */
 const MOST_COMPARISONS = 40_000;
+/** Come sopra, per tutte le righe di un file insieme. */
+const MOST_IN_A_FILE = 10_000_000;
+/** Oltre questa lunghezza una riga non è scritta a mano. */
+const LONGEST_LINE = 5000;
 /** Con meno parole in comune le due righe non sono la stessa riga modificata. */
 const FEWEST_COMMON = 0.5;
 
@@ -17,15 +21,30 @@ const isWord = (word: string) => /^[\p{L}\p{N}_]/u.test(word);
  *
  * `null` se sono troppo diverse: in quel caso evidenziare singole parole confonderebbe.
  */
-export function changedWords(
-  before: string,
-  after: string,
-): readonly [readonly Range[], readonly Range[]] | null {
-  const old = before.match(WORDS) ?? [];
-  const current = after.match(WORDS) ?? [];
-  if (old.length * current.length > MOST_COMPARISONS) {
-    return null;
-  }
+type ChangedWords = readonly [readonly Range[], readonly Range[]] | null;
+
+/**
+ * Prepara il confronto delle righe di un file. Da un certo punto in poi non evidenzia più nulla: un file
+ * enorme bloccherebbe la pagina.
+ */
+export function createWordComparison(): (before: string, after: string) => ChangedWords {
+  let left = MOST_IN_A_FILE;
+  return (before, after) => {
+    if (Math.max(before.length, after.length) > LONGEST_LINE) {
+      return null;
+    }
+    const old = before.match(WORDS) ?? [];
+    const current = after.match(WORDS) ?? [];
+    const comparisons = old.length * current.length;
+    if (comparisons > Math.min(MOST_COMPARISONS, left)) {
+      return null;
+    }
+    left -= comparisons;
+    return changedWords(old, current);
+  };
+}
+
+function changedWords(old: readonly string[], current: readonly string[]): ChangedWords {
   const [keptOld, keptCurrent] = commonWords(old, current);
   const longest = Math.max(old.filter(isWord).length, current.filter(isWord).length);
   const common = old.filter((word, index) => isWord(word) && keptOld.has(index)).length;

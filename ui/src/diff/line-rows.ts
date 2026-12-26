@@ -1,5 +1,5 @@
 import type { Block, Section } from './blocks';
-import { changedWords, type Range } from './words';
+import { createWordComparison, type Range } from './words';
 
 /** Riga di un file, con la posizione che ha in quel file a partire da 1. */
 export interface Side {
@@ -23,6 +23,7 @@ export type LineRow =
 
 /** Righe della pagina: con `isPaired` quelle tolte stanno accanto a quelle che le sostituiscono. */
 export function rowsOf(sections: readonly Section[], isPaired: boolean): readonly LineRow[] {
+  const compare = createWordComparison();
   return sections.flatMap((section): readonly LineRow[] => {
     if (section.kind === 'fold') {
       return [section];
@@ -37,7 +38,7 @@ export function rowsOf(sections: readonly Section[], isPaired: boolean): readonl
         text,
       }));
     }
-    const { removed, added } = sidesOf(block);
+    const { removed, added } = sidesOf(block, compare);
     if (isPaired === true) {
       return Array.from({ length: Math.max(removed.length, added.length) }, (_, index) => ({
         kind: 'changed',
@@ -53,10 +54,13 @@ export function rowsOf(sections: readonly Section[], isPaired: boolean): readonl
 }
 
 /** Confronta parola per parola ogni riga tolta con quella che ha preso il suo posto. */
-function sidesOf(block: Extract<Block, { kind: 'changed' }>) {
+function sidesOf(
+  block: Extract<Block, { kind: 'changed' }>,
+  compare: ReturnType<typeof createWordComparison>,
+) {
   const words = block.removed.map((text, index) => {
     const other = block.added[index];
-    return other === undefined ? null : changedWords(text, other);
+    return other === undefined ? null : compare(text, other);
   });
   const side = (position: 0 | 1, first: number) => (text: string, index: number) => ({
     number: first + index,

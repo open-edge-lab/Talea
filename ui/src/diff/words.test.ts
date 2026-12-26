@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { changedWords } from './words';
+import { createWordComparison } from './words';
 
 function marked(before: string, after: string): readonly [string, string] | null {
-  const ranges = changedWords(before, after);
+  const ranges = createWordComparison()(before, after);
   if (ranges === null) {
     return null;
   }
@@ -34,6 +34,14 @@ describe('changed words', () => {
 
   it('gives up on enormous lines', () => {
     const line = 'word '.repeat(5000);
-    expect(changedWords(line, `${line}more`)).toBeNull();
+    expect(marked(line, `${line}more`)).toBeNull();
+  });
+
+  it('gives up on the last lines of an enormous file', () => {
+    const compare = createWordComparison();
+    const line = 'word '.repeat(90);
+    const compared = Array.from({ length: 1000 }, () => compare(line, `${line}more`));
+    expect(compared[0]).not.toBeNull();
+    expect(compared.at(-1)).toBeNull();
   });
 });
