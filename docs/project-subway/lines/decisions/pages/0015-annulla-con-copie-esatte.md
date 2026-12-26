@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [git, annulla]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0015 — Annulla torna a copie esatte, o si rifiuta
@@ -23,13 +23,18 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
 - Per tornare a un commit si usa `git switch -C <branch>`, che conserva le modifiche locali e si rifiuta
   se sono d'intralcio. `git reset --keep` toglie i file dallo stage e sovrascrive quelli ignorati.
 - Se un ritorno si ferma a metà, per esempio per un file aperto in un altro programma, tutto torna com'era
-  e si può riprovare.
+  e si può riprovare: un passo esce dal registro solo dopo essere riuscito.
+- Talea non usa mai `reset --hard`. Anche per scartare tutto toglie solo i file che ha appena copiato: uno
+  comparso nel frattempo, o che `git` ha l'ordine di non guardare, resta dov'è.
+- Ciò che si trova dietro una giunzione di Windows, o dentro un altro repository, non è del repository: non
+  si copia e non si tocca.
 - I file nuovi scartati finiscono anche nel cestino del sistema.
 - Il registro vive nel processo, 50 passi per repository aperto.
 
 ## Alternatives considered
 
-- **`git stash create`**: non è fedele ai byte, e non funziona nei casi in cui serve di più.
+- **`git stash create`**: non è fedele ai byte, e non funziona nei casi in cui serve di più. Anche gli
+  stash che Talea crea da sé partono quindi dalle copie esatte (`stash/create.rs`).
 - **Il solo `git reflog`**: ricorda i branch, non i file né lo stage.
 - **Registro su disco**: sopravvivrebbe al riavvio, ma dopo ore il repository è cambiato e quasi ogni
   passo verrebbe rifiutato.

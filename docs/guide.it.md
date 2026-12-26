@@ -8,8 +8,9 @@ versione: per ora usa il terminale, e Talea mostra il risultato da sola.
 ## La prima modifica
 
 Aprire un repository non avvia mai i suoi programmi. Prima della prima modifica Talea elenca quelli che
-partirebbero, come hook, Git LFS e firme, e chiede se ti fidi. Se non ce ne sono non chiede nulla. Se un
-giorno cambiano, lo chiede di nuovo.
+partirebbero, come hook, Git LFS e firme, e le impostazioni che possono avviarne altri, e chiede se ti fidi.
+Se non ce ne sono non chiede nulla. Se qualcosa cambia, anche solo passando a un branch con hook diversi, lo
+chiede di nuovo, e fino ad allora ciò che è nuovo resta spento.
 
 ## Commit
 
@@ -28,7 +29,8 @@ che usa `git`. Il doppio clic su un branch ci passa. Trascinando un branch su un
 un rebase: uno dei due dev'essere quello su cui lavori.
 
 Se delle modifiche locali sono d'intralcio, Talea propone di metterle da parte e le rimette al loro posto
-alla fine. Se si scontrano con quelle arrivate, restano fra gli stash.
+alla fine. Se si scontrano con quelle arrivate, restano fra gli stash. Se Talea si chiude a metà, alla
+prossima apertura propone di riprenderle.
 
 ## Conflitti
 
@@ -37,8 +39,9 @@ Quando due versioni di un file si scontrano, una striscia in alto dice che cosa 
 - tieni la versione di uno dei due branch, chiamati per nome;
 - oppure aprilo nel tuo editor, salvalo e scegli "Segna come risolto".
 
-Puoi cambiare idea premendo di nuovo la versione scelta. Alla fine completi l'operazione o la abbandoni, e
-tutto torna com'era prima di cominciare. Funziona anche per un'unione iniziata dal terminale.
+Puoi cambiare idea premendo di nuovo la versione scelta. Alla fine completi l'operazione, oppure la abbandoni
+e il branch torna com'era prima di cominciare: le altre modifiche locali restano. Funziona anche per
+un'unione iniziata dal terminale.
 
 L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale usare fra quelli che trova.
 

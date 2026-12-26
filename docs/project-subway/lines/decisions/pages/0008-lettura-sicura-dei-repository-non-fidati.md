@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, git]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
+links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, lessons/2026-12-26-git-entra-nei-repository-annidati], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
 # 0008 — Leggere un repository non avvia mai i suoi programmi
@@ -36,12 +36,16 @@ In lettura Talea:
   è scritto fra i dati di git, e per elencarle `git` contatterebbe quel computer;
 - accetta dall'interfaccia solo percorsi interni al repository, garantiti dal tipo `RepositoryPath`;
 - indica a `git` le cartelle verificate all'apertura (`GIT_DIR`, `GIT_COMMON_DIR`,
-  `GIT_WORK_TREE`), così non può finire su altri dati se `.git` viene sostituito.
+  `GIT_WORK_TREE`), così non può finire su altri dati se `.git` viene sostituito;
+- non apre un repository che con `core.worktree` dichiara i propri file altrove. Una modifica scriverebbe
+  nella cartella di qualcun altro: bastava un archivio per cambiare i file di avvio dell'utente. Vale solo se
+  da quella cartella si torna allo stesso repository, come in un submodule.
 
 ### Repository fidati (Fase 1)
 
 L'utente può dichiarare fidato un repository. Da quel momento, confrontando i file di lavoro, `git`
-trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fsmonitor`, download.
+trova i programmi e avvia i filtri. Tutto il resto rimane spento: hook, `core.fsmonitor`, download. Dalla
+Fase 2 la stessa fiducia serve anche per modificare: che cosa si mostra lo dice la decisione 0014.
 
 - La domanda compare solo quando dei file modificati dipendono davvero da un filtro, e mostra i
   comandi scelti dal repository.

@@ -60,3 +60,12 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-26] lessons/ingest | Su Windows git risponde "riuscito" anche se un file è rimasto quello vecchio
 ## [2026-12-26] features/ingest | Modifiche locali, branch e storia
 ## [2026-12-26] roadmap/transition | Fase 2 — Modifiche locali: completata
+## [2026-12-26] decisions/update | 0008 — Leggere un repository non avvia mai i suoi programmi: file dichiarati altrove
+## [2026-12-26] decisions/update | 0014 — Le modifiche si comportano come dal terminale, dopo la fiducia: ciò che non è sicuramente innocuo si mostra
+## [2026-12-26] decisions/update | 0015 — Annulla torna a copie esatte, o si rifiuta: mai `reset --hard`
+## [2026-12-26] decisions/update | 0016 — Un'operazione in pausa si legge dal repository: modifiche rimaste indietro
+## [2026-12-26] lessons/ingest | Eliminando una cartella di lavoro git segue le giunzioni di Windows
+## [2026-12-26] lessons/ingest | Git avvia i programmi dei repository che si trovano dentro un altro
+## [2026-12-26] lessons/ingest | Seguendo una cartella rinominata git copre un file ignorato
+## [2026-12-26] lessons/ingest | Continuando una serie di cherry-pick git salta il commit che si era fermato
+## [2026-12-26] features/update | Modifiche locali, branch e storia: fiducia e modifiche rimaste indietro

@@ -15,9 +15,13 @@ Talea now changes local repositories. Cloning, fetching and pushing come next.
   for a merge that was started in the terminal.
 - Undo with `Ctrl Z`: branches, staged files and the exact contents of your files come back. If something
   changed in the meantime, Talea refuses instead of overwriting it.
-- Local changes that are in the way are put aside and brought back at the end. Files ignored by git, such as
-  `.env`, are never overwritten.
-- Before the first change, Talea lists the programs the repository would run and asks whether you trust them.
+- Local changes that are in the way are put aside and brought back at the end. If Talea closes halfway, it
+  offers to take them back the next time. Files ignored by git, such as `.env`, are never overwritten.
+- Before the first change, Talea lists what the repository could run, hooks and settings, and asks whether you
+  trust it. What a branch brings along stays off until you have seen it.
+- A folder linked to another branch is deleted without touching what its links lead to: Git 2.37 on Windows
+  deletes those files too.
+- A repository that claims its files are in someone else's folder is not opened.
 
 ## 0.1.0 — 2026-12-26
 

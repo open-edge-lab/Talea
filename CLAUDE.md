@@ -32,6 +32,9 @@ il piano.**
 - Un'operazione che modifica riesce, torna allo stato precedente o resta in pausa per conflitti. Passa da
   `crates/talea-app/src/changes/`, che controlla la fiducia, mette da parte le modifiche d'intralcio e
   registra come annullarla (decisioni 0014, 0015 e 0016).
+- Il lavoro locale non si perde mai: prima di togliere un file lo si copia (`LocalWork`), uno stash si
+  elimina solo quando tutto è tornato al suo posto, `reset --hard` non si usa. Com'è andata si legge dal
+  repository, non dal testo di `git`: lì può scrivere anche un hook.
 - Commit piccoli e autonomi: a ogni commit la build e i test passano.
 
 ### 3. Errori e log
@@ -56,6 +59,9 @@ il piano.**
   `ChangingGit`.
 - `git` sovrascrive in silenzio i file ignorati e a volte risponde 0 anche se non è riuscito: una modifica
   nuova cerca prima `find_overwritten` e va provata con entrambe le versioni (variabile `TALEA_GIT`).
+- Un'impostazione è innocua solo se compare in `talea-git/src/settings/harmless.rs`: tutte le altre si
+  mostrano nella domanda sulla fiducia. In un repository dentro il repository non si entra mai: un comando
+  nuovo si aggiunge a `programs_of_a_nested_repository_are_not_started`.
 - Il servizio web ascolta solo su loopback e in HTTPS. Le difese stanno in `talea-server::guard`.
 - Messaggi di commit, nomi e contenuti dei file sono dati non fidati: nella UI solo come testo.
 - Dopo ogni modifica a server, credenziali o MCP si passa da `paranoid-security-auditor`; dopo ogni
@@ -82,12 +88,17 @@ il piano.**
 | etichetta nel grafo ("cartellino") | `GraphLabel` |
 | differenza di un file, sue parti | `FileDifference`, `DifferencePart` |
 | novità sul disco, chi le segue | `RepositoryChange`, `RepositoryWatch` |
-| programma che il repository può avviare (filtro, hook, firma), repository fidato | `Program`, `trusted` |
+| programma che il repository può avviare (filtro, hook, firma), o impostazione che può farlo | `Program`, `ProgramKind`: `Program`, `Setting` |
+| repository fidato, ciò che l'utente ha approvato | `trusted`, `Approvals` |
 | turno di chi modifica: una modifica alla volta | `ChangeTurn` |
 | esito di una modifica | `ChangeOutcome`: `done`, `unchanged`, `blocked`, `conflicts`, `refused` |
-| modifiche locali messe da parte, che aspettano la fine | `Parked`, `WaitingChanges` |
+| modifiche locali messe da parte, che aspettano la fine di un'operazione | `Parked`, `WaitingChanges` |
+| modifiche rimaste indietro, che nessuno ha rimesso a posto | `LeftBehind` |
+| copia esatta di file e stage, ritorno a quella copia | `LocalWork`, `WorkReturn` |
 | annulla, passo per tornare indietro, nome di ciò che si annulla | `undo`, `Inverse`, `UndoLabel` |
 | operazione in pausa: unione, rebase, copia, commit contrario, patch | `PausedOperation`: `merge`, `rebase`, `cherry_pick`, `revert`, `apply_patches` |
+| com'è andato l'abbandono di un'operazione in pausa | `Abandonment` |
+| file che un'operazione porterà nella cartella | `Arrival` |
 | conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |
 | programma con cui aprire un file | `Editor` |
 | percorso che resta dentro il repository | `RepositoryPath` |

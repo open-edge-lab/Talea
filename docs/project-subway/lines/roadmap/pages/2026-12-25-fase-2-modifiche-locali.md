@@ -33,7 +33,9 @@ Rende Talea utilizzabile ogni giorno sui repository locali.
 
 - Le modifiche d'intralcio le mette da parte Talea anche per merge e rebase, invece di `--autostash` come
   diceva il piano: così valgono pure per i file nuovi e per lo stage (decisione 0016).
-- Operazioni nate strada facendo: `conflict.reopen`, `history.published`, `refs.relation`, `editor.list` ed
-  `editor.choose`.
+- Operazioni nate strada facendo: `conflict.reopen`, `history.published`, `refs.relation`, `editor.list`,
+  `editor.choose`, `waiting.read` e `waiting.forget`.
+- La prima revisione di stati e sicurezza ha trovato strade per perdere file e per avviare programmi non
+  mostrati: parcheggio, Annulla, pause e fiducia sono stati riscritti prima di chiudere la fase.
 - Nel grafo un'unione in pausa non ha ancora la linea verso il branch che si sta unendo.
 - Nei cloni parziali gli oggetti mancanti non si scaricano fino alla Fase 3.

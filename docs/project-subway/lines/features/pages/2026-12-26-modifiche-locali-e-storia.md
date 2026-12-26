@@ -24,15 +24,18 @@ links: { implements: [roadmap/2026-12-25-fase-2-modifiche-locali], decided_by: [
   propone solo ciò che cambierebbe qualcosa.
 - **Conflitti**: per ogni file una delle due versioni, o l'editor esterno. Una striscia dice che cosa manca.
 - **Annulla** per ognuna di queste modifiche.
+- **Fiducia**: prima della prima modifica, i programmi e le impostazioni con cui il repository può avviarne.
+- **Modifiche rimaste indietro**: se Talea si è chiusa a metà, propone di riprenderle.
 
 ## Where it lives
 
 | Aspect | Location |
 |---|---|
-| Operazioni | `crates/talea-app/src/operations/` (`stage.*`, `discard.*`, `commit.*`, `branch.*`, `tag.*`, `stash.*`, `worktree.*`, `merge.*`, `rebase.*`, `paused.*`, `conflict.*`, `undo.*`) |
+| Operazioni | `crates/talea-app/src/operations/` (`stage.*`, `discard.*`, `commit.*`, `branch.*`, `tag.*`, `stash.*`, `worktree.*`, `merge.*`, `rebase.*`, `paused.*`, `waiting.*`, `conflict.*`, `undo.*`) |
 | Ciò che hanno in comune | `crates/talea-app/src/changes/`, `crates/talea-app/src/undo/` |
 | Righe scelte | `crates/talea-core/src/selection.rs` |
 | Comandi di `git` che modificano | `crates/talea-git/src/runner/changing.rs` |
+| Che cosa può partire | `crates/talea-git/src/settings/`, `crates/talea-git/src/programs/`, `crates/talea-app/src/changes/turn.rs` |
 | Interfaccia | `ui/src/` (`changes/`, `menus/`, `questions/`, `paused/`) |
 | Tests | `crates/talea-app/src/operations/tests/`, `crates/talea-git/tests/real_git/`, `e2e/tests/shared-{changes,branches,history}.spec.ts` |
 

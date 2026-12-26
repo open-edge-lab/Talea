@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, perdita-di-dati]
 status: active
-links: { related: [decisions/0016-operazioni-in-pausa-lette-dal-repository] }
+links: { related: [decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate] }
 ---
 
 # Git sovrascrive in silenzio i file ignorati

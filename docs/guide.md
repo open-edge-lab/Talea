@@ -8,8 +8,9 @@ now use the terminal, and Talea shows the result by itself.
 ## The first change
 
 Opening a repository never runs its programs. Before the first change Talea lists those that would start,
-such as hooks, Git LFS and signatures, and asks whether you trust them. If there are none it does not ask. If
-they change one day, it asks again.
+such as hooks, Git LFS and signatures, with the settings that can start others, and asks whether you trust
+them. If there are none it does not ask. If something changes, even just by switching to a branch with
+different hooks, it asks again, and until then what is new stays off.
 
 ## Commits
 
@@ -28,7 +29,8 @@ Double-click a branch to switch to it. Drag a branch onto another to choose betw
 of the two must be the branch you are on.
 
 If some local changes are in the way, Talea offers to put them aside and brings them back at the end. If they
-clash with what arrived, they stay among the stashes.
+clash with what arrived, they stay among the stashes. If Talea closes halfway, it offers to take them back the
+next time.
 
 ## Conflicts
 
@@ -37,9 +39,9 @@ When two versions of a file clash, a bar on top says what is missing. For each f
 - keep the version of one of the two branches, called by their names;
 - or open it in your editor, save it and choose "Mark as resolved".
 
-You can change your mind by pressing the chosen version again. In the end you complete the operation or
-abandon it, and everything goes back to how it was before starting. This also works for a merge you started
-in the terminal.
+You can change your mind by pressing the chosen version again. In the end you complete the operation, or you
+abandon it and the branch goes back to how it was before starting: your other local changes stay. This also
+works for a merge you started in the terminal.
 
 The editor is the one you chose in Git. If it runs in a terminal, Talea asks which one to use among those it
 finds.
