@@ -9,7 +9,7 @@
 
   .graph-row {
     @apply grid h-7 items-center pr-2.5 whitespace-nowrap;
-    grid-template-columns: var(--labels) var(--graph-width) minmax(0, 1fr) 122px 104px 74px;
+    grid-template-columns: var(--labels) var(--graph-width) minmax(0, 1fr) 122px 116px 74px;
   }
 
   .graph-row > * {
@@ -96,7 +96,7 @@
   /* Con meno spazio restano le colonne che servono di più. */
   @container graph (max-width: 920px) {
     .graph-row {
-      grid-template-columns: var(--labels) var(--graph-width) minmax(0, 1fr) 108px 96px 0;
+      grid-template-columns: var(--labels) var(--graph-width) minmax(0, 1fr) 108px 112px 0;
     }
     .graph-id {
       @apply invisible p-0;
@@ -105,7 +105,7 @@
 
   @container graph (max-width: 740px) {
     .graph-row {
-      grid-template-columns: 148px var(--graph-width) minmax(0, 1fr) 0 96px 0;
+      grid-template-columns: 148px var(--graph-width) minmax(0, 1fr) 0 112px 0;
     }
     .graph-canvas {
       left: 148px;

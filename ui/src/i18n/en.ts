@@ -217,6 +217,7 @@ export const en: Messages = {
   },
   technicalDetails: 'Technical details',
   requestId: (id) => `Request ${id}`,
-  dates: createDates('en', { today: 'today', yesterday: 'yesterday' }),
+  // Con il giorno prima del mese una data non cambia significato da un paese all'altro.
+  dates: createDates('en-GB', { today: 'today', yesterday: 'yesterday' }),
   number: integers.format,
 };
