@@ -32,4 +32,6 @@ if (notes === undefined) {
   throw new Error(`CHANGELOG.md does not describe ${tag}`);
 }
 // Dopo la data, fino alla versione precedente.
-process.stdout.write(`${notes.slice(notes.indexOf('\n')).split('\n## ')[0]?.trim()}\n`);
+const [body = ''] = notes.slice(notes.indexOf('\n')).split('\n## ');
+// GitHub va a capo dove va a capo il testo: frasi e voci di elenco tornano su una riga sola.
+process.stdout.write(`${body.trim().replace(/(?<!\n)\n(?![\n-])\s*/g, ' ')}\n`);
