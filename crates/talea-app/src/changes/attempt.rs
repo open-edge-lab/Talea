@@ -46,7 +46,7 @@ where
     };
     turn.beware_of_hooks(arrivals).await?;
     let mut outcome = work.await.map_err(OperationError::from);
-    turn.is_still_trusted().await?;
+    turn.is_still_trusted().await;
     if let Ok(Rewrite::Unsure { reason }) = outcome {
         let now = read_status(turn.git().reader(), turn.layout()).await?;
         // Un file non sostituito sembra una modifica locale che prima non c'era.

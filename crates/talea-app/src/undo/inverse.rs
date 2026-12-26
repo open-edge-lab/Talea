@@ -183,7 +183,7 @@ async fn go_back(turn: &ChangeTurn, from: &Head, to: &Head) -> Result<Rewrite, O
     let is_blocked = |detail: &str| OperationError::new(ErrorCode::UndoBlocked, detail);
     match switch(turn.git(), turn.layout(), destination).await? {
         done @ (Rewrite::Done | Rewrite::Unsure { .. }) => {
-            turn.is_still_trusted().await?;
+            turn.is_still_trusted().await;
             Ok(done)
         }
         Rewrite::Blocked { files } => Err(is_blocked(&format!(

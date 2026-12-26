@@ -228,7 +228,7 @@ impl Parked {
 
     /// Applica lo stash. Se non riesce del tutto rimette ogni cosa com'era, e non restituisce nulla.
     async fn apply(&self, turn: &ChangeTurn) -> Result<Option<Applied>, OperationError> {
-        if !turn.is_still_trusted().await? {
+        if !turn.is_still_trusted().await {
             // Per scrivere i file partirebbero programmi che l'utente non ha visto. Li vedrà quando
             // riprenderà le modifiche dallo stash.
             return Ok(None);

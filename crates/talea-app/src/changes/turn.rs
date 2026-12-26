@@ -96,11 +96,22 @@ impl ChangeTurn {
     /// Da chiamare dopo essere passati a un altro commit, che può aver portato altri programmi. Quelli che
     /// l'utente non ha visto non partono più. Falso se fra loro ce n'è di quelli con cui git legge e scrive
     /// i file: allora è meglio non toccarne altri.
-    pub async fn is_still_trusted(&self) -> Result<bool, OperationError> {
+    ///
+    /// Non può fallire, perché il commit è già cambiato: se non si riesce a sapere che cosa può partire, non
+    /// parte più nulla.
+    pub async fn is_still_trusted(&self) -> bool {
         if !self.trust.programs.can_change() {
-            return Ok(true);
+            return true;
         }
-        let current = read_programs(self.git.reader(), self.layout()).await?;
+        let current = match read_programs(self.git.reader(), self.layout()).await {
+            Ok(current) => current,
+            Err(error) => {
+                tracing::warn!(%error, "the programs of the repository are unknown: none runs");
+                self.git.silence_hooks();
+                self.git.silence_filters();
+                return false;
+            }
+        };
         let needed = Approvals::needed_for(&current.list);
         let is_covered = |is_hook| self.trust.approvals.cover(&needed.of_hooks(is_hook));
         if !is_covered(true) {
@@ -110,6 +121,6 @@ impl ChangeTurn {
         if !is_trusted {
             self.git.silence_filters();
         }
-        Ok(is_trusted)
+        is_trusted
     }
 }

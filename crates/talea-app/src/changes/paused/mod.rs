@@ -144,7 +144,7 @@ async fn advance(
         let never = CancellationToken::new();
         rewrite = resume(git, layout, &suspended.paused, Step::Skip, &never).await;
     }
-    turn.is_still_trusted().await?;
+    turn.is_still_trusted().await;
     let after = read_status(git.reader(), layout).await?;
     if after.paused.is_none() {
         return finish(turn, suspended, rewrite, &after, &known).await;
