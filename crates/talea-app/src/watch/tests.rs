@@ -47,6 +47,10 @@ async fn commits_and_saved_files_are_reported() {
     let mut second = app.watch(&id).await.unwrap();
 
     test.write("folder/new.txt", "content");
+    if cfg!(target_os = "linux") {
+        // Lì si osservano solo i dati di git: conta quando il file va in stage.
+        test.git(&["add", "--all"]);
+    }
     let files = RepositoryChange {
         references: false,
         files: true,
@@ -77,4 +81,22 @@ async fn reading_a_repository_is_not_a_change() {
 
     let change = tokio::time::timeout(QUIET, watch.changed()).await;
     assert!(change.is_err(), "{change:?}");
+}
+
+/// Un collegamento fra i dati di git non deve far osservare il resto del disco.
+#[cfg(unix)]
+#[tokio::test]
+async fn links_are_not_followed() {
+    let test = TestRepository::with_commit();
+    let outside = test.parent().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, test.work_tree().join(".git/refs/outside")).unwrap();
+    let app = app();
+    let id = open(&app, &test).await;
+    let mut watch = app.watch(&id).await.unwrap();
+
+    std::fs::write(outside.join("new"), "content").unwrap();
+
+    let reported = tokio::time::timeout(QUIET, watch.changed()).await;
+    assert!(reported.is_err(), "a folder outside is being watched");
 }

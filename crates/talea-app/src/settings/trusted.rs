@@ -35,21 +35,29 @@ pub(super) struct TrustedRepository {
 #[serde(rename_all = "camelCase")]
 pub(super) struct TrustedPlace {
     root: PathBuf,
-    /// Cartella con i dati di git, e quando è stata creata in millisecondi dal 1970.
+    /// Cartella con i dati di git, e ciò che la distingue da un'altra con lo stesso nome.
     common_dir: PathBuf,
-    created_at: i64,
+    /// In millisecondi dal 1970. Non tutti i sistemi la ricordano.
+    created_at: Option<i64>,
+    /// Numero con cui la conosce il disco, sui sistemi derivati da Unix.
+    inode: Option<u64>,
 }
 
 impl TrustedPlace {
-    /// Manca dove il sistema non dice quando è stata creata una cartella: non potendo distinguerla da
-    /// un'altra, non ci si può fidare.
+    /// Manca se non c'è modo di distinguere la cartella da un'altra: allora non ci si può fidare.
     pub fn of(layout: &RepositoryLayout) -> Option<Self> {
         let common_dir = layout.common_dir().to_owned();
-        let created = std::fs::metadata(&common_dir).and_then(|folder| folder.created());
-        Some(Self {
+        let folder = std::fs::metadata(&common_dir).ok()?;
+        let created_at = folder.created().ok().and_then(milliseconds);
+        #[cfg(unix)]
+        let inode = Some(std::os::unix::fs::MetadataExt::ino(&folder));
+        #[cfg(not(unix))]
+        let inode = None;
+        (created_at.is_some() || inode.is_some()).then(|| Self {
             root: layout.root().to_owned(),
-            created_at: created.ok().and_then(milliseconds)?,
             common_dir,
+            created_at,
+            inode,
         })
     }
 }

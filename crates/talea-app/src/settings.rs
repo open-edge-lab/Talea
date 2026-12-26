@@ -123,7 +123,7 @@ impl Settings {
         self.change(move |stored| {
             let Some(place) = TrustedPlace::of(&layout) else {
                 return Err(io::Error::other(
-                    "the system does not tell when the repository was created",
+                    "the repository cannot be told apart from another one",
                 ));
             };
             let trusted = &mut stored.trusted_repositories;
