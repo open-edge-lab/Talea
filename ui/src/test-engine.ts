@@ -1,6 +1,7 @@
 import type {
   AppInfo,
   CommitDetails,
+  ErrorCode,
   FileDifference,
   HistoryRow,
   HistoryRows,
@@ -160,20 +161,28 @@ export interface TestEngine {
     name: N,
     respond: (input: InputOf<N>) => OutputOf<N> | Promise<OutputOf<N>>,
   ) => void;
+  /** Fa fallire un'operazione. */
+  readonly refuse: (name: OperationName, code: ErrorCode) => void;
+}
+
+type Respond = (input: never) => Promise<RawAnswer>;
+
+function succeedWith(respond: (input: never) => unknown): Respond {
+  return async (input) => ({ succeeded: true, content: await respond(input) });
 }
 
 /** Motore finto: risponde subito, con contenuti che il test può sostituire. */
 export function startEngine(): TestEngine {
-  const answers = new Map<OperationName, (input: never) => unknown>(
-    Object.entries(ANSWERS).map(([name, respond]) => [name as OperationName, respond]),
+  const answers = new Map<OperationName, Respond>(
+    Object.entries(ANSWERS).map(([name, respond]) => [name as OperationName, succeedWith(respond)]),
   );
   const calls: { name: OperationName; input: unknown }[] = [];
   const listeners = new Set<RawListener>();
   const transport = transportOver({
     send: async (name, input): Promise<RawAnswer> => {
       calls.push({ name, input });
-      const content = await answers.get(name)?.(input as never);
-      return { succeeded: true, content };
+      const answer = await answers.get(name)?.(input as never);
+      return answer ?? { succeeded: false, content: null };
     },
     listen: (_, listener, signal) =>
       new Promise((done) => {
@@ -195,7 +204,11 @@ export function startEngine(): TestEngine {
     },
     watchers: () => listeners.size,
     answer: (name, respond) => {
-      answers.set(name, respond);
+      answers.set(name, succeedWith(respond));
+    },
+    refuse: (name, code) => {
+      const error = { code, detail: '', requestId: 'a-1' };
+      answers.set(name, async () => ({ succeeded: false, content: error }));
     },
   };
 }

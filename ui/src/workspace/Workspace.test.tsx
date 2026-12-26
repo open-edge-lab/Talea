@@ -143,6 +143,25 @@ describe('Workspace', () => {
     expect(await screen.findByRole('button', { name: 'Non fidarti più' })).toBeDefined();
   });
 
+  it('shows the commands again when they changed before the answer', async () => {
+    const engine = startEngine();
+    engine.answer('repo.status', () => changed);
+    let command = 'seen';
+    engine.answer('repo.filters', () => ({
+      isTrusted: false,
+      isNeeded: true,
+      commands: [{ setting: 'filter.a.clean', command, isFromRepository: true }],
+    }));
+    const user = await openRepository(engine);
+    expect((await screen.findByTitle('filter.a.clean')).textContent).toBe('seen');
+
+    command = 'swapped';
+    engine.refuse('repo.trust', 'filter_commands_changed');
+    await user.click(screen.getByRole('button', { name: 'Mi fido di questo repository' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('ha cambiato i suoi comandi');
+    await waitFor(() => expect(screen.getByTitle('filter.a.clean').textContent).toBe('swapped'));
+  });
+
   it('explains why a folder cannot be opened', async () => {
     const engine = startEngine();
     engine.answer('repo.open', () => Promise.reject(new Error('connection refused')));
