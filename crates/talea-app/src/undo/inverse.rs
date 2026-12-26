@@ -4,16 +4,17 @@ use std::path::{Path, PathBuf};
 
 use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
-    Arrival, BranchSettings, Destination, NamedReference, Rewrite, SavedStage, StagePicture,
-    StagedFile, add_work_tree, delete_branch, drop_stash, is_stage_empty, list_stashes, move_head,
+    Arrival, BranchSettings, NamedReference, Rewrite, SavedStage, StagePicture, StagedFile,
+    add_work_tree, delete_branch, drop_stash, is_stage, is_stage_empty, list_stashes, move_head,
     picture_stage, read_head, read_unregistered, rename_branch, restore_branch, restore_stage,
-    store_stash, switch,
+    store_stash,
 };
 
-use crate::changes::{ChangeTurn, WorkReturn, remove_folder};
+use super::heads::{branch_of, destination, go_back, named};
+use crate::changes::{ChangeTurn, WorkReturn, is_linked, is_open_elsewhere, remove_folder};
 
 /// Ciò che riporta indietro una parte del repository. Ogni variante conosce lo stato lasciato dalla
-/// modifica, e parte solo se è ancora quello.
+/// modifica, e parte solo se è ancora quello o se il ritorno è già avvenuto.
 #[derive(Debug, Clone)]
 pub enum Inverse {
     /// Riporta il branch corrente a un commit precedente, senza toccare stage e file.
@@ -105,6 +106,11 @@ impl Inverse {
     }
 
     pub async fn is_possible(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
+        Ok(self.is_as_left(turn).await? || self.is_done(turn).await?)
+    }
+
+    /// Vero se il repository è ancora come lo ha lasciato la modifica.
+    async fn is_as_left(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let read = async |name| NamedReference::read(git.reader(), layout, name).await;
         Ok(match self {
@@ -123,10 +129,43 @@ impl Inverse {
                 read(NamedReference::branch(from)).await?.exists()
                     && !read(NamedReference::branch(to)).await?.exists()
             }
-            Self::SetReference { after, .. } => read(after.name.clone()).await? == *after,
+            Self::SetReference { after, .. } => {
+                read(after.name.clone()).await? == *after && !is_open_elsewhere(turn, after).await?
+            }
             Self::DropStash { .. } | Self::StoreStash { .. } => true,
-            Self::RemoveWorkTree { folder } => folder.is_dir(),
+            // Se l'utente l'ha eliminata da sé, git va ancora avvisato.
+            Self::RemoveWorkTree { folder } => folder.is_dir() || is_linked(turn, folder).await?,
             Self::AddWorkTree { folder, .. } => !folder.exists(),
+        })
+    }
+
+    /// Vero se è già tornato indietro qualcun altro, per esempio l'utente dal terminale. Non resta nulla da fare, e
+    /// il passo non deve impedire di annullare quelli prima.
+    async fn is_done(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        let read = async |name| NamedReference::read(git, layout, name).await;
+        Ok(match self {
+            Self::MoveHead { from, to, .. } => {
+                let now = read_head(git, layout).await?;
+                now.commit() == *to && branch_of(&now) == branch_of(from)
+            }
+            Self::GoBack { to, .. } => read_head(git, layout).await? == *to,
+            Self::DeleteBranch { created, .. } => !read(created.name.clone()).await?.exists(),
+            Self::RestoreBranch { name, commit, .. } => {
+                read(NamedReference::branch(name)).await?.commit() == Some(*commit)
+            }
+            Self::RenameBranch { from, to } => {
+                !read(NamedReference::branch(from)).await?.exists()
+                    && read(NamedReference::branch(to)).await?.exists()
+            }
+            Self::SetReference { before, .. } => read(before.name.clone()).await? == *before,
+            Self::RemoveWorkTree { folder } => !folder.exists() && !is_linked(turn, folder).await?,
+            Self::AddWorkTree { folder, .. } => folder.exists() && is_linked(turn, folder).await?,
+            Self::RestoreStage { before, .. } => is_stage(git, layout, *before).await,
+            Self::RestoreWork(_)
+            | Self::RestoreStagedFile { .. }
+            | Self::DropStash { .. }
+            | Self::StoreStash { .. } => false,
         })
     }
 
@@ -138,6 +177,9 @@ impl Inverse {
             let stashes = list_stashes(git.reader(), layout).await?;
             Ok::<_, OperationError>(stashes.contains(stash))
         };
+        if self.is_done(turn).await? {
+            return Ok(Rewrite::Done);
+        }
         match self {
             Self::MoveHead {
                 from,
@@ -186,37 +228,6 @@ impl Inverse {
     }
 }
 
-async fn go_back(turn: &ChangeTurn, from: &Head, to: &Head) -> Result<Rewrite, OperationError> {
-    let name = named(to)?;
-    let destination = match (from, to, &name) {
-        (
-            Head::Branch { name: current, .. },
-            Head::Branch {
-                name: known,
-                commit,
-            },
-            Some(name),
-        ) if current == known => Destination::Moved {
-            name,
-            commit: *commit,
-        },
-        _ => destination(to, name.as_ref())?,
-    };
-    if let Some(commit) = to.commit() {
-        let commit = commit.to_string();
-        turn.beware_of(&[Arrival::Whole { commit }]).await?;
-    }
-    let is_blocked = |detail: &str| OperationError::new(ErrorCode::UndoBlocked, detail);
-    match switch(turn.git(), turn.layout(), destination).await? {
-        done @ (Rewrite::Done | Rewrite::Unsure { .. }) => Ok(done),
-        Rewrite::Blocked { files } => Err(is_blocked(&format!(
-            "local changes are in the way: {}",
-            files.join(", ")
-        ))),
-        _ => Err(is_blocked("git did not go back")),
-    }
-}
-
 /// Chi elimina una cartella di proposito sa che cosa contiene, chi annulla no: i file che nessun commit
 /// registra possono essere nati dopo.
 async fn refuse_losing_files(turn: &ChangeTurn, folder: &Path) -> Result<(), OperationError> {
@@ -230,28 +241,4 @@ async fn refuse_losing_files(turn: &ChangeTurn, folder: &Path) -> Result<(), Ope
     }
     let detail = format!("these files would be lost: {}", files.join(", "));
     Err(OperationError::new(ErrorCode::UndoBlocked, detail))
-}
-
-fn named(head: &Head) -> Result<Option<ReferenceName>, OperationError> {
-    match head {
-        Head::Branch { name, .. } => ReferenceName::parse(name.as_str())
-            .map(Some)
-            .ok_or_else(|| not_possible("the branch has a name that git would not accept")),
-        Head::Detached { .. } => Ok(None),
-        Head::Unborn { .. } => Err(not_possible("there was no commit to go back to")),
-    }
-}
-
-fn destination<'a>(
-    head: &Head,
-    name: Option<&'a ReferenceName>,
-) -> Result<Destination<'a>, OperationError> {
-    let commit = head.commit().map(Destination::Commit);
-    name.map(Destination::Branch)
-        .or(commit)
-        .ok_or_else(|| not_possible("there was no commit to go back to"))
-}
-
-fn not_possible(detail: &str) -> OperationError {
-    OperationError::new(ErrorCode::UndoNotPossible, detail)
 }

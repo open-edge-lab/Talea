@@ -3,6 +3,7 @@
 //! Vale per quelle fatte da questo processo, finché resta acceso. Ogni passo ricorda com'era il
 //! repository prima e dopo: se nel frattempo è cambiato qualcosa proprio lì, non si torna indietro.
 
+mod heads;
 mod inverse;
 mod journal;
 mod label;

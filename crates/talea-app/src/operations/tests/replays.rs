@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
+use talea_testkit::TestRepository;
 
 use super::bench::{Bench, done, with_two_stories};
 
@@ -40,18 +41,40 @@ async fn a_branch_starts_from_another_one() {
     assert_eq!(outcome, done(false));
 }
 
-/// Chi lavora con branch uno sopra l'altro può chiedere a git di spostarli insieme.
-#[tokio::test]
-async fn branches_moved_together_go_back_together() {
+/// Chi lavora con branch uno sopra l'altro può chiedere a git di spostarli insieme: `middle` segue `main`.
+fn with_stacked_branches() -> TestRepository {
     let test = with_two_stories();
     test.git(&["branch", "middle"]);
     test.write("top.txt", "top\n");
     test.commit("Top");
     test.git(&["config", "rebase.updateRefs", "true"]);
-    let bench = Bench::new(test).await;
+    test
+}
+
+#[tokio::test]
+async fn branches_moved_together_go_back_together() {
+    let bench = Bench::new(with_stacked_branches()).await;
     bench
         .there_and_back("rebase.start", onto("topic", "keep"))
         .await;
+}
+
+/// Spostare un branch aperto in un'altra cartella farebbe sembrare modificati tutti i suoi file.
+#[tokio::test]
+async fn a_branch_open_in_another_folder_does_not_go_back() {
+    let test = with_stacked_branches();
+    let moved_with_others = test.git(&["rev-parse", "middle"]);
+    let bench = Bench::new(test).await;
+    bench.call("rebase.start", onto("topic", "keep")).await;
+    if bench.test.git(&["rev-parse", "middle"]) == moved_with_others {
+        // Con la 2.37 git non conosce ancora questa impostazione.
+        return;
+    }
+    let folder = dunce::canonicalize(bench.test.parent()).unwrap();
+    let folder = folder.join("middle folder");
+    bench.terminal(&["worktree", "add", folder.to_str().unwrap(), "middle"]);
+    let refused = bench.refused("undo.last", json!({})).await;
+    assert_eq!(refused, ErrorCode::UndoNotPossible);
 }
 
 #[tokio::test]

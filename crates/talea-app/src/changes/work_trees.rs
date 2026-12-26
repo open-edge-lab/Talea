@@ -33,6 +33,26 @@ pub async fn add_linked_folder(
     Ok(())
 }
 
+/// Vero se git conosce la cartella come una di quelle collegate, anche se non c'è più.
+pub async fn is_linked(turn: &ChangeTurn, folder: &Path) -> Result<bool, OperationError> {
+    let references = read_references(turn.git().reader(), turn.layout()).await?;
+    let mut known = references.work_trees.iter();
+    Ok(known.any(|known| known.path == folder))
+}
+
+/// Vero se si lavora su questo branch in un'altra cartella: spostandolo, i suoi file sembrerebbero tutti modificati.
+pub async fn is_open_elsewhere(
+    turn: &ChangeTurn,
+    reference: &NamedReference,
+) -> Result<bool, OperationError> {
+    let Some(name) = reference.name.strip_prefix("refs/heads/") else {
+        return Ok(false);
+    };
+    let references = read_references(turn.git().reader(), turn.layout()).await?;
+    let mut others = references.work_trees.iter().filter(|it| !it.is_current);
+    Ok(others.any(|other| other.branch.as_deref() == Some(name)))
+}
+
 /// Elimina una cartella collegata, se non contiene modifiche.
 pub async fn remove_folder(turn: &ChangeTurn, folder: &Path) -> Result<(), OperationError> {
     let git = turn.git();
