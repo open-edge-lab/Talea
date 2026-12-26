@@ -150,7 +150,7 @@ export type ChangeKind =
  * Com'è andata un'operazione che riscrive dei file di lavoro.
  */
 export type ChangeOutcome =
-  | { readonly isWorkStashed: boolean; readonly kind: 'done' }
+  | { readonly isWorkStashed: boolean; readonly kind: 'done'; readonly strayCommits: number }
   | { readonly kind: 'unchanged' }
   | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' }
   | { readonly kind: 'conflicts' }
@@ -1487,7 +1487,8 @@ export function isChangeKind(value: unknown): value is ChangeKind {
 export function isChangeOutcome(value: unknown): value is ChangeOutcome {
   return ((isRecord(value) &&
     typeof value.isWorkStashed === 'boolean' &&
-    value.kind === 'done') ||
+    value.kind === 'done' &&
+    typeof value.strayCommits === 'number') ||
     (isRecord(value) &&
     value.kind === 'unchanged') ||
     (isRecord(value) &&

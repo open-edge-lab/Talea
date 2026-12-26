@@ -47,8 +47,10 @@ export async function finish(
   switch (outcome.kind) {
     case 'done':
       await settle(result, EVERYTHING, change);
-      if (outcome.isWorkStashed === true) {
-        changes.setState({ notice: { kind: 'work_stashed', change } });
+      if (outcome.isWorkStashed === true || outcome.strayCommits > 0) {
+        const { isWorkStashed, strayCommits } = outcome;
+        const notice = { kind: 'done_with_remains', change, isWorkStashed, strayCommits } as const;
+        changes.setState({ notice });
       }
       return true;
     case 'blocked': {

@@ -55,7 +55,7 @@ pub fn side(side: &str) -> Value {
 
 /// Risposta di un'operazione riuscita.
 pub fn done(is_work_stashed: bool) -> Value {
-    json!({ "kind": "done", "isWorkStashed": is_work_stashed })
+    json!({ "kind": "done", "isWorkStashed": is_work_stashed, "strayCommits": 0 })
 }
 
 /// Risposta di un'operazione abbandonata.

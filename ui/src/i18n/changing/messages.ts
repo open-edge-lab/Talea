@@ -51,6 +51,8 @@ export interface ChangingMessages {
     readonly interrupted: string;
     /** Si aggiunge a ciò che è riuscito, se delle modifiche locali sono rimaste in uno stash. */
     readonly workStashed: string;
+    /** Si aggiunge a ciò che è riuscito, se dei commit non sono più in nessun branch. */
+    readonly strayCommits: (count: number) => string;
     readonly blocked: (files: readonly string[]) => string;
     /** Un'operazione in pausa non può andare avanti, o tornare indietro, finché questi file sono così. */
     readonly stillPaused: (files: readonly string[]) => string;

@@ -54,6 +54,10 @@ export const changingIt: ChangingMessages = {
     undone: (change) => `Annullato: ${nameOfChange(change)}`,
     interrupted: 'Commit interrotto: non è cambiato nulla',
     workStashed: 'Le modifiche locali non potevano tornare al loro posto: le trovi in Stash.',
+    strayCommits: (count) =>
+      count === 1
+        ? 'Un commit è rimasto senza branch: per tornarci premi Annulla.'
+        : `${count} commit sono rimasti senza branch: per tornarci premi Annulla.`,
     blocked: (files) =>
       `Non è cambiato nulla, perché si perderebbero ${changesTo(files)}. Registrale in un commit o mettile da parte, poi riprova.`,
     stillPaused: (files) =>

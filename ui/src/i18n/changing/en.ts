@@ -52,6 +52,10 @@ export const changingEn: ChangingMessages = {
     undone: (change) => `Undone: ${nameOfChange(change)}`,
     interrupted: 'Commit stopped: nothing changed',
     workStashed: 'The local changes could not be put back: you will find them in Stashes.',
+    strayCommits: (count) =>
+      count === 1
+        ? 'One commit was left without a branch: press Undo to go back to it.'
+        : `${count} commits were left without a branch: press Undo to go back to them.`,
     blocked: (files) =>
       `Nothing changed, because ${changesTo(files)} would be lost. Commit them or put them aside, then try again.`,
     stillPaused: (files) =>

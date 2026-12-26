@@ -54,7 +54,7 @@ export function NoticeBar() {
     <div role="status" className={notice === null && isBusy === false ? 'sr-only' : 'toast'}>
       {notice !== null && textOf(notice, messages)}
       {notice === null && isBusy === true && notices.busy}
-      {canUndo === true && (notice?.kind === 'done' || notice?.kind === 'work_stashed') && (
+      {canUndo === true && (notice?.kind === 'done' || notice?.kind === 'done_with_remains') && (
         <button type="button" onClick={() => void changes.undo()}>
           <Icon name="undo" />
           {undo.button}
@@ -73,8 +73,14 @@ function textOf(
       return notices.done(notice.change);
     case 'undone':
       return notices.undone(notice.change);
-    case 'work_stashed':
-      return `${notices.done(notice.change)}. ${notices.workStashed}`;
+    case 'done_with_remains': {
+      const { change, isWorkStashed, strayCommits } = notice;
+      const remains = [
+        ...(isWorkStashed === true ? [notices.workStashed] : []),
+        ...(strayCommits > 0 ? [notices.strayCommits(strayCommits)] : []),
+      ];
+      return `${notices.done(change)}. ${remains.join(' ')}`;
+    }
     case 'blocked':
       return notices.blocked(notice.files);
     case 'still_paused':

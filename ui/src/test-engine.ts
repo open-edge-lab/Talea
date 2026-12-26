@@ -109,7 +109,7 @@ type Answers = {
 };
 
 /** Risposta di un'operazione riuscita. */
-export const DONE = { kind: 'done', isWorkStashed: false } as const;
+export const DONE = { kind: 'done', isWorkStashed: false, strayCommits: 0 } as const;
 
 /** Repository con due commit, un branch in più, un remoto e un tag. */
 const ANSWERS: Answers = {

@@ -20,8 +20,15 @@ export type CommitProgress =
 /** Avviso su ciò che è appena successo. */
 export type Notice =
   | { readonly kind: 'done' | 'undone'; readonly change: UndoLabel }
-  /** Riuscita, ma le modifiche locali sono rimaste in uno stash. */
-  | { readonly kind: 'work_stashed'; readonly change: UndoLabel }
+  /** Riuscita, ma qualcosa è rimasto indietro. */
+  | {
+      readonly kind: 'done_with_remains';
+      readonly change: UndoLabel;
+      /** Vero se le modifiche locali sono in uno stash. */
+      readonly isWorkStashed: boolean;
+      /** Commit che nessun branch contiene: nella storia non si vedono più. */
+      readonly strayCommits: number;
+    }
   /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
   | { readonly kind: 'blocked'; readonly files: readonly string[] }
   /** Un'operazione in pausa resta ferma, finché questi file sono così. */

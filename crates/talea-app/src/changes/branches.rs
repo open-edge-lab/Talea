@@ -4,10 +4,10 @@ use std::future::ready;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{CommitId, ErrorCode, OperationError, ReferenceName};
+use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
-    Arrival, Destination, GitError, NamedReference, count_only_in_branch, read_branch_settings,
-    switch,
+    Arrival, Destination, GitError, NamedReference, count_only_in_branch, count_unreachable,
+    read_branch_settings, switch,
 };
 
 use super::ChangeTurn;
@@ -124,12 +124,16 @@ async fn go(
         reason: Reason::moving(),
     };
     let work = async |()| switch(git, layout, destination).await;
-    let outcome = relocate(
+    let mut without_branch = None;
+    let mut outcome = relocate(
         turn,
         relocation,
         ready(Ok(())),
         work,
         async |after, before| {
+            if let Head::Detached { commit } = &before {
+                without_branch = Some(*commit);
+            }
             let created = created.zip(after.commit()).map(|(name, commit)| {
                 // Va eliminato dopo averlo lasciato.
                 Inverse::DeleteBranch {
@@ -151,6 +155,13 @@ async fn go(
     {
         // Git lo crea anche se poi non riesce a sostituire un file: prima non c'era.
         talea_git::delete_branch(git, layout, name).await?;
+    }
+    if let Ok(ChangeOutcome::Done { stray_commits, .. }) = &mut outcome
+        && let Some(commit) = without_branch
+    {
+        // Il passaggio è riuscito comunque: se non si riesce a contarli lo si scopre dalla storia.
+        let count = count_unreachable(git.reader(), layout, commit).await;
+        *stray_commits = count.unwrap_or_default();
     }
     outcome
 }

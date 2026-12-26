@@ -52,8 +52,8 @@ mod work_trees;
 
 pub use arrivals::{Arrival, read_arriving};
 pub use branches::{
-    BranchSettings, count_only_in_branch, count_published, create_branch, delete_branch,
-    read_branch_settings, rename_branch, restore_branch,
+    BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
+    delete_branch, read_branch_settings, rename_branch, restore_branch,
 };
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use comparison::read_difference;

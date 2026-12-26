@@ -28,6 +28,8 @@ pub enum ChangeOutcome {
         /// Vero se le modifiche locali, messe da parte, sono rimaste in uno stash perché vanno in
         /// conflitto.
         is_work_stashed: bool,
+        /// Quanti commit si è lasciato indietro chi lavorava senza branch: nella storia non si vedono più.
+        stray_commits: u64,
     },
     /// Non c'era nulla da fare: il branch contiene già tutto.
     Unchanged,
@@ -45,7 +47,10 @@ impl ChangeOutcome {
     pub const DONE: Self = Self::done(false);
 
     pub const fn done(is_work_stashed: bool) -> Self {
-        Self::Done { is_work_stashed }
+        Self::Done {
+            is_work_stashed,
+            stray_commits: 0,
+        }
     }
 }
 

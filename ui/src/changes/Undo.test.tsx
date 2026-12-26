@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PausedOperation } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { cleanStatus, commitId, startEngine, type TestEngine } from '../test-engine';
+import { cleanStatus, commitId, DONE, startEngine, type TestEngine } from '../test-engine';
 import { Workspace } from '../workspace/Workspace';
 
 const merge: PausedOperation = { kind: 'merge', from: 'topic', commit: commitId('c') };
@@ -99,5 +99,18 @@ describe('Undo', () => {
     await user.click(within(question).getByRole('button', { name: 'Scarta' }));
     const notice = await screen.findByText('Modifiche scartate');
     expect(within(notice).queryByRole('button', { name: 'Annulla' })).toBeNull();
+  });
+
+  it('is the way back to commits left without a branch', async () => {
+    engine.answer('branch.switch', () => ({ ...DONE, strayCommits: 2 }));
+    const user = await open();
+    const change = { kind: 'switched', to: 'feature/one' } as const;
+    engine.answer('undo.next', () => ({ step: 1, change }));
+    const references = within(screen.getByRole('navigation', { name: 'Riferimenti' }));
+    await user.dblClick(await references.findByTitle('feature/one'));
+    const notice = await screen.findByText(/^Ora sei su feature\/one\. 2 commit sono rimasti/);
+    await user.click(within(notice).getByRole('button', { name: 'Annulla' }));
+    await waitFor(() => expect(undone()).toMatchObject([{ step: 1 }]));
+    await act(async () => {});
   });
 });

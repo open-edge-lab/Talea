@@ -75,6 +75,18 @@ pub async fn count_only_in_branch(
     count_commits(git, repository, arguments.map(str::to_owned).into()).await
 }
 
+/// Quanti commit, fino a quello indicato, non si raggiungono né da dove ci si trova né da un riferimento.
+pub async fn count_unreachable(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: CommitId,
+) -> Result<u64, GitError> {
+    let commit = commit.to_string();
+    let arguments = ["--count", &commit, "--not", "--exclude=refs/stash", "--all"];
+    let arguments = arguments.into_iter().chain(["--"]);
+    count_commits(git, repository, arguments.map(str::to_owned).collect()).await
+}
+
 /// Quanti commit del branch corrente, fra quelli che non sono in `since`, si trovano già in un remoto.
 pub async fn count_published(
     git: &Git,

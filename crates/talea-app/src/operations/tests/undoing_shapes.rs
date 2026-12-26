@@ -181,6 +181,25 @@ async fn a_rebase_from_the_first_commit() {
     }
 }
 
+/// Commit creati senza branch: passando altrove nessuno li indica più.
+#[tokio::test]
+async fn commits_without_a_branch_are_mentioned() {
+    let bench = Bench::new(with_topic()).await;
+    let head = bench.test.git(&["rev-parse", "HEAD"]);
+    let detach = json!({ "commit": head, "localChanges": "keep" });
+    bench.call("head.detach", detach).await;
+    bench.test.write("new.txt", "a day of work\n");
+    let commit = json!({ "message": "Work", "files": ["new.txt"] });
+    bench.call("commit.create", commit).await;
+    let switch = || switch_to_topic("keep");
+    let outcome = bench.there_and_back("branch.switch", switch()).await;
+    assert_eq!(outcome["strayCommits"], 1);
+    // Con un branch non è più solo.
+    bench.test.git(&["branch", "work"]);
+    let outcome = bench.call("branch.switch", switch()).await;
+    assert_eq!(outcome, done(false));
+}
+
 /// Mentre un'unione è in pausa con del lavoro da parte, in un'altra cartella si usano gli stash.
 #[tokio::test]
 async fn stashes_of_another_folder_are_not_confused() {
