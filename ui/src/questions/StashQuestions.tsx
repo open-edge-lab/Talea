@@ -13,15 +13,9 @@ const MOST_FILES = 8;
 /** Modifiche locali che un'operazione sovrascriverebbe. */
 export function InTheWayQuestion({ question, close }: Asked<'in_the_way'>) {
   const { inTheWay } = useMessages().changing.questions;
-  const { files, confirm } = question;
+  const { files } = question;
   return (
-    <QuestionForm
-      title={inTheWay.title}
-      yes={inTheWay.yes}
-      no={inTheWay.no}
-      onConfirm={confirm}
-      onClose={close}
-    >
+    <QuestionForm title={inTheWay.title} yes={inTheWay.yes} no={inTheWay.no} onClose={close}>
       {files.length > 0 && (
         <>
           <p>{inTheWay.files}</p>
@@ -53,7 +47,6 @@ export function DropStashQuestion({ question, close }: Asked<'drop_stash'>) {
       yes={dropStash.yes}
       no={dropStash.no}
       isDangerous
-      onConfirm={question.confirm}
       onClose={close}
     >
       <p className="wrap-anywhere">{question.message}</p>

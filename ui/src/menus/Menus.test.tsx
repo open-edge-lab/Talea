@@ -121,6 +121,21 @@ describe('Menus', () => {
     expect(sent('tag.create')).toMatchObject({ commit: commitId('b'), message: null });
   });
 
+  it('reports a refusal even when another question took the place of the first', async () => {
+    const user = await open();
+    engine.refuse('branch.create', 'programs_not_trusted');
+    engine.answer('repo.trust', () => {
+      engine.refuse('branch.create', 'name_taken');
+      return null;
+    });
+    await user.click(await screen.findByRole('button', { name: 'Branch' }));
+    await user.click(await screen.findByLabelText('Passa subito al nuovo branch'));
+    await user.type(await screen.findByLabelText('Nome'), 'feature/two{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Mi fido, procedi' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('nome');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('deletes a branch only after telling which commits would be lost', async () => {
     const user = await open();
     engine.answer('branch.delete', () => ({ kind: 'unmerged', commits: 3 }));

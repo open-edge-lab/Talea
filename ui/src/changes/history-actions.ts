@@ -35,16 +35,9 @@ export function createHistoryActions(parts: WorkspaceParts, changing: Changing):
   /** Riscrivere commit che altri possono avere già scaricato va deciso di proposito. */
   async function rewrite(since: Since, run: () => Promise<unknown>): Promise<void> {
     const commits = await countPublished(since);
-    if (commits === 0) {
+    if (commits === 0 || (await ask({ kind: 'rewrite_published', commits })) === true) {
       await run();
-      return;
     }
-    const confirm = async () => {
-      // La domanda si chiude: può servirne un'altra, se delle modifiche locali sono d'intralcio.
-      void run();
-      return null;
-    };
-    await ask({ kind: 'rewrite_published', commits, confirm });
   }
 
   return {
@@ -91,12 +84,10 @@ export function createHistoryActions(parts: WorkspaceParts, changing: Changing):
       }),
     resetHard: async (commit) => {
       const published = await countPublished({ kind: 'commit', commit });
-      const confirm = async () => {
+      if ((await ask({ kind: 'reset_hard', commit, published })) === true) {
         const result = await call('branch.reset_hard', { repository, commit });
         await settle(result, EVERYTHING, { kind: 'reset', to: commit.slice(0, 7) });
-        return null;
-      };
-      await ask({ kind: 'reset_hard', commit, published, confirm });
+      }
     },
   };
 }

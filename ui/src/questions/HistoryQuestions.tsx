@@ -18,7 +18,6 @@ export function RewritePublishedQuestion({ question, close }: Asked<'rewrite_pub
       yes={rewritePublished.yes}
       no={rewritePublished.no}
       isDangerous
-      onConfirm={question.confirm}
       onClose={close}
     >
       <p>{rewritePublished.explanation(question.commits)}</p>
@@ -28,7 +27,7 @@ export function RewritePublishedQuestion({ question, close }: Asked<'rewrite_pub
 
 export function ResetHardQuestion({ question, close }: Asked<'reset_hard'>) {
   const { resetHard, rewritePublished, recoverable } = useMessages().changing.questions;
-  const { commit, published, confirm } = question;
+  const { commit, published } = question;
   const head = useWorkspaceState(({ references }) =>
     references.kind === 'ready' ? nameOfHead(references.value.head) : 'HEAD',
   );
@@ -38,7 +37,6 @@ export function ResetHardQuestion({ question, close }: Asked<'reset_hard'>) {
       yes={resetHard.yes}
       no={resetHard.no}
       isDangerous
-      onConfirm={confirm}
       onClose={close}
     >
       <p>{resetHard.explanation}</p>
@@ -57,7 +55,6 @@ export function AbandonPausedQuestion({ question, close }: Asked<'abandon_paused
       yes={abandon[question.paused]}
       no={abandonPaused.no}
       isDangerous
-      onConfirm={question.confirm}
       onClose={close}
     >
       <p>{abandonPaused.explanation}</p>

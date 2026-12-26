@@ -1,6 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { FailureNotice } from '../components/FailureNotice';
+import { useMessages } from '../i18n/language';
 import type { Failure } from '../transport/transport';
+import { useChanges } from '../workspace/context';
 
 /**
  * Domanda in primo piano, che blocca il resto finché non ha una risposta.
@@ -15,12 +17,17 @@ export function QuestionForm(props: {
   readonly isDangerous?: boolean;
   /** Falso se non c'è nulla fra cui scegliere: resta solo da chiudere. */
   readonly canConfirm?: boolean;
-  /** Fa ciò che è stato deciso, con i valori dei campi. Un fallimento lascia aperta la domanda. */
-  readonly onConfirm: (form: FormData) => Promise<Failure | null>;
+  /**
+   * Fa ciò che è stato deciso, con i valori dei campi. Un fallimento lascia aperta la domanda. Se manca,
+   * basta il sì.
+   */
+  readonly onConfirm?: (form: FormData) => Promise<Failure | null>;
   readonly onClose: (isDone: boolean) => void;
   readonly children: ReactNode;
 }) {
   const { title, yes, no, isDangerous, canConfirm = true, onConfirm, onClose, children } = props;
+  const { notices } = useMessages().changing;
+  const changes = useChanges();
   const dialog = useRef<HTMLDialogElement>(null);
   const accept = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -39,13 +46,17 @@ export function QuestionForm(props: {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setIsRunning(true);
-    const refused = await onConfirm(form);
-    if (refused === null) {
-      onClose(true);
+    const refused = (await onConfirm?.(form)) ?? null;
+    if (refused !== null && dialog.current !== null) {
+      setFailure(refused);
+      setIsRunning(false);
       return;
     }
-    setFailure(refused);
-    setIsRunning(false);
+    if (refused !== null) {
+      // Questa non c'è più: un'altra domanda ne ha preso il posto. Il motivo si deve leggere lo stesso.
+      changes.report(refused);
+    }
+    onClose(refused === null);
   };
 
   return (
@@ -63,7 +74,10 @@ export function QuestionForm(props: {
         </h2>
         {children}
         {failure !== null && <FailureNotice failure={failure} />}
-        <div className="mt-1.5 flex justify-end gap-2">
+        <div className="mt-1.5 flex items-center justify-end gap-2">
+          {isRunning === true && (
+            <span className="appear-late mr-auto text-muted">{notices.busy}</span>
+          )}
           <button type="button" onClick={() => onClose(false)} className="button">
             {no}
           </button>

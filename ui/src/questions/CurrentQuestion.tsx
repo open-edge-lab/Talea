@@ -73,7 +73,7 @@ function AmendPushedQuestion(props: {
   readonly question: Extract<Question, { kind: 'amend_pushed' }>;
   readonly close: OpenQuestion['close'];
 }) {
-  const { upstream, confirm } = props.question;
+  const { upstream } = props.question;
   const { amendPushed } = useMessages().changing.questions;
   return (
     <QuestionForm
@@ -81,7 +81,6 @@ function AmendPushedQuestion(props: {
       yes={amendPushed.yes}
       no={amendPushed.no}
       isDangerous
-      onConfirm={confirm}
       onClose={props.close}
     >
       <p>{amendPushed.explanation(upstream)}</p>

@@ -33,12 +33,10 @@ export function createWorkTreeActions(parts: WorkspaceParts, changing: Changing)
       await ask({ kind: 'new_folder', branch: branch.name, proposal, confirm });
     },
     removeWorkTree: async (folder) => {
-      const confirm = async () => {
+      if ((await ask({ kind: 'remove_folder', folder })) === true) {
         const result = await call('worktree.remove', { repository, folder });
         await settle(result, REFERENCES, { kind: 'work_tree_removed', folder });
-        return null;
-      };
-      await ask({ kind: 'remove_folder', folder, confirm });
+      }
     },
   };
 }

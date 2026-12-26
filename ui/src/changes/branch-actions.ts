@@ -108,12 +108,11 @@ export function createBranchActions(parts: WorkspaceParts, changing: Changing): 
         await settle(result, REFERENCES, change);
         return;
       }
-      const confirm = async () => {
+      const { commits } = result.value;
+      if ((await ask({ kind: 'delete_unmerged', name, commits })) === true) {
         const forced = await call('branch.delete_unmerged', { repository, name });
         await settle(forced, REFERENCES, change);
-        return null;
-      };
-      await ask({ kind: 'delete_unmerged', name, commits: result.value.commits, confirm });
+      }
     },
     createTag: async (commit) => {
       const check = (name: string): NameProblem | null =>

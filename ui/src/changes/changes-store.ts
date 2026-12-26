@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { Failure } from '../transport/transport';
 import { type BranchActions, createBranchActions } from './branch-actions';
 import { type ChangesState, INITIAL_CHANGES } from './changes-state';
 import { type ChangingParts, createChanging } from './changing';
@@ -22,6 +23,8 @@ export interface ChangesActions
   /** Rilegge che cosa si può annullare. */
   readonly readUndo: () => Promise<void>;
   readonly closeNotice: () => void;
+  /** Mostra un fallimento che altrimenti nessuno leggerebbe. */
+  readonly report: (failure: Failure) => void;
   /** Un branch è stato lasciato su un altro, ma nessuno dei due è quello corrente. */
   readonly explainDragging: () => void;
 }
@@ -54,6 +57,7 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
         }
       },
       closeNotice: () => state.setState({ notice: null }),
+      report: (failure) => state.setState({ notice: { kind: 'failed', failure } }),
       explainDragging: () => state.setState({ notice: { kind: 'drag_hint' } }),
     },
   };

@@ -1,4 +1,5 @@
 import { useMessages } from '../i18n/language';
+import { useWorkspaceState } from '../workspace/context';
 import { Field, NameField, textOf } from './NameField';
 import { toReferenceName } from './names';
 import { QuestionForm } from './QuestionForm';
@@ -15,6 +16,9 @@ const nameIn = (form: FormData) => toReferenceName(textOf(form, 'name'));
 export function NewBranchQuestion({ question, close }: Asked<'new_branch'>) {
   const { newBranch, name } = useMessages().changing.questions;
   const start = useCommitName(question.start);
+  const isPaused = useWorkspaceState(
+    ({ status }) => status?.kind === 'ready' && status.value.paused !== null,
+  );
   return (
     <QuestionForm
       title={newBranch.title}
@@ -25,10 +29,13 @@ export function NewBranchQuestion({ question, close }: Asked<'new_branch'>) {
     >
       <p className="text-muted">{newBranch.start(start)}</p>
       <NameField label={name} placeholder={newBranch.example} check={question.check} />
-      <label className="flex items-center gap-2">
-        <input type="checkbox" name="switch" defaultChecked />
-        {newBranch.switch}
-      </label>
+      {/* Con un'operazione in pausa non si può lasciare il branch, ma crearne uno sì. */}
+      {isPaused === false && (
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="switch" defaultChecked />
+          {newBranch.switch}
+        </label>
+      )}
     </QuestionForm>
   );
 }
@@ -56,7 +63,6 @@ export function DeleteUnmergedQuestion({ question, close }: Asked<'delete_unmerg
       yes={deleteUnmerged.yes}
       no={deleteUnmerged.no}
       isDangerous
-      onConfirm={question.confirm}
       onClose={close}
     >
       <p>{deleteUnmerged.explanation(question.commits)}</p>

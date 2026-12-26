@@ -29,21 +29,17 @@ export function createFileActions(parts: WorkspaceParts, changing: Changing): Fi
       await settle(await call('unstage.files', input), FILES);
     },
     discard: async (files) => {
-      const confirm = async () => {
+      if ((await ask({ kind: 'discard', files })) === true) {
         const input = { repository, files: files.map(({ path }) => path) };
         const result = await call('discard.files', input);
         await settle(result, FILES, { kind: 'discard', files: files.length });
-        return null;
-      };
-      await ask({ kind: 'discard', files, confirm });
+      }
     },
     discardAll: async (count) => {
-      const confirm = async () => {
+      if ((await ask({ kind: 'discard_all', files: count })) === true) {
         const result = await call('discard.all', { repository });
         await settle(result, FILES, { kind: 'discard', files: count });
-        return null;
-      };
-      await ask({ kind: 'discard_all', files: count, confirm });
+      }
     },
   };
 }

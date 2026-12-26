@@ -69,16 +69,9 @@ export function createCommitActions(parts: WorkspaceParts, changing: Changing): 
     }
     const { draft } = changes.getState();
     const pushedTo = draft.setAside === null ? null : (lastCommit()?.pushedTo ?? null);
-    if (pushedTo === null) {
+    if (pushedTo === null || (await ask({ kind: 'amend_pushed', upstream: pushedTo })) === true) {
       await create();
-      return;
     }
-    const confirm = async () => {
-      // La domanda si chiude subito: come procede il commit si vede nel suo riquadro.
-      void create();
-      return null;
-    };
-    await ask({ kind: 'amend_pushed', upstream: pushedTo, confirm });
   }
 
   async function create(): Promise<void> {

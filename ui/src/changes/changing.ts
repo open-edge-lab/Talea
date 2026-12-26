@@ -101,7 +101,13 @@ export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesSt
     input: InputOf<N>,
   ): Promise<Result<OutputOf<N>>> {
     const isSilent = WITH_PROGRESS.has(name);
-    const timer = setTimeout(() => changes.setState({ isBusy: isSilent === false }), SLOW_MS);
+    const announce = () => {
+      if (isSilent === false) {
+        // L'avviso precedente parla di qualcosa che non è più l'ultima cosa successa.
+        changes.setState({ isBusy: true, notice: null });
+      }
+    };
+    const timer = setTimeout(announce, SLOW_MS);
     try {
       return await transport.call(name, input);
     } finally {

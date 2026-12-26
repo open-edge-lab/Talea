@@ -88,21 +88,15 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
     skipPaused: () => advance('paused.skip'),
     abandonPaused: async () => {
       const paused = current();
-      if (paused === null) {
+      const question = paused && { kind: 'abandon_paused' as const, paused: paused.kind };
+      if (question === null || (await ask(question)) === false) {
         return;
       }
-      const confirm = async () => {
-        const result = await call('paused.abort', { repository });
-        if (result?.ok === false) {
-          return result.failure;
-        }
-        await settle(result, EVERYTHING);
-        if (result !== null) {
-          changes.setState({ notice: { kind: 'abandoned' } });
-        }
-        return null;
-      };
-      await ask({ kind: 'abandon_paused', paused: paused.kind, confirm });
+      const result = await call('paused.abort', { repository });
+      await settle(result, EVERYTHING);
+      if (result?.ok === true) {
+        changes.setState({ notice: { kind: 'abandoned' } });
+      }
     },
     chooseVersion: async (path, side) => {
       await settle(await call('conflict.choose', { repository, path, side }), FILES);

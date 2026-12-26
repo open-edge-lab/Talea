@@ -103,12 +103,22 @@ describe('Actions on the history', () => {
 
   it('merge a branch, and show the conflicts', async () => {
     const user = await open();
-    engine.answer('merge.start', ({ localChanges }) =>
-      localChanges === 'keep' ? { kind: 'blocked', files: ['a.txt'] } : { kind: 'conflicts' },
-    );
+    engine.answer('merge.start', () => ({ kind: 'blocked', files: ['a.txt'] }));
     await user.click((await menuOf('topic')).getByRole('menuitem', item(/^Unisci topic/)));
+    let finish = () => {};
+    const working = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    engine.answer('merge.start', async () => {
+      await working;
+      return { kind: 'conflicts' };
+    });
     await user.click(await screen.findByRole('button', { name: 'Mettile da parte e procedi' }));
     expect(sent('merge.start')).toMatchObject({ branch: topic, localChanges: 'put_aside' });
+    // La domanda si chiude subito, e se ci vuole tempo lo dice un avviso.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await screen.findByText('In corso…');
+    finish();
     await screen.findByText(/Le modifiche messe da parte tornano alla fine/);
     const row = await screen.findByRole('option', { name: /modific/i });
     expect(row.getAttribute('aria-selected')).toBe('true');
@@ -195,5 +205,8 @@ describe('Actions on the history', () => {
     await user.keyboard('{Escape}');
     const commit = await menuOfCommit(/First commit/);
     expect(commit.getAllByRole('menuitem')).toHaveLength(2);
+    await user.click(commit.getByRole('menuitem', item(/^Crea un branch/)));
+    await screen.findByLabelText('Nome');
+    expect(screen.queryByLabelText('Passa subito al nuovo branch')).toBeNull();
   });
 });

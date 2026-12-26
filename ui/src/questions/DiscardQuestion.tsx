@@ -9,7 +9,7 @@ export function DiscardQuestion(props: {
   readonly question: Asked<'discard'>;
   readonly close: OpenQuestion['close'];
 }) {
-  const { files, confirm } = props.question;
+  const { files } = props.question;
   const { discard, recoverable } = useMessages().changing.questions;
   const [first] = files;
   return (
@@ -18,7 +18,6 @@ export function DiscardQuestion(props: {
       yes={discard.yes}
       no={discard.no}
       isDangerous
-      onConfirm={confirm}
       onClose={props.close}
     >
       <p>{discard[outcomeOf(files)]}</p>
@@ -31,7 +30,7 @@ export function DiscardLinesQuestion(props: {
   readonly question: Asked<'discard_lines'>;
   readonly close: OpenQuestion['close'];
 }) {
-  const { lines, confirm } = props.question;
+  const { lines } = props.question;
   const { discardLines, recoverable } = useMessages().changing.questions;
   return (
     <QuestionForm
@@ -39,7 +38,6 @@ export function DiscardLinesQuestion(props: {
       yes={discardLines.yes}
       no={discardLines.no}
       isDangerous
-      onConfirm={confirm}
       onClose={props.close}
     >
       <p>{discardLines.explanation}</p>
@@ -52,7 +50,7 @@ export function DiscardAllQuestion(props: {
   readonly question: Asked<'discard_all'>;
   readonly close: OpenQuestion['close'];
 }) {
-  const { files, confirm } = props.question;
+  const { files } = props.question;
   const { discardAll, recoverable } = useMessages().changing.questions;
   return (
     <QuestionForm
@@ -60,7 +58,6 @@ export function DiscardAllQuestion(props: {
       yes={discardAll.yes}
       no={discardAll.no}
       isDangerous
-      onConfirm={confirm}
       onClose={props.close}
     >
       <p>{discardAll.explanation(files)}</p>

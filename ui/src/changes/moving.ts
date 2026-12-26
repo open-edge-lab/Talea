@@ -13,18 +13,12 @@ export type Move = (localChanges: LocalChanges) => Promise<Result<ChangeOutcome>
  * È vero se è riuscito.
  */
 export async function move(changing: Changing, run: Move, change: UndoLabel): Promise<boolean> {
-  const { ask } = changing;
   const result = await run('keep');
   if (result?.ok !== true || result.value.kind !== 'blocked') {
     return finish(changing, result, change);
   }
-  const answer = { isDone: false };
-  const confirm = async () => {
-    answer.isDone = await finish(changing, await run('put_aside'), change, true);
-    return null;
-  };
-  await ask({ kind: 'in_the_way', files: result.value.files, confirm });
-  return answer.isDone;
+  const isAccepted = await changing.ask({ kind: 'in_the_way', files: result.value.files });
+  return isAccepted === true && finish(changing, await run('put_aside'), change, true);
 }
 
 /** Rilegge il repository e racconta com'è andata. `isWorkAside` se le modifiche locali sono da parte. */

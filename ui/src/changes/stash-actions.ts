@@ -35,12 +35,10 @@ export function createStashActions(parts: WorkspaceParts, changing: Changing): S
       await finish(changing, result, { kind: 'stash_applied' });
     },
     dropStash: async (stash, message) => {
-      const confirm = async () => {
+      if ((await ask({ kind: 'drop_stash', message })) === true) {
         const result = await call('stash.drop', { repository, stash });
         await settle(result, REFERENCES, { kind: 'stash_dropped' });
-        return null;
-      };
-      await ask({ kind: 'drop_stash', message, confirm });
+      }
     },
   };
 }

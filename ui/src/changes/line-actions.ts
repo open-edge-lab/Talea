@@ -36,13 +36,11 @@ export function createLineActions(parts: WorkspaceParts, changing: Changing): Li
     },
     discardLines: async ({ file, lines, version }) => {
       const count = lines.added.length + lines.removed.length;
-      const confirm = async () => {
+      if ((await ask({ kind: 'discard_lines', lines: count })) === true) {
         const input = { repository, path: file.path, lines, version };
         const result = await call('discard.lines', input);
         await settle(result, FILES, { kind: 'discard_lines', lines: count });
-        return null;
-      };
-      await ask({ kind: 'discard_lines', lines: count, confirm });
+      }
     },
   };
 }
