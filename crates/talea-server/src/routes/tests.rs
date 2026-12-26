@@ -96,6 +96,22 @@ async fn signed_in_browser_can_open_a_repository() {
     assert_eq!(repository["name"], "repository");
 }
 
+/// Mettere in stage tutto indica i file uno per uno.
+#[tokio::test]
+async fn very_long_lists_of_files_are_accepted_after_signing_in() {
+    let service = TestService::new();
+    let token = service.sign_in().await;
+    let file = "node_modules/some-package/some-folder/some-file.js";
+    let paths = vec![file; 100_000];
+    let input = json!({ "repository": "/not/open", "paths": paths });
+
+    let path = "/api/operations/repo.programs";
+    let (_, error) = service.post(path, Some(&token), input.clone()).await;
+    assert_eq!(error["code"], "repository_not_open");
+    let (status, _) = service.post(path, None, input).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
 #[tokio::test]
 async fn nothing_under_api_answers_without_a_session() {
     let service = TestService::new();

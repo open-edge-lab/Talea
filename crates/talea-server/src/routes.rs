@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, Request, State};
+use axum::extract::{DefaultBodyLimit, Path, Request, State};
 use axum::http::{HeaderMap, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -21,6 +21,10 @@ use crate::login_codes::LoginCodes;
 use crate::response::{ErrorResponse, add_security_headers};
 use crate::sessions::Sessions;
 use crate::{assets, guard};
+
+/// Quanto può essere grande la richiesta di chi ha già fatto l'accesso. Mettere in stage tutto vuol dire
+/// indicare ogni file: una cartella non ignorata per errore ne contiene anche centinaia di migliaia.
+const MAX_OPERATION_INPUT: usize = 64 * 1024 * 1024;
 
 /// Ciò che serve a rispondere alle richieste. Le copie condividono gli stessi dati.
 #[derive(Debug, Clone)]
@@ -61,7 +65,10 @@ pub fn router(state: ServiceState) -> Router {
     // Tutto ciò che sta sotto `/api` richiede un accesso, compresi gli indirizzi inesistenti.
     // L'unica eccezione è dichiarata qui: la richiesta con cui l'accesso si ottiene.
     let signed_in = Router::new()
-        .route("/api/operations/{name}", post(call_operation))
+        .route(
+            "/api/operations/{name}",
+            post(call_operation).layer(DefaultBodyLimit::max(MAX_OPERATION_INPUT)),
+        )
         .route("/api/watch", post(watch::watch_repository))
         .route("/api/{*unknown}", any(unknown_address))
         .route_layer(middleware::from_fn_with_state(
