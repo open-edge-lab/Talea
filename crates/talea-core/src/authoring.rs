@@ -46,15 +46,22 @@ impl From<CommitMessage> for String {
 
 /// Nome ed email di chi firma i commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(try_from = "KnownIdentity")]
+#[serde(try_from = "WrittenIdentity")]
 pub struct Identity {
     name: String,
     email: String,
 }
 
-/// Identità come la conosce git: può mancarne una parte.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// Identità come l'ha scritta l'utente, ancora da controllare.
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct WrittenIdentity {
+    pub name: String,
+    pub email: String,
+}
+
+/// Identità come la conosce git: può mancarne una parte.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct KnownIdentity {
     pub name: Option<String>,
     pub email: Option<String>,
@@ -83,19 +90,19 @@ impl Identity {
     }
 }
 
-impl TryFrom<KnownIdentity> for Identity {
+impl TryFrom<WrittenIdentity> for Identity {
     type Error = InvalidIdentity;
 
-    fn try_from(known: KnownIdentity) -> Result<Self, InvalidIdentity> {
-        let clean = |text: Option<String>| {
-            let text = text.unwrap_or_default().trim().to_owned();
+    fn try_from(written: WrittenIdentity) -> Result<Self, InvalidIdentity> {
+        let clean = |text: String| {
+            let text = text.trim().to_owned();
             // Git userebbe `<` e `>` per capire dove finisce il nome.
             let is_plain = !text.contains(|character: char| {
                 character.is_control() || matches!(character, '<' | '>')
             });
             (is_plain && !text.is_empty()).then_some(text)
         };
-        let (name, email) = (clean(known.name), clean(known.email));
+        let (name, email) = (clean(written.name), clean(written.email));
         name.zip(email)
             .map(|(name, email)| Self { name, email })
             .ok_or(InvalidIdentity)
@@ -125,7 +132,7 @@ mod tests {
             ("Zoë", "zoe@example.com")
         );
         for wrong in [
-            r#"{ "name": "Zoë", "email": null }"#,
+            r#"{ "name": "Zoë", "email": "" }"#,
             r#"{ "name": " ", "email": "zoe@example.com" }"#,
             r#"{ "name": "Zoë\nX", "email": "zoe@example.com" }"#,
             r#"{ "name": "Zoë <x>", "email": "zoe@example.com" }"#,

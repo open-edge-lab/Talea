@@ -10,9 +10,12 @@ import type {
 export type FileSource =
   { readonly kind: 'commit'; readonly commit: CommitId } | { readonly kind: ChangeGroup };
 
-/** Gruppi in cui si dividono le modifiche locali, nell'ordine in cui compaiono. */
-export const CHANGE_GROUPS = ['conflicted', 'staged', 'unstaged', 'untracked'] as const;
+/** Gruppi in cui git divide le modifiche locali. */
+const CHANGE_GROUPS = ['conflicted', 'unstaged', 'untracked', 'staged'] as const;
 export type ChangeGroup = (typeof CHANGE_GROUPS)[number];
+
+/** Elenchi in cui si mostrano: i file nuovi stanno insieme agli altri che non sono in stage. */
+export type ChangeList = Exclude<ChangeGroup, 'untracked'>;
 
 /** Che cosa è successo a un file. */
 export type FileMark = ChangeKind['kind'] | ConflictKind | 'untracked';
@@ -34,7 +37,25 @@ export function filesOfCommit(
   return changes.map((change) => fromChange(source, change));
 }
 
-export function filesOfGroup(status: WorkTreeStatus, group: ChangeGroup): readonly ListedFile[] {
+/** Modifiche locali, nell'ordine in cui compaiono. */
+export function changedFiles(status: WorkTreeStatus): readonly ListedFile[] {
+  return [
+    ...filesOfList(status, 'conflicted'),
+    ...filesOfList(status, 'unstaged'),
+    ...filesOfList(status, 'staged'),
+  ];
+}
+
+export function filesOfList(status: WorkTreeStatus, list: ChangeList): readonly ListedFile[] {
+  const files = filesOfGroup(status, list);
+  if (list !== 'unstaged') {
+    return files;
+  }
+  const all = [...files, ...filesOfGroup(status, 'untracked')];
+  return all.sort((one, other) => (one.path < other.path ? -1 : 1));
+}
+
+function filesOfGroup(status: WorkTreeStatus, group: ChangeGroup): readonly ListedFile[] {
   const source: FileSource = { kind: group };
   switch (group) {
     case 'staged':
@@ -60,6 +81,16 @@ export function filesOfGroup(status: WorkTreeStatus, group: ChangeGroup): readon
 function fromChange(source: FileSource, { path, change }: FileChange): ListedFile {
   const previousPath = change.kind === 'renamed' || change.kind === 'copied' ? change.from : null;
   return { source, path, previousPath, mark: change.kind };
+}
+
+/** Nomi da indicare a git per occuparsi di un file: di uno rinominato servono entrambi. */
+export function namesOf({ path, previousPath, mark }: ListedFile): readonly string[] {
+  return previousPath !== null && mark === 'renamed' ? [previousPath, path] : [path];
+}
+
+/** Vero per una cartella che è a sua volta un repository: git non ne guarda il contenuto. */
+export function isRepository({ path }: ListedFile): boolean {
+  return path.endsWith('/');
 }
 
 export function countChanges(status: WorkTreeStatus): number {

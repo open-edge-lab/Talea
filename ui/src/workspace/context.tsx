@@ -1,5 +1,7 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import { useStore } from 'zustand';
+import type { ChangesState } from '../changes/changes-state';
+import type { ChangesActions } from '../changes/changes-store';
 import type { Repository } from '../generated/api';
 import type { HistoryState } from '../history/history-store';
 import type { Transport } from '../transport/transport';
@@ -37,6 +39,14 @@ export function useActions(): WorkspaceActions {
 /** Parte dello stato: il componente si ridisegna solo quando cambia quella. */
 export function useWorkspaceState<T>(select: (state: WorkspaceState) => T): T {
   return useStore(useWorkspace().store.state, select);
+}
+
+export function useChanges(): ChangesActions {
+  return useWorkspace().store.changes.actions;
+}
+
+export function useChangesState<T>(select: (state: ChangesState) => T): T {
+  return useStore(useWorkspace().store.changes.state, select);
 }
 
 export function useHistoryState<T>(select: (state: HistoryState) => T): T {

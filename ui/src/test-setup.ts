@@ -16,6 +16,9 @@ vi.stubGlobal('ResizeObserver', IdleObserver);
 vi.stubGlobal('IntersectionObserver', IdleObserver);
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {} }));
 HTMLCanvasElement.prototype.getContext = () => null;
+HTMLDialogElement.prototype.showModal = function showModal() {
+  this.open = true;
+};
 
 afterEach(() => {
   cleanup();

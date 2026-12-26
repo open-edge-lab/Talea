@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { Revealed } from '../components/Revealed';
-import type { Program, WorkTreeStatus } from '../generated/api';
+import { chosenPrograms, ProgramList } from '../components/ProgramList';
+import type { WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { TrustButton } from '../workspace/TrustButton';
 import { usePrograms } from '../workspace/use-programs';
@@ -20,7 +20,7 @@ export function FilterNotice(props: { readonly status: WorkTreeStatus }) {
   if (programs === null || programs.isTrusted === true || programs.usesFilters === false) {
     return null;
   }
-  const chosen = programs.programs.filter(({ isFromRepository }) => isFromRepository);
+  const chosen = chosenPrograms(programs.programs);
   return (
     <div className="notice notice-warning mx-4 mb-4 grid justify-items-start gap-2.5">
       <p>{messages.sleepingFilters}</p>
@@ -29,25 +29,10 @@ export function FilterNotice(props: { readonly status: WorkTreeStatus }) {
       ) : (
         <>
           <p>{messages.programsOfRepository}</p>
-          <Programs programs={chosen} />
+          <ProgramList programs={chosen} />
         </>
       )}
       <TrustButton programs={programs.programs} />
     </div>
-  );
-}
-
-/** Comandi così come sono scritti: chi li ha scelti potrebbe volerne nascondere una parte. */
-function Programs(props: { readonly programs: readonly Program[] }) {
-  return (
-    <ul className="grid max-h-60 w-full gap-1.5 overflow-y-auto">
-      {props.programs.map(({ origin, command }) => (
-        <li key={`${origin} ${command}`} title={origin}>
-          <code className="block rounded-sm bg-surface px-2 py-1 font-mono text-xs break-all whitespace-pre-wrap">
-            <Revealed text={command} />
-          </code>
-        </li>
-      ))}
-    </ul>
   );
 }

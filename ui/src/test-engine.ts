@@ -173,8 +173,8 @@ export interface TestEngine {
     name: N,
     respond: (input: InputOf<N>) => OutputOf<N> | Promise<OutputOf<N>>,
   ) => void;
-  /** Fa fallire un'operazione. */
-  readonly refuse: (name: OperationName, code: ErrorCode) => void;
+  /** Fa fallire un'operazione, subito o quando finisce `after`. */
+  readonly refuse: (name: OperationName, code: ErrorCode, after?: Promise<void>) => void;
 }
 
 type Respond = (input: never) => Promise<RawAnswer>;
@@ -218,9 +218,12 @@ export function startEngine(): TestEngine {
     answer: (name, respond) => {
       answers.set(name, succeedWith(respond));
     },
-    refuse: (name, code) => {
+    refuse: (name, code, after) => {
       const error = { code, detail: '', requestId: 'a-1' };
-      answers.set(name, async () => ({ succeeded: false, content: error }));
+      answers.set(name, async () => {
+        await after;
+        return { succeeded: false, content: error };
+      });
     },
   };
 }

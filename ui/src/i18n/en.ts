@@ -1,3 +1,4 @@
+import { changingEn } from './changing/en';
 import { createDates } from './dates';
 import type { Messages } from './messages';
 
@@ -143,7 +144,6 @@ export const en: Messages = {
     conflicted: 'Conflicted',
     staged: 'Staged',
     unstaged: 'Unstaged',
-    untracked: 'Untracked',
   },
   changes: {
     added: 'Added',
@@ -164,6 +164,7 @@ export const en: Messages = {
     deleted_by_them: 'Deleted by them',
   },
   renamedFrom: (path) => `from ${path}`,
+  changing: changingEn,
   difference: {
     title: 'Differences',
     back: 'Back to the graph',

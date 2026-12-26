@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { removeFolder, stopWithChildren } from './temporary.ts';
+import { isolatedGit, removeFolder, stopWithChildren } from './temporary.ts';
 
 const EXECUTABLE = process.platform === 'win32' ? 'talea.exe' : 'talea';
 
@@ -36,7 +36,7 @@ export class TestService {
       ...roots.flatMap((root) => ['--root', root]),
     ];
     const service = spawn(taleaExecutable(), args, {
-      env: { ...process.env, TALEA_HOME: home },
+      env: { ...process.env, ...isolatedGit(home), TALEA_HOME: home },
       stdio: ['ignore', 'pipe', 'inherit'],
       windowsHide: true,
     });

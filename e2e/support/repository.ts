@@ -27,14 +27,30 @@ export class TestRepository {
     this.git(['commit', '--quiet', '--message', message]);
   }
 
+  /** Programma che git avvia in un certo momento. */
+  hook(name: string, script: string): void {
+    const file = join(this.path, '.git', 'hooks', name);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  }
+
+  /** Risposta di git, senza spazi agli estremi. */
+  read(args: readonly string[]): string {
+    return this.run(args, '', 'pipe').trim();
+  }
+
   git(args: readonly string[], input = ''): void {
+    this.run(args, input, 'ignore');
+  }
+
+  private run(args: readonly string[], input: string, output: 'pipe' | 'ignore'): string {
     const settings = [
       'user.name=Test User',
       'user.email=test@example.com',
       'core.autocrlf=false',
       'commit.gpgsign=false',
     ].flatMap((setting) => ['-c', setting]);
-    execFileSync('git', [...settings, ...args], {
+    const answer = execFileSync('git', [...settings, ...args], {
       cwd: this.path,
       env: {
         ...process.env,
@@ -42,8 +58,10 @@ export class TestRepository {
         GIT_CONFIG_GLOBAL: join(this.parent, 'missing-config'),
       },
       input,
-      stdio: ['pipe', 'ignore', 'inherit'],
+      encoding: 'utf8',
+      stdio: ['pipe', output, 'inherit'],
     });
+    return answer ?? '';
   }
 
   remove(): Promise<void> {

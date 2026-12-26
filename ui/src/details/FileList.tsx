@@ -1,4 +1,4 @@
-import { type RefObject, useId, useRef } from 'react';
+import { type ReactNode, type RefObject, useId, useRef } from 'react';
 import { rowsIn, useVisibleRows } from '../components/use-visible-rows';
 import type { ChangedLines, LineCount } from '../generated/api';
 import { useMessages } from '../i18n/language';
@@ -37,11 +37,15 @@ interface FileListProps {
   readonly lineCounts: ReadonlyMap<string, LineCount> | null;
   /** Pannello che scorre e contiene l'elenco. */
   readonly viewport: RefObject<HTMLElement | null>;
+  /** Comandi che riguardano tutto l'elenco. */
+  readonly commands?: ReactNode;
+  /** Comandi di un file, che compaiono quando ci si passa sopra. */
+  readonly commandsOf?: (file: ListedFile) => ReactNode;
 }
 
 /** Elenco di file di cui si possono aprire le differenze. */
 export function FileList(props: FileListProps) {
-  const { title, files, lineCounts, viewport } = props;
+  const { title, files, lineCounts, viewport, commands, commandsOf } = props;
   const messages = useMessages();
   const titleId = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -60,6 +64,9 @@ export function FileList(props: FileListProps) {
             <Counts lines={totalOf(lineCounts)} />
           </span>
         )}
+        {commands !== undefined && (
+          <span className="ml-auto flex gap-3 font-normal">{commands}</span>
+        )}
       </h2>
       <ul ref={list} className="relative" style={{ height: files.length * ROW_HEIGHT }}>
         {rowsIn(range).map((index) => {
@@ -67,15 +74,16 @@ export function FileList(props: FileListProps) {
           return (
             file !== undefined && (
               <li
-                key={file.path}
-                className="absolute inset-x-0"
+                key={`${file.source.kind} ${file.path}`}
+                className="file-row"
+                aria-current={isSameFile(openFile, file)}
                 style={{ top: index * ROW_HEIGHT }}
               >
-                <FileButton
-                  file={file}
-                  lines={lineCounts?.get(file.path)?.lines ?? null}
-                  isOpen={isSameFile(openFile, file)}
-                />
+                <FileButton file={file} />
+                <LineCounts lines={lineCounts?.get(file.path)?.lines ?? null} />
+                {commandsOf !== undefined && (
+                  <span className="file-commands">{commandsOf(file)}</span>
+                )}
               </li>
             )
           );
@@ -85,12 +93,8 @@ export function FileList(props: FileListProps) {
   );
 }
 
-function FileButton(props: {
-  readonly file: ListedFile;
-  readonly lines: ChangedLines | null;
-  readonly isOpen: boolean;
-}) {
-  const { file, lines, isOpen } = props;
+function FileButton(props: { readonly file: ListedFile }) {
+  const { file } = props;
   const messages = useMessages();
   const actions = useActions();
   const { letter, tone } = MARKS[file.mark];
@@ -99,9 +103,8 @@ function FileButton(props: {
     <button
       type="button"
       title={describeFile(file, messages)}
-      aria-current={isOpen}
       onClick={() => actions.openFile(file)}
-      className="flex h-7 w-full items-center gap-2 px-4 text-left whitespace-nowrap hover:bg-selected aria-[current=true]:bg-selected aria-[current=true]:font-semibold"
+      className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left whitespace-nowrap"
     >
       <span className={`w-3 shrink-0 font-bold ${TONES[tone]}`} aria-hidden="true">
         {letter}
@@ -110,9 +113,12 @@ function FileButton(props: {
         <span className="min-w-0 shrink-60 truncate text-muted">{file.path.slice(0, start)}</span>
         <span className="min-w-0 truncate">{file.path.slice(start)}</span>
       </span>
-      {lines !== null && <Counts lines={lines} />}
     </button>
   );
+}
+
+function LineCounts(props: { readonly lines: ChangedLines | null }) {
+  return props.lines !== null && <Counts lines={props.lines} />;
 }
 
 /** Per esempio "Rinominato: nuovo.txt (da vecchio.txt)". */

@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { type Browser, chromium, type Page } from '@playwright/test';
-import { removeFolder, stopWithChildren } from './temporary.ts';
+import { isolatedGit, removeFolder, stopWithChildren } from './temporary.ts';
 
 /** Finestra desktop vera, comandata attraverso il protocollo di debug di WebView2. */
 export class TestWindow {
@@ -29,6 +29,7 @@ export class TestWindow {
     const window = spawn(executable, [], {
       env: {
         ...process.env,
+        ...isolatedGit(home),
         TALEA_HOME: home,
         // Profilo proprio, per non toccare quello dell'app installata.
         WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview'),

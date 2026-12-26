@@ -1,5 +1,6 @@
 import type { ChangeKind, ConflictKind, ErrorCode, GitDanger } from '../generated/api';
 import type { Failure } from '../transport/transport';
+import type { ChangingMessages } from './changing/messages';
 import type { Dates } from './dates';
 
 /** Tutti i testi dell'interfaccia: una lingua a cui ne manchi uno non compila. */
@@ -122,11 +123,11 @@ export interface Messages {
     readonly conflicted: string;
     readonly staged: string;
     readonly unstaged: string;
-    readonly untracked: string;
   };
   readonly changes: Readonly<Record<ChangeKind['kind'] | 'untracked', string>>;
   readonly conflicts: Readonly<Record<ConflictKind, string>>;
   readonly renamedFrom: (path: string) => string;
+  readonly changing: ChangingMessages;
   readonly difference: {
     readonly title: string;
     readonly back: string;

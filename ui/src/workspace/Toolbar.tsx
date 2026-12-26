@@ -7,7 +7,7 @@ import type { Messages } from '../i18n/messages';
 import { shortDistance } from '../references/ReferenceRow';
 import { SearchBox } from '../search/SearchBox';
 import { toggleTheme } from '../theme';
-import { useActions, useWorkspaceState } from './context';
+import { useActions, useChanges, useChangesState, useWorkspaceState } from './context';
 import { RepositoryMenu, type RepositoryOpener } from './RepositoryMenu';
 
 /** Repository, branch corrente, ricerca e comandi generali. */
@@ -27,6 +27,7 @@ export function Toolbar(props: {
       />
       <RepositoryMenu opener={props.opener} />
       <CurrentBranch />
+      <UndoButton />
       <IconButton icon="refresh" label={toolbar.refresh} onClick={() => void actions.refresh()} />
       <SearchBox input={props.searchInput} />
       <IconButton icon="theme" label={toolbar.theme} onClick={toggleTheme} />
@@ -48,6 +49,25 @@ function IconButton(props: {
       className="tool"
     >
       <Icon name={props.icon} />
+    </button>
+  );
+}
+
+/** Riporta indietro l'ultima modifica fatta con Talea. */
+function UndoButton() {
+  const { undo } = useMessages().changing;
+  const changes = useChanges();
+  const next = useChangesState((state) => state.undo);
+  return (
+    <button
+      type="button"
+      title={next === null ? undo.nothing : undo.next(next)}
+      disabled={next === null}
+      onClick={() => void changes.undo()}
+      className="tool"
+    >
+      <Icon name="undo" />
+      <span className="max-[1040px]:sr-only">{undo.button}</span>
     </button>
   );
 }

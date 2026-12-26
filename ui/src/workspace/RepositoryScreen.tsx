@@ -1,8 +1,10 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { NoticeBar } from '../changes/NoticeBar';
 import { DetailsPanel } from '../details/DetailsPanel';
 import { DifferenceView } from '../diff/DifferenceView';
 import { Graph } from '../graph/Graph';
 import { useMessages } from '../i18n/language';
+import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { ResultsBar } from '../search/ResultsBar';
 import { useActions, useWorkspace, useWorkspaceState } from './context';
@@ -66,9 +68,13 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
       />
       <DetailsPanel />
       <Footer />
+      <NoticeBar />
+      <CurrentQuestion />
     </div>
   );
 }
+
+const TYPING = [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement];
 
 /** Tasti validi in tutta la schermata. */
 function useShortcuts(searchInput: RefObject<HTMLInputElement | null>): void {
@@ -76,11 +82,15 @@ function useShortcuts(searchInput: RefObject<HTMLInputElement | null>): void {
   const actions = useActions();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const isTyping =
-        event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+      const isTyping = TYPING.some((field) => event.target instanceof field);
       if (event.key === '/' && isTyping === false) {
         event.preventDefault();
         searchInput.current?.focus();
+      }
+      // In un campo di testo vale l'annulla del campo.
+      if (event.key === 'z' && (event.ctrlKey || event.metaKey) && isTyping === false) {
+        event.preventDefault();
+        void store.changes.actions.undo();
       }
       if (event.key === 'Escape') {
         if (store.state.getState().openFile !== null) {

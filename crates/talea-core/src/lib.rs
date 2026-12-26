@@ -19,6 +19,7 @@ pub mod status;
 
 pub use authoring::{
     CommitMessage, Identity, IdentityScope, InvalidIdentity, InvalidMessage, KnownIdentity,
+    WrittenIdentity,
 };
 pub use commit_details::{ChangedLines, CommitDetails, LineCount, Signature};
 pub use commit_id::CommitId;

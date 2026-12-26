@@ -1,0 +1,74 @@
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { FailureNotice } from '../components/FailureNotice';
+import type { Failure } from '../transport/transport';
+
+/**
+ * Domanda in primo piano, che blocca il resto finché non ha una risposta.
+ *
+ * I due pulsanti dicono che cosa succede e che cosa resta com'è: mai solo "OK" e "Annulla", anche perché
+ * qui Annulla vuol dire tornare indietro.
+ */
+export function QuestionForm(props: {
+  readonly title: string;
+  readonly yes: string;
+  readonly no: string;
+  readonly isDangerous?: boolean;
+  /** Fa ciò che è stato deciso, con i valori dei campi. Un fallimento lascia aperta la domanda. */
+  readonly onConfirm: (form: FormData) => Promise<Failure | null>;
+  readonly onClose: (isDone: boolean) => void;
+  readonly children: ReactNode;
+}) {
+  const { title, yes, no, isDangerous, onConfirm, onClose, children } = props;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [isRunning, setIsRunning] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+
+  useEffect(() => dialog.current?.showModal(), []);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setIsRunning(true);
+    const refused = await onConfirm(form);
+    if (refused === null) {
+      onClose(true);
+      return;
+    }
+    setFailure(refused);
+    setIsRunning(false);
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onClose={() => onClose(false)}
+      // I tasti della schermata sotto non valgono finché non c'è una risposta.
+      onKeyDown={(event) => event.stopPropagation()}
+      className="question"
+    >
+      <form onSubmit={(event) => void submit(event)} className="grid gap-3">
+        <h2 id={titleId} className="text-[16.5px] leading-[1.3] font-[650] wrap-anywhere">
+          {title}
+        </h2>
+        {children}
+        {failure !== null && <FailureNotice failure={failure} />}
+        <div className="mt-1.5 flex justify-end gap-2">
+          <button type="button" onClick={() => onClose(false)} className="button">
+            {no}
+          </button>
+          <button
+            type="submit"
+            // biome-ignore lint/a11y/noAutofocus: la domanda aspetta una risposta, e Invio la conferma
+            autoFocus
+            disabled={isRunning}
+            className={isDangerous === true ? 'button button-danger' : 'button button-primary'}
+          >
+            {yes}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { type ChangesStore, createChangesStore } from '../changes/changes-store';
 import type { Program, Repository, RepositoryChange } from '../generated/api';
 import { createHistoryStore, type HistoryStore } from '../history/history-store';
 import { settled } from '../state/loadable';
@@ -30,6 +31,7 @@ export interface WorkspaceActions extends ViewActions, SelectionActions {
 export interface WorkspaceStore {
   readonly state: StoreApi<WorkspaceState>;
   readonly history: HistoryStore;
+  readonly changes: ChangesStore;
   readonly actions: WorkspaceActions;
 }
 
@@ -40,6 +42,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   const placement = createPlacement(parts);
   const view = createViewActions(parts, placement);
   const selection = createSelectionActions(parts, placement, view);
+  const changes = createChangesStore({ ...parts, refresh, trust });
   let wanted: RepositoryChange | null = null;
   let refreshing: Promise<void> | null = null;
 
@@ -83,6 +86,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
 
   function finishReading(): void {
     state.setState({ refreshes: state.getState().refreshes + 1 });
+    void changes.actions.readUndo();
     if (state.getState().selection.kind === 'none') {
       selectStart();
     }
@@ -138,6 +142,10 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     return null;
   }
 
+  function trust(programs: readonly Program[]): Promise<Failure | null> {
+    return changeTrust(transport.call('repo.trust', { repository: repository.id, programs }));
+  }
+
   /** All'apertura si parte da ciò su cui si sta lavorando. */
   function selectStart(): void {
     const { status, references } = state.getState();
@@ -151,13 +159,13 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   return {
     state,
     history,
+    changes,
     actions: {
       ...view,
       ...selection,
       start,
       refresh,
-      trust: (programs) =>
-        changeTrust(transport.call('repo.trust', { repository: repository.id, programs })),
+      trust,
       distrust: () => changeTrust(transport.call('repo.distrust', { repository: repository.id })),
       close: () => {
         placement.close();

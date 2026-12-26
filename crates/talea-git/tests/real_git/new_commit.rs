@@ -1,6 +1,6 @@
 //! Creazione e modifica di un commit, con hook, firme e identità.
 
-use talea_core::{CommitMessage, Head, Identity, IdentityScope, KnownIdentity};
+use talea_core::{CommitMessage, Head, Identity, IdentityScope, KnownIdentity, WrittenIdentity};
 use talea_git::{
     CommitAnswer, GitError, amend_commit, create_commit, move_head, read_head, read_identity,
     save_identity, stage_files,
@@ -176,11 +176,16 @@ async fn unknown_authors_are_asked_who_they_are() {
         "{refused:?}"
     );
 
-    let identity = KnownIdentity {
-        name: Some("Zoë Test".to_owned()),
-        email: Some("zoe@example.com".to_owned()),
+    let (name, email) = ("Zoë Test".to_owned(), "zoe@example.com".to_owned());
+    let written = WrittenIdentity {
+        name: name.clone(),
+        email: email.clone(),
     };
-    let chosen = Identity::try_from(identity.clone()).unwrap();
+    let chosen = Identity::try_from(written).unwrap();
+    let identity = KnownIdentity {
+        name: Some(name),
+        email: Some(email),
+    };
     let known = async || read_identity(workshop.git.reader(), &workshop.layout).await;
     for scope in [IdentityScope::Everywhere, IdentityScope::OnlyHere] {
         save_identity(&workshop.git, &workshop.layout, &chosen, scope)

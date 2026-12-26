@@ -2,7 +2,7 @@ import type { CommitId, WorkTreeStatus } from '../generated/api';
 import { rowAt } from '../history/history-store';
 import { createLatest } from '../state/latest';
 import { createContentsReader } from './contents';
-import { CHANGE_GROUPS, filesOfGroup, isSameFile, type ListedFile } from './files';
+import { changedFiles, isSameFile, type ListedFile } from './files';
 import type { Placement } from './placement';
 import type { ViewActions } from './view-actions';
 import {
@@ -130,7 +130,7 @@ export function createSelectionActions(
       if (openFile === null || openFile.source.kind === 'commit') {
         return;
       }
-      const files = CHANGE_GROUPS.flatMap((group) => filesOfGroup(status, group));
+      const files = changedFiles(status);
       if (files.some((file) => isSameFile(file, openFile)) === false) {
         state.setState({ openFile: files.find(({ path }) => path === openFile.path) ?? null });
       }
@@ -148,7 +148,7 @@ function isSameSubject(one: Selection, other: Selection): boolean {
 export function shownFiles(state: WorkspaceState): readonly ListedFile[] {
   const { selection, status, contents } = state;
   if (selection.kind === 'changes' && status?.kind === 'ready') {
-    return CHANGE_GROUPS.flatMap((group) => filesOfGroup(status.value, group));
+    return changedFiles(status.value);
   }
   return selection.kind === 'commit' && contents.kind === 'ready' ? contents.value.files : [];
 }

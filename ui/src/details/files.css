@@ -1,0 +1,26 @@
+@layer components {
+  .file-row {
+    @apply absolute inset-x-0 flex h-7 items-center gap-2 pr-4;
+
+    &:is(:hover, :focus-within, [aria-current="true"]) {
+      @apply bg-selected;
+    }
+
+    &[aria-current="true"] {
+      @apply font-semibold;
+    }
+  }
+
+  /* Compaiono solo quando servono, per lasciare il posto al nome. */
+  .file-commands {
+    @apply -mr-2 hidden gap-0.5;
+
+    button {
+      @apply hover:bg-surface grid h-6 w-6.5 place-items-center rounded-sm;
+    }
+  }
+
+  .file-row:is(:hover, :focus-within) .file-commands {
+    @apply flex;
+  }
+}

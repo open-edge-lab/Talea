@@ -1,0 +1,37 @@
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import { type ChangesState, INITIAL_CHANGES } from './changes-state';
+import { type ChangingParts, createChanging } from './changing';
+import { type CommitActions, createCommitActions } from './commit-actions';
+import { createFileActions, type FileActions } from './file-actions';
+
+export interface ChangesActions extends FileActions, CommitActions {
+  /** Rilegge che cosa si può annullare. */
+  readonly readUndo: () => Promise<void>;
+  readonly closeNotice: () => void;
+}
+
+/** Modifiche al repository aperto: quelle in corso e quelle appena fatte. */
+export interface ChangesStore {
+  readonly state: StoreApi<ChangesState>;
+  readonly actions: ChangesActions;
+}
+
+export function createChangesStore(parts: ChangingParts): ChangesStore {
+  const { transport, repository } = parts;
+  const state = createStore<ChangesState>(() => INITIAL_CHANGES);
+  const changing = createChanging(parts, state);
+  return {
+    state,
+    actions: {
+      ...createFileActions(parts, changing),
+      ...createCommitActions(parts, changing),
+      readUndo: async () => {
+        const undo = await transport.call('undo.next', { repository: repository.id });
+        if (undo.ok === true) {
+          state.setState({ undo: undo.value });
+        }
+      },
+      closeNotice: () => state.setState({ notice: null }),
+    },
+  };
+}

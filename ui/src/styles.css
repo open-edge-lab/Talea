@@ -5,6 +5,8 @@
 @import "./references/references.css";
 @import "./graph/graph.css";
 @import "./diff/difference.css";
+@import "./details/files.css";
+@import "./changes/changes.css";
 
 /*
  * Ardesia nel tema scuro, zinco nel chiaro: i materiali dei cartellini da vivaio.
@@ -80,9 +82,29 @@
     @apply bg-text text-surface hover:bg-text/85 border-transparent font-semibold;
   }
 
+  /* Il commit finisce sul branch corrente: per questo il pulsante è verde come la sua linea. */
+  .button-commit {
+    @apply h-9.5 justify-between border-transparent font-[650];
+    color: var(--on-trunk);
+    background: var(--trunk);
+
+    &:not(:disabled):hover {
+      background: color-mix(in oklab, var(--trunk) 88%, var(--text));
+    }
+  }
+
+  .button-danger {
+    @apply text-surface border-transparent font-[650];
+    background: var(--removed);
+
+    &:not(:disabled):hover {
+      background: color-mix(in oklab, var(--removed) 88%, var(--text));
+    }
+  }
+
   /* Comando senza contorno, per barre e intestazioni. */
   .tool {
-    @apply hover:bg-selected inline-flex h-8 items-center gap-1.5 rounded-[5px] px-2 whitespace-nowrap;
+    @apply hover:bg-selected disabled:text-muted inline-flex h-8 items-center gap-1.5 rounded-[5px] px-2 whitespace-nowrap disabled:bg-transparent disabled:opacity-60;
   }
 
   .field {

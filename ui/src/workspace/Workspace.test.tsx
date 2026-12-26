@@ -67,10 +67,10 @@ describe('Workspace', () => {
     expect(await screen.findByRole('option', { name: /Modifiche locali: 3 file/ })).toBeDefined();
     const group = (name: RegExp) => screen.getByRole('region', { name });
     expect(within(group(/^In stage/)).getByTitle('Rinominato: new.txt (da old.txt)')).toBeDefined();
-    expect(within(group(/^Non in stage/)).getByText('main.rs')).toBeDefined();
-    const untracked = group(/^Non tracciati/);
-    expect(untracked.textContent).toContain('<img src=x onerror=alert(1)>.txt');
-    expect(untracked.querySelector('img')).toBeNull();
+    const unstaged = group(/^Non in stage/);
+    expect(within(unstaged).getByText('main.rs')).toBeDefined();
+    expect(unstaged.textContent).toContain('<img src=x onerror=alert(1)>.txt');
+    expect(unstaged.querySelector('img')).toBeNull();
   });
 
   it('searches the history and shows only the results', async () => {

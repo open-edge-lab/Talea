@@ -1,57 +1,53 @@
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { ChangesView } from '../changes/ChangesView';
 import { FailureNotice } from '../components/FailureNotice';
 import { useMessages } from '../i18n/language';
 import type { Loadable } from '../state/loadable';
 import { useWorkspaceState } from '../workspace/context';
-import { ChangesView } from './ChangesView';
 import { CommitView } from './CommitView';
 
 /** Ciò che è scelto nel grafo: un commit o le modifiche locali. */
 export function DetailsPanel() {
   const { details } = useMessages();
-  const viewport = useRef<HTMLElement>(null);
-  const selection = useWorkspaceState((state) => state.selection);
-  const subject = selection.kind === 'commit' ? selection.id : selection.kind;
+  const kind = useWorkspaceState((state) => state.selection.kind);
+  return (
+    <aside aria-label={details.title} className="min-w-0 border-l border-line bg-panel">
+      {kind === 'commit' && <SelectedCommit />}
+      {kind === 'changes' && <LocalChanges />}
+    </aside>
+  );
+}
+
+function SelectedCommit() {
+  const viewport = useRef<HTMLDivElement>(null);
+  const contents = useWorkspaceState((state) => state.contents);
+  const commit = useWorkspaceState(({ selection }) =>
+    selection.kind === 'commit' ? selection.id : null,
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a ogni nuova scelta si riparte dall'alto
   useLayoutEffect(() => {
     if (viewport.current !== null) {
       viewport.current.scrollTop = 0;
     }
-  }, [subject]);
+  }, [commit]);
 
   return (
-    <aside
-      ref={viewport}
-      aria-label={details.title}
-      className="min-w-0 overflow-x-hidden overflow-y-auto border-l border-line bg-panel"
-    >
+    <div ref={viewport} className="h-full overflow-x-hidden overflow-y-auto">
       {/* Un solo figlio: chi disegna solo le righe visibili ne osserva l'altezza. */}
       <div>
-        {selection.kind === 'commit' && <SelectedCommit viewport={viewport} />}
-        {selection.kind === 'changes' && <LocalChanges viewport={viewport} />}
+        <Loaded value={contents}>
+          {(ready) => <CommitView contents={ready} viewport={viewport} />}
+        </Loaded>
       </div>
-    </aside>
+    </div>
   );
 }
 
-function SelectedCommit(props: { readonly viewport: RefObject<HTMLElement | null> }) {
-  const contents = useWorkspaceState((state) => state.contents);
-  return (
-    <Loaded value={contents}>
-      {(ready) => <CommitView contents={ready} viewport={props.viewport} />}
-    </Loaded>
-  );
-}
-
-function LocalChanges(props: { readonly viewport: RefObject<HTMLElement | null> }) {
+function LocalChanges() {
   const status = useWorkspaceState((state) => state.status);
   return (
-    status !== null && (
-      <Loaded value={status}>
-        {(ready) => <ChangesView status={ready} viewport={props.viewport} />}
-      </Loaded>
-    )
+    status !== null && <Loaded value={status}>{(ready) => <ChangesView status={ready} />}</Loaded>
   );
 }
 

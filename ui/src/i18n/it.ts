@@ -1,3 +1,4 @@
+import { changingIt } from './changing/it';
 import { createDates } from './dates';
 import type { Messages } from './messages';
 
@@ -141,7 +142,6 @@ export const it: Messages = {
     conflicted: 'In conflitto',
     staged: 'In stage',
     unstaged: 'Non in stage',
-    untracked: 'Non tracciati',
   },
   changes: {
     added: 'Aggiunto',
@@ -162,6 +162,7 @@ export const it: Messages = {
     deleted_by_them: 'Eliminato da loro',
   },
   renamedFrom: (path) => `da ${path}`,
+  changing: changingIt,
   difference: {
     title: 'Differenze',
     back: 'Torna al grafo',

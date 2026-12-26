@@ -461,8 +461,8 @@ export interface HistoryView {
  * Nome ed email di chi firma i commit.
  */
 export interface Identity {
-  readonly email?: string | null;
-  readonly name?: string | null;
+  readonly email: string;
+  readonly name: string;
 }
 
 export interface IdentityReadInput {

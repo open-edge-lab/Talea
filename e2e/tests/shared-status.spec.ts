@@ -21,7 +21,7 @@ test('shows the branch and the changed files of a repository', async ({ openInte
     group('In stage').getByTitle('Rinominato: nome nuovo.txt (da old name.txt)'),
   ).toBeVisible();
   await expect(group('Non in stage')).toContainText('README.md');
-  await expect(group('Non tracciati')).toContainText('note__b_appunti__b_.txt');
+  await expect(group('Non in stage')).toContainText('note__b_appunti__b_.txt');
 
   await group('Non in stage').getByRole('button', { name: 'README.md' }).click();
   const difference = page.getByRole('region', { name: 'Differenze' });
@@ -34,7 +34,7 @@ test('shows the branch and the changed files of a repository', async ({ openInte
   await expect(commitRow(page, 'Everything')).toBeVisible();
   await expect(detailsOf(page)).toContainText('Nessuna modifica');
   repository.write('later.txt', 'later\n');
-  await expect(group('Non tracciati')).toContainText('later.txt');
+  await expect(group('Non in stage')).toContainText('later.txt');
   expect(errors).toEqual([]);
 });
 
