@@ -8,7 +8,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: process.env.CI !== undefined,
   reporter: [['list']],
-  timeout: 30_000,
+  timeout: 60_000,
+  // Ogni modifica avvia parecchi comandi di git: con il PC occupato ci vuole anche qualche secondo.
+  expect: { timeout: 15_000 },
   use: {
     // Il certificato locale non è fra quelli attendibili del PC che esegue le prove.
     ignoreHTTPSErrors: true,

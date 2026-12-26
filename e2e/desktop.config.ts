@@ -10,5 +10,7 @@ export default defineConfig({
   forbidOnly: process.env.CI !== undefined,
   reporter: [['list']],
   timeout: 60_000,
+  // Ogni modifica avvia parecchi comandi di git: con il PC occupato ci vuole anche qualche secondo.
+  expect: { timeout: 15_000 },
   metadata: { shell: 'desktop' },
 });

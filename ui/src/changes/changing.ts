@@ -4,6 +4,7 @@ import type { Question, WrittenIdentity } from '../questions/question';
 import type { Failure, InputOf, OperationName, OutputOf, Result } from '../transport/transport';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import type { ChangesState } from './changes-state';
+import { createProgress } from './progress';
 
 /** Ciò che serve alle azioni che modificano il repository. */
 export interface Changing {
@@ -34,8 +35,6 @@ export interface ChangingParts extends WorkspaceParts {
   readonly showChanges: () => void;
 }
 
-/** Dopo quanto si dice che una modifica è in corso. */
-const SLOW_MS = 700;
 /** Lo mostrano già da sole, nel loro riquadro. */
 const WITH_PROGRESS: ReadonlySet<OperationName> = new Set([
   'commit.create',
@@ -46,6 +45,7 @@ const WITH_PROGRESS: ReadonlySet<OperationName> = new Set([
 
 export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesState>): Changing {
   const { transport, repository } = parts;
+  const showProgress = createProgress(changes);
   let asked = 0;
 
   function ask(question: Question): Promise<boolean> {
@@ -95,32 +95,12 @@ export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesSt
     return ask({ kind: 'identity', known, confirm });
   }
 
-  /** Una modifica che dura si annuncia: altrimenti sembrerebbe che il clic non sia servito. */
-  async function run<N extends OperationName>(
-    name: N,
-    input: InputOf<N>,
-  ): Promise<Result<OutputOf<N>>> {
-    const isSilent = WITH_PROGRESS.has(name);
-    const announce = () => {
-      if (isSilent === false) {
-        // L'avviso precedente parla di qualcosa che non è più l'ultima cosa successa.
-        changes.setState({ isBusy: true, notice: null });
-      }
-    };
-    const timer = setTimeout(announce, SLOW_MS);
-    try {
-      return await transport.call(name, input);
-    } finally {
-      clearTimeout(timer);
-      changes.setState({ isBusy: false });
-    }
-  }
-
   async function call<N extends OperationName>(
     name: N,
     input: InputOf<N>,
   ): Promise<Result<OutputOf<N>> | null> {
-    const result = await run(name, input);
+    const work = () => transport.call(name, input);
+    const result = await (WITH_PROGRESS.has(name) === true ? work() : showProgress(work));
     if (result.ok === true) {
       return result;
     }
@@ -143,7 +123,7 @@ export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesSt
         changes.setState({ notice: { kind: 'failed', failure: result.failure } });
       }
       // Anche dopo un errore: di solito vuol dire che qualcosa è diverso da ciò che si vede.
-      await parts.refresh(refresh);
+      await showProgress(() => parts.refresh(refresh));
       if (result?.ok === true && change !== undefined) {
         changes.setState({ notice: { kind: 'done', change } });
       }
