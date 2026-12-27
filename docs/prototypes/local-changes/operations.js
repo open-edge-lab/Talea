@@ -235,5 +235,5 @@
     },
   };
 
-  Prototype.work = { state, operations, byId, headId, headName, nameOf, local, everything, lastLabel: () => past.at(-1)?.label ?? null, follow: (listener) => (onChange = listener) };
+  Prototype.work = { state, operations, byId, headId, headName, nameOf, local, record, add, moveHead, everything, lastLabel: () => past.at(-1)?.label ?? null, follow: (listener) => (onChange = listener) };
 })();

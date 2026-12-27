@@ -108,23 +108,24 @@
 
   function conflictRow(conflict, actions) {
     const { path: name, about, choice } = conflict;
-    const { from, into } = state.paused;
+    const { from, into, sides = { ours: into.split('/').at(-1), theirs: from } } = state.paused;
     const pick = (value, label) => element('button', { type: 'button', 'aria-pressed': String(choice === value), onclick: () => operations.resolve(name, choice === value ? null : value) }, label);
     return element(
       'div',
       { class: 'conflict', 'data-resolved': String(choice !== null) },
       element('button', { type: 'button', class: 'file', 'data-path': name, title: `In conflitto: ${name}`, onclick: () => actions.open(name, 'unstaged') }, element('span', { class: `state ${choice === null ? 'removed' : 'added'}` }, icon(choice === null ? 'warning' : 'check')), path(name)),
-      element('p', { class: 'hint' }, choice === null ? about : choice === 'edited' ? 'risolto nell’editor' : `versione di ${choice === 'ours' ? into : from}`),
-      element('div', { class: 'versions' }, element('span', {}, 'Tieni'), element('span', { class: 'choice' }, pick('ours', into.split('/').at(-1)), pick('theirs', from), pick('edited', 'Nell’editor…'))),
+      element('p', { class: 'hint' }, choice === null ? about : choice === 'edited' ? 'risolto nell’editor' : `hai tenuto: ${sides[choice]}`),
+      element('div', { class: 'versions' }, element('span', {}, 'Tieni'), element('span', { class: 'choice' }, pick('ours', sides.ours), pick('theirs', sides.theirs), pick('edited', 'Nell’editor…'))),
     );
   }
 
   function pausedView(actions) {
     const { conflicts, from, into } = state.paused;
+    const { heading = `${from} in ${into}`, hint = 'Le parti senza conflitti sono già a posto.' } = state.paused;
     const left = conflicts.filter(({ choice }) => choice === null).length;
     return [
-      element('h1', {}, `${from} in ${into}`),
-      element('p', { class: 'hint inset' }, 'Scegli una versione per ogni file, oppure modificalo nel tuo editor. Le parti senza conflitti sono già a posto.'),
+      element('h1', {}, heading),
+      element('p', { class: 'hint inset' }, `Scegli una versione per ogni file, oppure modificalo nel tuo editor. ${hint}`),
       element('h2', { class: 'files-heading' }, 'In conflitto', element('span', { class: 'distance' }, left === 0 ? 'risolti' : `${left} da risolvere`)),
       ...conflicts.map((conflict) => conflictRow(conflict, actions)),
     ];
