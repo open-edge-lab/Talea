@@ -209,6 +209,55 @@ async fn a_rebase_stopped_by_a_file_in_use_goes_on() {
     assert_eq!(bench.picture(), before);
 }
 
+/// Saltato un commit, git non riesce ad applicare quello dopo: ciò che ne aveva già scritto non è dell'utente.
+#[tokio::test]
+async fn a_commit_that_fails_after_a_skipped_one() {
+    for is_rebase in [true, false] {
+        let test = TestRepository::with_commit();
+        test.write("both.txt", "1\n2\n3\n4\n5\n6\n7\n");
+        for name in ["again.txt", "held.txt", "shared.txt"] {
+            test.write(name, "old\n");
+        }
+        test.commit("Files");
+        test.git(&["switch", "--quiet", "--create", "topic"]);
+        test.write("shared.txt", "theirs\n");
+        test.commit("Topic");
+        test.git(&["switch", "--quiet", "main"]);
+        test.write("shared.txt", "ours\n");
+        test.write("both.txt", "ONE\n2\n3\n4\n5\n6\n7\n");
+        test.commit("First of two");
+        test.write("both.txt", "ONE\n2\n3\n4\n5\n6\nSEVEN\n");
+        for name in ["again.txt", "held.txt", "new.txt"] {
+            test.write(name, "second\n");
+        }
+        test.commit("Second of two");
+        if !is_rebase {
+            test.git(&["switch", "--quiet", "topic"]);
+        }
+        let bench = Bench::new(test).await;
+        if is_rebase {
+            bench.call("rebase.start", rebase("keep")).await;
+        } else {
+            bench.terminal(&["cherry-pick", "main~1", "main"]);
+            bench.test.write("README.md", "mine\n");
+            bench.terminal(&["add", "README.md"]);
+        }
+        let held = bench.hold("held.txt");
+        let refused = bench.try_call("paused.skip", json!({})).await;
+        drop(held);
+        assert_eq!(refused, Err(ErrorCode::FileNotWritable));
+        let left = bench.test.git(&["status", "--porcelain"]);
+        assert_eq!(left, if is_rebase { "" } else { " M README.md" });
+        assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+        assert_eq!(
+            bench.subjects(),
+            "Second of two, Topic, Files, First commit"
+        );
+        let both = bench.text("both.txt");
+        assert_eq!(both.as_deref(), Some("1\n2\n3\n4\n5\n6\nSEVEN\n"));
+    }
+}
+
 /// Con `rebase.updateRefs` si spostano più branch insieme: se non riesce tornano tutti.
 #[tokio::test]
 async fn every_branch_goes_back_when_a_rebase_fails() {

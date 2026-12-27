@@ -47,7 +47,11 @@ impl Retreat {
         let conflicted = ready.conflicted.iter().map(|file| file.path.as_str());
         let choices = conflicted.chain(edited.iter().flat_map(ChosenFiles::names));
         let choices = match choose(choices)? {
-            Some(files) => Some(LocalWork::keep(turn, files, Scope::Files).await?),
+            Some(files) => {
+                // Anche lo stage: abbandonando delle patch git lo riscrive prima dei file.
+                let scope = Scope::FilesAndStage(&ready);
+                Some(LocalWork::keep(turn, files, scope).await?)
+            }
             None => None,
         };
         Ok(Self {
@@ -97,18 +101,18 @@ impl Retreat {
         let (git, layout) = (turn.git(), turn.layout());
         let now = without_submodules(turn, read_status(git.reader(), layout).await?);
         let is_unknown = |name: &&str| !self.known.contains(*name);
+        if let Some(target) = self.target {
+            // Prima quelli che l'operazione aveva tolto, e che git ha già rimesso: possono essere al posto di una
+            // cartella. Una cartella nuova invece è un altro repository.
+            let new = now.untracked.iter().map(String::as_str);
+            let new = parse_all(new.filter(|name| !name.ends_with('/')).filter(is_unknown))?;
+            let written = written_from(git, layout, &target.to_string(), new).await?;
+            remove_files(layout, &written)?;
+        }
         let changed = now.unstaged.iter().map(|file| file.path.as_str());
         let changed = parse_all(changed.filter(is_unknown))?;
         let versions = [self.head, self.target].into_iter().flatten();
         let versions: Vec<_> = versions.map(|commit| commit.to_string()).collect();
-        put_back_written(turn, changed, &versions).await?;
-        let Some(target) = self.target else {
-            return Ok(());
-        };
-        // Quelli che l'operazione aveva tolto, e che git ha già rimesso. Una cartella è un altro repository.
-        let new = now.untracked.iter().map(String::as_str);
-        let new = parse_all(new.filter(|name| !name.ends_with('/')).filter(is_unknown))?;
-        let written = written_from(git, layout, &target.to_string(), new).await?;
-        Ok(remove_files(layout, &written)?)
+        put_back_written(turn, changed, &versions).await
     }
 }

@@ -163,3 +163,69 @@ async fn a_change_waits_until_the_rebase_is_abandoned() {
     assert_eq!(bench.call("paused.abort", json!({})).await, abandoned(true));
     assert_eq!(bench.stashes(), 1);
 }
+
+/// Una cartella al posto di un file, o il contrario: tolto ciò che git ha già rimesso, c'è posto per il resto.
+#[tokio::test]
+async fn a_file_and_a_folder_with_the_same_name() {
+    for (ours, theirs) in [("thing", "thing/inner.txt"), ("thing/inner.txt", "thing")] {
+        for (operation, input) in [
+            ("merge.start", merge("keep")),
+            ("rebase.start", rebase("keep")),
+        ] {
+            let test = TestRepository::with_commit();
+            for name in [ours, "shared.txt"] {
+                test.write(name, "old\n");
+            }
+            test.commit("Files");
+            test.git(&["switch", "--quiet", "--create", "topic"]);
+            test.git(&["rm", "--quiet", ours]);
+            for name in [theirs, "shared.txt"] {
+                test.write(name, "theirs\n");
+            }
+            test.commit("Topic");
+            test.git(&["switch", "--quiet", "main"]);
+            test.write("shared.txt", "ours\n");
+            test.commit("Main");
+            let bench = Bench::new(test).await;
+            let start = bench.picture();
+            assert_eq!(bench.call(operation, input).await, conflicts());
+            fails_without_a_trace(&bench, "paused.abort").await;
+            let outcome = bench.call("paused.abort", json!({})).await;
+            assert_eq!(outcome, abandoned(false), "{operation}, {theirs}");
+            assert_eq!(bench.picture(), start, "{operation}, {theirs}");
+        }
+    }
+}
+
+/// Abbandonando delle patch, git riscrive lo stage prima dei file: il conflitto deve restare un conflitto.
+#[tokio::test]
+async fn patches_stopped_by_a_conflict() {
+    let test = TestRepository::with_commit();
+    for name in ["conflict.txt", "shared.txt"] {
+        test.write(name, "old\n");
+    }
+    test.commit("Files");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.write("shared.txt", "theirs\n");
+    test.commit("First patch");
+    test.write("conflict.txt", "theirs\n");
+    test.commit("Second patch");
+    test.git(&["switch", "--quiet", "main"]);
+    test.write("conflict.txt", "ours\n");
+    test.commit("Main");
+    let patches = [
+        "--quiet",
+        "--numbered-files",
+        "--output-directory",
+        "../patches",
+    ];
+    test.git(&[&["format-patch"], &patches[..], &["main..topic"]].concat());
+    let bench = Bench::new(test).await;
+    let start = bench.picture();
+    bench.terminal(&["am", "--3way", "../patches/1", "../patches/2"]);
+    bench.test.write("conflict.txt", "an hour of work\n");
+    fails_without_a_trace(&bench, "paused.abort").await;
+    let outcome = bench.call("paused.abort", json!({})).await;
+    assert_eq!(outcome, abandoned(false));
+    assert_eq!(bench.picture(), start);
+}

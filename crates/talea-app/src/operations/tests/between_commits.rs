@@ -83,6 +83,24 @@ async fn skipping_names_the_files_that_stop_it() {
     assert_eq!(outcome, Ok(blocked(&["topic.txt"])));
 }
 
+/// Il commit dopo quello saltato cambia un file che l'utente ha messo in stage durante la pausa.
+#[tokio::test]
+async fn the_next_commit_does_not_cover_a_staged_file() {
+    let test = with_conflict();
+    test.git(&["switch", "--quiet", "topic"]);
+    test.write("README.md", "from the second commit\n");
+    test.commit("Second");
+    test.git(&["switch", "--quiet", "main"]);
+    let bench = Bench::new(test).await;
+    bench.terminal(&["cherry-pick", "topic~1", "topic"]);
+    bench.test.write("README.md", "mine\n");
+    bench.terminal(&["add", "README.md"]);
+    let outcome = bench.try_call("paused.skip", json!({})).await;
+    assert_eq!(outcome, Ok(blocked(&["README.md"])));
+    assert_eq!(bench.text("README.md").as_deref(), Some("mine\n"));
+    assert_eq!(bench.trashed(), "");
+}
+
 /// Un rebase che si ferma per delle modifiche nate nel frattempo dice quali sono.
 #[tokio::test]
 async fn a_rebase_names_the_files_that_stop_it() {

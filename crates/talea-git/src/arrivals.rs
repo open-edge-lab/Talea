@@ -42,6 +42,10 @@ impl Arrival {
         match self {
             Self::Whole { commit } | Self::Change { to: commit, .. } => Some(commit.clone()),
             Self::Merge { commit } => Some(commit.to_string()),
+            Self::Steps { commits, .. } => match commits.as_slice() {
+                [commit] => Some(commit.to_string()),
+                _ => None,
+            },
             _ => None,
         }
     }

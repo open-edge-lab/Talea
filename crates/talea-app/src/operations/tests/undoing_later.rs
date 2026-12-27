@@ -124,11 +124,12 @@ async fn a_filter_that_never_repeats_does_not_stop_undo() {
     }
 }
 
-/// Quando sono molti si confrontano a gruppi.
+/// Quando sono molti si confrontano a gruppi, tranne quelli con un nome che confonderebbe git.
 #[tokio::test]
 async fn many_files_behind_that_filter_come_back() {
     let test = with_a_locked_file(RANDOM);
-    let names: Vec<_> = (0..21).map(|number| format!("{number}.key")).collect();
+    let mut names: Vec<_> = (0..21).map(|number| format!("{number}.key")).collect();
+    names.push(" spaced.key".to_owned());
     let write = |content| names.iter().for_each(|name| test.write(name, content));
     write("a key\n");
     test.commit("Keys");

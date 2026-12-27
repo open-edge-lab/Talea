@@ -44,8 +44,7 @@ pub async fn written_from_stage(
         let [entry] = entries.get(path.as_str())?.as_slice() else {
             return None;
         };
-        let is_known = entry.version == SETTLED && fits_in_a_line(path.as_str());
-        is_known.then(|| Staged {
+        (entry.version == SETTLED).then(|| Staged {
             place: repository.root().join(path.as_str()),
             object: entry.object,
             path,
@@ -66,14 +65,30 @@ pub async fn written_from_stage(
     Ok(written)
 }
 
-/// Git riceve un file per riga, e salta gli spazi con cui comincia il nome.
-fn fits_in_a_line(name: &str) -> bool {
-    !name.contains(['\n', '\r']) && !name.starts_with([' ', '\t'])
+impl Staged {
+    /// Git riceve un file per riga, e salta gli spazi con cui comincia il nome.
+    fn fits_in_a_line(&self) -> bool {
+        let name = self.path.as_str();
+        !name.contains(['\n', '\r']) && !name.starts_with([' ', '\t'])
+    }
+
+    async fn is_like(&self, written: &[u8]) -> bool {
+        // Prima la lunghezza: nella cartella può essere appena arrivato un file enorme.
+        let found = tokio::fs::metadata(&self.place).await;
+        let length = found.map(|found| found.len());
+        if !length.is_ok_and(|length| u64::try_from(written.len()) == Ok(length)) {
+            return false;
+        }
+        let content = tokio::fs::read(&self.place).await;
+        content.is_ok_and(|content| content == written)
+    }
 }
 
 /// Un file identico a quello dello stage ha le stesse dimensioni: quelle sul disco bastano a dividere.
 fn divide(files: impl Iterator<Item = Staged>) -> Vec<Vec<Staged>> {
-    let mut groups: Vec<Vec<Staged>> = Vec::new();
+    let (files, alone): (Vec<_>, Vec<_>) = files.partition(Staged::fits_in_a_line);
+    let mut groups: Vec<_> = alone.into_iter().map(|file| vec![file]).collect();
+    // Così il primo comincia un gruppo.
     let mut bytes = MOST_BYTES;
     for file in files {
         let Ok(size) = file.place.metadata().map(|found| found.len()) else {
@@ -84,7 +99,7 @@ fn divide(files: impl Iterator<Item = Staged>) -> Vec<Vec<Staged>> {
         }
         bytes += size;
         match groups.last_mut() {
-            Some(group) if group.len() < MOST_FILES && bytes <= MOST_BYTES => group.push(file),
+            Some(group) if group.len() < MOST_FILES && bytes < MOST_BYTES => group.push(file),
             _ => {
                 bytes = size;
                 groups.push(vec![file]);
@@ -99,6 +114,14 @@ async fn compare(
     repository: &RepositoryLayout,
     files: &[Staged],
 ) -> Result<Vec<RepositoryPath>, GitError> {
+    let mut same = Vec::new();
+    if let [file] = files {
+        let version = format!(":0:{}", file.path);
+        let reading = git.reading(repository, COMMAND, ["--filters", &version]);
+        let written = reading.of_work_files().output().await?;
+        same.extend(file.is_like(&written).await.then(|| file.path.clone()));
+        return Ok(same);
+    }
     // Precede ogni file. Le dimensioni che indica git sono quelle prima dei filtri, e non dicono dove finisce.
     let mark = format!("talea-{:016x}", RandomState::new().hash_one(files.len()));
     let request = files
@@ -116,20 +139,8 @@ async fn compare(
             reason: format!("{} files instead of {}", contents.len(), files.len()),
         });
     }
-    let mut same = Vec::new();
     for (file, written) in files.iter().zip(contents) {
-        // Prima la lunghezza: nel frattempo nella cartella può essere arrivato un file enorme.
-        let length = tokio::fs::metadata(&file.place)
-            .await
-            .map(|found| found.len());
-        let has_same_length = length.is_ok_and(|length| u64::try_from(written.len()) == Ok(length));
-        if has_same_length
-            && tokio::fs::read(&file.place)
-                .await
-                .is_ok_and(|content| content == written)
-        {
-            same.push(file.path.clone());
-        }
+        same.extend(file.is_like(written).await.then(|| file.path.clone()));
     }
     Ok(same)
 }

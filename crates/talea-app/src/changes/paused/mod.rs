@@ -28,7 +28,7 @@ use self::own_changes::{
 };
 use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
-use self::suspended::Suspended;
+use self::suspended::{Suspended, without_submodules};
 use super::ChangeTurn;
 use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
@@ -66,7 +66,10 @@ pub async fn skip_paused(
     without_announced(turn, paused, async |suspended| skip(turn, suspended).await).await
 }
 
-async fn skip(turn: &ChangeTurn, suspended: Suspended) -> Result<ChangeOutcome, OperationError> {
+async fn skip(
+    turn: &ChangeTurn,
+    mut suspended: Suspended,
+) -> Result<ChangeOutcome, OperationError> {
     let paused = suspended.paused.clone();
     if matches!(suspended.paused, PausedOperation::Merge { .. }) {
         let detail = "a merge has no commits to skip";
@@ -97,11 +100,19 @@ async fn skip(turn: &ChangeTurn, suspended: Suspended) -> Result<ChangeOutcome, 
         None
     };
     let own = take_out(turn, own.staged.as_ref()).await?;
-    let outcome = advance(turn, suspended, Step::Skip).await;
+    let (git, layout) = (turn.git(), turn.layout());
+    // Ciò che si è appena tolto dallo stage è una modifica dell'utente, e se git si ferma va riconosciuta.
+    let status = read_status(git.reader(), layout).await;
+    let outcome = match status {
+        Ok(status) => {
+            suspended.status = without_submodules(turn, status);
+            advance(turn, suspended, Step::Skip).await
+        }
+        Err(error) => Err(error.into()),
+    };
     if let Some(hidden) = &hidden {
         hidden.try_to_put_back(turn).await;
     }
-    let (git, layout) = (turn.git(), turn.layout());
     let after = read_paused(git.reader(), layout).await?;
     if after.is_none() || after.as_ref() == Some(&paused) {
         // Ciò che era in stage ci torna. Non sul commit successivo: finirebbe lì dentro.
