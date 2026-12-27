@@ -65,6 +65,8 @@ L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale
 Il pulsante **Log**, in basso a destra, mostra i comandi Git man mano che Talea li esegue: a quale azione servono,
 quanto durano e com'è andata. Se uno viene rifiutato, sotto c'è ciò che hanno risposto Git o l'hook.
 
+- Trascina il bordo in alto per cambiarne l'altezza. Il titolo riduce il log a una barra con l'ultimo comando, e lo
+  riapre; la × lo chiude.
 - **Modifiche** mostra solo i comandi che possono cambiare il repository, **Tutti** anche quelli che leggono.
 - "Uscita 1" non è sempre un errore: un'unione con dei conflitti finisce così, e i comandi che leggono la usano per dire
   "no".

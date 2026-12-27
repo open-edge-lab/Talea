@@ -7,6 +7,8 @@ export const logIt: LogMessages = {
   buttonHint: 'Comandi Git eseguiti da Talea',
   title: 'Comandi Git eseguiti',
   close: 'Chiudi il log',
+  collapse: 'Riduci il log a una barra',
+  expand: 'Riapri il log',
   shown: 'Quali comandi mostrare',
   changes: 'Modifiche',
   all: 'Tutti',

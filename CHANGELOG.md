@@ -22,7 +22,7 @@ Talea now changes local repositories. Cloning, fetching and pushing come next.
   only what git wrote. When you abandon a merge you give up your choices on the conflicts, and nothing else.
 - A rebase that stops between two commits, for example after a failed check, can go on after you commit a fix.
 - A log shows the Git commands as Talea runs them: the action they serve, how long they take, how they end and
-  what a hook answered.
+  what a hook answered. It can be resized, or collapsed to a bar with the last command.
 - Before the first change, Talea lists what the repository could run, hooks and settings, and asks whether you
   trust it. What a branch brings along stays off until you have seen it.
 - A folder linked to another branch is deleted without touching what its links lead to: Git 2.37 on Windows

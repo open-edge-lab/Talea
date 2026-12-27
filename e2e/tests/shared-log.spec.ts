@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { collectErrors, detailsOf, openRepository } from '../support/interface.ts';
 import { TestRepository } from '../support/repository.ts';
 import { expect, test } from '../support/shell.ts';
@@ -35,3 +36,58 @@ test('shows the git commands while they run', async ({ openInterface }) => {
   await expect(log).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('is resized, reduced to a bar and opened again', async ({ openInterface }) => {
+  const page = await openInterface(repository);
+  const errors = collectErrors(page);
+  await openRepository(page, repository.path);
+  await page.getByRole('button', { name: 'Log', exact: true }).click();
+  const log = page.getByRole('region', { name: 'Comandi Git eseguiti' });
+  const title = log.getByRole('button', { name: 'Comandi Git eseguiti' });
+  await log.getByRole('button', { name: 'Tutti' }).click();
+  const commands = log.getByRole('listitem');
+  await expect(commands.last()).toBeInViewport();
+
+  await dragEdge(page, -150);
+  await expect.poll(() => heightOf(log)).toBe(390);
+  // Anche quando si accorcia resta in vista l'ultimo comando.
+  await dragEdge(page, 250);
+  await expect.poll(() => heightOf(log)).toBe(140);
+  await expect(commands.last()).toBeInViewport();
+
+  await dragEdge(page, 400);
+  await expect(title).toHaveAttribute('aria-expanded', 'false');
+  await expect(commands).toHaveCount(0);
+  await expect(log).toContainText('git status');
+  await dragEdge(page, -200);
+  await expect(title).toHaveAttribute('aria-expanded', 'true');
+  const height = await heightOf(log);
+  await title.click();
+  await expect(title).toHaveAttribute('aria-expanded', 'false');
+
+  // Al riavvio si ritrova com'era, e riaprendolo torna alto quanto prima.
+  await page.reload();
+  await openRepository(page, repository.path);
+  await expect(title).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('button', { name: 'Log', exact: true }).click();
+  await expect.poll(() => heightOf(log)).toBe(height);
+  await expect(commands.last()).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+async function heightOf(log: Locator): Promise<number | undefined> {
+  return (await log.boundingBox())?.height;
+}
+
+/** Trascina con il mouse il bordo in cima al log. */
+async function dragEdge(page: Page, distance: number): Promise<void> {
+  const box = await page.getByRole('separator', { name: 'Comandi Git eseguiti' }).boundingBox();
+  if (box === null) {
+    throw new Error('the edge of the log is not visible');
+  }
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + distance, { steps: 8 });
+  await page.mouse.up();
+}

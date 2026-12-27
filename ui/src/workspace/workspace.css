@@ -4,7 +4,7 @@
     grid-template:
       "toolbar toolbar toolbar" 48px
       "references center details" minmax(0, 1fr)
-      "references log details" var(--log)
+      "references log details" auto
       "footer footer footer" 28px / var(--references) minmax(0, 1fr) var(--details);
 
     /* In una finestra stretta al centro resta poco: i comandi, che sono lunghi, prendono tutta la larghezza. */
@@ -58,9 +58,9 @@
       margin-left: -4px;
     }
 
+    /* Sta dentro al suo pannello, a cavallo della riga in cima. */
     &[data-side="bottom"] {
-      @apply -mt-1 h-2 w-full cursor-row-resize self-start;
-      grid-area: log;
+      @apply absolute inset-x-0 -top-1.5 h-2.5 w-full cursor-row-resize;
     }
 
     &::after {
@@ -69,7 +69,13 @@
     }
 
     &[data-side="bottom"]::after {
-      @apply inset-x-0 inset-y-auto top-[3px] h-0.5 w-auto;
+      @apply inset-x-0 inset-y-auto top-1 h-0.5 w-auto;
+    }
+
+    /* La presa si vede sempre: un pannello che si apre in basso non fa pensare da solo di potersi alzare. */
+    &[data-side="bottom"]::before {
+      @apply bg-muted absolute top-[3px] left-1/2 h-1 w-9 -translate-x-1/2 rounded-full;
+      content: "";
     }
 
     &:is(:hover, :active, :focus-visible)::after {

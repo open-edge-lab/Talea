@@ -18,7 +18,9 @@ Un pannello sotto al grafo elenca i comandi `git` che Talea esegue sul repositor
 raccolti per azione, con ora, durata ed esito; di un comando rifiutato si legge subito la risposta di `git` o dell'hook.
 
 - **Modifiche** mostra solo i comandi che possono cambiare il repository, **Tutti** anche le letture.
-- Si apre dal pulsante **Log** in basso a destra, si allarga trascinandone il bordo, e resta aperto al riavvio.
+- Si apre dal pulsante **Log** in basso a destra e si ridimensiona trascinando la presa sul bordo in alto.
+- Il titolo lo riduce a una barra con l'ultimo comando, e lo riapre. Lo si riduce anche trascinando il bordo fino in
+  fondo. Al riavvio si ritrova com'era.
 
 ## Why
 
@@ -35,6 +37,7 @@ dietro a ogni gesto.
   aspetta il turno: un commit fermo su un hook si vede mentre lavora.
 - Un nome di branch o di file può contenere segni che per un terminale separano due comandi. `shell-word.ts` scrive ogni
   parola in modo che un comando copiato dal log resti uno solo in bash, PowerShell e cmd.
+- L'altezza la decide `LogPanel`: la griglia della schermata si adatta, e l'avviso dopo una modifica resta sopra al log.
 - I nomi delle azioni stanno in `ui/src/i18n/log/`: un'operazione nuova a cui manchi non compila (`ChangingOperation`).
 
 ## Limits

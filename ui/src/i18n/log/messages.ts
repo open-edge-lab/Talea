@@ -7,6 +7,8 @@ export interface LogMessages extends Clock {
   readonly buttonHint: string;
   readonly title: string;
   readonly close: string;
+  readonly collapse: string;
+  readonly expand: string;
   /** Precede la scelta fra le due qui sotto. */
   readonly shown: string;
   readonly changes: string;

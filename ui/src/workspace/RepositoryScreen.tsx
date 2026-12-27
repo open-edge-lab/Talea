@@ -5,21 +5,19 @@ import { DifferenceView } from '../diff/DifferenceView';
 import { Graph } from '../graph/Graph';
 import { useMessages } from '../i18n/language';
 import { LogPanel } from '../log/LogPanel';
+import { useLogView } from '../log/use-log-view';
 import { MenuProvider } from '../menus/MenuProvider';
 import { LeftBehindBar } from '../paused/LeftBehindBar';
 import { PausedBar } from '../paused/PausedBar';
 import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { ResultsBar } from '../search/ResultsBar';
-import { usePreference } from '../state/use-preference';
 import { useActions, useWorkspace, useWorkspaceState } from './context';
 import { Footer } from './Footer';
 import { PanelHandle } from './PanelHandle';
 import type { RepositoryOpener } from './RepositoryMenu';
 import { Toolbar } from './Toolbar';
-import { usePanelSizes } from './use-panel-sizes';
-
-const LOG = ['closed', 'open'] as const;
+import { PANEL_LIMITS, usePanelSizes } from './use-panel-sizes';
 
 /** Sotto questa larghezza il pannello dei riferimenti parte chiuso, per lasciare spazio al grafo. */
 const NARROW_WINDOW = 860;
@@ -28,7 +26,7 @@ const NARROW_WINDOW = 860;
 export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
   const messages = useMessages();
   const [sizes, setSizes] = usePanelSizes();
-  const [log, setLog] = usePreference('log.panel', LOG, 'closed');
+  const [log, setLog] = useLogView();
   const [isShowingReferences, setIsShowingReferences] = useState(
     () => window.innerWidth > NARROW_WINDOW,
   );
@@ -43,7 +41,6 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
         style={{
           '--references': `${isShowingReferences === true ? sizes.references : 0}px`,
           '--details': `${sizes.details}px`,
-          '--log': log === 'open' ? `min(${sizes.log}px, 60vh)` : '0px',
         }}
       >
         <Toolbar
@@ -58,6 +55,7 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
               label={messages.references.title}
               side="left"
               size={sizes.references}
+              limits={PANEL_LIMITS}
               onResize={(references) => setSizes({ references })}
             />
           </>
@@ -78,20 +76,11 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
           label={messages.details.title}
           side="right"
           size={sizes.details}
+          limits={PANEL_LIMITS}
           onResize={(details) => setSizes({ details })}
         />
         <DetailsPanel />
-        {log === 'open' && (
-          <>
-            <LogPanel onClose={() => setLog('closed')} />
-            <PanelHandle
-              label={messages.log.title}
-              side="bottom"
-              size={sizes.log}
-              onResize={(height) => setSizes({ log: height })}
-            />
-          </>
-        )}
+        {log !== 'closed' && <LogPanel isCollapsed={log === 'collapsed'} onShow={setLog} />}
         <Footer
           isLogOpen={log === 'open'}
           onToggleLog={() => setLog(log === 'open' ? 'closed' : 'open')}

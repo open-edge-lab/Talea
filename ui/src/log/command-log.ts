@@ -45,3 +45,11 @@ export function textOf({ arguments: words, files }: LoggedCommand): string {
   const separator = files.length === 0 ? [] : ['--'];
   return ['git', ...words, ...separator, ...files].map(shellWord).join(' ');
 }
+
+/** In una lettura, un codice diverso da zero di solito vuol dire solo "no". */
+export function isRefused({ ending, isChange }: LoggedCommand): boolean {
+  if (ending === null || isChange === false) {
+    return ending?.outcome.kind === 'not_started';
+  }
+  return ending.outcome.kind !== 'exited' || ending.outcome.code !== 0;
+}

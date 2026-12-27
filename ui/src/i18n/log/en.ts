@@ -7,6 +7,8 @@ export const logEn: LogMessages = {
   buttonHint: 'Git commands run by Talea',
   title: 'Git commands',
   close: 'Close the log',
+  collapse: 'Collapse the log to a bar',
+  expand: 'Expand the log',
   shown: 'Which commands to show',
   changes: 'Changes',
   all: 'All',

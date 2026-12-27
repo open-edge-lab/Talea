@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LoggedCommand } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
 import { startEngine, type TestEngine } from '../test-engine';
@@ -79,8 +79,20 @@ async function openLog(engine: TestEngine) {
   return { user, log };
 }
 
+function edge(): HTMLElement {
+  return screen.getByRole('separator', { name: 'Comandi Git eseguiti' });
+}
+
+const INITIAL_HEIGHT = window.innerHeight;
+
+function resizeWindow(height: number): void {
+  window.innerHeight = height;
+  act(() => void window.dispatchEvent(new Event('resize')));
+}
+
 describe('the log', () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => resizeWindow(INITIAL_HEIGHT));
 
   it('shows the commands that change the repository, or all of them', async () => {
     const { user, log } = await openLog(telling([status, merge, discard]));
@@ -106,13 +118,51 @@ describe('the log', () => {
 
   it('grows upwards, and remembers its height', async () => {
     const { user } = await openLog(telling([merge]));
-    const edge = () => screen.getByRole('separator', { name: 'Comandi Git eseguiti' });
     edge().focus();
     await user.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}');
     expect(edge().getAttribute('aria-valuenow')).toBe('256');
     await user.click(screen.getByRole('button', { name: 'Log' }));
     await user.click(screen.getByRole('button', { name: 'Log' }));
     expect(edge().getAttribute('aria-valuenow')).toBe('256');
+  });
+
+  it('is as tall as the window allows, and shrinks right away', async () => {
+    localStorage.setItem('talea.log.height', '700');
+    const { user } = await openLog(telling([merge]));
+    expect(edge().getAttribute('aria-valuenow')).toBe(String(window.innerHeight - 200));
+    resizeWindow(500);
+    expect(edge().getAttribute('aria-valuemax')).toBe('300');
+    edge().focus();
+    await user.keyboard('{ArrowUp}{ArrowDown}');
+    expect(edge().getAttribute('aria-valuenow')).toBe('284');
+  });
+
+  it('is reduced to a bar with the last command, and opened again', async () => {
+    const { user, log } = await openLog(telling([merge, discard]));
+    const title = within(log).getByRole('button', { name: 'Comandi Git eseguiti' });
+    expect(await within(log).findByText('git merge --no-edit topic')).toBeDefined();
+    await user.click(title);
+    expect(title.getAttribute('aria-expanded')).toBe('false');
+    expect(title.closest('header')?.textContent).toContain('git restore --worktree -- README.md');
+    expect(within(log).queryByRole('button', { name: 'Tutti' })).toBeNull();
+    await user.click(title);
+    expect(title.getAttribute('aria-expanded')).toBe('true');
+    expect(edge().getAttribute('aria-valuenow')).toBe('240');
+  });
+
+  it('is reduced from its edge too, and the button below opens it again', async () => {
+    localStorage.setItem('talea.log.height', '100');
+    const { user, log } = await openLog(telling([merge]));
+    const title = within(log).getByRole('button', { name: 'Comandi Git eseguiti' });
+    edge().focus();
+    await user.keyboard('{ArrowDown}');
+    expect(title.getAttribute('aria-expanded')).toBe('false');
+    const button = screen.getByRole('button', { name: 'Log' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    await user.click(button);
+    expect(title.getAttribute('aria-expanded')).toBe('true');
+    await user.keyboard('{ArrowUp}');
+    expect(edge().getAttribute('aria-valuenow')).toBe('100');
   });
 
   it('asks only while someone is looking', async () => {
