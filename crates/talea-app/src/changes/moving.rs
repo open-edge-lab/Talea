@@ -18,6 +18,7 @@ use super::local_work::ChangedFiles;
 use super::merge_obstacles::MergeReach;
 use super::movers::find_start;
 use super::parking::{LocalChanges, Parked, Reason};
+use super::shape::Shape;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Com'è andata un'operazione che riscrive dei file di lavoro.
@@ -146,7 +147,8 @@ pub async fn relocate<P>(
     };
     let (after, start) = match outcome {
         Ok(Rewrite::Done) => tokio::try_join!(read_head(git.reader(), layout), async {
-            Ok(find_start(turn, &before.head, &mover).await)
+            let shape = Shape::left_by(&mover, &arrivals);
+            Ok(find_start(turn, &before.head, &mover, shape).await)
         },)?,
         Ok(Rewrite::Conflicts) => {
             if let Some(parked) = parked {

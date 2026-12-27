@@ -147,12 +147,10 @@ async fn go(
             if let Head::Detached { commit } = &before {
                 without_branch = Some(*commit);
             }
-            let created = created.zip(after.commit()).map(|(name, commit)| {
-                // Va eliminato dopo averlo lasciato.
-                Inverse::DeleteBranch {
-                    name: name.clone(),
-                    created: NamedReference::at(NamedReference::branch(name), commit),
-                }
+            // Va eliminato dopo averlo lasciato, e solo se è ancora dove è nato: ciò che ci si aggiunge è di qualcun altro.
+            let created = created.zip(born.clone()).map(|(name, created)| {
+                let name = name.clone();
+                Inverse::DeleteBranch { name, created }
             });
             let back = Inverse::GoBack {
                 from: after,

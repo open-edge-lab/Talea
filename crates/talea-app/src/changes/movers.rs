@@ -7,6 +7,7 @@ use talea_core::{CommitId, Head, PausedOperation};
 use talea_git::{Arrival, HeadMover, Movement, read_movements};
 
 use super::ChangeTurn;
+use super::shape::Shape;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Movers {
@@ -21,13 +22,18 @@ enum Movers {
 }
 
 /// Da dove è partito un comando riuscito, per poterci tornare. Niente se non c'erano commit, o se tornandoci si
-/// lascerebbero indietro quelli creati da qualcun altro mentre lavorava.
-pub async fn find_start(turn: &ChangeTurn, before: &Head, command: &HeadMover) -> Option<Head> {
+/// lascerebbero indietro quelli creati da qualcun altro mentre lavorava. `shape` è ciò che lascia quando lavora da solo.
+pub async fn find_start(
+    turn: &ChangeTurn,
+    before: &Head,
+    command: &HeadMover,
+    shape: Option<Shape>,
+) -> Option<Head> {
     let known = before.commit()?;
     match read_movers(turn, before, known, command).await {
         Movers::Command { start } => Some(start),
-        Movers::Unknown => Some(before.clone()),
-        Movers::Others | Movers::Mixed => None,
+        Movers::Unknown if shape?.is_found(turn, known).await => Some(before.clone()),
+        Movers::Unknown | Movers::Others | Movers::Mixed => None,
     }
 }
 
@@ -38,8 +44,12 @@ pub async fn has_gone_alone(turn: &ChangeTurn, paused: &PausedOperation, start: 
         return true;
     };
     let movements = read_movements(turn.git().reader(), turn.layout(), known).await;
-    // Se git non se ne ricorda non c'è modo di saperlo.
-    let movements = movements.ok().flatten().unwrap_or_default();
+    let Some(movements) = movements.ok().flatten() else {
+        return match Shape::left_by_paused(paused) {
+            Some(shape) => shape.is_found(turn, known).await,
+            None => false,
+        };
+    };
     // Dopo la fine di un rebase un hook può creare un commit, e raccontarlo con il nome dell'operazione.
     let end = movements
         .iter()
@@ -48,9 +58,10 @@ pub async fn has_gone_alone(turn: &ChangeTurn, paused: &PausedOperation, start: 
     movements.len() <= 1 || is_last && movements.iter().all(|it| it.is_step_of(paused))
 }
 
-/// Vero se un ritorno del branch a un altro commit è l'ultima cosa successa, e niente è rimasto fuori.
-pub async fn has_just_reset(turn: &ChangeTurn, before: &Head) -> bool {
-    let start = find_start(turn, before, &HeadMover::Reset).await;
+/// Vero se il ritorno del branch a un commit è l'ultima cosa successa, e niente è rimasto fuori.
+pub async fn has_just_reset(turn: &ChangeTurn, before: &Head, target: CommitId) -> bool {
+    let shape = Some(Shape::At(target));
+    let start = find_start(turn, before, &HeadMover::Reset, shape).await;
     start.as_ref() == Some(before)
 }
 
@@ -63,7 +74,8 @@ pub async fn has_left_commits_behind(
     if *command != HeadMover::Reset {
         return false;
     }
-    let start = find_start(turn, before, command).await;
+    // Senza quella memoria non lo si viene a sapere.
+    let start = find_start(turn, before, command, None).await;
     start.is_some_and(|start| start != *before)
 }
 

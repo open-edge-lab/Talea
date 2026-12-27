@@ -65,7 +65,8 @@ impl Movement {
             PausedOperation::Merge { .. } => &["commit (merge)"],
             PausedOperation::Rebase { .. } => &["rebase"],
             PausedOperation::CherryPick { .. } => &["cherry-pick", "commit (cherry-pick)"],
-            PausedOperation::Revert { .. } => &["revert"],
+            // Concluderne uno a mano per git è un commit qualunque, ma il titolo lo propone lui.
+            PausedOperation::Revert { .. } => &["revert", "commit: Revert \""],
             PausedOperation::ApplyPatches { .. } => &["am"],
         };
         actions.iter().any(|action| self.reason.starts_with(action))

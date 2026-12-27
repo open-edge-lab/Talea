@@ -242,3 +242,36 @@ async fn a_file_in_conflict_is_not_committed() {
         assert_eq!(refused, Err(ErrorCode::ConflictsLeft));
     }
 }
+
+/// Più commit contrari insieme li può chiedere solo il terminale. Il primo va in conflitto, l'altro no: concludendo da Talea si
+/// possono annullare tutti e due.
+#[tokio::test]
+async fn a_series_of_reverts_can_be_undone() {
+    let test = TestRepository::with_commit();
+    for (name, content) in [("other.txt", "one\n"), ("shared.txt", "a\n")] {
+        test.write(name, content);
+        test.commit(name);
+    }
+    for (name, content, subject) in [
+        ("other.txt", "two\n", "Two"),
+        ("shared.txt", "b\n", "Letter"),
+        ("shared.txt", "c\n", "Last letter"),
+    ] {
+        test.write(name, content);
+        test.commit(subject);
+    }
+    let bench = Bench::new(test).await;
+    let before = bench.picture();
+    bench.terminal(&["revert", "--no-edit", "HEAD~1", "HEAD~2"]);
+    assert_eq!(bench.status().await["paused"]["kind"], "revert");
+    bench.test.write("shared.txt", "a or c\n");
+    bench.terminal(&["add", "shared.txt"]);
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    assert!(
+        bench
+            .subjects()
+            .starts_with("Revert \"Two\", Revert \"Letter\", Last letter")
+    );
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(bench.picture(), before);
+}

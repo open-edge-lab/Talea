@@ -34,7 +34,7 @@ pub async fn reset_to(turn: &ChangeTurn, commit: CommitId) -> Result<(), Operati
         moved.map(|()| Rewrite::Done)
     };
     attempt(turn, &before, plan, moving).await?;
-    if !has_just_reset(turn, &before.head).await {
+    if !has_just_reset(turn, &before.head, commit).await {
         return Ok(());
     }
     let actions = vec![
@@ -108,7 +108,7 @@ pub async fn reset_to_and_discard(
         }
         return Err(refusal);
     }
-    if !has_just_reset(turn, &before.head).await {
+    if !has_just_reset(turn, &before.head, commit).await {
         return Ok(());
     }
     let mut actions = vec![Inverse::GoBack {

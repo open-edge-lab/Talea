@@ -21,6 +21,7 @@ mod parking;
 mod paused;
 mod replaying;
 mod resetting;
+mod shape;
 mod stash;
 mod tags;
 mod trash;

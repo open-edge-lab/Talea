@@ -94,7 +94,7 @@ pub async fn commit_changes(
             )),
         };
     };
-    let is_alone = movements.len() <= 1 || is_only_one(turn, commit, &before, &new).await;
+    let is_alone = movements.len() == 1 || is_only_one(turn, commit, &before, &new).await;
     if paused.is_some() || !is_alone {
         // Per tornare indietro da un'operazione in pausa la si abbandona, e il branch torna a prima di cominciare.
         return Ok(CommitOutcome::Created { commit });
