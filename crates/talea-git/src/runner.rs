@@ -197,6 +197,7 @@ impl Git {
             },
             bond: Bond::Tied,
             input: invocation.input,
+            companion: None,
         };
         // In un'allocazione a sé: è grande, e chi legge più cose insieme ne tiene diverse.
         let finished = Box::pin(process::run_streaming(request, receive)).await;

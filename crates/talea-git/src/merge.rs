@@ -4,7 +4,7 @@ use talea_core::{AnyBranch, CommitId, RepositoryLayout};
 
 use crate::conflicts::has_conflicts;
 use crate::error::GitError;
-use crate::foreseen_merge::{ForeseenMerge, Foresight, STRATEGY, has_moved, reason_only};
+use crate::foreseen_merge::{Ending, ForeseenMerge, Foresight, STRATEGY, has_moved, reason_only};
 use crate::movements::merge_action;
 use crate::rewrite::Rewrite;
 use crate::runner::{Answer, Change, ChangingGit, Git, index_lock};
@@ -52,6 +52,9 @@ pub async fn merge(
         let strategy = strategy.map(|name| format!("--strategy={name}"));
         let options = [
             "--no-ff",
+            // Fra le impostazioni di un branch ci può essere il contrario, e allora l'unione resterebbe a metà.
+            "--commit",
+            "--no-squash",
             "--no-edit",
             // Il riepilogo dei file cambiati non lo leggerebbe nessuno, e su molti file costa parecchio.
             "--no-stat",
@@ -102,19 +105,24 @@ async fn write_foreseen(
     merging: Change<'_>,
     foreseen: &ForeseenMerge,
 ) -> Result<Rewrite, GitError> {
-    let strategy = foreseen.as_strategy(repository)?;
+    let strategy = foreseen.as_strategy(git.reader(), repository)?;
     let answer = merging.with_strategy(&strategy).answer().await;
-    strategy.release();
+    let ending = strategy.close();
     let answer = answer?;
-    match (strategy.is_applied(), answer.exit_code) {
-        (_, Some(0)) => Rewrite::read(answer, COMMAND),
-        (true, Some(1)) if foreseen.is_clean() => {
+    // Anche a chi viene fermato dall'utente il sistema può dare 1: allora git non ha fatto in tempo ad annunciare l'unione.
+    let is_announced = || repository.git_dir().join("MERGE_HEAD").exists();
+    match (ending, answer.exit_code) {
+        (Ending::Applied | Ending::Unused, Some(0)) => Rewrite::read(answer, COMMAND),
+        // Lo script è stato fermato e su Windows git non se n'è accorto: il commit scarta ciò che arrivava.
+        (_, Some(0)) => Err(answer.into_failure(COMMAND)),
+        (Ending::Applied, Some(1)) if !is_announced() => Err(answer.into_failure(COMMAND)),
+        (Ending::Applied, Some(1)) if foreseen.is_clean() => {
             // Un hook non ha permesso il commit.
             Ok(answer.into_refusal())
         }
-        (true, Some(1)) => Ok(Rewrite::Conflicts),
-        (true, _) => Err(answer.into_author_failure(COMMAND)),
-        (false, exit_code) => {
+        (Ending::Applied, Some(1)) => Ok(Rewrite::Conflicts),
+        (Ending::Applied, _) => Err(answer.into_author_failure(COMMAND)),
+        (ending, exit_code) => {
             if exit_code == Some(1) {
                 let forgetting = git.change(repository, COMMAND, ["--quit"]);
                 forgetting.without_stage().run().await?;
@@ -123,6 +131,10 @@ async fn write_foreseen(
             if has_moved(&answer) {
                 let reason = answer.stderr;
                 return Err(GitError::Outdated { reason });
+            }
+            // Git può lamentarsi della prenotazione, che però era nostra.
+            if ending == Ending::GivenUp {
+                return Rewrite::read(answer, COMMAND);
             }
             read_outcome(repository, answer)
         }
@@ -169,7 +181,13 @@ pub async fn fast_forward(
     let change = git.change(
         repository,
         COMMAND,
-        ["--ff-only", "--no-stat", "--no-autostash", &commit],
+        [
+            "--ff-only",
+            "--no-squash",
+            "--no-stat",
+            "--no-autostash",
+            &commit,
+        ],
     );
     let answer = change.recorded_as(merge_action(branch)).answer().await?;
     Rewrite::read(answer, COMMAND)

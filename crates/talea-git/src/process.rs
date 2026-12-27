@@ -5,6 +5,7 @@ mod starting;
 
 use std::borrow::Cow;
 use std::ffi::OsString;
+use std::fmt::Debug;
 use std::io;
 use std::path::Path;
 use std::process::{ExitStatus, Stdio};
@@ -59,6 +60,13 @@ pub(crate) struct ProcessRequest<'a> {
     pub(crate) bond: Bond,
     /// Testo da consegnare al processo. Se è vuoto il processo non riceve nulla.
     pub(crate) input: Vec<u8>,
+    pub(crate) companion: Option<&'a dyn Companion>,
+}
+
+/// Programma avviato dal processo, che deve aver finito anche lui prima di guardare com'è andata.
+pub(crate) trait Companion: Debug + Sync {
+    /// Vero se ha finito, o se non è mai partito.
+    fn is_over(&self) -> bool;
 }
 
 #[derive(Debug)]

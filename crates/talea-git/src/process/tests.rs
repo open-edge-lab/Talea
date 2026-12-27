@@ -28,6 +28,7 @@ async fn run_script(
         console: Console::Hidden,
         bond: Bond::Tied,
         input: Vec::new(),
+        companion: None,
     })
     .await
 }

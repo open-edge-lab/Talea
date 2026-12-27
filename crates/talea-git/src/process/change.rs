@@ -9,12 +9,20 @@ use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    ProcessError, ProcessOutput, ProcessRequest, READ_BUFFER_BYTES, RunningProcess, write_input,
+    Companion, ProcessError, ProcessOutput, ProcessRequest, READ_BUFFER_BYTES, RunningProcess,
+    write_input,
 };
 
 /// Attesa dell'output dopo la fine del processo. Un programma lasciato acceso da un hook può tenerlo
 /// aperto per sempre.
 const LAST_OUTPUT: Duration = Duration::from_millis(250);
+
+/// Attesa di un programma rimasto solo, perché qualcuno ha fermato il processo che lo aveva avviato.
+const TIME_ALONE: Duration = Duration::from_secs(10);
+const NEXT_LOOK: Duration = Duration::from_millis(50);
+
+/// Tempo perché il sistema liberi i file di un programma appena chiuso.
+const LAST_MOMENTS: Duration = Duration::from_millis(200);
 
 /// Tempo per chiudersi in ordine, togliendo i propri file temporanei.
 #[cfg(unix)]
@@ -63,11 +71,16 @@ pub(crate) async fn run_change(
         ended
     };
     match ended {
-        Ok(status) => Ok(ProcessOutput {
-            status,
-            stdout: output.into_bytes(),
-            stderr: errors.into_text(),
-        }),
+        Ok(status) => {
+            if let Some(companion) = request.companion {
+                process.see_off(companion).await;
+            }
+            Ok(ProcessOutput {
+                status,
+                stdout: output.into_bytes(),
+                stderr: errors.into_text(),
+            })
+        }
         Err(error) => {
             if let Err(error) = process.stop().await {
                 tracing::warn!(%error, "could not stop a change");
@@ -109,6 +122,24 @@ impl Tail {
 }
 
 impl RunningProcess {
+    /// Aspetta un programma avviato dal processo, che è finito. Di solito ha finito prima lui: altrimenti qualcuno ha fermato
+    /// uno dei due, e se l'altro non finisce si chiude.
+    async fn see_off(&mut self, companion: &dyn Companion) {
+        let ended = async {
+            while !companion.is_over() {
+                sleep(NEXT_LOOK).await;
+            }
+        };
+        if timeout(TIME_ALONE, ended).await.is_ok() {
+            return;
+        }
+        if let Err(error) = self.child.start_kill() {
+            // Di solito perché non c'è già più nessuno.
+            tracing::debug!(%error, "nothing left to stop");
+        }
+        sleep(LAST_MOMENTS).await;
+    }
+
     /// Chiude il processo e tutto ciò che ha avviato, e aspetta che abbia lasciato i suoi file.
     #[cfg(windows)]
     async fn stop(&mut self) -> io::Result<()> {

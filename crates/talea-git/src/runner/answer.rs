@@ -1,6 +1,7 @@
 //! Risposta di un comando che modifica un repository.
 
 use crate::error::{GitError, is_about_a_file};
+use crate::process::ProcessOutput;
 
 /// Com'è andata, anche quando git ha rifiutato.
 #[derive(Debug)]
@@ -8,6 +9,16 @@ pub(crate) struct Answer {
     pub(crate) exit_code: Option<i32>,
     pub(crate) stdout: Vec<u8>,
     pub(crate) stderr: String,
+}
+
+impl From<ProcessOutput> for Answer {
+    fn from(output: ProcessOutput) -> Self {
+        Self {
+            exit_code: output.status.code(),
+            stdout: output.stdout,
+            stderr: output.stderr,
+        }
+    }
 }
 
 impl Answer {

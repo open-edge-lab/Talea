@@ -121,6 +121,13 @@ impl Protections {
     }
 }
 
+impl super::Git {
+    /// Un posto in cui non si trova nessun programma.
+    pub(crate) fn nowhere(&self) -> &OsStr {
+        Protections::nowhere(&self.installation)
+    }
+}
+
 /// Nome diverso a ogni avvio, che chi prepara un repository non può conoscere.
 fn unpredictable_name() -> String {
     format!("{:016x}", RandomState::new().build_hasher().finish())

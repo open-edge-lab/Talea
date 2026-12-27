@@ -4,7 +4,7 @@
 use serde_json::json;
 use talea_core::ErrorCode;
 
-use super::bench::{Bench, done, merge_topic as merge, with_conflict, with_two_stories};
+use super::bench::{Bench, conflicts, done, merge_topic as merge, with_conflict, with_two_stories};
 
 /// Un hook che aspetta che esista `../go`, per esempio perché lancia le prove del progetto.
 const SLOW: &str = "touch ../running; while [ ! -e ../go ]; do sleep 0.05; done";
@@ -162,23 +162,33 @@ async fn a_stage_in_use_is_not_a_conflict() {
     // Quando git cerca modifiche da conservare, un attimo prima di unire. O, nelle versioni che non le cercano, quando ha
     // appena scritto i file.
     let script = r#"case "$GIT_REFLOG_ACTION" in merge*)
-        : >.git/index.lock
-        (sleep 4; rm .git/index.lock) >/dev/null 2>&1 &
+        set -C
+        if true >.git/index.lock; then
+            (sleep 4; rm .git/index.lock) &
+        fi
         ;;
-    esac"#;
+    esac >/dev/null 2>&1"#;
     bench.user_hook("post-index-change", script);
     let before = bench.picture();
-    let refused = bench.try_call("merge.start", merge("keep")).await;
+    let outcome = bench.try_call("merge.start", merge("keep")).await;
+    if outcome == Ok(done(false)) {
+        // Ha aspettato che l'altro finisse.
+        assert!(bench.subjects().starts_with("Merge branch 'topic', "));
+        assert_eq!(bench.test.git(&["status", "--porcelain"]), "");
+        return;
+    }
     // Di solito si sa anche il motivo. Se intanto l'altro ha finito, git non lo racconta sempre.
-    let is_known = refused == Err(ErrorCode::RepositoryBusy);
-    assert!(is_known || refused == Err(ErrorCode::GitCommandFailed));
+    let is_known = outcome == Err(ErrorCode::RepositoryBusy);
+    assert!(
+        is_known || outcome == Err(ErrorCode::GitCommandFailed),
+        "{outcome:?}"
+    );
     assert_eq!(bench.status().await["paused"], json!(null));
     assert_eq!(bench.picture(), before);
 }
 
-/// Un filtro obbligatorio che non riesce, come Git LFS senza rete, mentre un altro file è in conflitto.
-#[tokio::test]
-async fn a_merge_written_by_half_is_not_a_conflict() {
+/// Un programma che scrive un file qualunque, per le unioni che portano `pic.big`.
+async fn with_filter(smudge: &str) -> Bench {
     let test = with_conflict();
     test.git(&["switch", "--quiet", "topic"]);
     test.write(".gitattributes", "*.big filter=huge\n");
@@ -190,11 +200,40 @@ async fn a_merge_written_by_half_is_not_a_conflict() {
     let bench = Bench::new(test).await;
     let global = bench.test.global_config();
     let global = global.to_str().unwrap();
-    for (name, value) in [("smudge", "exit 1"), ("clean", "cat"), ("required", "true")] {
+    for (name, value) in [("smudge", smudge), ("clean", "cat"), ("required", "true")] {
         let name = format!("filter.huge.{name}");
         bench.test.git(&["config", "--file", global, &name, value]);
     }
+    bench
+}
+
+/// Un filtro obbligatorio che non riesce, come Git LFS senza rete, mentre un altro file è in conflitto.
+#[tokio::test]
+async fn a_merge_written_by_half_is_not_a_conflict() {
+    let bench = with_filter("exit 1").await;
     let refused = bench.refused("merge.start", merge("keep")).await;
     assert_eq!(refused, ErrorCode::GitCommandFailed);
     assert_eq!(bench.status().await["paused"], json!(null));
+}
+
+/// Qualcuno chiude il programma che scrive l'unione. Su Windows git lo crede riuscito, e registra un'unione che scarta tutto
+/// ciò che arrivava.
+#[tokio::test]
+async fn a_merge_whose_program_is_stopped_changes_nothing() {
+    for signal in ["TERM", "SEGV"] {
+        let stop = format!(
+            r#"[ -z "$TALEA_MERGE" ] || kill -{signal} $(cat "$TALEA_MERGE/started"); cat"#
+        );
+        let bench = with_filter(&stop).await;
+        let before = bench.picture();
+        let outcome = bench.try_call("merge.start", merge("keep")).await;
+        if outcome == Ok(conflicts()) {
+            // Le versioni di git che uniscono da sole non avviano nessun programma.
+            return;
+        }
+        assert_eq!(outcome, Err(ErrorCode::GitCommandFailed), "{signal}");
+        assert_eq!(bench.picture(), before, "{signal}");
+        assert_eq!(bench.status().await["paused"], json!(null), "{signal}");
+        assert_eq!(bench.test.read(".git/index.lock"), None, "{signal}");
+    }
 }

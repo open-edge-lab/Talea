@@ -35,6 +35,7 @@ async fn run_script(
         console: Console::Hidden,
         bond: Bond::Loose,
         input: Vec::new(),
+        companion: None,
     };
     run_change(request, interruption).await
 }

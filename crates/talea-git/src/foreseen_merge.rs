@@ -19,7 +19,7 @@ use talea_core::{AnyBranch, CommitId, Head, RepositoryLayout};
 
 use self::answer::Merged;
 use self::program_folder::find_program_folder;
-pub(crate) use self::strategy::{STRATEGY, Strategy, has_moved, reason_only};
+pub(crate) use self::strategy::{Ending, STRATEGY, Strategy, has_moved, reason_only};
 use crate::arrivals::Arrival;
 use crate::comparison::compare;
 use crate::error::GitError;

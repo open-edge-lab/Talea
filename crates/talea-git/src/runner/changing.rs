@@ -19,7 +19,7 @@ use crate::error::GitError;
 use crate::filters::disable_filters;
 use crate::foreseen_merge::Strategy;
 use crate::nested::ignore_nested;
-use crate::process::{Bond, Console, ProcessLimits, ProcessRequest, run_change};
+use crate::process::{Bond, Companion, Console, ProcessLimits, ProcessRequest, run_change};
 
 /// Un hook può impiegare molto, e chi aspetta può fermarlo: il limite serve solo per quelli dimenticati.
 const LIMITS: ProcessLimits = ProcessLimits {
@@ -50,6 +50,7 @@ impl ChangingGit {
             looks_into_nested: true,
             follows_folders: false,
             awaited: Some(index_lock(repository)),
+            strategy: None,
         }
     }
 }
@@ -70,9 +71,10 @@ pub(crate) struct Change<'a> {
     follows_folders: bool,
     /// Prenotazione di un altro programma, che si aspetta prima di cominciare.
     awaited: Option<PathBuf>,
+    strategy: Option<&'a Strategy>,
 }
 
-impl Change<'_> {
+impl<'a> Change<'a> {
     /// Consegna dei dati al comando.
     pub(crate) fn about(mut self, input: Vec<u8>) -> Self {
         self.input = input;
@@ -119,10 +121,11 @@ impl Change<'_> {
     }
 
     /// Fa trovare a git il programma che applica un'unione già calcolata.
-    pub(crate) fn with_strategy(mut self, strategy: &Strategy) -> Self {
+    pub(crate) fn with_strategy(mut self, strategy: &'a Strategy) -> Self {
         let mut folders = self.git.installation.path().to_owned();
         folders.push(if cfg!(windows) { ";" } else { ":" });
         folders.push(strategy.folder());
+        self.strategy = Some(strategy);
         self.variables.push(("PATH".into(), folders));
         let variables = strategy.variables().iter();
         self.variables
@@ -254,6 +257,7 @@ impl Change<'_> {
             console: Console::Hidden,
             bond: Bond::Loose,
             input: self.input,
+            companion: self.strategy.map(|strategy| strategy as &dyn Companion),
         };
         // In un'allocazione a sé: è grande, come per le letture.
         let finished = Box::pin(run_change(request, &self.interruption)).await;
@@ -273,11 +277,7 @@ impl Change<'_> {
             elapsed_ms = started.elapsed().as_millis(),
             "git changed the repository"
         );
-        let answer = Answer {
-            exit_code: output.status.code(),
-            stdout: output.stdout,
-            stderr: output.stderr,
-        };
+        let answer = Answer::from(output);
         running.exited(answer.exit_code, &answer.everything_said());
         Ok(answer)
     }
