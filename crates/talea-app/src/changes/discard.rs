@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    GitError, Reach, clear_files, find_obstructed, is_repository, is_work_file, read_status,
-    restore_from_stage, unstage_files,
+    Clearing, GitError, Reach, clear_files, find_obstructed, is_repository, is_work_file,
+    read_status, restore_from_stage, unstage_files,
 };
 
 use self::plan::DiscardPlan;
@@ -116,10 +116,11 @@ impl<'a> Discard<'a> {
         touched.clone_from(&self.new);
         self.clear_new(HasCopy::Yes).await?;
         let others = &self.rewritten - &self.new;
-        if let Some(chosen) = chosen(others.clone()) {
-            let seen = self.before.as_ref().map(LocalWork::stamps);
+        // Di questi c'è sempre una copia.
+        if let (Some(chosen), Some(before)) = (chosen(others.clone()), &self.before) {
+            let (seen, clearing) = (before.stamps(), Clearing::AllOrNone);
             let cleared = match self.destination {
-                Destination::Commit => clear_files(git, layout, &chosen, seen).await,
+                Destination::Commit => clear_files(git, layout, &chosen, seen, clearing).await,
                 // Come dal terminale, dopo parte anche `post-checkout`.
                 Destination::Stage => restore_from_stage(git, layout, &chosen).await,
             };

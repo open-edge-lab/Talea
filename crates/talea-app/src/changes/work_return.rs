@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    Arrival, clear_files, find_overwritten, is_work_file, known_contents, read_hidden, read_status,
-    staged_as_in,
+    Arrival, Clearing, clear_files, find_overwritten, is_work_file, known_contents, read_hidden,
+    read_status, staged_as_in,
 };
 
 use super::ChangeTurn;
@@ -114,15 +114,24 @@ impl WorkReturn {
     }
 
     pub async fn apply(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
-        if let Some((files, _)) = &self.also_changed {
-            clear_files(turn.git(), turn.layout(), files, None).await?;
-        }
         // Finché lavoravano git e i suoi hook l'utente può aver scritto proprio qui.
         let now = self.before.now(turn).await?;
-        let changed = now.unlike(&self.before, &self.after);
+        let mut changed = now.unlike(&self.before, &self.after);
+        let also = match &self.also_changed {
+            Some((files, after)) => {
+                let now = after.now(turn).await?;
+                changed.extend(now.unlike(after, after));
+                Some((files, now))
+            }
+            None => None,
+        };
         if !self.can_rewrite(turn, changed).await? {
             let detail = "a file was saved in the meantime";
             return Err(OperationError::new(ErrorCode::UndoBlocked, detail));
+        }
+        if let Some((files, now)) = also {
+            let (git, layout) = (turn.git(), turn.layout());
+            clear_files(git, layout, files, now.stamps(), Clearing::AllOrNone).await?;
         }
         self.before.put_back(turn, now.stamps()).await
     }

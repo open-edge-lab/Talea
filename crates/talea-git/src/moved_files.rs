@@ -80,10 +80,7 @@ impl MovedFiles {
 
     /// Vero se nessuno è stato salvato da allora.
     pub fn are_as_seen(&self, seen: &Stamps) -> bool {
-        let mut files = self.files.iter();
-        files.all(|file| {
-            !seen.knows(&file.path) || seen.of_file(&file.path) == read_stamp(&file.now)
-        })
+        self.files.iter().all(|file| file.is_as_seen(seen))
     }
 
     /// Toglie le cartelle rimaste vuote.
@@ -91,6 +88,15 @@ impl MovedFiles {
         for file in &self.files {
             work_file::remove_empty_folders(root, &file.place);
         }
+    }
+
+    /// Rimette al loro posto quelli salvati da allora: gli altri li ha già visti chi li toglie.
+    pub fn put_newer_back(&mut self, seen: &Stamps) {
+        let files = std::mem::take(&mut self.files).into_iter();
+        let (seen, newer): (Vec<_>, Vec<_>) = files.partition(|file| file.is_as_seen(seen));
+        self.files = newer;
+        self.put_back();
+        self.files = seen;
     }
 
     /// Rimette i file al loro posto. Se intanto ne è comparso un altro resta quello, che è più recente.
@@ -109,6 +115,12 @@ impl MovedFiles {
                 tracing::error!(folder = %folder.display(), "some files of the user are still here");
             }
         }
+    }
+}
+
+impl MovedFile {
+    fn is_as_seen(&self, seen: &Stamps) -> bool {
+        !seen.knows(&self.path) || seen.of_file(&self.path) == read_stamp(&self.now)
     }
 }
 
@@ -177,6 +189,25 @@ mod tests {
         assert!(!a.exists() && !b.exists());
         let left = std::fs::read_dir(folder.path().join(".git")).unwrap();
         assert_eq!(left.count(), 0);
+    }
+
+    #[test]
+    fn only_the_newer_ones_go_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let layout = repository(folder.path());
+        let paths = ["a.txt", "b.txt"].map(|name| RepositoryPath::parse(name).unwrap());
+        let [a, b] = ["a.txt", "b.txt"].map(|name| folder.path().join(name));
+        for file in [&a, &b] {
+            std::fs::write(file, "before").unwrap();
+        }
+        let seen = Stamps::of(&layout, &paths);
+        std::fs::write(&b, "saved now").unwrap();
+        let mut moved = MovedFiles::default();
+        moved.take(&layout, &paths).unwrap();
+        moved.put_newer_back(&seen);
+        drop(moved);
+        assert!(!a.exists());
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "saved now");
     }
 
     #[test]

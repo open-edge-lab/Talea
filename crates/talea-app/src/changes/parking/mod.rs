@@ -14,7 +14,7 @@ use talea_core::{
     ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
 };
 use talea_git::{
-    GitError, Reach, Rewrite, Stamps, clear_files, drop_stash, list_stashes, read_status,
+    Clearing, GitError, Reach, Rewrite, Stamps, clear_files, drop_stash, list_stashes, read_status,
 };
 
 use self::note::Note;
@@ -96,7 +96,7 @@ impl Parked {
             tracing::warn!(%error, "the waiting stash was not written down");
         }
         // Solo ora che sono al sicuro.
-        let cleared = clear_files(git, layout, &files, Some(work.stamps())).await;
+        let cleared = clear_files(git, layout, &files, work.stamps(), Clearing::AllOrNone).await;
         let is_whole = match &cleared {
             Ok(()) => Ok(true),
             Err(failure) => {
@@ -199,7 +199,7 @@ impl Parked {
             return Err(stashed("there is no exact copy"));
         };
         if let Err(error) = work.put_back(turn, seen).await {
-            if let Err(problem) = clear_files(turn.git(), turn.layout(), work.files(), None).await {
+            if let Err(problem) = work.take_away(turn).await {
                 tracing::error!(%problem, "some of the local changes are both here and in a stash");
             }
             return Err(stashed(&error.to_string()));

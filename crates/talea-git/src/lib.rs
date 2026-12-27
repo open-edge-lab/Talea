@@ -65,7 +65,7 @@ pub use branches::{
     BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
     delete_branch, read_branch_settings, rename_branch, restore_branch,
 };
-pub use clearing::clear_files;
+pub use clearing::{Clearing, clear_files};
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use comparison::read_difference;
 pub use conflicts::{

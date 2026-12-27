@@ -10,8 +10,8 @@ mod label;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, HeadMover, Rewrite, clear_files, find_overwritten, read_status, restore_stage,
-    save_stage,
+    Arrival, Clearing, HeadMover, Rewrite, Stamps, clear_files, find_overwritten, read_status,
+    restore_stage, save_stage,
 };
 
 pub use self::inverse::Inverse;
@@ -19,6 +19,7 @@ pub use self::journal::{Moment, UndoJournal, UndoStep};
 pub use self::label::{UndoLabel, short};
 use crate::changes::{
     ChangeTurn, ChangedFiles, LocalWork, Parked, Plan, Reason, Scope, WorkReturn, attempt, choose,
+    parse_all,
 };
 
 /// Annulla l'ultima modifica e la restituisce. `expected` è quella che l'utente vede: con un doppio clic la
@@ -120,8 +121,10 @@ async fn run(
     let done = attempt(turn, &status, plan, work).await;
     if done.is_err()
         && let Some(work) = actions.iter().find_map(Inverse::work)
+        && let Err(error) = clear_half_written(turn, work, &status).await
     {
-        clear_half_written(turn, work, &status).await?;
+        // Le modifiche di adesso, se non trovano posto, restano nello stash.
+        tracing::warn!(%error, "some files of a failed undo are still there");
     }
     match (done, aside) {
         (Ok(_), Some(aside)) => {
@@ -143,13 +146,15 @@ async fn clear_half_written(
     work: &WorkReturn,
     before: &WorkTreeStatus,
 ) -> Result<(), OperationError> {
-    let now = read_status(turn.git().reader(), turn.layout()).await?;
+    let (git, layout) = (turn.git(), turn.layout());
+    let seen = Stamps::of(layout, &parse_all(work.files())?);
+    let now = read_status(git.reader(), layout).await?;
     let known = ChangedFiles::of(before).all();
     let changed = work.derived(&now);
     let mut written = work.already_back(turn).await?;
     written.retain(|path| changed.contains(path.as_str()) && !known.contains(path.as_str()));
     if let Ok(written) = ChosenFiles::try_from(written) {
-        clear_files(turn.git(), turn.layout(), &written, None).await?;
+        clear_files(git, layout, &written, &seen, Clearing::WhatIsPossible).await?;
     }
     Ok(())
 }

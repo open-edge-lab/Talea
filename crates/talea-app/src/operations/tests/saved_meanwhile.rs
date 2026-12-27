@@ -4,8 +4,8 @@ use serde_json::json;
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::{Bench, merge_topic as merge, with_two_stories};
-use super::meanwhile::WRITTEN;
+use super::bench::{Bench, done, merge_topic as merge, with_two_stories};
+use super::meanwhile::{WAIT, WRITTEN, call_and_act};
 
 const MINE: &str = "a\nb\nc\nd\ne\nf\ng\nMINE\n";
 
@@ -102,4 +102,30 @@ async fn a_file_saved_while_it_is_discarded_stays() {
     assert_eq!(bench.text("shared.txt").as_deref(), Some(WRITTEN));
     assert_eq!(bench.text("README.md").as_deref(), Some("mine, twice\n"));
     assert_eq!(bench.test.git(&["show", ":README.md"]), "mine");
+}
+
+/// L'unione dà un altro nome al file che ho cambiato, e le mie modifiche lo seguono. Mentre la annullo un hook lavora, e io
+/// scrivo proprio lì: resta ciò che ho appena scritto, e le modifiche di prima si ritrovano nello stash.
+#[tokio::test]
+async fn a_file_saved_with_its_new_name_while_undoing_stays() {
+    let test = with_two_stories();
+    test.git(&["switch", "--quiet", "topic"]);
+    test.git(&["mv", "README.md", "renamed.md"]);
+    test.commit("Renamed");
+    test.git(&["switch", "--quiet", "main"]);
+    test.write("README.md", "first\nmine\n");
+    let bench = Bench::new(test).await;
+    let merged = bench.call("merge.start", merge("put_aside")).await;
+    assert_eq!(merged, done(false));
+    assert_eq!(bench.text("renamed.md").as_deref(), Some("first\nmine\n"));
+    let subjects = bench.subjects();
+    bench.user_hook("post-checkout", WAIT);
+    let undone = call_and_act(&bench, "undo.last", json!({}), || {
+        bench.test.write("renamed.md", WRITTEN);
+    });
+    assert_eq!(undone.await, Err(ErrorCode::LocalChangesStashed));
+    assert_eq!(bench.subjects(), subjects);
+    assert_eq!(bench.text("renamed.md").as_deref(), Some(WRITTEN));
+    let kept = bench.test.git(&["show", "stash@{0}:renamed.md"]);
+    assert_eq!(kept, "first\nmine");
 }

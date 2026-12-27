@@ -4,6 +4,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 mod authorship;
+mod clearing;
 mod commits;
 mod differences;
 mod discovery;

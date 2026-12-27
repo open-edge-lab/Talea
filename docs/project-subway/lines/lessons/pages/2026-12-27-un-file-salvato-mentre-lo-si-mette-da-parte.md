@@ -38,5 +38,8 @@ sostituisce.
 - **Chi ha scritto un file lo dicono il nome e il contenuto insieme**: il nome deve essere fra quelli che l'operazione
   porta, e il contenuto deve essere proprio quello che porta lei, o il risultato che `git` ricorda in `AUTO_MERGE`.
 - **Se non si è toccato nulla, non si rimette nulla.**
+- **Togliere un file richiede sempre di dire quando lo si è guardato.** `clear_files` accettava anche "non lo so", per i
+  casi in cui il controllo era appena stato fatto. Erano cinque, e in tutti un file salvato in quel momento spariva: per
+  esempio annullando un'unione che gli aveva cambiato nome. Ora quel parametro è obbligatorio.
 
 Le prove sono in `operations/tests/beside_others.rs` e `meanwhile_refused.rs`.

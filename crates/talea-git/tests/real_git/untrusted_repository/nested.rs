@@ -1,10 +1,12 @@
 //! Repository dentro il repository: hanno una configurazione loro, che nessuno ha visto.
 
-use talea_core::{AnyBranch, CommitMessage, PausedOperation, ReferenceName, RepositoryPath};
+use talea_core::{
+    AnyBranch, ChosenFiles, CommitMessage, PausedOperation, ReferenceName, RepositoryPath,
+};
 use talea_git::{
-    Destination, Pick, Rewrite, StagedFiles, StashContent, Step, apply_stash, clear_files,
-    create_commit, create_stash, foresee_merge, merge, pick, read_head, read_status, rebase,
-    reset_branch, restore_from_stage, resume, stage_files, switch, unstage_files,
+    Clearing, Destination, Pick, Rewrite, StagedFiles, Stamps, StashContent, Step, apply_stash,
+    clear_files, create_commit, create_stash, foresee_merge, merge, pick, read_head, read_status,
+    rebase, reset_branch, restore_from_stage, resume, stage_files, switch, unstage_files,
 };
 use talea_testkit::TestRepository;
 use tokio_util::sync::CancellationToken;
@@ -53,6 +55,11 @@ async fn programs_of_a_nested_repository_are_not_started() {
     let harmless = |step: &str| {
         assert!(!trap.marker.exists(), "{step} started a program");
     };
+    let clear = async |files: &ChosenFiles| {
+        let seen = Stamps::of(layout, files.iter());
+        let cleared = clear_files(git, layout, files, &seen, Clearing::AllOrNone);
+        cleared.await.unwrap();
+    };
     let topic = commit(test, "topic");
     let main = commit(test, "main");
     let name = ReferenceName::parse("topic").unwrap();
@@ -77,12 +84,12 @@ async fn programs_of_a_nested_repository_are_not_started() {
     };
     let stash = create_stash(git, layout, &content, None).await.unwrap();
     harmless("stash");
-    clear_files(git, layout, &all, None).await.unwrap();
+    clear(&all).await;
     harmless("clear");
     let reapplied = apply_stash(git, layout, stash).await.unwrap();
     assert_eq!(reapplied.rewrite, Rewrite::Done);
     harmless("apply");
-    clear_files(git, layout, &all, None).await.unwrap();
+    clear(&all).await;
     restore_from_stage(git, layout, &chosen(&["README.md"]))
         .await
         .unwrap();

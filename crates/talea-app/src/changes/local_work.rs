@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    GitError, Purpose, SavedFiles, StagedFiles, Stamps, as_staged, is_work_file, known_contents,
-    read_head, written_from,
+    Clearing, GitError, Purpose, SavedFiles, StagedFiles, Stamps, as_staged, clear_files,
+    is_work_file, known_contents, read_head, unstage_files, written_from,
 };
 
 use super::ChangeTurn;
@@ -130,6 +130,20 @@ impl LocalWork {
             outcome = outcome.and(stage.restore(git, layout).await);
         }
         Ok(outcome?)
+    }
+
+    /// Toglie ciò che un ritorno interrotto ha fatto in tempo a rimettere: lo stage, e i file che contengono proprio la copia.
+    /// Gli altri li ha appena salvati l'utente, o sono ancora com'erano.
+    pub async fn take_away(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        let seen = Stamps::of(layout, self.files.iter());
+        let returned = self.unchanged(turn).await?;
+        unstage_files(git, layout, &self.files).await?;
+        let Ok(returned) = ChosenFiles::try_from(returned) else {
+            return Ok(());
+        };
+        let clearing = Clearing::WhatIsPossible;
+        Ok(clear_files(git, layout, &returned, &seen, clearing).await?)
     }
 
     /// Come [`Self::put_back`], dopo che ha lavorato git. Un file con un contenuto che git non conosce lo ha salvato
