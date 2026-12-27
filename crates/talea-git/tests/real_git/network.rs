@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use talea_core::{ErrorCode, OperationError, RepositoryLayout, Transfer, TransferPhase};
-use talea_git::{ChangingGit, GitError, Network, Questions, fetch, read_remotes};
+use talea_git::{ChangingGit, GitError, Network, Questions, fetch, read_references, read_remotes};
 use talea_testkit::{GitServer, Mischief, TestRepository};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -140,10 +140,11 @@ async fn a_branch_can_take_the_place_of_a_deleted_one() {
     team.colleague
         .git(&["push", "--quiet", "origin", "main:a/b"]);
     team.fetch().await.unwrap();
-    let known = team
-        .test
-        .git(&["for-each-ref", "--format=%(refname)", "refs/remotes"]);
-    assert_eq!(known, "refs/remotes/origin/a/b\nrefs/remotes/origin/main");
+    // Dalla 2.48 git aggiunge da sé `origin/HEAD`, che è solo un altro nome del branch principale.
+    let references = read_references(team.git.reader(), &team.layout).await;
+    let known = references.unwrap().remote_branches.into_iter();
+    let known: Vec<_> = known.map(|branch| branch.name).collect();
+    assert_eq!(known, ["a/b", "main"]);
 }
 
 #[tokio::test]
