@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout, RepositoryPath};
 use talea_git::{
-    ChangingGit, Consent, Foresight, GitError, Pick, Reach, apply_stash, discover_repository,
-    foresee_merge, known_contents, merge, moved_from, pick, read_programs, read_status,
-    restore_from_stage, save_stage, stage_files, written_from,
+    ChangingGit, Consent, Foresight, GitError, Pick, Reach, apply_stash, checked_out_from,
+    discover_repository, foresee_merge, known_contents, merge, moved_from, pick, read_programs,
+    read_status, restore_from_stage, save_stage, stage_files, written_from,
 };
 
 use super::super::{head_of, isolated_git};
@@ -67,6 +67,8 @@ async fn find_who_wrote(git: &ChangingGit, layout: &RepositoryLayout) {
     let known = known_contents(git, layout, files()).await;
     assert_eq!(known.unwrap(), BTreeSet::new());
     let written = written_from(git, layout, "HEAD", files()).await;
+    assert_eq!(written.unwrap(), BTreeSet::new());
+    let written = checked_out_from(git, layout, "HEAD", files()).await;
     assert_eq!(written.unwrap(), BTreeSet::new());
     let moved = moved_from(git, layout, "HEAD", files()).await;
     assert_eq!(moved.unwrap(), BTreeSet::new());

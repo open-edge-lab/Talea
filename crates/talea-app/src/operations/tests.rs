@@ -1,7 +1,6 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
 mod abandoning;
-mod without_reflog;
 #[cfg(windows)]
 mod abandoning_failed;
 mod abandoning_renames;
@@ -50,6 +49,7 @@ mod rewritten_files;
 mod saved_meanwhile;
 mod sparse;
 mod stashes;
+mod taken_back;
 mod trust;
 mod undoing;
 mod undoing_later;
@@ -57,6 +57,8 @@ mod undoing_shapes;
 mod undoing_whole;
 mod untouched;
 mod waiting;
+mod windows_lines;
+mod without_reflog;
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;

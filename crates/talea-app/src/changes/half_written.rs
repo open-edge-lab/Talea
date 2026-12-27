@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, FileChange, Head, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    Arrival, Stamps, find_obstructed, find_overwritten, is_work_file, known_contents, moved_from,
-    read_arriving, read_status, remove_files, restore_from_stage, written_from,
+    Arrival, Stamps, checked_out_from, find_obstructed, find_overwritten, is_work_file,
+    known_contents, moved_from, read_difference, read_status, read_touched_by, remove_files,
+    restore_from_stage, written_from,
 };
 
 use super::ChangeTurn;
@@ -39,12 +40,12 @@ pub struct HalfWritten<'a> {
     pub before: &'a WorkTreeStatus,
     /// Appena si è fermato.
     pub failed: &'a WorkTreeStatus,
+    /// Dove si è tornati. Di solito dov'era prima, o al commit che intanto ha creato qualcun altro.
+    pub home: &'a Head,
     pub stage: LeftStage,
     pub arrivals: &'a [Arrival],
-    /// Risultato dell'ultima unione di due versioni, se git se lo ricorda.
+    /// Risultato dell'ultima unione di due versioni, se git se lo ricorda e se è proprio la sua.
     pub merged: Option<&'a str>,
-    /// Vero se si torna a un commit diverso da quello di prima, creato da qualcun altro nel frattempo.
-    pub is_elsewhere: bool,
 }
 
 impl HalfWritten<'_> {
@@ -56,68 +57,79 @@ impl HalfWritten<'_> {
     pub async fn put_files_back(self) -> Result<(), OperationError> {
         let (git, layout) = (self.turn.git(), self.turn.layout());
         let now = read_status(git.reader(), layout).await?;
-        let known = names_of(&self.before.unstaged);
-        let mut changed = names_of(&now.unstaged);
-        if !self.is_elsewhere {
-            changed = &changed - &known;
-        }
+        // Ciò che era già modificato il comando non lo ha toccato: si sarebbe rifiutato di cominciare. A meno che intanto
+        // qualcuno non lo abbia registrato.
+        let registered = self.registered_meanwhile().await?;
+        let mut known = names_of(&self.before.unstaged);
+        known.retain(|name| !registered.contains(*name));
+        let changed = &names_of(&now.unstaged) - &known;
         let mut new = &new_in(&now) - &new_in(self.before);
-        // Quelli uguali allo stage lasciato dal comando.
-        let mut edited = &names_of(&self.failed.unstaged) | &new_in(self.failed);
-        edited.extend(self.failed.conflicted.iter().map(|file| file.path.as_str()));
-        let left = &(&changed | &new) - &edited;
         // Uno ignorato lo stato non lo elenca.
         let hidden = find_overwritten(git.reader(), layout, self.arrivals).await?;
         new.extend(hidden.iter().map(String::as_str));
-        let all = &changed | &new;
-        let files = parse_all(all.iter().copied())?;
+        let files = parse_all(changed.union(&new).copied())?;
         let seen = Stamps::of(layout, &files);
-        let arriving = read_arriving(git.reader(), layout, self.arrivals).await;
-        let arriving = arriving.unwrap_or_default();
-        let (mut written, unknown) = recognise(self.turn, files, &self.versions()).await?;
-        let suspects = match self.stage {
-            LeftStage::Untouched => &all,
-            LeftStage::Changed => &left,
-        };
-        let unknown = unknown.into_iter().filter(|path| {
-            let name = path.as_str();
-            suspects.contains(name) && !known.contains(name)
-        });
-        let unknown = unknown.collect();
-        written.extend(self.written_among(unknown, &new, &arriving).await?);
+        let touched = read_touched_by(git.reader(), layout, self.arrivals).await;
+        let mut written = self.written_among(files, &new, touched.as_ref()).await?;
         written.retain(|path| seen.is_current(layout, path));
         let (brought, rewritten): (Vec<_>, Vec<_>) = written
             .into_iter()
             .partition(|path| new.contains(path.as_str()));
         remove_files(layout, &brought)?;
         // Git toglie un file prima di riscriverlo. Gli altri che mancano li ha eliminati l'utente.
-        let missing = parse_all(&changed - &known)?.into_iter();
+        let touched = touched.unwrap_or_default();
+        let missing = parse_all(changed)?.into_iter();
         let missing =
-            missing.filter(|path| arriving.contains(path.as_str()) && !is_work_file(layout, path));
+            missing.filter(|path| touched.contains(path.as_str()) && !is_work_file(layout, path));
         put_back(self.turn, rewritten.into_iter().chain(missing)).await
     }
 
-    /// Fra i file che non contengono ciò che registra uno dei commit in arrivo, quelli che può comunque aver
-    /// scritto il comando: li ha portati in una cartella rinominata, o contengono due versioni unite.
+    /// File cambiati dai commit che qualcun altro ha creato mentre il comando lavorava.
+    async fn registered_meanwhile(self) -> Result<BTreeSet<String>, OperationError> {
+        let commits = self.before.head.commit().zip(self.home.commit());
+        match commits.filter(|(before, home)| before != home) {
+            Some((before, home)) => {
+                let (git, layout) = (self.turn.git().reader(), self.turn.layout());
+                Ok(read_difference(git, layout, before, home).await?)
+            }
+            None => Ok(BTreeSet::new()),
+        }
+    }
+
+    /// Fra i file che prima non erano così, quelli che ha scritto il comando. `touched` sono i nomi che può aver cambiato:
+    /// se non si sanno, conta solo ciò che si ritrova in un commit.
     async fn written_among(
         self,
-        mut unknown: Vec<RepositoryPath>,
+        files: Vec<RepositoryPath>,
         new: &BTreeSet<&str>,
-        arriving: &BTreeSet<String>,
+        touched: Option<&BTreeSet<String>>,
     ) -> Result<Vec<RepositoryPath>, OperationError> {
         let (git, layout) = (self.turn.git(), self.turn.layout());
-        let mut written = Vec::new();
-        for commit in self.versions() {
-            let new = unknown.iter().filter(|path| new.contains(path.as_str()));
-            let moved = moved_from(git, layout, &commit, new.cloned().collect()).await?;
+        let is_touched =
+            |path: &RepositoryPath| touched.is_none_or(|touched| touched.contains(path.as_str()));
+        let (named, others): (Vec<_>, Vec<_>) = files.into_iter().partition(is_touched);
+        let versions = self.versions();
+        let (mut written, mut unknown) = recognise(self.turn, named, &versions).await?;
+        // Può averli portati in una cartella rinominata: quel nome non è in nessun commit.
+        let mut elsewhere: Vec<_> = unknown.iter().cloned().chain(others).collect();
+        elsewhere.retain(|path| new.contains(path.as_str()));
+        for commit in &versions {
+            let moved = moved_from(git, layout, commit, elsewhere.clone()).await?;
+            elsewhere.retain(|path| !moved.contains(path));
             unknown.retain(|path| !moved.contains(path));
             written.extend(moved);
         }
-        if self.is_result_known() {
+        if touched.is_none() || self.is_result_known() {
             // Ogni versione che il comando può aver scritto è già stata riconosciuta: questi sono dell'utente.
             return Ok(written);
         }
-        unknown.retain(|path| arriving.contains(path.as_str()));
+        // Restano quelli in cui può aver unito due versioni.
+        unknown.retain(|path| self.is_as_left(path));
+        if let Some(merged) = self.merged {
+            written.extend(written_from(git, layout, merged, unknown).await?);
+            return Ok(written);
+        }
+        unknown.retain(|path| !is_named_in(&self.failed.conflicted, path, |file| &file.path));
         let merged = known_contents(git, layout, unknown).await?;
         // Nel cestino: il loro contenuto non è altrove, e potrebbe averlo messo in stage l'utente.
         let root = layout.root();
@@ -129,16 +141,22 @@ impl HalfWritten<'_> {
         Ok(written)
     }
 
-    /// Vero se si sa che cosa contengono i file in cui il comando ha unito due versioni. Se l'utente ha scelto una strategia
-    /// sua, git può non ricordarlo.
+    /// Falso se, appena il comando si è fermato, il file era già diverso da quello che ha messo in stage: lo ha cambiato
+    /// qualcun altro. Se lo stage non lo ha toccato non si può sapere.
+    fn is_as_left(self, path: &RepositoryPath) -> bool {
+        self.stage == LeftStage::Untouched
+            || !is_named_in(&self.failed.unstaged, path, |file| &file.path)
+                && !is_named_in(&self.failed.untracked, path, |name| name)
+    }
+
+    /// Vero se i commit in arrivo dicono già com'è ogni file: il comando non deve unire versioni diverse.
     fn is_result_known(self) -> bool {
-        let is_exact = |arrival: &Arrival| {
+        self.arrivals.iter().all(|arrival| {
             matches!(
                 arrival,
                 Arrival::Whole { .. } | Arrival::Merged { .. } | Arrival::Files { .. }
             )
-        };
-        self.merged.is_some() || self.arrivals.iter().all(is_exact)
+        })
     }
 
     /// Commit e cartelle con ciò che può aver scritto il comando. Se ha già creato dei commit, i suoi file possono essere come
@@ -148,11 +166,13 @@ impl HalfWritten<'_> {
         let reached = [&self.failed.head].into_iter();
         let reached = reached.filter(|head| **head != self.before.head);
         let reached = reached.filter_map(Head::commit);
-        arrived
-            .chain(reached.map(|commit| commit.to_string()))
-            .chain(self.merged.map(str::to_owned))
-            .collect()
+        let reached = reached.map(|commit| commit.to_string());
+        arrived.chain(reached).collect()
     }
+}
+
+fn is_named_in<T>(files: &[T], path: &RepositoryPath, name: impl Fn(&T) -> &String) -> bool {
+    files.iter().any(|file| name(file) == path.as_str())
 }
 
 /// Riporta alla versione in stage i file che contengono ciò che registra uno dei commit indicati, e quelli che
@@ -177,7 +197,7 @@ async fn recognise(
 ) -> Result<(Vec<RepositoryPath>, Vec<RepositoryPath>), OperationError> {
     let (mut written, mut unknown) = (Vec::new(), files);
     for commit in versions {
-        let known = written_from(turn.git(), turn.layout(), commit, unknown.clone()).await?;
+        let known = checked_out_from(turn.git(), turn.layout(), commit, unknown.clone()).await?;
         unknown.retain(|path| !known.contains(path));
         written.extend(known);
     }

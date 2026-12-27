@@ -1,4 +1,4 @@
-//! File identici a ciò che git scrive nella cartella partendo dallo stage.
+//! File identici a ciò che git scrive nella cartella, partendo dallo stage o da un commit.
 
 use std::collections::BTreeSet;
 use std::hash::{BuildHasher, RandomState};
@@ -19,38 +19,49 @@ const MOST_FILES: usize = 20;
 /// La risposta si tiene in memoria.
 const MOST_BYTES: u64 = 32 * 1024 * 1024;
 
-/// File di lavoro, e ciò che ne contiene lo stage.
-struct Staged {
+/// File di lavoro, e il contenuto registrato da cui può venire.
+struct Candidate {
     path: RepositoryPath,
     place: PathBuf,
     object: ObjectId,
 }
 
-/// Fra i file indicati, quelli identici a ciò che git scrive partendo dallo stage. Con alcuni filtri dal file non si
-/// risale alla versione registrata: uno che cifra, per esempio, può dare ogni volta un risultato diverso.
-///
-/// Mancano quelli di cui non si riesce a sapere.
+/// Fra i file indicati, quelli identici a ciò che git scrive partendo dallo stage.
 pub async fn written_from_stage(
     git: &Git,
     repository: &RepositoryLayout,
     files: Vec<RepositoryPath>,
 ) -> Result<BTreeSet<RepositoryPath>, GitError> {
-    if files.is_empty() {
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    if names.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
     let entries = read_entries(git, repository, "--stage", &names).await?;
     let staged = files.into_iter().filter_map(|path| {
         let [entry] = entries.get(path.as_str())?.as_slice() else {
             return None;
         };
-        (entry.version == SETTLED).then(|| Staged {
-            place: repository.root().join(path.as_str()),
-            object: entry.object,
-            path,
-        })
+        (entry.version == SETTLED).then_some((path, entry.object))
     });
-    let mut groups = divide(staged);
+    checked_out(git, repository, staged).await
+}
+
+/// Fra i file indicati, ognuno con un contenuto registrato, quelli identici a ciò che git scrive partendo da lì. Con
+/// alcuni filtri dal file non si risale alla versione registrata: uno che cifra, per esempio, può dare ogni volta un
+/// risultato diverso.
+///
+/// Mancano quelli di cui non si riesce a sapere.
+pub async fn checked_out(
+    git: &Git,
+    repository: &RepositoryLayout,
+    files: impl IntoIterator<Item = (RepositoryPath, ObjectId)>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    let files = files.into_iter().map(|(path, object)| Candidate {
+        place: repository.root().join(path.as_str()),
+        object,
+        path,
+    });
+    let mut groups = divide(files);
     let mut written = BTreeSet::new();
     while let Some(group) = groups.pop() {
         match compare(git, repository, &group).await {
@@ -65,7 +76,7 @@ pub async fn written_from_stage(
     Ok(written)
 }
 
-impl Staged {
+impl Candidate {
     /// Git riceve un file per riga, e salta gli spazi con cui comincia il nome.
     fn fits_in_a_line(&self) -> bool {
         let name = self.path.as_str();
@@ -84,9 +95,9 @@ impl Staged {
     }
 }
 
-/// Un file identico a quello dello stage ha le stesse dimensioni: quelle sul disco bastano a dividere.
-fn divide(files: impl Iterator<Item = Staged>) -> Vec<Vec<Staged>> {
-    let (files, alone): (Vec<_>, Vec<_>) = files.partition(Staged::fits_in_a_line);
+/// Un file identico a quello registrato ha le stesse dimensioni: quelle sul disco bastano a dividere.
+fn divide(files: impl Iterator<Item = Candidate>) -> Vec<Vec<Candidate>> {
+    let (files, alone): (Vec<_>, Vec<_>) = files.partition(Candidate::fits_in_a_line);
     let mut groups: Vec<_> = alone.into_iter().map(|file| vec![file]).collect();
     // Così il primo comincia un gruppo.
     let mut bytes = MOST_BYTES;
@@ -112,12 +123,12 @@ fn divide(files: impl Iterator<Item = Staged>) -> Vec<Vec<Staged>> {
 async fn compare(
     git: &Git,
     repository: &RepositoryLayout,
-    files: &[Staged],
+    files: &[Candidate],
 ) -> Result<Vec<RepositoryPath>, GitError> {
     let mut same = Vec::new();
     if let [file] = files {
-        let version = format!(":0:{}", file.path);
-        let reading = git.reading(repository, COMMAND, ["--filters", &version]);
+        let (path, object) = (format!("--path={}", file.path), file.object.to_string());
+        let reading = git.reading(repository, COMMAND, ["--filters", &path, &object]);
         let written = reading.of_work_files().output().await?;
         same.extend(file.is_like(&written).await.then(|| file.path.clone()));
         return Ok(same);

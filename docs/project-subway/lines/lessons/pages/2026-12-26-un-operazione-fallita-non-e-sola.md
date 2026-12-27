@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, perdita-di-dati, concorrenza]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge] }
 ---
 
 # Rimediando a un'operazione fallita si perdeva ciò che l'utente aveva scritto intanto
@@ -39,5 +39,6 @@ ne avesse registrato le cartelle: ma le registra anche un commit dell'utente che
   Annulla.
 - Nel dubbio il file resta dov'è, o va nel cestino.
 - Durante una pausa `AUTO_MERGE` contiene il risultato di `git`: `changes/paused/own_changes.rs` ci riconosce ciò che ha
-  cambiato l'utente.
+  cambiato l'utente. Ma non sempre è ancora il suo:
+  [lo riscrive anche `git stash pop`](2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge.md).
 - Data e dimensione (`talea-git/src/stamps.rs`) si ricontrollano un attimo prima di sostituire ogni file.

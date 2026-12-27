@@ -60,7 +60,7 @@ mod work_file;
 mod work_trees;
 
 pub use arrivals::{Arrival, read_arriving};
-pub use authorship::{known_contents, moved_from, staged_as_in, written_from};
+pub use authorship::{checked_out_from, known_contents, moved_from, staged_as_in, written_from};
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
     delete_branch, read_branch_settings, rename_branch, restore_branch,
@@ -99,7 +99,7 @@ pub use movements::{HeadMover, Movement, read_movements, read_movements_of};
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
 pub use overwriting::{find_overwritten, find_overwritten_by_first};
-pub use paused::{read_autostashes, read_last_merged, read_paused, read_start};
+pub use paused::{LastMerged, read_autostashes, read_last_merged, read_paused, read_start};
 pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
 pub use references::read_references;
@@ -122,6 +122,6 @@ pub use stash::{
 pub use status::read_status;
 pub use steps::read_remaining;
 pub use switching::{Destination, point_head, reset_branch, switch};
-pub use touched::{Touched, read_patched, read_touched, read_touched_by_merge};
+pub use touched::{Touched, read_patched, read_touched, read_touched_by, read_touched_by_merge};
 pub use version::GitVersion;
 pub use work_file::{folded, is_missing, is_repository, is_work_file, remove_empty_folders};

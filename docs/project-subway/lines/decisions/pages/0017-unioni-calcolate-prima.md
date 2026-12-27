@@ -26,6 +26,9 @@ lavoro dell'altro branch.
 Una terza ha provato a chiudere Talea, lo script o `git` mentre un'unione era in corso, e a lavorare dal terminale nello
 stesso momento. Lo script moriva scrivendo a chi non c'era più, e su Windows `git` lo credeva riuscito.
 
+La quarta ha trovato una perdita aperta dalle correzioni alla terza. Per riconoscere ciò che aveva scritto un comando Talea
+guardava `AUTO_MERGE`, ma lo riscrive anche `git stash pop`: il lavoro appena ripreso sembrava dell'operazione.
+
 ## Decision
 
 - **Il risultato si calcola a parte**, con `git merge-tree --write-tree`: gli stessi file che scriverebbe `git merge`,
@@ -50,7 +53,10 @@ stesso momento. Lo script moriva scrivendo a chi non c'era più, e su Windows `g
 - **Commit, messaggio, hook e firma restano di `git merge`.** Il commit che nasce è identico a quello del terminale.
 - **Il branch torna indietro solo se lo ha mosso Talea**, qualunque sia l'operazione. Lo racconta `git reflog`: un commit
   creato dal terminale mentre un hook lavora, o durante una pausa, resta dov'è, e Annulla non lo lascia mai indietro. Lo
-  stesso vale per gli altri branch: un rebase riporta indietro solo quelli che ha spostato lui.
+  stesso vale per gli altri branch: un rebase riporta indietro solo quelli che ha spostato lui. Se `git` non se ne ricorda
+  lo dicono i commit: Annulla c'è solo se quello raggiunto ha proprio i genitori attesi.
+- **Un'unione che non contiene nulla dell'altro branch non si conclude da Talea.** Può non essere mai cominciata, se lo stage
+  era occupato mentre Talea veniva chiusa. Chi la vuole così, con `--strategy=ours`, la conclude dal terminale.
 - **Lo script si avvia dalla cartella temporanea.** Su Linux può essere montata in modo da non avviare nulla: allora sta
   fra i dati di `git`, da cui partono anche gli hook.
 - Unisce `git` come sempre in tre casi: con le versioni precedenti alla 2.38, che non tornano indietro; se per quel branch
@@ -77,6 +83,9 @@ stesso momento. Lo script moriva scrivendo a chi non c'era più, e su Windows `g
 - Resta scoperto un caso solo: la shell non parte, e il codice che risponde il sistema è maggiore di 1. Allora `git` torna
   indietro da sé.
 - Il movimento del branch (`git reflog`) dice "Merge made by the 'talea' strategy".
+- Un caso resta affidato alla prudenza: con le versioni precedenti alla 2.38, o copiando un commit, l'utente riprende
+  uno stash proprio su un file che si sta unendo, lo mette in stage, e poi un hook rifiuta tutto. Le due parti non si
+  distinguono più: il file torna com'era, e quella versione va nel cestino.
 - Nei file in conflitto c'è il nome del branch, non più il commit.
 - La stessa preparazione serve al pull: sapere prima che cosa cambia permette di mettere da parte solo i file
   d'intralcio.

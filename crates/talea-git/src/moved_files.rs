@@ -6,6 +6,7 @@
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 use tempfile::{Builder, TempDir};
@@ -13,6 +14,11 @@ use tempfile::{Builder, TempDir};
 use crate::error::GitError;
 use crate::stamps::{Stamps, read_stamp};
 use crate::work_file::{self, is_work_file};
+
+const PREFIX: &str = ".talea-moved-";
+
+/// Per quanto resta ciò che non è potuto tornare al suo posto. Quanto git tiene ciò che nessuno indica più.
+const TIME_TO_LOOK_FOR_THEM: Duration = Duration::from_hours(14 * 24);
 
 /// Spariscono con questo valore, se prima non tornano al loro posto.
 #[derive(Debug, Default)]
@@ -64,9 +70,8 @@ impl MovedFiles {
             .enumerate()
         {
             if index == self.folders.len() {
-                let folder = Builder::new()
-                    .prefix(".talea-moved-")
-                    .tempdir_in(candidate)?;
+                remove_old_ones(candidate);
+                let folder = Builder::new().prefix(PREFIX).tempdir_in(candidate)?;
                 self.folders.push(folder);
             }
             let now = self.folders[index].path().join(&name);
@@ -124,6 +129,26 @@ impl MovedFile {
     }
 }
 
+/// Toglie le cartelle rimaste da un'altra volta, per esempio perché Talea è stata chiusa di forza. Se non ci riesce ci
+/// riproverà.
+fn remove_old_ones(place: &Path) {
+    let Ok(entries) = place.read_dir() else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let is_ours = entry.file_name().to_string_lossy().starts_with(PREFIX);
+        let is_old = || {
+            let written = entry.metadata().and_then(|found| found.modified()).ok();
+            let age = written.and_then(|written| written.elapsed().ok());
+            age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM)
+        };
+        if is_ours && is_old() {
+            tracing::info!(folder = %entry.path().display(), "nobody looked for these files");
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 fn put_back_one(now: &Path, place: &Path) -> io::Result<()> {
     if let Some(folder) = place.parent() {
         std::fs::create_dir_all(folder)?;
@@ -138,10 +163,11 @@ fn put_back_one(now: &Path, place: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::time::{Duration, SystemTime};
 
     use talea_core::{RepositoryLayout, RepositoryPath};
 
-    use super::MovedFiles;
+    use super::{MovedFiles, TIME_TO_LOOK_FOR_THEM};
     use crate::stamps::Stamps;
 
     fn repository(root: &Path) -> RepositoryLayout {
@@ -189,6 +215,46 @@ mod tests {
         assert!(!a.exists() && !b.exists());
         let left = std::fs::read_dir(folder.path().join(".git")).unwrap();
         assert_eq!(left.count(), 0);
+    }
+
+    #[test]
+    fn what_was_left_behind_goes_away_after_a_while() {
+        let folder = tempfile::tempdir().unwrap();
+        let layout = repository(folder.path());
+        let path = RepositoryPath::parse("a.txt").unwrap();
+        let left = |name: &str, age: Duration| {
+            let left = folder.path().join(".git").join(name);
+            std::fs::create_dir(&left).unwrap();
+            set_age(&left, age);
+            left
+        };
+        let old = left(
+            ".talea-moved-old",
+            TIME_TO_LOOK_FOR_THEM + Duration::from_hours(1),
+        );
+        let recent = left(".talea-moved-recent", Duration::from_hours(1));
+        let other = left("other", TIME_TO_LOOK_FOR_THEM + Duration::from_hours(1));
+        std::fs::write(folder.path().join("a.txt"), "before").unwrap();
+        MovedFiles::default().take(&layout, [&path]).unwrap();
+        assert!(!old.exists());
+        assert!(recent.exists() && other.exists());
+    }
+
+    #[cfg(unix)]
+    fn set_age(folder: &Path, age: Duration) {
+        let folder = std::fs::File::open(folder).unwrap();
+        folder.set_modified(SystemTime::now() - age).unwrap();
+    }
+
+    #[cfg(windows)]
+    fn set_age(folder: &Path, age: Duration) {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Senza chiedere questo una cartella non si apre.
+        const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let mut options = std::fs::File::options();
+        let options = options.write(true).custom_flags(BACKUP_SEMANTICS);
+        let folder = options.open(folder).unwrap();
+        folder.set_modified(SystemTime::now() - age).unwrap();
     }
 
     #[test]

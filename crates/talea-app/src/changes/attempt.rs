@@ -143,8 +143,14 @@ async fn repair(
     let is_elsewhere = home.commit() != before.head.commit();
     let is_same_stage =
         left == LeftStage::Untouched && failed.conflicted == before.conflicted && !is_elsewhere;
-    // Da leggere prima che git se ne dimentichi.
-    let merged = read_last_merged(git.reader(), layout).await;
+    // Da leggere prima che git se ne dimentichi. Anche riprendendo uno stash dal terminale git scrive lì, e allora ci sono
+    // le modifiche dell'utente.
+    let is_intact = left == LeftStage::Changed && failed.stash_count == before.stash_count;
+    let merged = if is_intact {
+        read_last_merged(git.reader(), layout).await
+    } else {
+        None
+    };
     // Anche un'unione che non è cominciata sembra in pausa: va dimenticata pure se un altro programma occupa lo stage.
     if !is_same_stage {
         put_stage_back(turn, before, &home, stage).await?;
@@ -166,10 +172,10 @@ async fn repair(
         turn,
         before,
         failed: &failed,
+        home: &home,
         stage: left,
         arrivals: plan.arrivals,
         merged: merged.as_deref(),
-        is_elsewhere,
     };
     half_written.put_files_back().await
 }

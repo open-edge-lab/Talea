@@ -1,13 +1,13 @@
-//! Chi ha scritto un file: un comando di git, o qualcun altro mentre quello lavorava.
+//! Che cosa contiene un file: proprio ciò che registra un commit, qualcosa che git conosce, o qualcosa di nuovo.
 //!
-//! Lo dice il contenuto. Prima di scrivere un file git ce l'ha sempre fra i suoi oggetti, anche quando unisce due
-//! versioni; ciò che un altro programma ha appena salvato non lo conosce ancora.
+//! Prima di scrivere un file git ce l'ha sempre fra i suoi oggetti, anche quando unisce due versioni. Il contrario non vale:
+//! conosce anche ciò che l'utente ha messo in stage. Chi ha scritto un file lo dicono solo il nome e il contenuto insieme.
 
 use std::collections::{BTreeSet, HashMap};
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
-use crate::checked_out::written_from_stage;
+use crate::checked_out::{checked_out, written_from_stage};
 use crate::error::GitError;
 use crate::hashing::{Purpose, hash_as_registered, hash_files};
 use crate::object_id::ObjectId;
@@ -38,6 +38,39 @@ pub async fn written_from(
     Ok(written.map(|(path, _)| path).collect())
 }
 
+/// Come [`written_from`], anche dove dal file non si risale a ciò che il commit registra: con certi filtri, o se lì ci sono
+/// già i fine riga di Windows. Costa di più, e serve solo quando qualcosa è andato storto.
+pub async fn checked_out_from(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    commit: &str,
+    files: Vec<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    let mut written = written_from(git, repository, commit, files.clone()).await?;
+    let others = files.into_iter().filter(|path| !written.contains(path));
+    let others: Vec<_> = others
+        .filter(|path| is_regular(repository, path) && is_readable(repository, path))
+        .collect();
+    if others.is_empty() {
+        return Ok(written);
+    }
+    let names: Vec<_> = others.iter().map(RepositoryPath::as_str).collect();
+    let registered = read_registered(git.reader(), repository, commit, &names).await?;
+    let bytes = read_bytes(git.reader(), repository, others).await?;
+    let mut unknown = Vec::new();
+    for (path, content) in bytes {
+        match registered.get(path.as_str()) {
+            Some(registered) if registered.object == content => {
+                written.insert(path);
+            }
+            Some(registered) => unknown.push((path, registered.object)),
+            None => {}
+        }
+    }
+    written.extend(checked_out(git.reader(), repository, unknown).await?);
+    Ok(written)
+}
+
 /// Fra i file nuovi indicati, quelli che git ha portato in una cartella rinominata: un commit li registra in
 /// un'altra cartella, dove però non ci sono.
 pub async fn moved_from(
@@ -57,7 +90,12 @@ pub async fn moved_from(
             .or_default()
             .push(name);
     }
-    let contents = read_contents(git, repository, files).await?;
+    let regular = files.iter().filter(|path| is_regular(repository, path));
+    let regular = regular.filter(|path| is_readable(repository, path));
+    // Con i fine riga di Windows già nel commit contano i byte.
+    let bytes = read_bytes(git.reader(), repository, regular.cloned().collect()).await?;
+    let mut contents = read_contents(git, repository, files).await?;
+    contents.extend(bytes);
     let is_missing = |name: &&String| {
         let path = RepositoryPath::parse(name.as_str());
         path.is_some_and(|path| !is_work_file(repository, &path))
@@ -82,19 +120,21 @@ pub async fn known_contents(
     let contents = read_contents(git, repository, files).await?;
     let (mut known, unknown) = divide(git.reader(), repository, contents).await?;
     // Una copia rimessa da Talea git la conosce byte per byte, senza passare dai filtri. Un collegamento non ne ha.
-    let is_file = |path: &RepositoryPath| {
-        matches!(
-            WorkFile::find(repository.root(), path),
-            WorkFile::File { .. }
-        )
-    };
-    let unknown = unknown.into_iter().filter(is_file).collect();
+    let unknown = unknown.into_iter();
+    let unknown = unknown
+        .filter(|path| is_regular(repository, path))
+        .collect();
     let bytes = read_bytes(git.reader(), repository, unknown).await?;
     let (copied, unknown) = divide(git.reader(), repository, bytes).await?;
     known.extend(copied);
     // Quasi mai, o solo per ciò che l'utente ha appena salvato.
     known.extend(written_from_stage(git.reader(), repository, unknown).await?);
     Ok(known)
+}
+
+fn is_regular(repository: &RepositoryLayout, path: &RepositoryPath) -> bool {
+    let found = WorkFile::find(repository.root(), path);
+    matches!(found, WorkFile::File { .. })
 }
 
 /// Contenuto dei file byte per byte, come lo registrerebbe git senza filtri.

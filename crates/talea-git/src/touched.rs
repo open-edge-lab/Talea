@@ -1,12 +1,15 @@
-//! File che un'operazione in pausa può aver cambiato.
+//! File che un'operazione può aver cambiato, per nome.
 
 use std::collections::BTreeSet;
+use std::slice;
 
 use talea_core::{CommitId, RepositoryLayout};
 
+use crate::arrivals::{Arrival, read_arriving};
 use crate::commit::COMPARE;
 use crate::comparison::{Comparison, compare};
 use crate::error::GitError;
+use crate::merge::read_merge_bases;
 use crate::runner::Git;
 
 /// File che può aver cambiato un'operazione in pausa, o che cambierà un'unione.
@@ -41,6 +44,42 @@ impl From<Comparison> for Touched {
             removed: change.removed,
         }
     }
+}
+
+/// Nomi dei file che un'operazione può aver scritto, partendo dal commit corrente. Niente se non si sanno.
+///
+/// [`read_arriving`] prevede il peggio, e comprende quelli che si trovano solo da una delle due parti. Qui serve il
+/// contrario: un file che non c'è fra questi lo ha scritto qualcun altro.
+pub async fn read_touched_by(
+    git: &Git,
+    repository: &RepositoryLayout,
+    arrivals: &[Arrival],
+) -> Option<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    for arrival in arrivals {
+        let touched = match arrival {
+            Arrival::Merge { commit } => match read_merge_bases(git, repository, *commit).await {
+                Ok(bases) => read_touched_by_merge(git, repository, &bases, *commit).await,
+                Err(error) => Err(error),
+            },
+            Arrival::Change { from, to } => {
+                let (from, to) = (CommitId::parse(from)?, CommitId::parse(to)?);
+                read_touched(git, repository, Some(from), to).await
+            }
+            other => {
+                names.extend(read_arriving(git, repository, slice::from_ref(other)).await?);
+                continue;
+            }
+        };
+        match touched {
+            Ok(Touched { brought, removed }) => names.extend(brought.into_iter().chain(removed)),
+            Err(error) => {
+                tracing::warn!(%error, ?arrival, "the files of an operation are unknown");
+                return None;
+            }
+        }
+    }
+    Some(names)
 }
 
 /// File che può cambiare l'unione di un commit in quello corrente. Con più di un commit in comune git tiene conto di tutti.

@@ -33,10 +33,10 @@ pub async fn replace_stale_files(
         turn,
         before,
         failed: after,
+        home: &before.head,
         stage: LeftStage::Untouched,
         arrivals: &arrivals,
         merged: None,
-        is_elsewhere: false,
     };
     half_written.put_files_back().await
 }

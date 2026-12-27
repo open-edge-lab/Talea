@@ -148,12 +148,54 @@ async fn read_rebase(
     }))
 }
 
+/// Nome con cui git ricorda il risultato dell'ultima unione di due versioni.
+const LAST_MERGED: &str = "AUTO_MERGE";
+
 /// Cartella con il risultato dell'ultima unione di due versioni, segni di conflitto compresi. Git la ricorda finché
 /// l'operazione è in corso, che sia un'unione, un rebase o la copia di un commit.
 pub async fn read_last_merged(git: &Git, repository: &RepositoryLayout) -> Option<String> {
     // Non è un commit, ma si scrive allo stesso modo.
-    let tree = read_special(git, repository, "AUTO_MERGE").await;
+    let tree = read_special(git, repository, LAST_MERGED).await;
     tree.ok().flatten().map(|tree| tree.to_string())
+}
+
+/// Ciò che git ricorda del risultato di un'operazione in pausa.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LastMerged {
+    /// Cartella con i file come li ha lasciati.
+    Known(String),
+    /// Nulla: applicava una patch, o usava una strategia che non lo dice.
+    Unknown,
+    /// Da allora qualcuno ha unito altro. Di solito l'utente, riprendendo uno stash dal terminale: lì dentro ci sono anche
+    /// le sue modifiche.
+    Rewritten,
+}
+
+impl LastMerged {
+    pub async fn read(git: &Git, repository: &RepositoryLayout, paused: &PausedOperation) -> Self {
+        let Some(tree) = read_last_merged(git, repository).await else {
+            return Self::Unknown;
+        };
+        // Che si è fermato git lo scrive subito dopo.
+        let announced = match paused {
+            PausedOperation::Merge { .. } => "MERGE_HEAD",
+            PausedOperation::Rebase { .. } => "REBASE_HEAD",
+            PausedOperation::CherryPick { .. } => "CHERRY_PICK_HEAD",
+            PausedOperation::Revert { .. } => "REVERT_HEAD",
+            PausedOperation::ApplyPatches { .. } => return Self::Unknown,
+        };
+        // Con il formato `reftable` non sono file, e non si può sapere.
+        let written = |name| {
+            let found = repository.git_dir().join(name).metadata();
+            found.and_then(|found| found.modified()).ok()
+        };
+        let times = written(LAST_MERGED).zip(written(announced));
+        if times.is_some_and(|(merged, announced)| merged > announced) {
+            Self::Rewritten
+        } else {
+            Self::Known(tree)
+        }
+    }
 }
 
 /// Commit indicato da un riferimento speciale. Di solito è un file; con il formato `reftable` lo sa

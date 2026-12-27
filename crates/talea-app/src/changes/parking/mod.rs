@@ -5,6 +5,7 @@
 
 mod note;
 mod record;
+mod restore;
 
 use std::sync::{Mutex, PoisonError};
 
@@ -14,7 +15,7 @@ use talea_core::{
     ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
 };
 use talea_git::{
-    Clearing, GitError, Reach, Rewrite, Stamps, clear_files, drop_stash, list_stashes, read_status,
+    Clearing, GitError, Reach, Stamps, clear_files, drop_stash, list_stashes, read_status,
 };
 
 use self::note::Note;
@@ -22,9 +23,7 @@ pub use self::note::{Reason, forget_left_behind, read_left_behind};
 pub use self::record::stash_files;
 use super::ChangeTurn;
 use super::local_work::{ChangedFiles, LocalWork, choose};
-use super::stash::{Applied, apply_on_top};
-use super::work_return::{WorkReturn, are_free};
-use crate::undo::Inverse;
+use super::work_return::are_free;
 
 /// Come compare nell'elenco degli stash, se le modifiche ci restano.
 const MESSAGE: &str = "Talea: local changes put aside";
@@ -172,8 +171,19 @@ impl Parked {
                 self.forget(turn).await;
                 Ok(())
             }
+            None if self.is_taken_back(turn).await => Ok(()),
             None => Err(stashed("they do not fit any more")),
         }
+    }
+
+    /// Vero se intanto l'utente le ha riprese da sé, con il terminale: sono nella cartella, e lo stash non c'è più.
+    async fn is_taken_back(&self, turn: &ChangeTurn) -> bool {
+        let stashes = list_stashes(turn.git().reader(), turn.layout()).await;
+        let is_taken_back = stashes.is_ok_and(|stashes| !stashes.contains(&self.stash));
+        if is_taken_back && let Some(note) = &self.note {
+            note.remove(turn.layout());
+        }
+        is_taken_back
     }
 
     /// Vero se c'è la copia esatta, e al posto dei suoi file non c'è altro: riscriverli lo perderebbe.
@@ -208,46 +218,6 @@ impl Parked {
         Ok(())
     }
 
-    /// L'operazione è riuscita: le modifiche tornano sopra al suo risultato. Se non ci stanno restano nello
-    /// stash, e la cartella rimane com'è.
-    pub async fn restore(self, turn: &ChangeTurn) -> Result<Restored, OperationError> {
-        let status = read_status(turn.git().reader(), turn.layout()).await?;
-        if let Some(applied) = self.apply(turn, &status).await? {
-            let actions = match &self.work {
-                // Tornando indietro si riscrive la copia esatta, al posto di ciò che ne è derivato.
-                Some(work) => {
-                    let also = applied.also_changed;
-                    let back = WorkReturn::after_git(turn, work.clone(), also).await?;
-                    vec![Inverse::RestoreWork(Box::new(back))]
-                }
-                None => Vec::new(),
-            };
-            self.forget(turn).await;
-            return Ok(Restored {
-                actions,
-                is_work_stashed: false,
-            });
-        }
-        let mut actions = Vec::new();
-        // Se durante la pausa l'utente ha modificato gli stessi file, tornando indietro li perderebbe: allora
-        // si annulla solo l'operazione.
-        if let Some(work) = &self.work
-            && self.is_free(turn, &status).await?
-        {
-            let back = WorkReturn::prepare(turn, work.clone(), None).await?;
-            actions.push(Inverse::RestoreWork(Box::new(back)));
-            actions.push(Inverse::DropStash { stash: self.stash });
-        }
-        if let Some(note) = &self.note {
-            // Chi ha chiesto l'operazione saprà che le modifiche sono rimaste lì.
-            note.remove(turn.layout());
-        }
-        Ok(Restored {
-            actions,
-            is_work_stashed: true,
-        })
-    }
-
     /// Le modifiche sono al loro posto: lo stash non serve più.
     pub async fn forget(self, turn: &ChangeTurn) {
         let (git, layout) = (turn.git(), turn.layout());
@@ -258,39 +228,9 @@ impl Parked {
             note.remove(layout);
         }
     }
-
-    /// Applica lo stash alla cartella, che è come dice `status`. Se non riesce del tutto rimette ogni cosa
-    /// com'era, e non restituisce nulla.
-    async fn apply(
-        &self,
-        turn: &ChangeTurn,
-        status: &WorkTreeStatus,
-    ) -> Result<Option<Applied>, OperationError> {
-        if !turn.is_still_trusted().await {
-            // Per scrivere i file partirebbero programmi che l'utente non ha visto. Li vedrà quando
-            // riprenderà le modifiche dallo stash.
-            return Ok(None);
-        }
-        let applied = apply_on_top(turn, status, self.stash).await?;
-        match &applied.outcome {
-            Ok(Rewrite::Done) if applied.is_whole => return Ok(Some(applied)),
-            outcome => tracing::info!(?outcome, "the local changes stay in a stash"),
-        }
-        applied.take_away(turn).await?;
-        Ok(None)
-    }
 }
 
 pub(super) fn stashed(reason: &str) -> OperationError {
     let detail = format!("the local changes are still in a stash: {reason}");
     OperationError::new(ErrorCode::LocalChangesStashed, detail)
-}
-
-/// Com'è andato il ritorno delle modifiche.
-#[derive(Debug)]
-pub struct Restored {
-    /// Come rimettere le modifiche di prima, dopo aver annullato l'operazione.
-    pub actions: Vec<Inverse>,
-    /// Vero se le modifiche sono rimaste nello stash.
-    pub is_work_stashed: bool,
 }

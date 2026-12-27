@@ -88,3 +88,5 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-27] decisions/update | 0017: lo script finisce sempre in un modo noto; Annulla solo se nessun altro ha mosso il branch
 ## [2026-12-27] lessons/add | Un file salvato mentre lo si mette da parte veniva sostituito
 ## [2026-12-27] lessons/update | Con Git recente un'unione che non parte può cancellare dei file: un programma fermato da un segnale
+## [2026-12-27] decisions/update | 0017: un'unione vuota non si conclude; senza la storia degli spostamenti contano i genitori
+## [2026-12-27] lessons/add | Riprendendo uno stash git riscrive AUTO_MERGE

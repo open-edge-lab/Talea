@@ -22,6 +22,7 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [Rimediando a un'operazione fallita si perdeva ciò che l'utente aveva scritto intanto](pages/2026-12-26-un-operazione-fallita-non-e-sola.md) — git, perdita-di-dati, concorrenza — un ritorno che guarda che cosa è cambiato, e non chi lo ha cambiato
 - [Con Git recente un'unione che non parte può cancellare dei file](pages/2026-12-27-un-unione-rifiutata-cancella-dei-file.md) — git, perdita-di-dati — `Merge with strategy ort failed.`, con codice di uscita 2
 - [Un file salvato mentre lo si mette da parte veniva sostituito](pages/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte.md) — git, perdita-di-dati, concorrenza — un controllo su un file, e poi un altro programma che lo riscrive
+- [Riprendendo uno stash git riscrive AUTO_MERGE](pages/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge.md) — git, perdita-di-dati, concorrenza — un file di stato di git usato come prova di chi ha fatto qualcosa
 
 ## hardware
 

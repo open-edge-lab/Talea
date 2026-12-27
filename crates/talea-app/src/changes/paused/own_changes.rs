@@ -4,11 +4,13 @@
 use std::collections::BTreeSet;
 
 use talea_core::{
-    ChangeKind, ChosenFiles, OperationError, PausedOperation, RepositoryPath, WorkTreeStatus,
+    ChangeKind, ChosenFiles, CommitId, OperationError, PausedOperation, RepositoryPath,
+    WorkTreeStatus,
 };
 use talea_git::{
-    StagedFiles, Touched, folded, is_work_file, read_commit, read_current, read_merge_bases,
-    read_patched, read_touched, read_touched_by_merge, staged_as_in, unstage_files,
+    LastMerged, StagedFiles, Touched, folded, is_work_file, read_commit, read_current,
+    read_merge_bases, read_patched, read_touched, read_touched_by_merge, staged_as_in,
+    unstage_files,
 };
 
 use crate::changes::ChangeTurn;
@@ -65,14 +67,24 @@ async fn brought_among(
     staged: &[RepositoryPath],
 ) -> Result<BTreeSet<RepositoryPath>, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
-    // Git registra il risultato di un'unione, e lo dimentica quando l'operazione finisce.
-    if let Ok(merged) = staged_as_in(git, layout, "AUTO_MERGE", staged).await {
+    let last = LastMerged::read(git, layout, paused).await;
+    if let LastMerged::Known(merged) = &last
+        && let Ok(merged) = staged_as_in(git, layout, merged, staged).await
+    {
         return Ok(merged);
     }
-    // Con una patch, o con altre strategie, non lo fa: restano i nomi dei file che può aver cambiato.
-    let touched = touched_by(turn, paused).await?;
-    let brought = staged.iter().filter(|path| touched.contains(path.as_str()));
-    Ok(brought.cloned().collect())
+    // Restano i nomi dei file che può aver cambiato.
+    let (touched, applied) = touched_by(turn, paused).await?;
+    let named = staged.iter().filter(|path| touched.contains(path.as_str()));
+    let named: Vec<_> = named.cloned().collect();
+    match applied {
+        // Uno in cui si uniscono due versioni può contenere anche il lavoro che l'utente ha appena ripreso: resta con le
+        // sue modifiche.
+        Some(commit) if last == LastMerged::Rewritten => {
+            Ok(staged_as_in(git, layout, &commit.to_string(), &named).await?)
+        }
+        _ => Ok(named.into_iter().collect()),
+    }
 }
 
 /// Lo stato senza ciò che non è in stage: durante una pausa, di solito quello che ha portato l'operazione.
@@ -106,7 +118,7 @@ pub async fn left_out_of_commit(
         // Quali file riguardi una patch lo si sa solo dai loro nomi: a rifiutarsi ci pensa git.
         return Ok(Vec::new());
     }
-    let touched = touched_by(turn, paused).await?;
+    let (touched, _) = touched_by(turn, paused).await?;
     // Di un file eliminato lo stage non sa più nulla: se ne esiste uno nuovo con quel nome è dell'utente.
     let changed = status.unstaged.iter().map(|file| &file.path);
     let changed = changed.filter(|name| touched.contains(name));
@@ -147,29 +159,32 @@ pub fn changed_twice(status: &WorkTreeStatus) -> BTreeSet<String> {
     changed.cloned().collect()
 }
 
-/// File che l'operazione può aver cambiato nel punto in cui si è fermata. Nessuno, se non stava applicando
-/// nulla: allora ciò che è in stage lo ha messo l'utente.
+/// File che l'operazione può aver cambiato nel punto in cui si è fermata, e il commit che li registra come arrivano.
+/// Nessuno, se non stava applicando nulla: allora ciò che è in stage lo ha messo l'utente.
 async fn touched_by(
     turn: &ChangeTurn,
     paused: &PausedOperation,
-) -> Result<Touched, OperationError> {
+) -> Result<(Touched, Option<CommitId>), OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
     let commit = match paused {
         PausedOperation::Merge { commit, .. } => {
             let bases = read_merge_bases(git, layout, *commit).await?;
-            return Ok(read_touched_by_merge(git, layout, &bases, *commit).await?);
+            let touched = read_touched_by_merge(git, layout, &bases, *commit).await?;
+            return Ok((touched, Some(*commit)));
         }
         PausedOperation::ApplyPatches { .. } => {
-            return Ok(read_patched(git, layout).await.unwrap_or_default());
+            let touched = read_patched(git, layout).await;
+            return Ok((touched.unwrap_or_default(), None));
         }
         PausedOperation::Revert { commit, .. } => {
             let Some(commit) = commit else {
-                return Ok(Touched::default());
+                return Ok((Touched::default(), None));
             };
             // Le stesse modifiche, al contrario: ciò che aveva tolto torna.
             let details = read_commit(git, layout, *commit).await?;
             if let Some(parent) = details.parents.first() {
-                return Ok(read_touched(git, layout, Some(*commit), *parent).await?);
+                let touched = read_touched(git, layout, Some(*commit), *parent).await?;
+                return Ok((touched, Some(*parent)));
             }
             Some(*commit)
         }
@@ -178,10 +193,12 @@ async fn touched_by(
         }
     };
     let Some(commit) = commit else {
-        return Ok(Touched::default());
+        return Ok((Touched::default(), None));
     };
     let details = read_commit(git, layout, commit).await?;
-    Ok(read_touched(git, layout, details.parents.first().copied(), commit).await?)
+    let parent = details.parents.first().copied();
+    let touched = read_touched(git, layout, parent, commit).await?;
+    Ok((touched, Some(commit)))
 }
 
 /// Toglie dallo stage le modifiche dell'utente, che così restano nella cartella. Restituisce com'erano, per
