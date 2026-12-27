@@ -139,6 +139,10 @@
 
   /** Prima di unire si guarda se nel remoto è sparito qualcosa che qui c'è già. */
   function startPull(options = {}) {
+    if (Prototype.upstream() === undefined) {
+      Prototype.say(state.head === null ? 'Sei su un commit senza branch: qui non c’è nulla da ricevere' : `${state.head} non è ancora nel remoto: pubblicalo con Push`);
+      return;
+    }
     if (Prototype.scenario().isRewritten !== true || arrived().length === 0) {
       Prototype.change(() => pull(options));
       return;
@@ -169,7 +173,9 @@
   }
 
   function push() {
-    if (Prototype.upstream() === undefined) {
+    if (state.head === null) {
+      Prototype.say('Sei su un commit senza branch: creane uno per inviarlo');
+    } else if (Prototype.upstream() === undefined) {
       Prototype.askPublish(state.head, (name) => send(name));
     } else if (arrived().length > 0) {
       Prototype.askPullFirst(arrived(), () => startPull({ onDone: () => state.paused === null && send(Prototype.upstream().name) }));

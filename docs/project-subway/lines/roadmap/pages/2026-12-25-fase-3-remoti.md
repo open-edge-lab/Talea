@@ -27,6 +27,8 @@ Collega Talea ai servizi su cui stanno i repository.
 
 - [ ] Ciclo completo su un progetto di prova GitHub e uno GitLab
 - [ ] Token solo nel portachiavi di sistema, mai in URL, argomenti o log
+- [ ] Un pull con lavoro non ancora in un commit non perde mai una riga, né dell'utente né dei colleghi. Va provato in
+      modo esteso: tutte le combinazioni, colleghi simulati, interruzioni a ogni passo (chiesto il 2026-12-27)
 - [ ] Chi ha un'immagine profilo sull'account collegato si riconosce da quella; gli altri dalle iniziali
 
 ## Notes / open questions
@@ -37,6 +39,18 @@ Prima di iniziare servono due app OAuth registrate dall'utente, una su GitHub e 
 Prima di offrire il clone va aggiornato l'elenco delle versioni di Git sicure per farlo: a luglio 2025
 sono state corrette altre vulnerabilità (CVE-2025-48384, 48385 e 48386), dalla 2.43.7 alla 2.50.1
 secondo il ramo.
+
+Prove dal terminale del 27 dicembre 2026, con Git 2.37.2 e 2.56.1, sul lavoro non committato durante un pull:
+
+- `git pull` sovrascrive in silenzio un file ignorato, se ne arriva uno con lo stesso nome.
+- `git stash`, `git pull`, `git stash pop` dimentica la versione in stage di un file che ne ha anche una più recente.
+  Lo stesso fa `git pull --autostash`, che con dei conflitti sulle modifiche messe da parte risponde comunque 0.
+- Se la storia del branch remoto è stata riscritta, l'unione riporta i commit che erano stati tolti.
+- Un server che cade a metà non cambia né i riferimenti né i file. Un clone interrotto da fuori lascia invece la
+  cartella con dentro `.git`: va tolta da chi lo ha avviato.
+
+A novembre 2026 Git ha corretto altre sei vulnerabilità, due nel clone (CVE-2026-111760 e CVE-2026-113408). Le
+versioni sicure sono 2.50.2, 2.51.3, 2.52.1, 2.53.1, 2.54.1, 2.55.1 e 2.56.1.
 
 Con clone, fetch e push entrano nel log dei comandi gli indirizzi dei remoti e le risposte dei loro server: va rivisto
 che cosa nasconde `talea-git/src/runner/readable.rs`, per esempio i token fra i parametri di un indirizzo.
