@@ -148,18 +148,6 @@ fn is_found_as_it_is(place: &Path) -> bool {
     target.is_some_and(|target| !folder.join(target).ancestors().any(is_link))
 }
 
-/// Come va scritta una cartella dove git se ne aspetta un elenco, separato da `:` o, su Windows, da `;`.
-pub fn listed(folder: &Path) -> OsString {
-    let separator = if cfg!(windows) { ';' } else { ':' };
-    match folder.to_str() {
-        Some(name) if name.contains(separator) => {
-            let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-            format!("\"{escaped}\"").into()
-        }
-        _ => folder.into(),
-    }
-}
-
 /// Le impostazioni passano dall'ambiente e non da `-c nome=valore`: con un `=` nel nome la seconda
 /// forma verrebbe letta in un altro modo.
 pub fn override_variables(overrides: &[ConfigOverride]) -> impl Iterator<Item = Variable> {

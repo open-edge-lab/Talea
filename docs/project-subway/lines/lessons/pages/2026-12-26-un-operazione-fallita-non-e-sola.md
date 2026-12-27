@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, perdita-di-dati, concorrenza]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-le-correzioni-vanno-riviste] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte] }
 ---
 
 # Rimediando a un'operazione fallita si perdeva ciò che l'utente aveva scritto intanto
@@ -29,9 +29,11 @@ Un ritorno indietro che decide in base a "che cosa è cambiato", e non a "chi lo
 
 ## Fix
 
-Chi ha scritto un file lo dice il contenuto. Prima di scriverlo `git` ce l'ha già fra i suoi oggetti, anche se unisce
-due versioni; ciò che un programma ha appena salvato no. Per lo stage vale lo stesso: `git` registra le cartelle di
-quello che calcola lui, `git add` no.
+Chi ha scritto un file lo dicono il nome e il contenuto: il nome è fra quelli che l'operazione porta, e il contenuto è
+quello di uno dei commit in arrivo, o del risultato che `git` ricorda.
+
+Che `git` conosca un contenuto da solo non basta. Lo si credeva fino al 27 dicembre, e per lo stage si guardava se `git`
+ne avesse registrato le cartelle: ma le registra anche un commit dell'utente che un hook ha rifiutato.
 
 - Le regole stanno in un file solo, `talea-git/src/authorship.rs`. Le usano `changes/half_written.rs`, le copie esatte e
   Annulla.

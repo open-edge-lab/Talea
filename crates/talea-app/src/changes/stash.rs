@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChangeKind, ChosenFiles, CommitId, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    Rewrite, apply_stash, clear_files, drop_stash, is_work_file, known_contents, read_references,
-    read_status, registered_names, staged_as_in, stash_files, write_from_stash, written_from,
+    GitError, Rewrite, apply_stash, clear_files, drop_stash, is_work_file, known_contents,
+    read_references, read_status, registered_names, staged_as_in, stash_files, write_from_stash,
+    written_from,
 };
 
 use super::ChangeTurn;
@@ -32,7 +33,11 @@ pub async fn stash_everything(
     let stashed = parking::stash_files(turn, &status, files, message).await?;
     let (files, before, stash) = stashed.ok_or_else(nothing)?;
     if let Err(error) = clear_files(git, layout, &files, Some(before.stamps())).await {
-        before.put_back_over(turn).await?;
+        // Se la copia era vecchia i file sono rimasti dov'erano.
+        let is_touched = !matches!(error, GitError::Outdated { .. });
+        if !before.undo_clearing(turn, |_| is_touched).await? {
+            return Err(parking::stashed(&error.to_string()));
+        }
         drop_stash(git, layout, stash).await?;
         return Err(error.into());
     }

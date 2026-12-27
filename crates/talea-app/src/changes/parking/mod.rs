@@ -13,7 +13,9 @@ use serde::Deserialize;
 use talea_core::{
     ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
 };
-use talea_git::{Reach, Rewrite, Stamps, clear_files, drop_stash, list_stashes, read_status};
+use talea_git::{
+    GitError, Reach, Rewrite, Stamps, clear_files, drop_stash, list_stashes, read_status,
+};
 
 use self::note::Note;
 pub use self::note::{Reason, forget_left_behind, read_left_behind};
@@ -95,24 +97,27 @@ impl Parked {
         }
         // Solo ora che sono al sicuro.
         let cleared = clear_files(git, layout, &files, Some(work.stamps())).await;
-        let put_back = match cleared {
-            Ok(()) => Ok(()),
-            Err(_) => work.put_back_over(turn).await,
+        let is_whole = match &cleared {
+            Ok(()) => Ok(true),
+            Err(failure) => {
+                // Se la copia era vecchia i file sono rimasti dov'erano.
+                let is_touched = !matches!(failure, GitError::Outdated { .. });
+                work.undo_clearing(turn, |_| is_touched).await
+            }
         };
         let parked = Self {
             stash,
             work: Some(work),
             note,
         };
-        if let Err(error) = put_back {
-            return Err(stashed(&error.to_string()));
-        }
-        match cleared {
-            Ok(()) => Ok(Some(parked)),
-            Err(error) => {
+        match (cleared, is_whole) {
+            (Ok(()), _) => Ok(Some(parked)),
+            (Err(error), Ok(true)) => {
                 parked.forget(turn).await;
                 Err(error.into())
             }
+            (Err(error), Ok(false)) => Err(stashed(&error.to_string())),
+            (Err(_), Err(error)) => Err(stashed(&error.to_string())),
         }
     }
 
@@ -276,7 +281,7 @@ impl Parked {
     }
 }
 
-fn stashed(reason: &str) -> OperationError {
+pub(super) fn stashed(reason: &str) -> OperationError {
     let detail = format!("the local changes are still in a stash: {reason}");
     OperationError::new(ErrorCode::LocalChangesStashed, detail)
 }

@@ -2,16 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{
-    ChangeKind, ChosenFiles, CommitId, ErrorCode, FileChange, OperationError, RepositoryPath,
-    WorkTreeStatus,
-};
+use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    GitError, Purpose, SavedFiles, StagedFiles, Stamps, is_work_file, known_contents, read_head,
-    written_from,
+    GitError, Purpose, SavedFiles, StagedFiles, Stamps, as_staged, is_work_file, known_contents,
+    read_head, written_from,
 };
 
 use super::ChangeTurn;
+pub use super::changed_files::{ChangedFiles, announced_files, choose, parse_all};
 
 /// Copia esatta di alcuni file di lavoro e, se serve, di ciò che lo stage ne contiene.
 #[derive(Debug, Clone)]
@@ -145,14 +143,58 @@ impl LocalWork {
             known.extend(missing);
             Ok::<_, OperationError>(known)
         };
-        let mut outcome = match known.await {
+        let outcome = match known.await {
             Ok(known) => self.put_these_back(turn, &known, &seen).await,
             Err(error) => Err(error),
         };
-        if let Some(stage) = &self.stage {
-            outcome = outcome.and(Ok(stage.restore(git, layout).await?));
-        }
+        self.put_stage_back(turn).await?;
         outcome
+    }
+
+    /// Rimedia a un comando che non è riuscito a riportare dei file alla versione in stage: riscrive quelli che mancano, e
+    /// quelli che la contengono. Gli altri li ha salvati l'utente.
+    ///
+    /// Falso se ne ha salvato uno che non c'era più: resta il suo, e questa copia è l'unica di quello di prima. `is_touched`
+    /// dice quali potevano essere stati tolti: gli altri restano come sono, anche se intanto l'utente li ha messi in stage o
+    /// registrati.
+    pub async fn undo_clearing(
+        &self,
+        turn: &ChangeTurn,
+        is_touched: impl Fn(&RepositoryPath) -> bool,
+    ) -> Result<bool, OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        let written = async {
+            let seen = Stamps::of(layout, self.files.iter());
+            let (mut present, mut missing) = self.changed(turn).await?;
+            present.retain(&is_touched);
+            missing.retain(&is_touched);
+            let mut cleared = as_staged(git.reader(), layout, present.clone()).await?;
+            let is_whole = cleared.len() == present.len();
+            cleared.extend(missing);
+            self.put_these_back(turn, &cleared, &seen).await?;
+            Ok(is_whole)
+        };
+        let written = written.await;
+        self.put_stage_back(turn).await?;
+        written
+    }
+
+    /// Rimette in stage ciò che c'era. Se intanto qualcuno ha creato un commit, un file che non aveva modifiche deve restare
+    /// com'è lì: la versione di prima sembrerebbe una modifica, e toglierebbe la sua.
+    async fn put_stage_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        let Some(stage) = &self.stage else {
+            return Ok(());
+        };
+        let now = read_head(git.reader(), layout).await?.commit();
+        match self.head {
+            Some(known) if now != self.head => {
+                let stage = stage.changed_since(git.reader(), layout, known).await?;
+                stage.restore(git, layout).await?;
+            }
+            _ => stage.restore(git, layout).await?,
+        }
+        Ok(())
     }
 
     /// File diversi dalla copia: quelli che ci sono, e quelli che mancano.
@@ -223,72 +265,4 @@ impl Scope<'_> {
     fn has_stage(self) -> bool {
         matches!(self, Self::FilesAndStage(_))
     }
-}
-
-/// File di cui lo stage conosce solo il nome (`git add -N`).
-pub fn announced_files(unstaged: &[FileChange]) -> BTreeSet<&str> {
-    let announced = unstaged.iter().filter(|file| {
-        matches!(
-            file.change,
-            ChangeKind::Added | ChangeKind::Renamed { .. } | ChangeKind::Copied { .. }
-        )
-    });
-    announced.map(|file| file.path.as_str()).collect()
-}
-
-/// Nomi dei file con modifiche locali, divisi fra quelli che git conosce e quelli nuovi. Un file
-/// rinominato ne ha due.
-#[derive(Debug, Default)]
-pub struct ChangedFiles<'a> {
-    pub tracked: BTreeSet<&'a str>,
-    pub new: BTreeSet<&'a str>,
-}
-
-impl<'a> ChangedFiles<'a> {
-    pub fn of(status: &'a WorkTreeStatus) -> Self {
-        let changes = status.staged.iter().chain(&status.unstaged);
-        let names = changes.flat_map(|file| {
-            let previous = match &file.change {
-                ChangeKind::Renamed { from } => Some(from.as_str()),
-                _ => None,
-            };
-            previous.into_iter().chain([file.path.as_str()])
-        });
-        let conflicted = status.conflicted.iter().map(|file| file.path.as_str());
-        let tracked: BTreeSet<_> = names.chain(conflicted).collect();
-        let new = status.untracked.iter().map(String::as_str);
-        // Una cartella è un altro repository. Un file tolto dallo stage e ancora sul disco compare anche
-        // fra i nuovi.
-        let new = new.filter(|name| !name.ends_with('/') && !tracked.contains(name));
-        Self {
-            new: new.collect(),
-            tracked,
-        }
-    }
-
-    pub fn all(&self) -> BTreeSet<&'a str> {
-        &self.tracked | &self.new
-    }
-}
-
-/// Niente se non ci sono nomi.
-pub fn choose<'a>(
-    names: impl IntoIterator<Item = &'a str>,
-) -> Result<Option<ChosenFiles>, OperationError> {
-    Ok(ChosenFiles::try_from(parse_all(names)?).ok())
-}
-
-/// I nomi arrivano da git: uno che porta fuori dal repository non è un file da toccare.
-pub fn parse_all<'a>(
-    names: impl IntoIterator<Item = &'a str>,
-) -> Result<Vec<RepositoryPath>, OperationError> {
-    let names = names.into_iter();
-    names
-        .map(|name| {
-            RepositoryPath::parse(name).ok_or_else(|| {
-                let detail = format!("{name:?} is not a file of the repository");
-                OperationError::new(ErrorCode::FilesChanged, detail)
-            })
-        })
-        .collect()
 }

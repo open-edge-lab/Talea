@@ -35,6 +35,8 @@ pub async fn replace_stale_files(
         failed: after,
         stage: LeftStage::Untouched,
         arrivals: &arrivals,
+        merged: None,
+        is_elsewhere: false,
     };
     half_written.put_files_back().await
 }

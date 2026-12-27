@@ -1,6 +1,6 @@
 //! Spostamenti della testa, come li ricorda git (`git reflog`): dicono chi ha mosso il branch mentre un comando lavorava.
 
-use talea_core::{AnyBranch, CommitId, RepositoryLayout};
+use talea_core::{AnyBranch, CommitId, PausedOperation, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::runner::Git;
@@ -39,7 +39,8 @@ impl HeadMover {
             Self::Rebase => begins("rebase"),
             Self::CherryPick => begins("cherry-pick: "),
             Self::Revert => begins("revert: "),
-            Self::Switch | Self::Reset => begins("checkout: ") || begins("branch: "),
+            Self::Switch => begins("checkout: ") || begins("branch: "),
+            Self::Reset => Self::Switch.has_made(movement) || begins("reset: "),
         }
     }
 
@@ -52,8 +53,33 @@ impl HeadMover {
                 let action = movement.reason.split(':').next();
                 action.is_some_and(|action| action.contains("finish"))
             }
-            Self::Switch | Self::Reset => movement.reason.starts_with("checkout: "),
+            Self::Switch | Self::Reset => !movement.reason.starts_with("branch: "),
         }
+    }
+}
+
+impl Movement {
+    /// Vero se è un passo di un'operazione che si era fermata.
+    pub fn is_step_of(&self, paused: &PausedOperation) -> bool {
+        let actions: &[&str] = match paused {
+            PausedOperation::Merge { .. } => &["commit (merge)"],
+            PausedOperation::Rebase { .. } => &["rebase"],
+            PausedOperation::CherryPick { .. } => &["cherry-pick", "commit (cherry-pick)"],
+            PausedOperation::Revert { .. } => &["revert"],
+            PausedOperation::ApplyPatches { .. } => &["am"],
+        };
+        actions.iter().any(|action| self.reason.starts_with(action))
+    }
+
+    /// Vero se un rebase ha portato con sé un altro branch, come gli ha chiesto l'utente (`rebase.updateRefs`).
+    pub fn is_along_with_a_rebase(&self) -> bool {
+        self.reason == "rewritten during rebase"
+    }
+
+    /// Vero se è un commit con quel titolo.
+    pub fn is_commit(&self, subject: &str) -> bool {
+        let told = self.reason.split_once(": ");
+        told.is_some_and(|(action, told)| action.starts_with("commit") && told == subject)
     }
 }
 
@@ -69,13 +95,23 @@ pub async fn read_movements(
     repository: &RepositoryLayout,
     since: CommitId,
 ) -> Result<Option<Vec<Movement>>, GitError> {
+    read_movements_of(git, repository, "HEAD", since).await
+}
+
+/// Lo stesso, per un riferimento indicato con il nome completo.
+pub async fn read_movements_of(
+    git: &Git,
+    repository: &RepositoryLayout,
+    reference: &str,
+    since: CommitId,
+) -> Result<Option<Vec<Movement>>, GitError> {
     // Solo `log` li sa raccontare. Le altre letture non lo usano: con `log.showSignature` avvierebbe `gpg`.
     let arguments = [
         "--walk-reflogs",
         "--no-show-signature",
         MOST,
         "--format=%H %gs",
-        "HEAD",
+        reference,
         "--",
     ];
     let output = git.reading(repository, "log", arguments).output().await?;

@@ -12,8 +12,11 @@ const MOST_FILES: usize = 20;
 const LONGEST_ANSWER: usize = 4000;
 const CUT: &str = "…";
 
-/// Opzioni con cui git riceve un elenco di file, invece che negli argomenti.
-const FILES_APART: [&str; 2] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+/// Opzioni con cui git riceve un elenco di file, invece che negli argomenti: una dopo l'altra, in quest'ordine.
+const FILES_APART: [[&str; 2]; 2] = [
+    ["--pathspec-from-file=-", "--pathspec-file-nul"],
+    ["-z", "--stdin"],
+];
 
 /// La strategia con cui Talea applica un'unione già calcolata: dal terminale quel nome non vorrebbe dire nulla.
 const OWN_STRATEGY: &str = "--strategy=talea";
@@ -29,19 +32,22 @@ pub struct FileNames {
 pub fn file_names(arguments: &[OsString], input: &[u8]) -> (Vec<String>, FileNames) {
     // Dopo `--` ci sono solo nomi, e un file può chiamarsi come un'opzione.
     let options = arguments.iter().take_while(|argument| *argument != "--");
-    let options = options.map(|argument| argument.to_string_lossy());
-    let has_files = options.clone().any(|option| option == FILES_APART[0]);
+    let options: Vec<_> = options.map(|argument| argument.to_string_lossy()).collect();
+    let mut known = FILES_APART.iter();
+    let apart = known.find(|apart| options.windows(2).any(|pair| pair == **apart));
     let names = arguments.iter().map(|argument| argument.to_string_lossy());
-    let names = names.skip(options.clone().count());
-    let is_internal = |option: &str| FILES_APART.contains(&option) || option == OWN_STRATEGY;
-    let options = options.filter(|option| !is_internal(option));
+    let names = names.skip(options.len());
+    let is_internal =
+        |option: &str| apart.is_some_and(|apart| apart.contains(&option)) || option == OWN_STRATEGY;
+    let options = options.iter().filter(|option| !is_internal(option));
+    let options = options.cloned();
     let texts = options.chain(names).map(|text| without_passwords(&text));
     let all = texts.clone().count();
     let mut shown = short_list(texts);
     if shown.len() < all {
         shown.push(CUT.to_owned());
     }
-    if !has_files {
+    if apart.is_none() {
         return (shown, FileNames::default());
     }
     let input = String::from_utf8_lossy(input);
@@ -147,6 +153,16 @@ mod tests {
             count: 2,
         };
         assert_eq!(files, expected);
+        // Altri comandi hanno un modo tutto loro.
+        let arguments = ["--index", "-z", "--stdin"].map(OsString::from);
+        let (shown, files) = file_names(&arguments, b"a.txt\0b.txt");
+        assert_eq!(shown, ["--index"]);
+        assert_eq!(files.count, 2);
+        // Qui arrivano dei commit, e i nomi li separa solo la risposta.
+        let arguments = ["--stdin", "--name-only", "-z"].map(OsString::from);
+        let (shown, files) = file_names(&arguments, b"abc\n");
+        assert_eq!(shown, ["--stdin", "--name-only", "-z"]);
+        assert_eq!(files.count, 0);
         let named_like_one = ["-z", "--", "--pathspec-from-file=-", "a.txt"].map(OsString::from);
         let (shown, files) = file_names(&named_like_one, b"commit message");
         assert_eq!(shown, ["-z", "--", "--pathspec-from-file=-", "a.txt"]);

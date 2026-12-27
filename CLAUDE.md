@@ -34,9 +34,10 @@ il piano.**
   registra come annullarla (decisioni 0014, 0015 e 0016).
 - Il lavoro locale non si perde mai: prima di togliere un file lo si copia (`LocalWork`), uno stash si
   elimina solo quando tutto è tornato al suo posto, `reset --hard` non si usa. Mentre un hook lavora l'utente
-  continua a scrivere: si rimette solo ciò che ha scritto `git`, e chi ha scritto un file lo dice il contenuto
-  (`talea-git/src/authorship.rs`), mai il momento. Com'è andata si legge dal repository, non dal testo di
-  `git` o dal suo codice di uscita: lì può metterci del suo anche un hook.
+  continua a scrivere: si rimette solo ciò che ha scritto `git`, e chi ha scritto un file lo dicono il nome e il contenuto
+  (`talea-git/src/authorship.rs`), mai il momento. Un file si sostituisce solo dopo averlo spostato via e controllato
+  (`talea-git/src/moved_files.rs`). Com'è andata si legge dal repository, non dal testo di `git` o dal suo codice di
+  uscita: lì può metterci del suo anche un hook.
 - Commit piccoli e autonomi: a ogni commit la build e i test passano.
 
 ### 3. Errori e log

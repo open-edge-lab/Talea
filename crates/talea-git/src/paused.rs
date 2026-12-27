@@ -148,6 +148,14 @@ async fn read_rebase(
     }))
 }
 
+/// Cartella con il risultato dell'ultima unione di due versioni, segni di conflitto compresi. Git la ricorda finché
+/// l'operazione è in corso, che sia un'unione, un rebase o la copia di un commit.
+pub async fn read_last_merged(git: &Git, repository: &RepositoryLayout) -> Option<String> {
+    // Non è un commit, ma si scrive allo stesso modo.
+    let tree = read_special(git, repository, "AUTO_MERGE").await;
+    tree.ok().flatten().map(|tree| tree.to_string())
+}
+
 /// Commit indicato da un riferimento speciale. Di solito è un file; con il formato `reftable` lo sa
 /// solo git, e per non chiederglielo a ogni lettura si guarda prima se c'è qualcosa in corso.
 async fn read_special(

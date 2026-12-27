@@ -4,7 +4,8 @@ use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, Head, OperationError, References};
 use talea_git::{
-    Arrival, HeadMover, NamedReference, Pick, pick, read_commit, read_head, read_references, rebase,
+    Arrival, HeadMover, NamedReference, Pick, pick, read_commit, read_head, read_movements_of,
+    read_references, rebase,
 };
 
 use super::ChangeTurn;
@@ -57,26 +58,33 @@ pub async fn rebase_onto(
 }
 
 /// Come riportare indietro gli altri branch spostati da un rebase: succede se l'utente ha chiesto a git
-/// di aggiornarli insieme a quello corrente (`rebase.updateRefs`).
+/// di aggiornarli insieme a quello corrente (`rebase.updateRefs`). Quelli mossi intanto da qualcun altro, per esempio
+/// lavorando in una cartella collegata, restano dove sono.
 pub async fn other_branches_moved(
     turn: &ChangeTurn,
     before: &References,
     current: &Head,
 ) -> Result<Vec<Inverse>, OperationError> {
-    let after = read_references(turn.git().reader(), turn.layout()).await?;
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let after = read_references(git, layout).await?;
     let is_current =
         |name: &str| matches!(current, Head::Branch { name: known, .. } if known == name);
-    let moved = before.branches.iter().filter_map(|known| {
+    let mut moved = Vec::new();
+    for known in before.branches.iter().filter(|it| !is_current(&it.name)) {
         let mut now = after.branches.iter().filter(|now| now.name == known.name);
-        let now = now.next()?;
-        let is_moved = now.commit != known.commit && !is_current(&known.name);
+        let Some(now) = now.next().filter(|now| now.commit != known.commit) else {
+            continue;
+        };
         let name = format!("refs/heads/{}", known.name);
-        is_moved.then(|| Inverse::SetReference {
-            before: NamedReference::at(name.clone(), known.commit),
-            after: NamedReference::at(name, now.commit),
-        })
-    });
-    Ok(moved.collect())
+        let movements = read_movements_of(git, layout, &name, known.commit).await?;
+        if matches!(movements.as_deref(), Some([only]) if only.is_along_with_a_rebase()) {
+            moved.push(Inverse::SetReference {
+                before: NamedReference::at(name.clone(), known.commit),
+                after: NamedReference::at(name, now.commit),
+            });
+        }
+    }
+    Ok(moved)
 }
 
 /// Applica al branch corrente le modifiche di un commit, o quelle contrarie.

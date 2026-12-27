@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::answer::Answer;
 use super::change_settings::{OPTIONS, VARIABLES};
-use super::invocation::{ConfigOverride, Variable, listed, location_if_needed, override_variables};
+use super::invocation::{ConfigOverride, Variable, location_if_needed, override_variables};
 use super::locks::{
     PATIENCE, index_lock, possible_locks, remove_lock_left_behind, wait_until_free,
 };
@@ -146,16 +146,6 @@ impl<'a> Change<'a> {
         self
     }
 
-    /// Scrive in una cartella a parte gli oggetti che il repository non ha ancora.
-    pub(crate) fn with_new_objects_in(mut self, folder: &Path) -> Self {
-        let known = self.repository.common_dir().join("objects");
-        self.variables.extend([
-            ("GIT_OBJECT_DIRECTORY".into(), folder.as_os_str().to_owned()),
-            ("GIT_ALTERNATE_OBJECT_DIRECTORIES".into(), listed(&known)),
-        ]);
-        self
-    }
-
     /// Lascia firmare git al posto dell'utente, come fa `git stash` se non conosce nome ed email.
     pub(crate) fn signed_by_git(mut self) -> Self {
         for role in ["AUTHOR", "COMMITTER"] {
@@ -289,8 +279,9 @@ impl<'a> Change<'a> {
 fn can_be_silenced(command: &str, arguments: &[OsString]) -> bool {
     let first = arguments.first().and_then(|argument| argument.to_str());
     match command {
-        "add" | "branch" | "commit-tree" | "config" | "hash-object" | "read-tree" | "reset"
-        | "restore" | "symbolic-ref" | "update-index" | "update-ref" | "write-tree" => true,
+        "add" | "branch" | "checkout-index" | "commit-tree" | "config" | "hash-object"
+        | "read-tree" | "reset" | "restore" | "symbolic-ref" | "update-index" | "update-ref"
+        | "write-tree" => true,
         "am" | "cherry-pick" | "merge" | "rebase" | "revert" => first == Some("--quit"),
         "stash" => matches!(first, Some("drop" | "store")),
         "worktree" => first == Some("remove"),

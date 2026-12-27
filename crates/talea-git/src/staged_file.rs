@@ -1,5 +1,7 @@
 //! Voci dello stage che riguardano alcuni file.
 
+mod comparing;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
@@ -177,21 +179,6 @@ impl StagedFiles {
     pub(crate) fn is_submodule(&self, path: &RepositoryPath) -> bool {
         let mut entries = self.0.get(path).into_iter().flatten();
         entries.any(|entry| entry.mode == SUBMODULE)
-    }
-
-    /// Vero se di un file contengono la stessa cosa.
-    pub fn is_same_for(&self, path: &RepositoryPath, other: &Self) -> bool {
-        self.0.get(path) == other.0.get(path)
-    }
-
-    /// File che non sono come in nessuno dei due momenti.
-    pub fn unlike(&self, one: &Self, other: &Self) -> Vec<RepositoryPath> {
-        let files = self.0.keys();
-        let unlike = files.filter(|path| {
-            let mut moments = [one, other].into_iter();
-            !moments.any(|moment| self.is_same_for(path, moment))
-        });
-        unlike.cloned().collect()
     }
 
     /// Rimette nello stage proprio queste voci. Gli altri file restano come sono.

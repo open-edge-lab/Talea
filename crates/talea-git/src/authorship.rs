@@ -4,7 +4,6 @@
 //! versioni; ciò che un altro programma ha appena salvato non lo conosce ancora.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
@@ -172,25 +171,6 @@ pub async fn staged_as_in(
         }
     };
     Ok(files.iter().filter(is_same).cloned().collect())
-}
-
-/// Vero se lo stage è proprio quello che ha calcolato un comando di git: allora fra gli oggetti ci sono anche le sue
-/// cartelle. Chi mette in stage un file non le registra.
-pub async fn is_stage_of_git(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-) -> Result<bool, GitError> {
-    let failure = |error| GitError::file(Path::new("index"), error);
-    let folder = tempfile::tempdir().map_err(failure)?;
-    let (stage, objects) = (folder.path().join("index"), folder.path().join("objects"));
-    std::fs::create_dir(&objects).map_err(failure)?;
-    std::fs::copy(repository.git_dir().join("index"), &stage).map_err(failure)?;
-    let change = git.change(repository, "write-tree", [""; 0]);
-    let change = change.with_stage(&stage).with_new_objects_in(&objects);
-    change.without_hooks().run().await?;
-    // Ciò che mancava lo ha scritto lì.
-    let mut written = std::fs::read_dir(&objects).map_err(failure)?;
-    Ok(written.next().is_none())
 }
 
 /// Contenuto dei file come lo registrerebbe git. Mancano quelli che non sono né file né collegamenti, o che un altro

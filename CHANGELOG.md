@@ -22,9 +22,10 @@ Talea now changes local repositories. Cloning, fetching and pushing come next.
 - Since version 2.38, a `git merge` that fails goes back by itself, and deletes what a stash does not contain. Talea
   works the merge out before touching anything, and writes it in one step that never goes back that way.
 - A commit made in the terminal while Talea works, for example during a long hook, stays: Talea takes back only what it
-  did itself, and so does Undo.
-- What you write while a hook runs, or while a merge is paused, stays: if something goes wrong Talea puts back
-  only what git wrote. When you abandon a merge you give up your choices on the conflicts, and nothing else.
+  did itself, and so does Undo. A merge goes on correctly even if Talea is closed in the meantime.
+- What you write while a hook runs, while a merge is paused, or in the very moment your changes are put aside, stays: if
+  something goes wrong Talea puts back only what git wrote. When you abandon a merge you give up your choices on the
+  conflicts, and nothing else.
 - A rebase that stops between two commits, for example after a failed check, can go on after you commit a fix.
 - A log shows the Git commands as Talea runs them: the action they serve, how long they take, how they end and
   what a hook answered. It can be resized, or collapsed to a bar with the last command.

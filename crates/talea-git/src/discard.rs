@@ -1,14 +1,14 @@
 //! Rinuncia alle modifiche locali.
 
+use std::collections::BTreeSet;
+
 use talea_core::{ChosenFiles, CommitId, DifferenceVersion, RepositoryLayout, RepositoryPath};
 
 use crate::difference::version_of;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::{ChangingGit, Git, Reach};
-use crate::stage::unstage_files;
 use crate::staged_file::StagedFiles;
-use crate::stamps::Stamps;
 use crate::status::read_status;
 use crate::work_file::{self, WorkFile};
 
@@ -93,7 +93,7 @@ pub async fn restore_from_stage(
 }
 
 /// Vero se per git nessuno di questi file ha modifiche fuori dallo stage.
-async fn are_as_staged(
+pub(crate) async fn are_as_staged(
     git: &Git,
     repository: &RepositoryLayout,
     files: &ChosenFiles,
@@ -101,6 +101,27 @@ async fn are_as_staged(
     let status = read_status(git, repository).await?;
     let mut changed = status.unstaged.iter();
     Ok(!changed.any(|change| files.names().any(|name| name == change.path)))
+}
+
+/// Fra i file indicati, quelli che contengono proprio la versione in stage.
+pub async fn as_staged(
+    git: &Git,
+    repository: &RepositoryLayout,
+    files: Vec<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    let Ok(files) = ChosenFiles::try_from(files) else {
+        return Ok(BTreeSet::new());
+    };
+    let (status, staged) = tokio::try_join!(
+        read_status(git, repository),
+        StagedFiles::read(git, repository, &files),
+    )?;
+    let changed: BTreeSet<_> = status.unstaged.iter().map(|it| it.path.as_str()).collect();
+    let is_same = |path: &&RepositoryPath| {
+        // Uno che lo stage non conosce lo stato lo elenca a parte, o per niente se è ignorato.
+        staged.contains(path) && !changed.contains(path.as_str())
+    };
+    Ok(files.iter().filter(is_same).cloned().collect())
 }
 
 /// Toglie dei file di lavoro, e le cartelle che restano vuote. Quelli che non ci sono già più vanno bene
@@ -122,40 +143,6 @@ pub fn remove_files<'a>(
         }
     }
     outcome
-}
-
-/// Riporta all'ultimo commit stage e file di lavoro, ma solo per i file indicati. Quelli che il commit non
-/// contiene vengono tolti: chi chiama ne ha una copia.
-///
-/// `git reset --hard` riscriverebbe anche i file di cui gli si è chiesto di ignorare le modifiche, e quelli
-/// cambiati nel frattempo. `seen` è quando sono stati copiati: se da allora un altro programma ne ha salvato
-/// uno, la copia è vecchia e non si tocca nulla.
-pub async fn clear_files(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    files: &ChosenFiles,
-    seen: Option<&Stamps>,
-) -> Result<(), GitError> {
-    unstage_files(git, repository, files).await?;
-    let staged = StagedFiles::read(git.reader(), repository, files).await?;
-    if seen.is_some_and(|seen| !seen.are_current(repository, files)) {
-        let reason = "a file was saved while it was being put aside".to_owned();
-        return Err(GitError::Outdated { reason });
-    }
-    let (known, unknown): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
-    remove_files(repository, unknown)?;
-    // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un file
-    // invece occupa il suo posto.
-    let is_file = |path: &&RepositoryPath| !staged.is_submodule(path);
-    let known: Vec<_> = known.into_iter().filter(is_file).cloned().collect();
-    if let Some(path) = find_obstructed(repository, &known) {
-        let file = path.to_string();
-        return Err(GitError::Obstructed { file });
-    }
-    match ChosenFiles::try_from(known) {
-        Ok(known) => restore_from_stage(git, repository, &known).await,
-        Err(_) => Ok(()),
-    }
 }
 
 /// Fallisce se nello stage ci sono dei conflitti: git non saprebbe conservarli.

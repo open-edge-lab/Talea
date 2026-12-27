@@ -48,4 +48,8 @@ Calcolare prima ha aperto un'altra falla: **fra il calcolo e la scrittura passa 
 un commit.** Un risultato calcolato vale solo per il commit di partenza, e va controllato di nuovo quando nessun altro può
 più cambiarlo, cioè con lo stage già prenotato.
 
+**Una strategia fermata da un segnale, su Windows, per `git` è riuscita**: guarda solo gli ultimi 8 bit del codice di
+uscita, e lì ci sono zeri. Registra allora un'unione che scarta tutto ciò che arrivava. Un programma avviato da `git` deve
+quindi ignorare la chiusura di chi lo ascolta (`trap '' PIPE`) e lasciare scritto da qualche parte di aver finito.
+
 Un file nascosto a `git` non si può mettere da parte: se un'operazione dovrebbe cambiarlo, Talea lo nomina e si ferma.

@@ -2,6 +2,7 @@
 
 mod attempt;
 mod branches;
+mod changed_files;
 mod commit;
 mod conflicts;
 mod discard;

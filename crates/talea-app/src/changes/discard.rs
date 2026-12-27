@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    Reach, clear_files, find_obstructed, is_repository, is_work_file, read_status,
+    GitError, Reach, clear_files, find_obstructed, is_repository, is_work_file, read_status,
     restore_from_stage, unstage_files,
 };
 
@@ -24,25 +24,13 @@ const LARGEST_COPY_BYTES: u64 = 100 * 1024 * 1024;
 
 /// Scarta ciò che non è in stage. I file nuovi finiscono nel cestino.
 pub async fn discard_files(turn: &ChangeTurn, files: &ChosenFiles) -> Result<(), OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
     let files = without_repositories(turn, files)?;
-    let status = read_status(git.reader(), layout).await?;
+    let status = read_status(turn.git().reader(), turn.layout()).await?;
     let plan = DiscardPlan::of_files(&status, &files)
         .map_err(|name| outdated(format!("{name} has no change to discard")))?;
     let discard = Discard::prepare(turn, &plan, Scope::Files).await?;
-    let work = async {
-        discard.move_to_trash(HasCopy::Yes).await?;
-        // Un file di cui lo stage conosce solo il nome (`add -N`) resterebbe come eliminato.
-        if let Some(announced) = choose(plan.announced.iter().copied())? {
-            unstage_files(git, layout, &announced).await?;
-        }
-        if let Some(rewritten) = choose(&plan.changed | &plan.missing)? {
-            restore_from_stage(git, layout, &rewritten).await?;
-        }
-        discard.move_to_trash(HasCopy::No).await
-    };
-    let done = work.await;
-    discard.finish(done).await
+    discard.run().await?;
+    discard.finish().await
 }
 
 /// Riporta tutto all'ultimo commit, stage compreso. I file mai registrati finiscono nel cestino.
@@ -52,16 +40,28 @@ pub async fn discard_everything(turn: &ChangeTurn) -> Result<(), OperationError>
     refuse_if_paused(&status)?;
     let plan = DiscardPlan::of_everything(&status);
     let discard = Discard::prepare(turn, &plan, Scope::FilesAndStage(&status)).await?;
-    let done = discard.run().await;
-    discard.finish(done).await
+    discard.run().await?;
+    discard.finish().await
+}
+
+/// Fin dove tornano i file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Destination {
+    /// Alla versione in stage.
+    Stage,
+    /// All'ultimo commit, e lo stage con loro.
+    Commit,
 }
 
 /// Scarto pronto a partire, con le copie per tornare indietro.
 pub struct Discard<'a> {
     turn: &'a ChangeTurn,
+    destination: Destination,
     files: ChosenFiles,
     /// Fra questi, quelli nuovi: vanno nel cestino.
     new: BTreeSet<RepositoryPath>,
+    /// Quelli che lo stage deve dimenticare. Di uno annunciato con `add -N` conosce solo il nome, e sembrerebbe eliminato.
+    forgotten: BTreeSet<RepositoryPath>,
     /// Quelli che git deve riscrivere. Uno tolto dallo stage ma ancora sul disco è anche fra i nuovi.
     rewritten: BTreeSet<RepositoryPath>,
     /// Se quelli nuovi si sono potuti copiare, o sono troppo grandi.
@@ -101,26 +101,51 @@ impl<'a> Discard<'a> {
 
     /// Scarta tutto. Se non riesce rimette tutto com'era.
     pub async fn run(&self) -> Result<(), OperationError> {
-        let (git, layout) = (self.turn.git(), self.turn.layout());
-        let work = async {
-            self.clear_new(HasCopy::Yes).await?;
-            if let Some(others) = chosen(&self.rewritten - &self.new) {
-                let seen = self.before.as_ref().map(LocalWork::stamps);
-                clear_files(git, layout, &others, seen).await?;
-            }
-            self.clear_new(HasCopy::No).await
-        };
-        let done = work.await;
+        let mut touched = BTreeSet::new();
+        let done = self.advance(&mut touched).await;
         if done.is_err() {
-            self.put_back().await;
+            self.put_back(|path| touched.contains(path)).await;
         }
         done
     }
 
-    pub async fn put_back(&self) {
-        if let Some(before) = &self.before
-            && let Err(error) = before.put_back_over(self.turn).await
-        {
+    /// `touched` sono i file che possono non essere più com'erano.
+    async fn advance(&self, touched: &mut BTreeSet<RepositoryPath>) -> Result<(), OperationError> {
+        let (git, layout) = (self.turn.git(), self.turn.layout());
+        self.refuse_if_saved()?;
+        touched.clone_from(&self.new);
+        self.clear_new(HasCopy::Yes).await?;
+        let others = &self.rewritten - &self.new;
+        if let Some(chosen) = chosen(others.clone()) {
+            let seen = self.before.as_ref().map(LocalWork::stamps);
+            let cleared = match self.destination {
+                Destination::Commit => clear_files(git, layout, &chosen, seen).await,
+                // Come dal terminale, dopo parte anche `post-checkout`.
+                Destination::Stage => restore_from_stage(git, layout, &chosen).await,
+            };
+            if !matches!(cleared, Err(GitError::Outdated { .. })) {
+                touched.extend(others);
+            }
+            cleared?;
+        }
+        self.clear_new(HasCopy::No).await
+    }
+
+    /// Un file salvato dopo essere stato copiato non è più quello che l'utente voleva scartare.
+    fn refuse_if_saved(&self) -> Result<(), OperationError> {
+        let mut copies = self.before.iter().map(LocalWork::stamps);
+        if copies.any(|copies| !copies.are_current(self.turn.layout(), &self.files)) {
+            return Err(outdated("a file was saved in the meantime"));
+        }
+        Ok(())
+    }
+
+    /// Rimette i file scartati, fra quelli indicati. Restano com'è adesso quelli che l'utente ha scritto nel frattempo.
+    pub async fn put_back(&self, is_touched: impl Fn(&RepositoryPath) -> bool) {
+        let Some(before) = &self.before else {
+            return;
+        };
+        if let Err(error) = before.undo_clearing(self.turn, is_touched).await {
             tracing::error!(%error, "the discarded changes could not be put back");
         }
     }
@@ -163,10 +188,20 @@ impl<'a> Discard<'a> {
             Some(copied) => Some(LocalWork::keep(turn, copied, scope).await?),
             None => None,
         };
+        let destination = match scope {
+            Scope::Files => Destination::Stage,
+            Scope::FilesAndStage(_) => Destination::Commit,
+        };
+        let forgotten = match destination {
+            Destination::Stage => parse_all(plan.announced.iter().copied())?,
+            Destination::Commit => new.iter().cloned().collect(),
+        };
         Ok(Self {
             turn,
+            destination,
             files,
             new,
+            forgotten: forgotten.into_iter().collect(),
             rewritten: parse_all(&plan.changed | &plan.missing)?
                 .into_iter()
                 .collect(),
@@ -175,14 +210,10 @@ impl<'a> Discard<'a> {
         })
     }
 
-    /// Mette nel cestino i file nuovi. Quelli senza una copia vanno per ultimi: se poi il
-    /// resto non riuscisse, non si potrebbero rimettere al loro posto.
-    async fn move_to_trash(&self, moment: HasCopy) -> Result<(), OperationError> {
-        let layout = self.turn.layout();
-        let mut copies = self.before.iter().map(LocalWork::stamps);
-        if moment == HasCopy::Yes && copies.any(|copies| !copies.are_current(layout, &self.files)) {
-            return Err(outdated("a file was saved in the meantime"));
-        }
+    /// Mette nel cestino i file nuovi, togliendoli anche dallo stage. Quelli che l'ultimo commit contiene tornano com'erano
+    /// lì. Quelli senza una copia vanno per ultimi: se poi il resto non riuscisse, non si potrebbero rimettere al loro posto.
+    async fn clear_new(&self, moment: HasCopy) -> Result<(), OperationError> {
+        let (git, layout) = (self.turn.git(), self.turn.layout());
         if moment != self.has_copy {
             return Ok(());
         }
@@ -195,19 +226,8 @@ impl<'a> Discard<'a> {
         if !present.is_empty() {
             self.turn.trash().take(layout.root(), present).await?;
         }
-        Ok(())
-    }
-
-    /// Come [`Self::move_to_trash`], togliendoli anche dallo stage. Quelli che l'ultimo commit contiene tornano
-    /// com'erano lì.
-    async fn clear_new(&self, moment: HasCopy) -> Result<(), OperationError> {
-        let (git, layout) = (self.turn.git(), self.turn.layout());
-        self.move_to_trash(moment).await?;
-        if moment != self.has_copy {
-            return Ok(());
-        }
-        if let Some(new) = chosen(self.new.clone()) {
-            unstage_files(git, layout, &new).await?;
+        if let Some(forgotten) = chosen(self.forgotten.clone()) {
+            unstage_files(git, layout, &forgotten).await?;
         }
         if let Some(known) = chosen(&self.new & &self.rewritten) {
             restore_from_stage(git, layout, &known).await?;
@@ -215,16 +235,12 @@ impl<'a> Discard<'a> {
         Ok(())
     }
 
-    /// Rende annullabile lo scarto o, se si è fermato a metà, rimette tutto com'era.
-    async fn finish(self, done: Result<(), OperationError>) -> Result<(), OperationError> {
-        let back = match done {
-            Ok(()) => self.way_back().await,
-            Err(error) => Err(error),
-        };
-        let back = match back {
+    /// Rende annullabile lo scarto.
+    async fn finish(self) -> Result<(), OperationError> {
+        let back = match self.way_back().await {
             Ok(back) => back,
             Err(error) => {
-                self.put_back().await;
+                self.put_back(|_| true).await;
                 return Err(error);
             }
         };

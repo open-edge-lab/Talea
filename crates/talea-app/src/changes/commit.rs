@@ -6,8 +6,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{ChosenFiles, CommitId, CommitMessage, ErrorCode, OperationError, RepositoryPath};
 use talea_git::{
-    CommitAnswer, amend_commit, create_commit, read_head, read_paused, read_status, stage_files,
-    unstage_files,
+    CommitAnswer, Movement, amend_commit, create_commit, read_head, read_movements, read_paused,
+    read_status, stage_files, unstage_files,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -65,10 +65,19 @@ pub async fn commit_changes(
         NewCommit::Amended => amend_commit(git, layout, &message, &interruption.token).await,
     };
     drop(interruption);
-    let after = read_head(git.reader(), layout).await?;
+    let (after, movements) = tokio::join!(read_head(git.reader(), layout), async {
+        let movements = read_movements(git.reader(), layout, before.commit()?).await;
+        // Se git non se ne ricorda non c'è modo di sapere chi ha creato un commit: di solito Talea.
+        movements.ok().flatten()
+    });
+    let (after, movements) = (after?, movements.unwrap_or_default());
     // Conta dove si trova il branch: un'interruzione può arrivare a commit già creato, mentre lavora un
-    // hook che non può più rifiutarlo.
-    let created = after.commit().filter(|_| after != before);
+    // hook che non può più rifiutarlo. O quello può averlo creato qualcun altro, proprio adesso.
+    let is_own = |movement: &Movement| movement.is_commit(message.subject());
+    let is_created = matches!(answer, Ok(CommitAnswer::Created))
+        || movements.is_empty()
+        || movements.iter().any(is_own);
+    let created = after.commit().filter(|_| after != before && is_created);
     let Some(commit) = created else {
         loose.put_missing_back(turn).await;
         if let Some(files) = &staged {
@@ -83,8 +92,11 @@ pub async fn commit_changes(
             )),
         };
     };
-    if paused.is_some() {
-        // Per tornare indietro si abbandona l'operazione, che riporta il branch a prima di cominciare.
+    // Un hook può correggere il commit appena creato, che resta quello. Se invece ne ha creato uno qualcun altro, annullando
+    // se ne andrebbe anche il suo.
+    let is_alone = movements.len() <= 1 || movements.iter().all(is_own);
+    if paused.is_some() || !is_alone {
+        // Per tornare indietro da un'operazione in pausa la si abbandona, e il branch torna a prima di cominciare.
         return Ok(CommitOutcome::Created { commit });
     }
     let subject = message.subject().to_owned();

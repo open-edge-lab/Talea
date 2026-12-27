@@ -84,10 +84,18 @@ async fn run(
         None => None,
     };
     let aside = Parked::put_aside(turn, &status, derived, Some(Reason::moving())).await?;
+    let known = status.head.clone();
     let status = match &aside {
         Some(_) => read_status(turn.git().reader(), turn.layout()).await?,
         None => status,
     };
+    if status.head != known {
+        if let Some(aside) = aside {
+            aside.give_back(turn).await?;
+        }
+        let detail = "a commit was created in the meantime, and would be left behind";
+        return Err(OperationError::new(ErrorCode::FilesChanged, detail));
+    }
     let work = async {
         let mut rewrite = Rewrite::Done;
         for action in actions {

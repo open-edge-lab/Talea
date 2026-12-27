@@ -31,6 +31,7 @@ use super::ChangeTurn;
 use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
+use super::movers::has_gone_alone;
 use super::moving::{ChangeOutcome, complete, or_every_change, refuse_ignored};
 use super::parking::Parked;
 use super::replaying::other_branches_moved;
@@ -238,14 +239,11 @@ async fn finish(
     if let Err(error) = rewrite {
         tracing::warn!(%error, "the operation was completed, but git complained");
     }
-    let Some(start) = start.filter(|start| start.commit().is_some()) else {
-        // Git non ricorda da dove era partita, o non c'era nessun commit: non si può annullare.
-        let restored = match parked {
-            Some(parked) => Some(parked.restore(turn).await?),
-            None => None,
-        };
-        let is_work_stashed = restored.is_some_and(|restored| restored.is_work_stashed);
-        return Ok(ChangeOutcome::done(is_work_stashed));
+    let start = match start.filter(|start| start.commit().is_some()) {
+        Some(start) if has_gone_alone(turn, &paused, &start).await => start,
+        // Git non ricorda da dove era partita, non c'era nessun commit, o ci sono anche quelli di qualcun altro: non si può
+        // annullare.
+        _ => return complete(turn, None, parked).await,
     };
     let label = label_of(turn, &paused, after, known).await?;
     let mut actions = vec![Inverse::GoBack {

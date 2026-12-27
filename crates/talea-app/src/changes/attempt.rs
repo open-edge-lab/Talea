@@ -6,8 +6,8 @@ use std::time::Duration;
 use talea_core::{ChosenFiles, ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
     Arrival, GitError, HeadMover, Rewrite, SavedStage, carry_stage, forget_leftovers,
-    forget_paused, move_head, point_head, read_difference, read_status, restore_stage, save_stage,
-    wait_for_stage,
+    forget_paused, move_head, point_head, read_difference, read_last_merged, read_status,
+    restore_stage, save_stage, wait_for_stage,
 };
 
 use super::ChangeTurn;
@@ -130,7 +130,7 @@ async fn repair(
         // Il rifiuto è arrivato prima di toccare qualcosa: succede quasi sempre.
         return Ok(());
     }
-    let left = LeftStage::read(turn, before, &failed).await;
+    let left = LeftStage::compare(before, &failed);
     if is_refused && left == LeftStage::Untouched && failed.paused == before.paused {
         // Lo stesso, ma intanto l'utente ha salvato qualcosa: può essere proprio ciò che lo ha impedito.
         return Ok(());
@@ -140,9 +140,11 @@ async fn repair(
         tracing::warn!("somebody else may have moved the head: it stays where it is");
         return Ok(());
     };
-    let is_same_stage = left == LeftStage::Untouched
-        && failed.conflicted == before.conflicted
-        && home.commit() == before.head.commit();
+    let is_elsewhere = home.commit() != before.head.commit();
+    let is_same_stage =
+        left == LeftStage::Untouched && failed.conflicted == before.conflicted && !is_elsewhere;
+    // Da leggere prima che git se ne dimentichi.
+    let merged = read_last_merged(git.reader(), layout).await;
     // Anche un'unione che non è cominciata sembra in pausa: va dimenticata pure se un altro programma occupa lo stage.
     if !is_same_stage {
         put_stage_back(turn, before, &home, stage).await?;
@@ -166,6 +168,8 @@ async fn repair(
         failed: &failed,
         stage: left,
         arrivals: plan.arrivals,
+        merged: merged.as_deref(),
+        is_elsewhere,
     };
     half_written.put_files_back().await
 }

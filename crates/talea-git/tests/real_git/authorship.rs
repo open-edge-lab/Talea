@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use talea_core::RepositoryPath;
-use talea_git::{is_stage_of_git, known_contents, moved_from, staged_as_in, written_from};
+use talea_git::{known_contents, moved_from, staged_as_in, written_from};
 use talea_testkit::TestRepository;
 
 use super::Workshop;
@@ -64,24 +64,6 @@ async fn a_moved_file_is_not_a_copy() {
     let files = paths(&["new/three.txt", "elsewhere/README.md"]);
     let moved = moved_from(&git, &layout, "topic", files).await;
     assert_eq!(moved.unwrap(), set(&["new/three.txt"]));
-}
-
-/// Mettere in stage un file non registra le cartelle dello stage, un'unione sì.
-#[tokio::test]
-async fn a_stage_changed_by_someone_else_is_recognised() {
-    let Workshop { test, git, layout } = merged().await;
-    let objects = || test.git(&["count-objects", "--verbose"]);
-    let before = objects();
-    assert!(is_stage_of_git(&git, &layout).await.unwrap());
-    test.write("mine.txt", "mine\n");
-    test.git(&["add", "mine.txt"]);
-    let after = objects();
-    assert_ne!(after, before);
-    // La seconda volta non deve averle registrate la prima.
-    for _ in 0..2 {
-        assert!(!is_stage_of_git(&git, &layout).await.unwrap());
-    }
-    assert_eq!(objects(), after);
 }
 
 /// Un altro programma tiene un file tutto per sé: gli altri tornano comunque.

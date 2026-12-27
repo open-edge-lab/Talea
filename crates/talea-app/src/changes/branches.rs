@@ -124,6 +124,19 @@ async fn go(
         mover: HeadMover::Switch,
     };
     let work = async |()| switch(git, layout, destination).await;
+    let born = match created {
+        Some(name) => {
+            let start = destination.start();
+            let commit = if let Some(commit) = CommitId::parse(&start) {
+                Some(commit)
+            } else {
+                let start = NamedReference::read(git.reader(), layout, start).await?;
+                start.commit()
+            };
+            commit.map(|commit| NamedReference::at(NamedReference::branch(name), commit))
+        }
+        None => None,
+    };
     let mut without_branch = None;
     let mut outcome = relocate(
         turn,
@@ -149,11 +162,13 @@ async fn go(
         },
     )
     .await;
-    if outcome.is_err()
-        && let Some(name) = created
-        && exists(name).await?
+    if let Err(error) = &outcome
+        && error.code != ErrorCode::NameTaken
+        && let (Some(name), Some(born)) = (created, born)
+        && NamedReference::read(git.reader(), layout, born.name.clone()).await? == born
     {
-        // Git lo crea anche se poi non riesce a sostituire un file: prima non c'era.
+        // Git lo crea anche se poi non riesce a sostituire un file: prima non c'era. Se però intanto ha altri commit, li
+        // ha messi lì qualcun altro.
         talea_git::delete_branch(git, layout, name).await?;
     }
     if let Ok(ChangeOutcome::Done { stray_commits, .. }) = &mut outcome

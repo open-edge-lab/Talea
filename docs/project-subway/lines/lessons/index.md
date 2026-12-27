@@ -21,6 +21,7 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [Su Windows una rinomina di sole maiuscole è un file solo con due nomi](pages/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo.md) — git, windows, macos, perdita-di-dati — due nomi uguali senza le maiuscole nello stesso elenco
 - [Rimediando a un'operazione fallita si perdeva ciò che l'utente aveva scritto intanto](pages/2026-12-26-un-operazione-fallita-non-e-sola.md) — git, perdita-di-dati, concorrenza — un ritorno che guarda che cosa è cambiato, e non chi lo ha cambiato
 - [Con Git recente un'unione che non parte può cancellare dei file](pages/2026-12-27-un-unione-rifiutata-cancella-dei-file.md) — git, perdita-di-dati — `Merge with strategy ort failed.`, con codice di uscita 2
+- [Un file salvato mentre lo si mette da parte veniva sostituito](pages/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte.md) — git, perdita-di-dati, concorrenza — un controllo su un file, e poi un altro programma che lo riscrive
 
 ## hardware
 

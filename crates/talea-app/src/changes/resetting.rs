@@ -10,6 +10,7 @@ use super::ChangeTurn;
 use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::discard::Discard;
 use super::hidden::refuse_hidden;
+use super::movers::has_just_reset;
 use super::moving::{complete, still_in_the_way};
 use crate::undo::{Inverse, UndoLabel, UndoStep, short};
 
@@ -23,7 +24,19 @@ pub async fn reset_to(turn: &ChangeTurn, commit: CommitId) -> Result<(), Operati
         Some(commit) if before.staged.is_empty() => SavedStage::of_commit(commit),
         _ => save_stage(git, layout).await?,
     };
-    reset_branch(git, layout, commit).await?;
+    let plan = Plan {
+        arrivals: &[],
+        rewritten: None,
+        mover: &HeadMover::Reset,
+    };
+    let moving = async {
+        let moved = reset_branch(git, layout, commit).await;
+        moved.map(|()| Rewrite::Done)
+    };
+    attempt(turn, &before, plan, moving).await?;
+    if !has_just_reset(turn, &before.head).await {
+        return Ok(());
+    }
     let actions = vec![
         // Prima lo stage: spostare il branch non può fermarsi a metà.
         Inverse::RestoreStage {
@@ -91,9 +104,12 @@ pub async fn reset_to_and_discard(
     };
     if let Some(refusal) = refusal {
         if let Some(discard) = &discard {
-            discard.put_back().await;
+            discard.put_back(|_| true).await;
         }
         return Err(refusal);
+    }
+    if !has_just_reset(turn, &before.head).await {
+        return Ok(());
     }
     let mut actions = vec![Inverse::GoBack {
         from: read_head(git.reader(), layout).await?,

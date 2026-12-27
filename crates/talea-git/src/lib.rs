@@ -5,6 +5,7 @@ mod authorship;
 mod branches;
 mod changes;
 mod checked_out;
+mod clearing;
 mod commit;
 mod comparison;
 mod conflicts;
@@ -25,6 +26,7 @@ mod linked_folders;
 mod locate;
 mod merge;
 mod merge_options;
+mod moved_files;
 mod moved_folders;
 mod movements;
 mod named_references;
@@ -58,11 +60,12 @@ mod work_file;
 mod work_trees;
 
 pub use arrivals::{Arrival, read_arriving};
-pub use authorship::{is_stage_of_git, known_contents, moved_from, staged_as_in, written_from};
+pub use authorship::{known_contents, moved_from, staged_as_in, written_from};
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
     delete_branch, read_branch_settings, rename_branch, restore_branch,
 };
+pub use clearing::clear_files;
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use comparison::read_difference;
 pub use conflicts::{
@@ -74,7 +77,7 @@ pub use difference::{
     stage_lines, unstage_lines, write_work_file,
 };
 pub use discard::{
-    SavedStage, StagePicture, carry_stage, clear_files, find_obstructed, is_stage, is_stage_empty,
+    SavedStage, StagePicture, as_staged, carry_stage, find_obstructed, is_stage, is_stage_empty,
     picture_stage, remove_files, restore_from_stage, restore_stage, save_stage,
 };
 pub use discover::discover_repository;
@@ -92,11 +95,11 @@ pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use merge::{fast_forward, merge, propose_merge_message, read_merge_bases};
 pub use moved_folders::can_follow_folders;
-pub use movements::{HeadMover, Movement, read_movements};
+pub use movements::{HeadMover, Movement, read_movements, read_movements_of};
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
 pub use overwriting::{find_overwritten, find_overwritten_by_first};
-pub use paused::{read_autostashes, read_paused, read_start};
+pub use paused::{read_autostashes, read_last_merged, read_paused, read_start};
 pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
 pub use references::read_references;

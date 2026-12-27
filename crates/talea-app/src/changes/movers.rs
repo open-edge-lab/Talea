@@ -3,7 +3,7 @@
 //! Finché un hook lavora, dal terminale si può creare un commit. Tornando indietro non deve sparire: git la sua storia la
 //! ricorda, spostamento per spostamento.
 
-use talea_core::{CommitId, Head};
+use talea_core::{CommitId, Head, PausedOperation};
 use talea_git::{Arrival, HeadMover, Movement, read_movements};
 
 use super::ChangeTurn;
@@ -29,6 +29,29 @@ pub async fn find_start(turn: &ChangeTurn, before: &Head, command: &HeadMover) -
         Movers::Unknown => Some(before.clone()),
         Movers::Others | Movers::Mixed => None,
     }
+}
+
+/// Vero se un'operazione che si era fermata è arrivata in fondo da sola, partendo da `start`. Annullandola, un commit creato
+/// da qualcun altro durante la pausa, o subito dopo, resterebbe senza branch.
+pub async fn has_gone_alone(turn: &ChangeTurn, paused: &PausedOperation, start: &Head) -> bool {
+    let Some(known) = start.commit() else {
+        return true;
+    };
+    let movements = read_movements(turn.git().reader(), turn.layout(), known).await;
+    // Se git non se ne ricorda non c'è modo di saperlo.
+    let movements = movements.ok().flatten().unwrap_or_default();
+    // Dopo la fine di un rebase un hook può creare un commit, e raccontarlo con il nome dell'operazione.
+    let end = movements
+        .iter()
+        .position(|it| HeadMover::Rebase.is_done_with(it));
+    let is_last = end.is_none_or(|end| end + 1 == movements.len());
+    movements.len() <= 1 || is_last && movements.iter().all(|it| it.is_step_of(paused))
+}
+
+/// Vero se un ritorno del branch a un altro commit è l'ultima cosa successa, e niente è rimasto fuori.
+pub async fn has_just_reset(turn: &ChangeTurn, before: &Head) -> bool {
+    let start = find_start(turn, before, &HeadMover::Reset).await;
+    start.as_ref() == Some(before)
 }
 
 /// Vero se riportando altrove il branch ne è rimasto fuori un commit che qualcun altro aveva appena creato.

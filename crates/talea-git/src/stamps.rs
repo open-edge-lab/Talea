@@ -36,6 +36,10 @@ impl Stamps {
         known.is_none_or(|known| !is_saved_since(&file, *known))
     }
 
+    pub fn knows(&self, path: &RepositoryPath) -> bool {
+        self.0.contains_key(path)
+    }
+
     pub fn of_file(&self, path: &RepositoryPath) -> Stamp {
         self.0.get(path).copied().flatten()
     }
