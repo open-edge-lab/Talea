@@ -82,8 +82,10 @@ pub async fn count_unreachable(
     commit: CommitId,
 ) -> Result<u64, GitError> {
     let commit = commit.to_string();
-    let arguments = ["--count", &commit, "--not", "--exclude=refs/stash", "--all"];
-    let arguments = arguments.into_iter().chain(["--"]);
+    // Un riferimento rotto non impedisce di contare con gli altri.
+    let options = ["--count", "--ignore-missing"];
+    let others = ["--not", "--exclude=refs/stash", "--all", "--"];
+    let arguments = options.into_iter().chain([commit.as_str()]).chain(others);
     count_commits(git, repository, arguments.map(str::to_owned).collect()).await
 }
 

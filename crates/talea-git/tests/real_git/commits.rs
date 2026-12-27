@@ -1,7 +1,9 @@
 //! Lettura di un singolo commit.
 
 use talea_core::{ChangeKind, ChangedLines, CommitDetails, CommitId, FileChange, LineCount};
-use talea_git::{discover_repository, read_commit, read_commit_files, read_commit_line_counts};
+use talea_git::{
+    count_unreachable, discover_repository, read_commit, read_commit_files, read_commit_line_counts,
+};
 use talea_testkit::TestRepository;
 
 use super::installed_git;
@@ -111,4 +113,24 @@ async fn first_commit_adds_everything_and_a_merge_what_it_brings_in() {
     let (commit, files, _) = read(&test, "HEAD").await;
     assert_eq!(commit.parents.len(), 2);
     assert_eq!(summary(&files), [("side.txt", &ChangeKind::Added)]);
+}
+
+/// Un riferimento che non porta a nulla, come dopo un guasto del disco, non impedisce di contare i commit che si stanno
+/// lasciando indietro.
+#[tokio::test]
+async fn a_broken_reference_does_not_hide_stray_commits() {
+    let test = TestRepository::with_commit();
+    test.git(&["switch", "--quiet", "--detach"]);
+    test.write("new.txt", "a day of work");
+    test.commit("Work");
+    let work = CommitId::parse(&test.git(&["rev-parse", "HEAD"])).unwrap();
+    test.git(&["switch", "--quiet", "main"]);
+    let broken = test.work_tree().join(".git/refs/tags/broken");
+    std::fs::write(broken, "12".repeat(20)).unwrap();
+
+    let git = installed_git().await;
+    let repository = discover_repository(&git, test.work_tree()).await.unwrap();
+    let stray = count_unreachable(&git, &repository, work).await;
+
+    assert_eq!(stray.unwrap(), 1);
 }

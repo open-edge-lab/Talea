@@ -67,7 +67,7 @@ pub async fn count_own_commits(
     git: &Git,
     repository: &RepositoryLayout,
     replayed: Replayed,
-) -> Result<usize, GitError> {
+) -> Result<u64, GitError> {
     let Replayed { start, onto, head } = replayed;
     // Una copia si riconosce anche dal registro del rebase: risolvendo un conflitto diventa diversa.
     let mut copies = String::new();
@@ -86,26 +86,24 @@ pub async fn count_own_commits(
         .output()
         .await?;
     let output = String::from_utf8_lossy(&output);
-    let mut commits: Vec<_> = output.lines().collect();
-    commits.retain(|commit| !copies.contains(commit));
-    if commits.contains(&head.to_string().as_str()) && is_fixup(git, repository, head).await? {
-        commits.pop();
+    let last = head.to_string();
+    let mut own = 0;
+    for commit in output.lines().filter(|commit| !copies.contains(commit)) {
+        if commit != last || !is_fixup(git, repository, head).await {
+            own += 1;
+        }
     }
-    Ok(commits.len())
+    Ok(own)
 }
 
 /// Vero se un commit lo ha creato il rebase, che ci sta ancora unendo altri (`fixup`, `squash`): nel registro
 /// comparirà solo alla fine. L'autore e la data sono quelli del primo.
-async fn is_fixup(
-    git: &Git,
-    repository: &RepositoryLayout,
-    commit: CommitId,
-) -> Result<bool, GitError> {
-    let pending = read_list(repository.git_dir(), "rebase-merge/rewritten-pending").await?;
-    let first = pending.as_ref().and_then(|pending| pending.lines().next());
-    // Quel file può averlo scritto chiunque: solo il nome di un commit arriva a git.
-    let Some(first) = first.and_then(CommitId::parse) else {
-        return Ok(false);
+async fn is_fixup(git: &Git, repository: &RepositoryLayout, commit: CommitId) -> bool {
+    let pending = read_list(repository.git_dir(), "rebase-merge/rewritten-pending").await;
+    let pending = pending.ok().flatten().unwrap_or_default();
+    // Quel file può averlo scritto chiunque: solo il nome di un commit arriva a git, che potrebbe non trovarlo.
+    let Some(first) = pending.lines().next().and_then(CommitId::parse) else {
+        return false;
     };
     let (first, commit) = (first.to_string(), commit.to_string());
     let format = "--format=%an%x00%ae%x00%at";
@@ -117,11 +115,11 @@ async fn is_fixup(
         &commit,
         "--",
     ];
-    let output = git
-        .reading(repository, "rev-list", arguments)
-        .output()
-        .await?;
+    let reading = git.reading(repository, "rev-list", arguments);
+    let Ok(output) = reading.output().await else {
+        return false;
+    };
     let output = String::from_utf8_lossy(&output);
     let mut authors = output.lines();
-    Ok(authors.next() == authors.next())
+    authors.next() == authors.next()
 }

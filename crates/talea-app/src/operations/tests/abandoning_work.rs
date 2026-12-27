@@ -211,6 +211,28 @@ async fn an_own_commit_is_mentioned_and_can_be_reached() {
     assert_eq!(notes.as_deref(), Some("an hour of work\n"));
 }
 
+/// Gli elenchi di un rebase può averli scritti chi ha preparato il repository: uno falso non fa sparire il commit in
+/// silenzio.
+#[tokio::test]
+async fn a_false_list_does_not_hide_an_own_commit() {
+    let unknown = format!("{}\n", "12".repeat(20));
+    let too_long = "\n".repeat(17 * 1024 * 1024);
+    for (list, content, expected) in [
+        ("rewritten-pending", unknown, 1),
+        // Nel dubbio si conta anche quello copiato da git.
+        ("rewritten-list", too_long, 2),
+    ] {
+        let bench = with_an_own_commit().await;
+        let last = bench.test.git(&["rev-parse", "HEAD"]);
+        let folder = bench.test.work_tree().join(".git/rebase-merge");
+        std::fs::write(folder.join(list), content).unwrap();
+        let outcome = bench.call("paused.abort", json!({})).await;
+        assert_eq!(outcome, with_stray_commits(expected), "{list}");
+        bench.call("undo.last", json!({})).await;
+        assert_eq!(bench.test.git(&["rev-parse", "HEAD"]), last, "{list}");
+    }
+}
+
 /// Se un branch lo contiene non è perso, e non c'è nulla da dire.
 #[tokio::test]
 async fn an_own_commit_with_a_branch_is_not_mentioned() {

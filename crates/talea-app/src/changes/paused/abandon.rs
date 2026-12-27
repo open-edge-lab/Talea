@@ -37,7 +37,7 @@ pub enum Abandonment {
         /// Falso se durante la pausa sono stati creati dei commit: git li lascia dove sono.
         is_branch_back: bool,
         /// Commit creati dall'utente fra un passo e l'altro di un rebase, e che non sono in nessun branch.
-        stray_commits: usize,
+        stray_commits: u64,
     },
     /// L'operazione è ancora in pausa: questi file andrebbero persi.
     Blocked { files: Vec<String> },
@@ -149,7 +149,8 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
 
 /// Commit creati dall'utente fra un passo e l'altro di un rebase: abbandonandolo non sono più in nessun branch.
 struct OwnCommits {
-    count: usize,
+    /// Manca se non si sa: gli elenchi del rebase può averli scritti chiunque.
+    count: Option<u64>,
     start: Head,
     /// Dove si trovano.
     last: CommitId,
@@ -168,18 +169,16 @@ impl OwnCommits {
             onto,
             head: last,
         };
-        match count_own_commits(turn.git().reader(), turn.layout(), replayed).await {
-            Ok(0) => None,
-            Ok(count) => Some(Self { count, start, last }),
-            Err(error) => {
-                tracing::warn!(%error, "the commits created during a rebase are unknown");
-                None
-            }
+        let count = count_own_commits(turn.git().reader(), turn.layout(), replayed).await;
+        if let Err(error) = &count {
+            tracing::warn!(%error, "the commits created during a rebase are unknown");
         }
+        let count = count.ok();
+        (count != Some(0)).then_some(Self { count, start, last })
     }
 
     /// Se non sono anche altrove, Annulla ci può tornare.
-    async fn leave(self, turn: &ChangeTurn) -> usize {
+    async fn leave(self, turn: &ChangeTurn) -> u64 {
         let Self { count, start, last } = self;
         let unreachable = count_unreachable(turn.git().reader(), turn.layout(), last).await;
         if matches!(unreachable, Ok(0)) {
@@ -191,7 +190,8 @@ impl OwnCommits {
             to: Head::Detached { commit: last },
         };
         turn.journal().record(UndoStep::new(label, vec![back]));
-        count
+        // Nel dubbio contano anche quelli copiati da git: l'avviso deve esserci.
+        count.or(unreachable.ok()).unwrap_or(1)
     }
 }
 
