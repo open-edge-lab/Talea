@@ -111,6 +111,14 @@ type Answers = {
 /** Risposta di un'operazione riuscita. */
 export const DONE = { kind: 'done', isWorkStashed: false, strayCommits: 0 } as const;
 
+const PULLED = {
+  kind: 'done',
+  from: 'origin/main',
+  received: 1,
+  withdrawn: 0,
+  isWorkStashed: false,
+} as const;
+
 /** Repository con due commit, un branch in più, un remoto e un tag. */
 const ANSWERS: Answers = {
   'app.info': () => appInfo,
@@ -188,6 +196,9 @@ const ANSWERS: Answers = {
     current: 'origin',
   }),
   'remote.fetch': () => 'done',
+  'pull.start': () => PULLED,
+  'pull.merge': () => PULLED,
+  'pull.rebase': () => PULLED,
   'network.read': () => null,
   'network.answer': () => true,
   'network.interrupt': () => null,
@@ -202,6 +213,7 @@ const ANSWERS: Answers = {
     isWorkStashed: false,
     isBranchBack: true,
     strayCommits: 0,
+    areChoicesStashed: false,
   }),
   'conflict.choose': () => null,
   'conflict.resolve': () => null,
@@ -213,9 +225,13 @@ const ANSWERS: Answers = {
   'history.published': () => 0,
   'worktree.add': () => null,
   'worktree.remove': () => null,
-  'undo.last': () => ({ change: { kind: 'commit', subject: 'New' }, message: 'New' }),
+  'undo.last': () => ({
+    change: { kind: 'commit', subject: 'New' },
+    message: 'New',
+    areChoicesStashed: false,
+  }),
   'undo.next': () => null,
-  'waiting.read': () => null,
+  'waiting.read': () => ({ returning: null, leftBehind: null }),
   'waiting.forget': () => null,
 };
 

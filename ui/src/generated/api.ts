@@ -5,7 +5,7 @@
  * Com'è andato l'abbandono di un'operazione in pausa.
  */
 export type Abandonment =
-  | { readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly kind: 'done'; readonly strayCommits: number }
+  | { readonly areChoicesStashed: boolean; readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly kind: 'done'; readonly strayCommits: number }
   | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' };
 
 /**
@@ -526,6 +526,9 @@ export type ErrorCode =
   | 'nothing_to_stash'
   | 'undo_not_possible'
   | 'undo_blocked'
+  | 'not_on_branch'
+  | 'no_upstream'
+  | 'remote_branch_missing'
   | 'remote_unknown'
   | 'remote_unreachable'
   | 'remote_not_found'
@@ -799,16 +802,6 @@ export interface KnownRemotes {
 }
 
 /**
- * Modifiche rimaste indietro.
- */
-export interface LeftBehind {
-  /**
-   * Stash che le contiene: si riprendono con `stash.pop`.
-   */
-  readonly stash: CommitId;
-}
-
-/**
  * Righe cambiate in un file.
  */
 export interface LineCount {
@@ -999,7 +992,8 @@ export type PausedOperation =
   | { readonly branch: string | null; readonly commit: CommitId | null; readonly kind: 'rebase'; readonly onto: CommitId; readonly step: number; readonly total: number }
   | { readonly commit: CommitId | null; readonly kind: 'cherry_pick'; readonly remaining: number }
   | { readonly commit: CommitId | null; readonly kind: 'revert'; readonly remaining: number }
-  | { readonly kind: 'apply_patches'; readonly step: number; readonly total: number };
+  | { readonly kind: 'apply_patches'; readonly step: number; readonly total: number }
+  | { readonly kind: 'work_return'; readonly stash: CommitId };
 
 export interface PausedSkipInput {
   /**
@@ -1053,6 +1047,30 @@ export interface ProgramUse {
    * Vero se uno dei file indicati passa da un filtro.
    */
   readonly usesFilters: boolean;
+}
+
+export interface PullMergeInput {
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Com'è andato un pull. Ciò che è stato scaricato resta comunque.
+ */
+export type PullOutcome =
+  | { readonly kind: 'up_to_date' }
+  | { readonly from: string; readonly isWorkStashed: boolean; readonly kind: 'done'; readonly received: number; readonly withdrawn: number }
+  | { readonly kind: 'conflicts' }
+  | { readonly kind: 'paused' }
+  | { readonly kind: 'refused'; readonly output: string }
+  | { readonly from: AnyBranch; readonly kind: 'rewritten'; readonly own: number; readonly withdrawn: ReadonlyArray<WithdrawnCommit> }
+  | { readonly kind: 'branch_changed' };
+
+export interface PullRebaseInput {
+  readonly repository: RepositoryId;
+}
+
+export interface PullStartInput {
+  readonly repository: RepositoryId;
 }
 
 /**
@@ -1423,7 +1441,8 @@ export type TransferPhase =
   | 'preparing'
   | 'moving'
   | 'assembling'
-  | 'writing_files';
+  | 'writing_files'
+  | 'joining';
 
 /**
  * L'interfaccia ne ricava una frase nella lingua dell'utente.
@@ -1447,6 +1466,7 @@ export type UndoLabel =
   | { readonly folder: string; readonly kind: 'work_tree_removed' }
   | { readonly from: string; readonly kind: 'merged' }
   | { readonly kind: 'fast_forwarded'; readonly to: string }
+  | { readonly from: string; readonly kind: 'pulled' }
   | { readonly kind: 'rebased'; readonly onto: string }
   | { readonly kind: 'cherry_picked'; readonly subject: string }
   | { readonly kind: 'reverted'; readonly subject: string }
@@ -1471,6 +1491,10 @@ export interface UndoNextInput {
  * Modifica annullata.
  */
 export interface Undone {
+  /**
+   * Vero se ciò che l'utente aveva scritto per risolvere dei conflitti è ora in uno stash.
+   */
+  readonly areChoicesStashed: boolean;
   readonly change: UndoLabel;
   /**
    * Messaggio del commit annullato, per poterlo riprendere.
@@ -1514,6 +1538,29 @@ export interface WaitingForgetInput {
 
 export interface WaitingReadInput {
   readonly repository: RepositoryId;
+}
+
+/**
+ * Stash con delle modifiche che Talea ha messo da parte. Di ogni tipo il più recente.
+ */
+export interface WaitingStashes {
+  /**
+   * Non le rimetterà a posto nessuno: l'operazione che aspettavano non è più in pausa. Si riprendono con `stash.pop`.
+   */
+  readonly leftBehind: CommitId | null;
+  /**
+   * Torneranno da sole, alla fine dell'operazione in pausa.
+   */
+  readonly returning: CommitId | null;
+}
+
+/**
+ * Commit che si era già ricevuto, e che nel remoto non c'è più.
+ */
+export interface WithdrawnCommit {
+  readonly author: string;
+  readonly commit: CommitId;
+  readonly subject: string;
 }
 
 /**
@@ -1614,6 +1661,9 @@ export interface Operations {
   readonly 'paused.abort': { readonly input: PausedAbortInput; readonly output: Abandonment };
   readonly 'paused.continue': { readonly input: PausedContinueInput; readonly output: ChangeOutcome };
   readonly 'paused.skip': { readonly input: PausedSkipInput; readonly output: ChangeOutcome };
+  readonly 'pull.merge': { readonly input: PullMergeInput; readonly output: PullOutcome };
+  readonly 'pull.rebase': { readonly input: PullRebaseInput; readonly output: PullOutcome };
+  readonly 'pull.start': { readonly input: PullStartInput; readonly output: PullOutcome };
   readonly 'rebase.start': { readonly input: RebaseStartInput; readonly output: ChangeOutcome };
   readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
@@ -1641,7 +1691,7 @@ export interface Operations {
   readonly 'unstage.files': { readonly input: UnstageFilesInput; readonly output: null };
   readonly 'unstage.lines': { readonly input: UnstageLinesInput; readonly output: null };
   readonly 'waiting.forget': { readonly input: WaitingForgetInput; readonly output: null };
-  readonly 'waiting.read': { readonly input: WaitingReadInput; readonly output: LeftBehind | null };
+  readonly 'waiting.read': { readonly input: WaitingReadInput; readonly output: WaitingStashes };
   readonly 'worktree.add': { readonly input: WorktreeAddInput; readonly output: null };
   readonly 'worktree.remove': { readonly input: WorktreeRemoveInput; readonly output: null };
 }
@@ -1678,6 +1728,9 @@ export type ChangingOperation =
   | 'paused.abort'
   | 'paused.continue'
   | 'paused.skip'
+  | 'pull.merge'
+  | 'pull.rebase'
+  | 'pull.start'
   | 'rebase.start'
   | 'remote.fetch'
   | 'repo.distrust'
@@ -1704,6 +1757,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function isAbandonment(value: unknown): value is Abandonment {
   return ((isRecord(value) &&
+    typeof value.areChoicesStashed === 'boolean' &&
     typeof value.isBranchBack === 'boolean' &&
     typeof value.isWorkStashed === 'boolean' &&
     value.kind === 'done' &&
@@ -1711,6 +1765,16 @@ export function isAbandonment(value: unknown): value is Abandonment {
     (isRecord(value) &&
     Array.isArray(value.files) && value.files.every((item: unknown) => typeof item === 'string') &&
     value.kind === 'blocked'));
+}
+
+export function isAnyBranch(value: unknown): value is AnyBranch {
+  return ((isRecord(value) &&
+    value.kind === 'local' &&
+    isReferenceName(value.name)) ||
+    (isRecord(value) &&
+    value.kind === 'remote' &&
+    isReferenceName(value.name) &&
+    isReferenceName(value.remote)));
 }
 
 export function isAppError(value: unknown): value is AppError {
@@ -1939,6 +2003,9 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'nothing_to_stash') ||
     (value === 'undo_not_possible') ||
     (value === 'undo_blocked') ||
+    (value === 'not_on_branch') ||
+    (value === 'no_upstream') ||
+    (value === 'remote_branch_missing') ||
     (value === 'remote_unknown') ||
     (value === 'remote_unreachable') ||
     (value === 'remote_not_found') ||
@@ -2076,11 +2143,6 @@ export function isKnownRemotes(value: unknown): value is KnownRemotes {
     Array.isArray(value.remotes) && value.remotes.every((item: unknown) => isRemote(item));
 }
 
-export function isLeftBehind(value: unknown): value is LeftBehind {
-  return isRecord(value) &&
-    isCommitId(value.stash);
-}
-
 export function isLineCount(value: unknown): value is LineCount {
   return isRecord(value) &&
     ((isChangedLines(value.lines)) ||
@@ -2180,7 +2242,10 @@ export function isPausedOperation(value: unknown): value is PausedOperation {
     (isRecord(value) &&
     value.kind === 'apply_patches' &&
     typeof value.step === 'number' &&
-    typeof value.total === 'number'));
+    typeof value.total === 'number') ||
+    (isRecord(value) &&
+    value.kind === 'work_return' &&
+    isCommitId(value.stash)));
 }
 
 export function isProgram(value: unknown): value is Program {
@@ -2203,6 +2268,31 @@ export function isProgramUse(value: unknown): value is ProgramUse {
     typeof value.isTrusted === 'boolean' &&
     Array.isArray(value.programs) && value.programs.every((item: unknown) => isProgram(item)) &&
     typeof value.usesFilters === 'boolean';
+}
+
+export function isPullOutcome(value: unknown): value is PullOutcome {
+  return ((isRecord(value) &&
+    value.kind === 'up_to_date') ||
+    (isRecord(value) &&
+    typeof value.from === 'string' &&
+    typeof value.isWorkStashed === 'boolean' &&
+    value.kind === 'done' &&
+    typeof value.received === 'number' &&
+    typeof value.withdrawn === 'number') ||
+    (isRecord(value) &&
+    value.kind === 'conflicts') ||
+    (isRecord(value) &&
+    value.kind === 'paused') ||
+    (isRecord(value) &&
+    value.kind === 'refused' &&
+    typeof value.output === 'string') ||
+    (isRecord(value) &&
+    isAnyBranch(value.from) &&
+    value.kind === 'rewritten' &&
+    typeof value.own === 'number' &&
+    Array.isArray(value.withdrawn) && value.withdrawn.every((item: unknown) => isWithdrawnCommit(item))) ||
+    (isRecord(value) &&
+    value.kind === 'branch_changed'));
 }
 
 export function isQuestionAbout(value: unknown): value is QuestionAbout {
@@ -2230,6 +2320,10 @@ export function isRecentRepository(value: unknown): value is RecentRepository {
     typeof value.name === 'string' &&
     typeof value.openedAt === 'number' &&
     typeof value.path === 'string';
+}
+
+export function isReferenceName(value: unknown): value is ReferenceName {
+  return typeof value === 'string';
 }
 
 export function isReferences(value: unknown): value is References {
@@ -2342,7 +2436,8 @@ export function isTransferPhase(value: unknown): value is TransferPhase {
   return ((value === 'preparing') ||
     (value === 'moving') ||
     (value === 'assembling') ||
-    (value === 'writing_files'));
+    (value === 'writing_files') ||
+    (value === 'joining'));
 }
 
 export function isUndoLabel(value: unknown): value is UndoLabel {
@@ -2398,6 +2493,9 @@ export function isUndoLabel(value: unknown): value is UndoLabel {
     value.kind === 'fast_forwarded' &&
     typeof value.to === 'string') ||
     (isRecord(value) &&
+    typeof value.from === 'string' &&
+    value.kind === 'pulled') ||
+    (isRecord(value) &&
     value.kind === 'rebased' &&
     typeof value.onto === 'string') ||
     (isRecord(value) &&
@@ -2419,6 +2517,7 @@ export function isUndoLabel(value: unknown): value is UndoLabel {
 
 export function isUndone(value: unknown): value is Undone {
   return isRecord(value) &&
+    typeof value.areChoicesStashed === 'boolean' &&
     isUndoLabel(value.change) &&
     ((isCommitMessage(value.message)) ||
     (value.message === null));
@@ -2433,6 +2532,21 @@ export function isUpstream(value: unknown): value is Upstream {
     (isRecord(value) &&
     value.kind === 'gone' &&
     typeof value.name === 'string'));
+}
+
+export function isWaitingStashes(value: unknown): value is WaitingStashes {
+  return isRecord(value) &&
+    ((isCommitId(value.leftBehind)) ||
+    (value.leftBehind === null)) &&
+    ((isCommitId(value.returning)) ||
+    (value.returning === null));
+}
+
+export function isWithdrawnCommit(value: unknown): value is WithdrawnCommit {
+  return isRecord(value) &&
+    typeof value.author === 'string' &&
+    isCommitId(value.commit) &&
+    typeof value.subject === 'string';
 }
 
 export function isWorkTreeStatus(value: unknown): value is WorkTreeStatus {
@@ -2504,6 +2618,9 @@ export const outputGuards: {
   'paused.abort': isAbandonment,
   'paused.continue': isChangeOutcome,
   'paused.skip': isChangeOutcome,
+  'pull.merge': isPullOutcome,
+  'pull.rebase': isPullOutcome,
+  'pull.start': isPullOutcome,
   'rebase.start': isChangeOutcome,
   'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
   'refs.known': isReferences,
@@ -2533,8 +2650,7 @@ export const outputGuards: {
   'unstage.files': (value): value is null => value === null,
   'unstage.lines': (value): value is null => value === null,
   'waiting.forget': (value): value is null => value === null,
-  'waiting.read': (value): value is LeftBehind | null => ((isLeftBehind(value)) ||
-    (value === null)),
+  'waiting.read': isWaitingStashes,
   'worktree.add': (value): value is null => value === null,
   'worktree.remove': (value): value is null => value === null,
 };

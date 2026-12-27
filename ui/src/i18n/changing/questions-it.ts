@@ -160,9 +160,12 @@ export const questionsIt: QuestionMessages = {
       cherry_pick: 'Abbandonare la copia?',
       revert: 'Abbandonare il commit contrario?',
       apply_patches: 'Abbandonare le patch?',
+      work_return: 'Annullare il pull?',
     },
-    explanation:
-      'Le scelte fatte sui conflitti si perdono, e il branch torna com’era prima di cominciare. Le altre modifiche locali restano.',
+    explanation: (paused) =>
+      paused === 'work_return'
+        ? 'Branch e file tornano com’erano prima. Se hai già scritto qualcosa per unire le due versioni, lo ritrovi in Stash.'
+        : 'Le scelte fatte sui conflitti si perdono, e il branch torna com’era prima di cominciare. Le altre modifiche locali restano.',
     no: 'Continua a lavorarci',
   },
   skipPaused: {

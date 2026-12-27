@@ -4,9 +4,10 @@ use talea_core::{
     AnyBranch, ChosenFiles, CommitMessage, PausedOperation, ReferenceName, RepositoryPath,
 };
 use talea_git::{
-    Clearing, Destination, Pick, Rewrite, StagedFiles, Stamps, StashContent, Step, apply_stash,
-    clear_files, create_commit, create_stash, foresee_merge, merge, pick, read_head, read_status,
-    rebase, reset_branch, restore_from_stage, resume, stage_files, switch, unstage_files,
+    Clearing, Destination, Pick, Replaying, Rewrite, StagedFiles, Stamps, StashContent, Step,
+    apply_stash, clear_files, create_commit, create_stash, foresee_merge, merge, pick, read_head,
+    read_status, rebase, reset_branch, restore_from_stage, resume, stage_files, switch,
+    unstage_files,
 };
 use talea_testkit::TestRepository;
 use tokio_util::sync::CancellationToken;
@@ -110,7 +111,9 @@ async fn programs_of_a_nested_repository_are_not_started() {
     assert_eq!(merging.await.unwrap(), Rewrite::Done);
     harmless("merge");
     switch(git, layout, back).await.unwrap();
-    rebase(git, layout, topic).await.unwrap();
+    rebase(git, layout, topic, Replaying::default())
+        .await
+        .unwrap();
     harmless("rebase");
     switch(git, layout, back).await.unwrap();
     pick(git, layout, topic, false, Pick::Copy).await.unwrap();

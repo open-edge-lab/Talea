@@ -18,6 +18,8 @@ export const pausedEn: PausedMessages = {
         return `Opposite commit paused${others(paused.remaining)}.`;
       case 'apply_patches':
         return 'Patches paused.';
+      case 'work_return':
+        return 'Pull complete.';
     }
   },
   heading: (paused, { ours, theirs }) => {
@@ -30,6 +32,8 @@ export const pausedEn: PausedMessages = {
       case 'revert':
       case 'apply_patches':
         return null;
+      case 'work_return':
+        return 'Your changes and those received';
     }
   },
   conflicts: 'The changes taken back are in conflict.',
@@ -45,6 +49,7 @@ export const pausedEn: PausedMessages = {
     cherry_pick: 'Complete the copy',
     revert: 'Create the commit',
     apply_patches: 'Continue',
+    work_return: 'Done',
   },
   abandon: {
     merge: 'Abandon the merge',
@@ -52,6 +57,7 @@ export const pausedEn: PausedMessages = {
     cherry_pick: 'Abandon the copy',
     revert: 'Abandon',
     apply_patches: 'Abandon',
+    work_return: 'Undo the pull',
   },
   skip: 'Skip this commit',
   running: 'In progress…',
@@ -79,6 +85,37 @@ export const pausedEn: PausedMessages = {
     opposite: 'opposite commit',
     patch: 'patch',
     commit: 'incoming commit',
+    mine: 'yours',
+    arrived: 'received',
+  },
+  workWaiting: 'The changes you had not committed are set aside, and come back at the end.',
+  workReturn: {
+    left: (count) => {
+      if (count === 0) {
+        return 'You have chosen how to combine your changes.';
+      }
+      return count === 1
+        ? 'A file you were editing has changed in the remote too, on the same lines.'
+        : `${count} files you were editing have changed in the remote too, on the same lines.`;
+    },
+    about: {
+      both_modified: 'changed by you and in the remote',
+      both_added: 'added by you and in the remote',
+      both_deleted: 'deleted by you and in the remote, or renamed in two different ways',
+      added_by_us: 'added in the remote',
+      added_by_them: 'added by you',
+      deleted_by_us: 'deleted in the remote',
+      deleted_by_them: 'deleted by you',
+    },
+    resolution: {
+      ours: 'kept the received ones',
+      theirs: 'kept yours',
+      edited: 'resolved by hand',
+    },
+    keepVersion: {
+      ours: 'Keep the received changes',
+      theirs: 'Keep your changes',
+    },
   },
   leftBehind: {
     explanation:

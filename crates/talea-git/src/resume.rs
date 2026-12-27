@@ -31,7 +31,7 @@ pub async fn resume(
     step: Step,
     interruption: &CancellationToken,
 ) -> Result<Rewrite, GitError> {
-    let command = command_of(paused);
+    let command = command_of(paused)?;
     let is_between = matches!(
         paused,
         PausedOperation::CherryPick { commit: None, .. }
@@ -90,7 +90,7 @@ pub async fn forget_paused(
     repository: &RepositoryLayout,
     paused: &PausedOperation,
 ) -> Result<(), GitError> {
-    let change = git.change(repository, command_of(paused), ["--quit"]);
+    let change = git.change(repository, command_of(paused)?, ["--quit"]);
     change.without_stage().run().await.map(drop)
 }
 
@@ -105,12 +105,17 @@ pub async fn forget_leftovers(
     change.run().await.map(drop)
 }
 
-fn command_of(paused: &PausedOperation) -> &'static str {
-    match paused {
+fn command_of(paused: &PausedOperation) -> Result<&'static str, GitError> {
+    Ok(match paused {
         PausedOperation::Merge { .. } => "merge",
         PausedOperation::Rebase { .. } => "rebase",
         PausedOperation::CherryPick { .. } => "cherry-pick",
         PausedOperation::Revert { .. } => "revert",
         PausedOperation::ApplyPatches { .. } => "am",
-    }
+        // Git non ne sa nulla.
+        PausedOperation::WorkReturn { stash } => {
+            let reason = format!("only Talea can bring back the local changes in {stash}");
+            return Err(GitError::Outdated { reason });
+        }
+    })
 }

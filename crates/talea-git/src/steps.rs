@@ -59,7 +59,7 @@ pub async fn read_remaining(
 ) -> Vec<Arrival> {
     let mut arrivals = read_autostashes(git, repository).await;
     let list = match paused {
-        PausedOperation::Merge { .. } => return arrivals,
+        PausedOperation::Merge { .. } | PausedOperation::WorkReturn { .. } => return arrivals,
         // Sono delle patch, non dei commit.
         PausedOperation::ApplyPatches { .. } => Ok(None),
         PausedOperation::Rebase { .. } => read_list(repository.git_dir(), OF_REBASE).await,

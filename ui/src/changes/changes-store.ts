@@ -54,13 +54,13 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
       ...createWorkTreeActions(parts, changing),
       ...createRemoteActions(parts, changing),
       readPast: async () => {
-        const [undo, leftBehind] = await Promise.all([
+        const [undo, waiting] = await Promise.all([
           transport.call('undo.next', { repository: repository.id }),
           transport.call('waiting.read', { repository: repository.id }),
         ]);
         state.setState({
           ...(undo.ok === true && { undo: undo.value }),
-          ...(leftBehind.ok === true && { leftBehind: leftBehind.value }),
+          ...(waiting.ok === true && { waiting: waiting.value }),
         });
       },
       closeNotice: () => state.setState({ notice: null }),

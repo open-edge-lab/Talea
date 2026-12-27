@@ -1,7 +1,7 @@
 //! Modifiche: partono solo i programmi che l'utente ha visto. Questi non comparirebbero fra quelli.
 
 use talea_core::{ChosenFiles, CommitId, ReferenceName, RepositoryPath};
-use talea_git::{Destination, Purpose, Rewrite, SavedFiles, Stamps, rebase, switch};
+use talea_git::{Destination, Purpose, Replaying, Rewrite, SavedFiles, Stamps, rebase, switch};
 use talea_testkit::TestRepository;
 
 use super::super::changing_git;
@@ -33,7 +33,12 @@ async fn titles_of_a_rebase_are_not_commands() {
     test.git(&["config", "rebase.instructionFormat", &format]);
     let (git, layout) = changing_git(test).await;
     let topic = commit(test, "topic");
-    assert_eq!(rebase(&git, &layout, topic).await.unwrap(), Rewrite::Done);
+    assert_eq!(
+        rebase(&git, &layout, topic, Replaying::default())
+            .await
+            .unwrap(),
+        Rewrite::Done
+    );
     assert!(!trap.marker.exists(), "a title became a command");
     test.git(&["reset", "--quiet", "--hard", "ORIG_HEAD"]);
     test.git(&["rebase", "--quiet", "topic"]);

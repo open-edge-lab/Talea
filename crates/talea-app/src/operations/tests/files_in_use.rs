@@ -100,7 +100,7 @@ async fn work_stays_in_the_stash_while_its_file_is_in_use() {
     assert_eq!(bench.call("paused.abort", json!({})).await, abandoned(true));
     drop(held);
     assert_eq!(bench.text("zzz.txt"), None, "half of the work came back");
-    let left = bench.call("waiting.read", json!({})).await;
+    let left = bench.left_behind().await;
     assert_eq!(bench.call("stash.pop", left).await, done(false));
     assert_eq!(bench.picture(), before);
 }

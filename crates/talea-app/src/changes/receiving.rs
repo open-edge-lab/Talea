@@ -1,0 +1,223 @@
+//! Unire al branch corrente ciò che si è appena scaricato.
+
+use schemars::JsonSchema;
+use serde::Serialize;
+use talea_core::{AnyBranch, CommitId, ErrorCode, Head, OperationError, PullWay, WithdrawnCommit};
+use talea_git::{
+    Followed, MergeSource, NamedReference, PullSettings, Received, Replaying, Rewritten,
+    read_pull_settings, read_received, read_status,
+};
+
+use super::ChangeTurn;
+use super::attempt::refuse_if_paused;
+use super::in_the_way::SetAside;
+use super::merging::{Incoming, advance_to, merge_commit};
+use super::moving::{ChangeOutcome, still_in_the_way};
+use super::replaying::replay_onto;
+use crate::undo::UndoLabel;
+
+/// Com'è andato un pull. Ciò che è stato scaricato resta comunque.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum PullOutcome {
+    /// Nel remoto non c'era nulla di nuovo.
+    UpToDate,
+    Done {
+        /// Branch remoto, come `origin/main`.
+        from: String,
+        /// Commit arrivati.
+        received: u64,
+        /// Commit tolti, perché nel remoto non ci sono più.
+        withdrawn: usize,
+        /// Vero se le modifiche locali, messe da parte, sono rimaste in uno stash.
+        is_work_stashed: bool,
+    },
+    /// Alcuni file hanno due versioni fra cui scegliere: fra i commit, o fra quelli e le modifiche locali.
+    Conflicts,
+    /// Il rebase si è fermato senza conflitti.
+    Paused,
+    /// Un hook non ha permesso il commit di unione.
+    Refused { output: String },
+    /// Non si è unito nulla: qualcuno ha riscritto il branch remoto, e unendo tornerebbero dei commit che ha tolto.
+    Rewritten {
+        from: AnyBranch,
+        withdrawn: Vec<WithdrawnCommit>,
+        /// Commit dell'utente, venuti dopo.
+        own: u64,
+    },
+    /// Non si è unito nulla: mentre si scaricava l'utente è passato a un altro branch.
+    BranchChanged,
+}
+
+/// Unisce al branch indicato, se è ancora quello corrente, ciò che si è appena scaricato. Dalla cartella toglie solo le
+/// modifiche d'intralcio, e poi le rimette.
+pub async fn receive(
+    turn: &ChangeTurn,
+    branch: &str,
+    followed: &Followed,
+    url: Option<String>,
+    way: Option<PullWay>,
+) -> Result<PullOutcome, OperationError> {
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let status = read_status(git, layout).await?;
+    refuse_if_paused(&status)?;
+    let is_unborn = match &status.head {
+        Head::Branch { name, .. } if name == branch => false,
+        Head::Unborn { name } if name == branch => true,
+        _ => return Ok(PullOutcome::BranchChanged),
+    };
+    let tracking = followed.tracking.full_name();
+    let commit = NamedReference::read(git, layout, tracking.clone()).await?;
+    let commit = commit.commit().ok_or_else(|| {
+        let detail = format!("{tracking} does not exist");
+        OperationError::new(ErrorCode::RemoteBranchMissing, detail)
+    })?;
+    let source = match url {
+        Some(url) => MergeSource::Pulled {
+            name: followed.name.clone(),
+            url,
+        },
+        None => MergeSource::Branch(followed.tracking.clone()),
+    };
+    let pulling = Pulling {
+        turn,
+        commit,
+        from: &followed.tracking,
+        source,
+    };
+    if is_unborn {
+        let outcome = pulling.attempt(Joining::Advance, SetAside::Nothing).await?;
+        return pulling.described(outcome, 0, 0);
+    }
+    let received = read_received(git, layout, &tracking, commit).await?;
+    let mut settings = read_pull_settings(git, layout, branch).await?;
+    settings.way = way.unwrap_or(settings.way);
+    pulling.join(received, settings).await
+}
+
+/// Come unire ciò che è arrivato.
+#[derive(Debug, Clone, Copy)]
+enum Joining {
+    /// Il branch corrente non ha altro, e basta spostarlo.
+    Advance,
+    Merge,
+    Replay(Replaying),
+}
+
+struct Pulling<'a> {
+    turn: &'a ChangeTurn,
+    commit: CommitId,
+    from: &'a AnyBranch,
+    source: MergeSource,
+}
+
+impl Pulling<'_> {
+    async fn join(
+        self,
+        received: Received,
+        settings: PullSettings,
+    ) -> Result<PullOutcome, OperationError> {
+        let PullSettings {
+            way,
+            keeps_merges,
+            always_merges,
+        } = settings;
+        if let Some(rewritten) = received.rewritten {
+            let Rewritten {
+                last,
+                own,
+                withdrawn,
+            } = rewritten;
+            if way != PullWay::Rebase {
+                return Ok(PullOutcome::Rewritten {
+                    from: self.from.clone(),
+                    withdrawn,
+                    own,
+                });
+            }
+            let replaying = Replaying {
+                after: Some(last),
+                keeps_merges,
+            };
+            let outcome = self.start(Joining::Replay(replaying)).await?;
+            return self.described(outcome, received.new, withdrawn.len());
+        }
+        if received.new == 0 {
+            return Ok(PullOutcome::UpToDate);
+        }
+        let can_advance = received.own == 0;
+        let joining = match way {
+            PullWay::Merge if can_advance && !always_merges => Joining::Advance,
+            PullWay::Merge => Joining::Merge,
+            _ if can_advance => Joining::Advance,
+            PullWay::Rebase => Joining::Replay(Replaying {
+                after: None,
+                keeps_merges,
+            }),
+            PullWay::FastForward => {
+                let detail = "the current branch has commits that the remote does not";
+                return Err(OperationError::new(ErrorCode::CannotFastForward, detail));
+            }
+        };
+        let outcome = self.start(joining).await?;
+        self.described(outcome, received.new, 0)
+    }
+
+    /// Mette da parte solo le modifiche d'intralcio. Se git si ferma davanti a una che non lo sembrava, tutte.
+    async fn start(&self, joining: Joining) -> Result<ChangeOutcome, OperationError> {
+        let outcome = self.attempt(joining, SetAside::InTheWay).await?;
+        if matches!(outcome, ChangeOutcome::Blocked { .. }) {
+            tracing::info!(?outcome, "putting every local change aside");
+            return self.attempt(joining, SetAside::Everything).await;
+        }
+        Ok(outcome)
+    }
+
+    async fn attempt(
+        &self,
+        joining: Joining,
+        aside: SetAside,
+    ) -> Result<ChangeOutcome, OperationError> {
+        let incoming = Incoming {
+            commit: self.commit,
+            branch: self.from.clone(),
+            label: UndoLabel::Pulled {
+                from: self.from.to_string(),
+            },
+            aside,
+            lets_choose: true,
+        };
+        match joining {
+            Joining::Advance => advance_to(self.turn, &incoming).await,
+            Joining::Merge => merge_commit(self.turn, incoming, self.source.clone()).await,
+            Joining::Replay(replaying) => replay_onto(self.turn, incoming, replaying).await,
+        }
+    }
+
+    fn described(
+        &self,
+        outcome: ChangeOutcome,
+        received: u64,
+        withdrawn: usize,
+    ) -> Result<PullOutcome, OperationError> {
+        Ok(match outcome {
+            ChangeOutcome::Done {
+                is_work_stashed, ..
+            } => PullOutcome::Done {
+                from: self.from.to_string(),
+                received,
+                withdrawn,
+                is_work_stashed,
+            },
+            ChangeOutcome::Unchanged => PullOutcome::UpToDate,
+            ChangeOutcome::Conflicts => PullOutcome::Conflicts,
+            ChangeOutcome::Paused => PullOutcome::Paused,
+            ChangeOutcome::Refused { output } => PullOutcome::Refused { output },
+            ChangeOutcome::Blocked { files } => return Err(still_in_the_way(&files)),
+        })
+    }
+}

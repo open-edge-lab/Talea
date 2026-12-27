@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryId, RepositoryLayout};
 use tokio_util::sync::CancellationToken;
 
-use crate::changes::{ExactCopies, WaitingChanges};
+use crate::changes::{ExactCopies, ReturningWork, WaitingChanges};
 use crate::history::History;
 use crate::network::NetworkSlot;
 use crate::repo_queue::RepositoryQueue;
@@ -23,6 +23,7 @@ pub struct OpenRepository {
     watch: WatchSlot,
     undo: UndoJournal,
     waiting: WaitingChanges,
+    returning: ReturningWork,
     exact_copies: ExactCopies,
     /// Con cui fermare il commit in corso, se c'è.
     interruption: Mutex<Option<CancellationToken>>,
@@ -56,6 +57,10 @@ impl OpenRepository {
 
     pub fn waiting(&self) -> &WaitingChanges {
         &self.waiting
+    }
+
+    pub fn returning(&self) -> &ReturningWork {
+        &self.returning
     }
 
     pub fn exact_copies(&self) -> &ExactCopies {
@@ -99,6 +104,7 @@ impl OpenRepositories {
             watch: WatchSlot::default(),
             undo: UndoJournal::default(),
             waiting: WaitingChanges::default(),
+            returning: ReturningWork::default(),
             exact_copies: ExactCopies::default(),
             interruption: Mutex::default(),
         };

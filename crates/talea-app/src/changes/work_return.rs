@@ -20,6 +20,8 @@ pub struct WorkReturn {
     /// File che prima non avevano modifiche, e che l'operazione ha cambiato: rimettendo delle modifiche dove
     /// un file ha preso un altro nome, git le applica a quello nuovo.
     also_changed: Option<(ChosenFiles, LocalWork)>,
+    /// Vero se fra ciò che ne è derivato c'è qualcosa che l'utente ha scritto per risolvere dei conflitti.
+    holds_choices: bool,
 }
 
 impl WorkReturn {
@@ -41,7 +43,20 @@ impl WorkReturn {
             after: before.now(turn).await?,
             before,
             also_changed,
+            holds_choices: false,
         })
+    }
+
+    #[must_use]
+    pub fn with_choices(self, holds_choices: bool) -> Self {
+        Self {
+            holds_choices,
+            ..self
+        }
+    }
+
+    pub fn holds_choices(&self) -> bool {
+        self.holds_choices
     }
 
     /// Come [`Self::prepare`], se li ha scritti git: finché lavorano lui e i suoi hook può averlo fatto anche

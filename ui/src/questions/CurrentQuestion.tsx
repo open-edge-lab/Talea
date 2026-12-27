@@ -1,5 +1,6 @@
 import { useMessages } from '../i18n/language';
 import { NetworkQuestion } from '../remotes/NetworkQuestions';
+import { RewrittenQuestion } from '../remotes/RewrittenQuestion';
 import { useChangesState } from '../workspace/context';
 import {
   DeleteUnmergedQuestion,
@@ -70,6 +71,8 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <SkipPausedQuestion question={question} close={close} />;
     case 'editor':
       return <EditorQuestion question={question} close={close} />;
+    case 'remote_rewritten':
+      return <RewrittenQuestion question={question} close={close} />;
     case 'network':
       return <NetworkQuestion question={question} close={close} />;
   }

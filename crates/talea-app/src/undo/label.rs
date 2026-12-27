@@ -61,6 +61,10 @@ pub enum UndoLabel {
     FastForwarded {
         to: String,
     },
+    Pulled {
+        /// Branch remoto da cui si è ricevuto.
+        from: String,
+    },
     Rebased {
         onto: String,
     },

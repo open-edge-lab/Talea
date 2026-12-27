@@ -53,6 +53,8 @@ export interface ChangingMessages {
     readonly workStashed: string;
     /** Si aggiunge se uno stash è tornato, tranne ciò che di un file era in stage. */
     readonly stagedVersionStashed: string;
+    /** Si aggiunge se si è rinunciato a un'operazione, ma non a ciò che si era scritto per risolverne i conflitti. */
+    readonly choicesStashed: string;
     /** Si aggiunge a ciò che è riuscito, se dei commit non sono più in nessun branch. */
     readonly strayCommits: (count: number) => string;
     readonly blocked: (files: readonly string[]) => string;
@@ -63,8 +65,6 @@ export interface ChangingMessages {
     /** Il commit su cui ci si è fermati non cambia più nulla. */
     readonly nothingLeft: string;
     readonly conflicts: string;
-    /** Si aggiunge se delle modifiche locali aspettano la fine dell'operazione. */
-    readonly workWaiting: string;
     readonly abandoned: string;
     /** Durante la pausa sono stati creati dei commit, che restano. */
     readonly abandonedWithCommits: string;

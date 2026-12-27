@@ -116,8 +116,8 @@ export function createCommitActions(parts: WorkspaceParts, changing: Changing): 
     if (result?.ok !== true) {
       return;
     }
-    const { change, message } = result.value;
-    changes.setState({ notice: { kind: 'undone', change } });
+    const { change, message, areChoicesStashed } = result.value;
+    changes.setState({ notice: { kind: 'undone', change, areChoicesStashed } });
     const { draft } = changes.getState();
     const isEmpty = draft.subject === '' && draft.body === '' && draft.setAside === null;
     if (message !== null && isEmpty === true) {

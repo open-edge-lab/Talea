@@ -68,6 +68,8 @@ impl Movement {
             // Concluderne uno a mano per git è un commit qualunque, ma il titolo lo propone lui.
             PausedOperation::Revert { .. } => &["revert", "commit: Revert \""],
             PausedOperation::ApplyPatches { .. } => &["am"],
+            // Non crea commit.
+            PausedOperation::WorkReturn { .. } => &[],
         };
         actions.iter().any(|action| self.reason.starts_with(action))
     }

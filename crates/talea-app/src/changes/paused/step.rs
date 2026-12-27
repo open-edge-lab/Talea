@@ -27,6 +27,7 @@ impl Step {
         let commit = match paused {
             PausedOperation::Merge { commit, .. } => return Ok(Self::Merge(*commit)),
             PausedOperation::ApplyPatches { .. } => return Ok(Self::Patch),
+            PausedOperation::WorkReturn { .. } => return Ok(Self::Nothing),
             PausedOperation::Revert { commit, .. } => *commit,
             PausedOperation::CherryPick { .. } | PausedOperation::Rebase { .. } => {
                 read_current(git, layout).await

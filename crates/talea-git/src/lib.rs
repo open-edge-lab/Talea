@@ -17,6 +17,7 @@ mod editor;
 mod error;
 mod fetch;
 mod filters;
+mod following;
 mod foreseen_merge;
 mod hashing;
 mod head;
@@ -42,11 +43,13 @@ mod paused;
 mod process;
 mod programs;
 mod progress;
+mod received;
 mod references;
 mod registered;
 mod remotes;
 mod replay;
 mod resume;
+mod returning;
 mod rewrite;
 mod runner;
 mod saved_files;
@@ -62,6 +65,7 @@ mod switching;
 mod text;
 mod touched;
 mod version;
+mod version_merge;
 mod work_file;
 mod work_trees;
 
@@ -92,6 +96,7 @@ pub use editor::read_editor;
 pub use error::GitError;
 pub use fetch::fetch;
 pub use filters::uses_filters;
+pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
     ForeseenMerge, Foresight, can_foresee, foresee_merge, remake, would_change,
 };
@@ -104,7 +109,7 @@ pub use leftovers::{Replayed, count_own_commits, read_current, read_incoming};
 pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use maintenance::tidy_up;
-pub use merge::{fast_forward, merge, propose_merge_message, read_merge_bases};
+pub use merge::{MergeSource, fast_forward, merge, propose_merge_message, read_merge_bases};
 pub use moved_folders::can_follow_folders;
 pub use movements::{HeadMover, Movement, read_movements, read_movements_of};
 pub use named_references::{NamedReference, create_tag, delete_tag};
@@ -113,11 +118,13 @@ pub use overwriting::{find_overwritten, find_overwritten_by_first};
 pub use paused::{LastMerged, read_autostashes, read_last_merged, read_paused, read_start};
 pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
+pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
 pub use registered::registered_names;
 pub use remotes::{Remotes, read_remotes};
-pub use replay::{Pick, pick, rebase};
+pub use replay::{Pick, Replaying, pick, rebase};
 pub use resume::{Step, forget_leftovers, forget_paused, resume};
+pub use returning::{ReturningStash, forget_returning, read_returning, write_returning};
 pub use rewrite::Rewrite;
 pub use runner::{
     Assistant, ChangingGit, CommandLog, Consent, Git, Network, Origin, Questions, Reach, Reading,
@@ -128,8 +135,8 @@ pub use stage::{announce_again, stage_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles};
 pub use stamps::Stamps;
 pub use stash::{
-    Reapplied, StashContent, apply_stash, create_stash, drop_stash, list_stashes, stash_files,
-    store_stash, write_from_stash,
+    Reapplied, Settled, StashContent, apply_stash, create_stash, drop_stash, list_stashes,
+    settle_choices, settle_stash, stash_files, store_stash, write_from_stash,
 };
 pub use status::read_status;
 pub use steps::read_remaining;

@@ -1,0 +1,190 @@
+//! Modifiche locali tornate dopo un pull, dove si scontrano con ciò che è arrivato: l'utente sceglie fra le sue e
+//! quelle arrivate, poi conclude. O abbandona, e si torna a prima del pull.
+//!
+//! Finché non ha finito lo stash resta intero. Che il ritorno sia in pausa lo dice un appunto fra i dati di git: vale
+//! anche dopo aver chiuso Talea.
+
+mod abandon;
+mod choices;
+
+use std::collections::BTreeSet;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError};
+use talea_git::{
+    ReturningStash, drop_stash, forget_returning, read_head, read_returning, read_status,
+    settle_choices, stash_files, write_returning,
+};
+
+pub use self::abandon::abandon_return;
+use self::choices::has_writing;
+use super::ChangeTurn;
+use super::local_work::{LocalWork, choose};
+use super::moving::{ChangeOutcome, record_step};
+use super::parking::{Returned, forget_left_behind};
+use super::work_return::WorkReturn;
+use crate::undo::{Inverse, UndoLabel};
+
+/// L'operazione dopo la quale le modifiche sono tornate, e come annullarla senza di loro.
+pub type Reversible = (UndoLabel, Vec<Inverse>);
+
+/// Ciò che si sa delle modifiche che stanno tornando, finché l'utente sceglie. Si perde chiudendo Talea.
+#[derive(Debug, Default)]
+pub struct ReturningWork(Mutex<Option<Returning>>);
+
+#[derive(Debug, Clone)]
+struct Returning {
+    /// Manca se non si può annullare.
+    operation: Option<Reversible>,
+    returned: Returned,
+    /// I file com'erano quando sono tornati: da lì in poi li ha cambiati l'utente.
+    left: Option<LocalWork>,
+}
+
+impl ReturningWork {
+    /// Niente se riguarda altre modifiche.
+    fn find(&self, stash: CommitId) -> Option<Returning> {
+        let known = self.lock();
+        let known = known.as_ref().filter(|it| it.returned.stash == stash);
+        known.cloned()
+    }
+
+    fn remember(&self, returning: Returning) {
+        *self.lock() = Some(returning);
+    }
+
+    fn forget(&self) {
+        *self.lock() = None;
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<Returning>> {
+        // Dentro c'è un solo valore, sempre valido.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Le modifiche sono nella cartella: da qui in poi il ritorno è in pausa.
+pub async fn pause_return(
+    turn: &ChangeTurn,
+    operation: Option<Reversible>,
+    returned: Returned,
+) -> Result<(), OperationError> {
+    let layout = turn.layout();
+    let stash = returned.stash;
+    let head = read_head(turn.git().reader(), layout).await?;
+    let (Head::Branch { name, commit: onto }, files) =
+        (head, returned_files(turn, stash, Some(&returned)).await?)
+    else {
+        let detail = "the current branch changed while the local changes were coming back";
+        return Err(OperationError::new(ErrorCode::LocalChangesStashed, detail));
+    };
+    let left = match files {
+        Some(files) => Some(LocalWork::look(turn, files).await?),
+        None => None,
+    };
+    let returning = ReturningStash {
+        stash,
+        onto,
+        branch: name,
+    };
+    write_returning(layout, &returning)?;
+    // Fino a qui erano solo da parte.
+    forget_left_behind(layout, stash);
+    turn.repository().returning().remember(Returning {
+        operation,
+        returned,
+        left,
+    });
+    Ok(())
+}
+
+/// L'utente ha scelto. Restano le sue modifiche, con in stage ciò che c'era prima.
+pub async fn finish_return(
+    turn: &ChangeTurn,
+    stash: CommitId,
+) -> Result<ChangeOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let status = read_status(git.reader(), layout).await?;
+    if !status.conflicted.is_empty() {
+        let detail = "some files are still in conflict";
+        return Err(OperationError::new(ErrorCode::ConflictsLeft, detail));
+    }
+    read_pause(turn, stash).await?;
+    let known = turn.repository().returning().find(stash);
+    let choices = match &known {
+        Some(known) => has_writing(turn, &status, known).await?,
+        None => false,
+    };
+    let resolved = status
+        .resolved
+        .iter()
+        .map(|conflict| conflict.path.as_str());
+    let is_whole = settle_choices(git, layout, stash, resolved).await?;
+    turn.journal().forget_conflicts();
+    if let Some(known) = known {
+        known.record(turn, is_whole, choices).await?;
+    }
+    if is_whole {
+        drop_stash(git, layout, stash).await?;
+    }
+    forget(turn);
+    Ok(ChangeOutcome::done(!is_whole))
+}
+
+impl Returning {
+    /// Rende annullabile l'operazione, modifiche comprese.
+    async fn record(
+        self,
+        turn: &ChangeTurn,
+        is_stash_gone: bool,
+        holds_choices: bool,
+    ) -> Result<(), OperationError> {
+        let Some((label, mut actions)) = self.operation else {
+            return Ok(());
+        };
+        let Returned {
+            stash,
+            work,
+            also_changed,
+        } = self.returned;
+        if let Some(work) = work {
+            let back = WorkReturn::prepare(turn, work, also_changed).await?;
+            let back = back.with_choices(holds_choices);
+            actions.push(Inverse::RestoreWork(Box::new(back)));
+            if !is_stash_gone {
+                actions.push(Inverse::DropStash { stash });
+            }
+        }
+        record_step(turn, label, actions);
+        Ok(())
+    }
+}
+
+/// L'appunto, se il ritorno di queste modifiche è ancora in pausa.
+async fn read_pause(turn: &ChangeTurn, stash: CommitId) -> Result<ReturningStash, OperationError> {
+    let returning = read_returning(turn.git().reader(), turn.layout()).await?;
+    let returning = returning.filter(|returning| returning.stash == stash);
+    returning.ok_or_else(|| {
+        let detail = "these changes are no longer coming back";
+        OperationError::new(ErrorCode::NothingPaused, detail)
+    })
+}
+
+/// File che lo stash contiene, e quelli che il suo ritorno ha cambiato altrove.
+async fn returned_files(
+    turn: &ChangeTurn,
+    stash: CommitId,
+    returned: Option<&Returned>,
+) -> Result<Option<ChosenFiles>, OperationError> {
+    let names = stash_files(turn.git().reader(), turn.layout(), stash).await?;
+    let also = returned.and_then(|returned| returned.also_changed.as_ref());
+    let also = also.into_iter().flat_map(ChosenFiles::names);
+    let names: BTreeSet<_> = names.iter().map(String::as_str).chain(also).collect();
+    choose(names)
+}
+
+/// Il ritorno non è più in pausa.
+fn forget(turn: &ChangeTurn) {
+    forget_returning(turn.layout());
+    turn.repository().returning().forget();
+}

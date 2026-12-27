@@ -10,14 +10,31 @@ use crate::runner::ChangingGit;
 
 const REBASE: &str = "rebase";
 
-/// Riapplica su un altro commit quelli che ci sono solo nel branch corrente.
+/// Quali commit del branch corrente riapplicare.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Replaying {
+    /// Solo quelli che vengono dopo questo. Se manca, quelli che non ci sono dove si va.
+    pub after: Option<CommitId>,
+    /// Vero per conservare anche i commit di unione, che di solito si appiattiscono.
+    pub keeps_merges: bool,
+}
+
+/// Riapplica su un altro commit quelli del branch corrente.
 pub async fn rebase(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     onto: CommitId,
+    replaying: Replaying,
 ) -> Result<Rewrite, GitError> {
     // Le modifiche locali le mette da parte Talea: così valgono anche per i file nuovi.
-    let arguments = ["--no-autostash".to_owned(), onto.to_string()];
+    let mut arguments = vec!["--no-autostash".to_owned()];
+    if replaying.keeps_merges {
+        arguments.push("--rebase-merges".to_owned());
+    }
+    arguments.extend(match replaying.after {
+        Some(after) => vec!["--onto".to_owned(), onto.to_string(), after.to_string()],
+        None => vec![onto.to_string()],
+    });
     let change = git
         .change(repository, REBASE, arguments)
         .leaving_nested_alone()

@@ -8,6 +8,8 @@ mod inverse;
 mod journal;
 mod label;
 
+use std::collections::BTreeSet;
+
 use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
     Arrival, Clearing, HeadMover, Rewrite, Stamps, clear_files, find_overwritten, read_status,
@@ -22,12 +24,20 @@ use crate::changes::{
     parse_all,
 };
 
+/// Modifica annullata.
+#[derive(Debug)]
+pub struct Undone {
+    pub step: UndoStep,
+    /// Vero se ciò che l'utente aveva scritto per risolvere dei conflitti è ora in uno stash.
+    pub are_choices_stashed: bool,
+}
+
 /// Annulla l'ultima modifica e la restituisce. `expected` è quella che l'utente vede: con un doppio clic la
 /// seconda richiesta riguarderebbe un'altra, che non ha chiesto di annullare.
 ///
 /// Se non è possibile non cambia nulla, e il passo resta: l'ostacolo può essere un file nuovo, o un branch
 /// su cui basta tornare.
-pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<UndoStep, OperationError> {
+pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<Undone, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
     let last = turn.journal().last(git, layout).await?;
     let step = last.ok_or_else(|| {
@@ -57,7 +67,11 @@ pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<UndoStep, Ope
     }
     run(turn, &step.actions, status).await?;
     turn.journal().remove_last();
-    Ok(step)
+    let work = step.actions.iter().find_map(Inverse::work);
+    Ok(Undone {
+        are_choices_stashed: work.is_some_and(WorkReturn::holds_choices),
+        step,
+    })
 }
 
 /// Esegue le azioni nell'ordine. Se una non riesce, per esempio perché un altro programma tiene aperto un
@@ -67,24 +81,37 @@ async fn run(
     actions: &[Inverse],
     status: WorkTreeStatus,
 ) -> Result<(), OperationError> {
-    let arrivals: Vec<_> = actions.iter().filter_map(Inverse::arrival).collect();
     let work = actions.iter().find_map(Inverse::work);
-    if arrivals.is_empty() {
+    if actions.iter().all(|action| action.arrival().is_none()) {
         return run_in_place(turn, actions, work, &status).await;
     }
     if !status.conflicted.is_empty() {
         let detail = "some files are still in conflict";
         return Err(OperationError::new(ErrorCode::UndoBlocked, detail));
     }
-    refuse_overwriting(turn, &arrivals).await?;
-    // Le modifiche che vengono da quelle di allora lasciano il posto. Fino alla fine restano in uno stash:
-    // se Talea si chiude a metà si ritrovano. Le altre restano dove sono, e se sono d'intralcio git si
-    // rifiuta.
+    // Le modifiche che vengono da quelle di allora lasciano il posto. Le altre restano dove sono, e se sono d'intralcio
+    // git si rifiuta.
     let derived = match work {
         Some(work) => choose(work.derived(&status))?,
         None => None,
     };
-    let aside = Parked::put_aside(turn, &status, derived, Some(Reason::moving())).await?;
+    let holds_choices = work.is_some_and(WorkReturn::holds_choices);
+    go_back_through(turn, actions, status, derived, holds_choices).await
+}
+
+/// Esegue delle azioni che cambiano commit. `derived` sono i file che devono lasciare il posto: fino alla fine restano
+/// in uno stash, e se Talea si chiude a metà si ritrovano. Ci restano anche dopo, se l'utente ci aveva scritto.
+pub async fn go_back_through(
+    turn: &ChangeTurn,
+    actions: &[Inverse],
+    status: WorkTreeStatus,
+    derived: Option<ChosenFiles>,
+    holds_choices: bool,
+) -> Result<(), OperationError> {
+    let arrivals: Vec<_> = actions.iter().filter_map(Inverse::arrival).collect();
+    refuse_overwriting(turn, &arrivals, derived.as_ref()).await?;
+    let reason = Reason::undoing(holds_choices);
+    let aside = Parked::put_aside(turn, &status, derived, Some(reason)).await?;
     let known = status.head.clone();
     let status = match &aside {
         Some(_) => read_status(turn.git().reader(), turn.layout()).await?,
@@ -128,7 +155,7 @@ async fn run(
     }
     match (done, aside) {
         (Ok(_), Some(aside)) => {
-            aside.forget(turn).await;
+            aside.leave_only_choices(turn, holds_choices).await;
             Ok(())
         }
         (Err(error), Some(aside)) => {
@@ -194,9 +221,15 @@ async fn run_in_place(
 }
 
 /// Rifiuta un ritorno che sovrascriverebbe dei file che nessun commit contiene: nessuno potrebbe
-/// restituirli.
-async fn refuse_overwriting(turn: &ChangeTurn, arrivals: &[Arrival]) -> Result<(), OperationError> {
-    let found = find_overwritten(turn.git().reader(), turn.layout(), arrivals).await?;
+/// restituirli. Tranne quelli che lasciano il posto.
+async fn refuse_overwriting(
+    turn: &ChangeTurn,
+    arrivals: &[Arrival],
+    derived: Option<&ChosenFiles>,
+) -> Result<(), OperationError> {
+    let mut found = find_overwritten(turn.git().reader(), turn.layout(), arrivals).await?;
+    let derived: BTreeSet<_> = derived.iter().flat_map(|files| files.names()).collect();
+    found.retain(|name| !derived.contains(name.as_str()));
     if found.is_empty() {
         return Ok(());
     }

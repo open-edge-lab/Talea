@@ -39,6 +39,11 @@ impl ChosenRemote {
         &self.remote.name
     }
 
+    /// Senza password.
+    pub fn url(&self) -> &str {
+        &self.remote.url
+    }
+
     /// Vero se Talea può chiedergli da sé se c'è qualcosa di nuovo. Aprendo un repository ricevuto da altri non si deve
     /// contattare un server scelto da loro: prima l'utente lo usa una volta.
     pub async fn can_be_checked(&self, state: &AppState) -> Result<bool, OperationError> {

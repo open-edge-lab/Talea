@@ -16,7 +16,7 @@ async fn work_left_behind_is_offered_after_other_operations() {
     let bench = Bench::new(test).await;
     bench.call("merge.start", merge("put_aside")).await;
     bench.terminal(&["merge", "--abort"]);
-    let left = bench.call("waiting.read", json!({})).await;
+    let left = bench.left_behind().await;
     assert_ne!(left, Value::Null);
     bench.test.write("new.txt", "new\n");
     let head = bench.test.git(&["rev-parse", "HEAD~1"]);
@@ -24,7 +24,7 @@ async fn work_left_behind_is_offered_after_other_operations() {
     assert_eq!(bench.call("head.detach", input).await, done(false));
     assert_eq!(bench.stashes(), 1);
     assert_eq!(
-        bench.call("waiting.read", json!({})).await,
+        bench.left_behind().await,
         left,
         "nobody mentions the first changes any more"
     );
@@ -86,10 +86,10 @@ async fn another_pause_does_not_take_the_work_of_the_first() {
     );
     bench.terminal(&["merge", "--abort"]);
     bench.terminal(&["cherry-pick", &topic]);
-    let left = bench.call("waiting.read", json!({})).await;
+    let left = bench.left_behind().await;
     bench.call("conflict.choose", side("theirs")).await;
     assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
-    let again = bench.call("waiting.read", json!({})).await;
+    let again = bench.left_behind().await;
     assert_eq!(again, left);
     assert_eq!(bench.call("stash.pop", again).await, done(false));
     assert_eq!(bench.text("README.md").unwrap(), "mine\n");
@@ -122,7 +122,7 @@ async fn work_taken_back_is_not_offered_again() {
         .test
         .write("shared.txt", "MAIN\nb\nc\nd\ne\nf\ng\nOTHER\n");
     bench.test.commit("Other");
-    let left = bench.call("waiting.read", json!({})).await;
+    let left = bench.left_behind().await;
     assert_ne!(left, Value::Null);
     assert_eq!(bench.call("stash.pop", left).await, conflicts());
     bench
@@ -133,7 +133,7 @@ async fn work_taken_back_is_not_offered_again() {
         .await;
     let input = json!({ "message": "Both", "files": [] });
     bench.call("commit.create", input).await;
-    let again = bench.call("waiting.read", json!({})).await;
+    let again = bench.left_behind().await;
     assert_eq!(
         again,
         Value::Null,

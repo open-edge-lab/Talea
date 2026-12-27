@@ -20,15 +20,13 @@ use talea_git::{
 };
 
 use self::note::Note;
-pub use self::note::{Reason, forget_left_behind, read_left_behind};
+pub use self::note::{Reason, WaitingStashes, forget_left_behind, read_waiting_stashes};
 pub use self::record::stash_files;
+pub use self::restore::{Restored, Returned};
 use super::ChangeTurn;
-use super::local_work::{ChangedFiles, LocalWork, choose};
+use super::local_work::LocalWork;
 use super::stash::is_in_the_folder;
 use super::work_return::are_free;
-
-/// Come compare nell'elenco degli stash, se le modifiche ci restano.
-const MESSAGE: &str = "Talea: local changes put aside";
 
 /// Che cosa fare delle modifiche locali.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -65,16 +63,6 @@ impl WaitingChanges {
 }
 
 impl Parked {
-    /// Mette da parte tutte le modifiche locali. Niente se non ce ne sono.
-    pub async fn put_everything_aside(
-        turn: &ChangeTurn,
-        status: &WorkTreeStatus,
-        reason: Reason,
-    ) -> Result<Option<Self>, OperationError> {
-        let files = ChangedFiles::of(status).all();
-        Self::put_aside(turn, status, choose(files)?, Some(reason)).await
-    }
-
     /// Mette da parte le modifiche di alcuni file, che tornano come nell'ultimo commit. Con `reason` se ne
     /// prende nota: se Talea si chiude si ritrovano.
     pub async fn put_aside(
@@ -86,7 +74,10 @@ impl Parked {
         let names = files.iter().flat_map(ChosenFiles::names);
         // Finché sono da parte vale la versione dell'ultimo commit, e l'operazione deve ancora cominciare.
         turn.git().beware_of_files(names, Reach::ManyCommands)?;
-        let Some((files, work, stash)) = stash_files(turn, status, files, Some(MESSAGE)).await?
+        let title = reason
+            .as_ref()
+            .map_or_else(|| Reason::moving().title(), Reason::title);
+        let Some((files, work, stash)) = stash_files(turn, status, files, Some(title)).await?
         else {
             return Ok(None);
         };
@@ -144,7 +135,7 @@ impl Parked {
         // da parte le modifiche se ne ricorda; se invece non c'è più, qualcuno le ha già sistemate.
         let remembered = known.as_ref().filter(|known| !known.is_noted);
         let remembered = remembered.and_then(|known| known.note.clone());
-        let remembered = remembered.filter(|note| note.reason == reason);
+        let remembered = remembered.filter(|note| note.reason.is_same(&reason));
         let found = Note::find(layout, &reason);
         let is_noted = found.is_some();
         let Some(note) = found.or(remembered) else {
@@ -194,7 +185,9 @@ impl Parked {
         }
         let is_there = is_in_the_folder(turn, self.stash).await?;
         if !is_there {
-            store_stash(git, layout, self.stash, MESSAGE).await?;
+            let reason = self.note.as_ref().map(|note| &note.reason);
+            let title = reason.map_or_else(|| Reason::moving().title(), Reason::title);
+            store_stash(git, layout, self.stash, title).await?;
         } else if let Some(note) = &self.note {
             note.remove(layout);
         }
@@ -231,6 +224,17 @@ impl Parked {
         }
         self.forget(turn).await;
         Ok(())
+    }
+
+    /// Resta fra gli stash solo se contiene ciò che l'utente ha scritto per risolvere dei conflitti. Nessuno lo
+    /// riprenderà da solo.
+    pub async fn leave_only_choices(self, turn: &ChangeTurn, has_choices: bool) {
+        if !has_choices {
+            return self.forget(turn).await;
+        }
+        if let Some(note) = &self.note {
+            note.remove(turn.layout());
+        }
     }
 
     /// Le modifiche sono al loro posto: lo stash non serve più.

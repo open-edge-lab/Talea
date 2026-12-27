@@ -13,11 +13,12 @@ use talea_git::{
 use super::ChangeTurn;
 use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::hidden::refuse_hidden;
-use super::in_the_way::Ground;
+use super::in_the_way::{Ground, Needs, SetAside};
 use super::local_work::ChangedFiles;
 use super::merge_obstacles::MergeReach;
 use super::movers::find_start;
-use super::parking::{LocalChanges, Parked, Reason};
+use super::parking::{Parked, Reason, Restored};
+use super::returning::pause_return;
 use super::shape::Shape;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
@@ -64,7 +65,7 @@ impl ChangeOutcome {
 pub struct Relocation {
     pub label: UndoLabel,
     pub arrivals: Vec<Arrival>,
-    pub local_changes: LocalChanges,
+    pub aside: SetAside,
     /// Come si riconoscerà l'operazione, se si ferma.
     pub reason: Reason,
     /// Per un'unione, i file che cambierà.
@@ -87,7 +88,7 @@ pub async fn relocate<P>(
     let Relocation {
         label,
         arrivals,
-        local_changes,
+        aside,
         reason,
         merge,
         mover,
@@ -126,15 +127,15 @@ pub async fn relocate<P>(
         parked: None,
         in_the_way,
     };
+    let needs = Needs {
+        arrivals: &arrivals,
+        merge: merge.as_ref(),
+    };
     let Ground {
         before,
         parked,
         in_the_way,
-    } = match local_changes {
-        LocalChanges::Keep => found,
-        LocalChanges::PutAside => found.cleared(turn, &arrivals, reason).await?,
-    }
-    .with_obstacles_to(layout, merge.as_ref());
+    } = found.cleared(turn, needs, aside, reason).await?;
     let outcome = if in_the_way.is_empty() {
         let plan = Plan {
             arrivals: &arrivals,
@@ -159,7 +160,7 @@ pub async fn relocate<P>(
         _ => (before.head.clone(), None),
     };
     if after == before.head {
-        return stay(turn, outcome, parked, &before).await;
+        return stay(turn, outcome, parked, &before, aside).await;
     }
     let operation = match start {
         Some(start) => Some((label, back(after, start).await?)),
@@ -174,6 +175,7 @@ async fn stay(
     outcome: Result<Rewrite, OperationError>,
     parked: Option<Parked>,
     before: &WorkTreeStatus,
+    aside: SetAside,
 ) -> Result<ChangeOutcome, OperationError> {
     let was_put_aside = parked.is_some();
     if let Some(parked) = parked
@@ -186,7 +188,7 @@ async fn stay(
     match outcome? {
         Rewrite::Blocked { files } => {
             refuse_hidden(turn, &files).await?;
-            if was_put_aside {
+            if was_put_aside && aside == SetAside::Everything {
                 return Err(still_in_the_way(&files));
             }
             Ok(ChangeOutcome::Blocked {
@@ -211,9 +213,14 @@ pub async fn complete(
     let mut work = Vec::new();
     if let Some(parked) = parked {
         match parked.restore(turn).await {
-            Ok(restored) => {
-                work = restored.actions;
-                is_work_stashed = restored.is_work_stashed;
+            Ok(Restored::Back { actions }) => work = actions,
+            Ok(Restored::Stashed { actions }) => {
+                work = actions;
+                is_work_stashed = true;
+            }
+            Ok(Restored::ToChoose(returned)) => {
+                pause_return(turn, operation, returned).await?;
+                return Ok(ChangeOutcome::Conflicts);
             }
             Err(error) => {
                 // L'operazione è riuscita e si può annullare: le modifiche sono nello stash.
@@ -224,11 +231,16 @@ pub async fn complete(
     }
     if let Some((label, mut actions)) = operation {
         actions.extend(work);
-        // I nomi per ultimi: se i file non tornano al loro posto, non si possono più rimettere com'erano.
-        actions.sort_by_key(Inverse::is_about_a_name);
-        turn.journal().record(UndoStep::new(label, actions));
+        record_step(turn, label, actions);
     }
     Ok(ChangeOutcome::done(is_work_stashed))
+}
+
+/// Rende annullabile un'operazione. I nomi per ultimi: se i file non tornano al loro posto, non si possono più rimettere
+/// com'erano.
+pub fn record_step(turn: &ChangeTurn, label: UndoLabel, mut actions: Vec<Inverse>) {
+    actions.sort_by_key(Inverse::is_about_a_name);
+    turn.journal().record(UndoStep::new(label, actions));
 }
 
 /// I file ignorati non si possono mettere da parte: di solito sono tanti, o segreti. Se sono d'intralcio

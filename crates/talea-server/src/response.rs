@@ -72,6 +72,9 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::ConflictMarkersLeft
         | ErrorCode::MergeNotStarted
         | ErrorCode::CannotFastForward
+        | ErrorCode::NotOnBranch
+        | ErrorCode::NoUpstream
+        | ErrorCode::RemoteBranchMissing
         | ErrorCode::NoCommits
         | ErrorCode::UndoBlocked
         | ErrorCode::NothingToUndo

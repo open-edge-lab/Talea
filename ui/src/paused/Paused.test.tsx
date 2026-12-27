@@ -108,6 +108,7 @@ describe('Paused operations', () => {
       isWorkStashed: true,
       isBranchBack: false,
       strayCommits: 0,
+      areChoicesStashed: false,
     } as const;
     engine.answer('paused.abort', () => done);
     await abandon();
@@ -271,7 +272,10 @@ describe('Changes left behind', () => {
 
   it('can be taken back', async () => {
     let isWaiting = true;
-    engine.answer('waiting.read', () => (isWaiting === true ? { stash } : null));
+    engine.answer('waiting.read', () => ({
+      returning: null,
+      leftBehind: isWaiting === true ? stash : null,
+    }));
     engine.answer('stash.pop', () => {
       isWaiting = false;
       return DONE;
@@ -284,7 +288,10 @@ describe('Changes left behind', () => {
 
   it('can stay where they are', async () => {
     let isWaiting = true;
-    engine.answer('waiting.read', () => (isWaiting === true ? { stash } : null));
+    engine.answer('waiting.read', () => ({
+      returning: null,
+      leftBehind: isWaiting === true ? stash : null,
+    }));
     engine.answer('waiting.forget', () => {
       isWaiting = false;
       return null;

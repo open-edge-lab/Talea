@@ -8,6 +8,7 @@ import type {
   Program,
   QuestionAbout,
   QuestionAnswer,
+  WithdrawnCommit,
 } from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { ListedFile } from '../workspace/files';
@@ -88,6 +89,15 @@ export type Question =
       readonly kind: 'editor';
       readonly editors: readonly Editor[];
       readonly confirm: Confirm<[editor: KnownEditor]>;
+    }
+  /** Nel branch remoto non ci sono più dei commit che si erano già ricevuti. */
+  | {
+      readonly kind: 'remote_rewritten';
+      readonly commits: readonly WithdrawnCommit[];
+      /** Quanti commit suoi ha l'utente, dopo quelli. */
+      readonly own: number;
+      /** Unisce lo stesso: quei commit tornerebbero. */
+      readonly merge: () => void;
     }
   /** Ciò che serve per collegarsi a un server. */
   | {

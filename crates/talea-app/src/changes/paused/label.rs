@@ -36,6 +36,7 @@ pub async fn label_of(
         PausedOperation::ApplyPatches { .. } => UndoLabel::CherryPicked {
             subject: subject(None).await?,
         },
+        PausedOperation::WorkReturn { .. } => UndoLabel::StashPopped,
     })
 }
 

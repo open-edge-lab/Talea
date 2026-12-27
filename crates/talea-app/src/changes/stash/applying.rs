@@ -27,6 +27,8 @@ pub struct Applied {
     pub also_changed: Option<ChosenFiles>,
     /// Quando li si è guardati.
     seen: Stamps,
+    /// Vero se manca solo qualche file nuovo, perché ne è arrivato un altro con lo stesso nome.
+    pub lacks_only_new: bool,
 }
 
 /// Applica uno stash alla cartella di lavoro com'è adesso, cioè come dice `status`, anche se ha altre
@@ -49,8 +51,12 @@ pub async fn apply_on_top(
         None => None,
     };
     make_way_for(turn, status, stash, both).await?;
+    let mut lacks_only_new = false;
     let (mut outcome, mut is_whole) = match apply_stash(git, layout, stash).await {
-        Ok(reapplied) => (Ok(reapplied.rewrite), reapplied.is_whole),
+        Ok(reapplied) => {
+            lacks_only_new = reapplied.lacks_only_new;
+            (Ok(reapplied.rewrite), reapplied.is_whole)
+        }
         Err(error) => (Err(OperationError::from(error)), true),
     };
     if let Ok(Rewrite::Unsure { reason }) = outcome {
@@ -79,6 +85,7 @@ pub async fn apply_on_top(
         seen: Stamps::of(layout, seen),
         also_changed: written_by_git(turn, &after, also_changed).await?,
         before,
+        lacks_only_new,
     })
 }
 

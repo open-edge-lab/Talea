@@ -56,6 +56,7 @@ export const changingIt: ChangingMessages = {
     workStashed: 'Le modifiche locali non potevano tornare al loro posto: le trovi in Stash.',
     stagedVersionStashed:
       'Di un file era in stage una versione diversa, che non può tornarci: è ancora nello stash.',
+    choicesStashed: 'Ciò che avevi scritto per risolvere i conflitti è in Stash.',
     strayCommits: (count) =>
       count === 1
         ? 'Un commit è rimasto senza branch: per tornarci premi Annulla.'
@@ -70,7 +71,6 @@ export const changingIt: ChangingMessages = {
       `L’operazione è ancora in pausa. Prima registra in un commit, oppure scarta, ${changesTo(files)}.`,
     nothingLeft: 'Non resta nulla da registrare: salta questo commit o abbandona.',
     conflicts: 'Alcuni file hanno due versioni: scegli quale tenere.',
-    workWaiting: 'Le modifiche messe da parte tornano alla fine.',
     abandoned: 'Operazione abbandonata',
     abandonedWithCommits:
       'Operazione abbandonata. I commit creati durante la pausa sono rimasti nel branch.',

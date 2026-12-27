@@ -46,6 +46,12 @@ pub enum PausedOperation {
         step: u32,
         total: u32,
     },
+    /// Le modifiche locali, messe da parte per ricevere quelle degli altri, stanno tornando: dove si scontrano l'utente
+    /// deve scegliere fra le sue e quelle arrivate.
+    WorkReturn {
+        /// Finché non ha finito sono anche qui, tutte intere.
+        stash: CommitId,
+    },
 }
 
 impl PausedOperation {

@@ -5,7 +5,14 @@ export interface RemoteMessages {
   readonly receive: {
     readonly button: string;
     readonly hint: string;
+    /** Quanti commit aspettano di essere ricevuti. */
+    readonly behind: (count: number) => string;
     readonly more: string;
+    readonly merge: string;
+    readonly rebase: string;
+    readonly fetch: string;
+    readonly stopAutomatic: string;
+    readonly startAutomatic: string;
   };
   readonly interrupt: string;
   /** Che cosa sta succedendo, mentre si riceve. */
@@ -16,8 +23,25 @@ export interface RemoteMessages {
     readonly nothingChanged: string;
     readonly interrupted: string;
     readonly retry: string;
+    readonly pulled: (from: string, commits: number) => string;
+    /** Si aggiunge se dal branch sono usciti dei commit che nel remoto non ci sono più. */
+    readonly withdrawn: (commits: number) => string;
+    readonly upToDate: string;
+    /** Nel frattempo l'utente è passato a un altro branch. */
+    readonly pulledElsewhere: string;
+    readonly pullAbandoned: string;
+    readonly automatic: (isOn: boolean) => string;
   };
   readonly questions: {
+    readonly rewritten: {
+      readonly title: string;
+      readonly withdrawn: (commits: number) => string;
+      /** `own` è quanti commit ha l'utente, dopo quelli tolti. */
+      readonly hint: (own: number) => string;
+      readonly merge: string;
+      readonly yes: (own: number) => string;
+      readonly no: string;
+    };
     readonly account: {
       readonly title: (server: string) => string;
       readonly user: string;

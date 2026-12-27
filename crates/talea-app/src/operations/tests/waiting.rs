@@ -91,13 +91,13 @@ async fn work_done_during_a_pause_is_kept_when_it_is_abandoned() {
 #[tokio::test]
 async fn work_left_behind_is_offered_again() {
     let bench = paused_with_work_aside().await;
-    assert_eq!(bench.call("waiting.read", json!({})).await, Value::Null);
+    assert_eq!(bench.left_behind().await, Value::Null);
     bench.terminal(&["merge", "--abort"]);
-    let left = bench.call("waiting.read", json!({})).await;
+    let left = bench.left_behind().await;
     assert_eq!(left["stash"], bench.test.git(&["rev-parse", "stash@{0}"]));
     // Lo si può rifiutare: lo stash resta.
     bench.call("waiting.forget", left.clone()).await;
-    assert_eq!(bench.call("waiting.read", json!({})).await, Value::Null);
+    assert_eq!(bench.left_behind().await, Value::Null);
     assert_eq!(bench.stashes(), 1);
     assert_eq!(bench.call("stash.pop", left).await, done(false));
     assert_eq!(bench.text("README.md").unwrap(), "mine\n");
@@ -108,7 +108,7 @@ async fn work_left_behind_is_offered_again() {
 async fn an_old_note_does_not_overwrite_newer_work() {
     let bench = paused_with_work_aside().await;
     bench.terminal(&["merge", "--abort"]);
-    let left = bench.call("waiting.read", json!({})).await;
+    let left = bench.left_behind().await;
     bench.call("stash.apply", left).await;
     bench
         .test

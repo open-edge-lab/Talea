@@ -19,10 +19,13 @@ pub struct UndoLastInput {
 
 /// Modifica annullata.
 #[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Undone {
     pub change: UndoLabel,
     /// Messaggio del commit annullato, per poterlo riprendere.
     pub message: Option<CommitMessage>,
+    /// Vero se ciò che l'utente aveva scritto per risolvere dei conflitti è ora in uno stash.
+    pub are_choices_stashed: bool,
 }
 
 impl Operation for UndoLastInput {
@@ -33,10 +36,11 @@ impl Operation for UndoLastInput {
 
     async fn run(self, state: &AppState) -> Result<Undone, OperationError> {
         let turn = state.change(&self.repository).await?;
-        let step = undo_last(&turn, self.step).await?;
+        let undone = undo_last(&turn, self.step).await?;
         Ok(Undone {
-            change: step.label,
-            message: step.message,
+            change: undone.step.label,
+            message: undone.step.message,
+            are_choices_stashed: undone.are_choices_stashed,
         })
     }
 }

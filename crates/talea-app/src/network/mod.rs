@@ -13,7 +13,7 @@ mod slot;
 use std::path::Path;
 use std::sync::Arc;
 
-use talea_core::{ErrorCode, OperationError, RepositoryLayout};
+use talea_core::{ErrorCode, OperationError, RepositoryLayout, Transfer, TransferPhase};
 use talea_git::{
     Assistant, ChangingGit, GitError, Keychains, Network, Questions, fetch, forget_account,
     read_silent_ssh, tidy_up,
@@ -37,7 +37,7 @@ pub struct NetworkTurn {
     desk: Arc<QuestionDesk>,
     /// Si chiude prima di cedere il posto.
     _channel: Option<QuestionChannel>,
-    _occupied: Occupied,
+    occupied: Occupied,
 }
 
 impl NetworkTurn {
@@ -86,7 +86,7 @@ impl NetworkTurn {
             network,
             desk,
             _channel: channel,
-            _occupied: occupied,
+            occupied,
         }))
     }
 
@@ -100,6 +100,16 @@ impl NetworkTurn {
         self.run(fetching).await?;
         self.tidy_up_later();
         Ok(())
+    }
+
+    /// Da qui in poi non si parla più con l'altro computer: si unisce ciò che è arrivato. Il posto resta occupato fino alla
+    /// fine, o partirebbe un altro pull.
+    pub fn start_joining(&self) {
+        self.occupied.progress.send_replace(Some(Transfer {
+            phase: TransferPhase::Joining,
+            percent: None,
+            bytes: None,
+        }));
     }
 
     /// Riordina i dati ricevuti, senza far aspettare nessuno.

@@ -15,6 +15,7 @@ const SHORT: ReadonlySet<Notice['kind']> = new Set([
   'interrupted',
   'network_interrupted',
   'fetched',
+  'up_to_date',
 ]);
 /** Restano finché non li si chiude: spiegano perché qualcosa non è riuscito. */
 const LASTING: ReadonlySet<Notice['kind']> = new Set(['failed', 'refused', 'network_failed']);
@@ -86,6 +87,7 @@ function canBeUndone(notice: Notice): boolean {
   return (
     notice.kind === 'done' ||
     notice.kind === 'done_with_remains' ||
+    notice.kind === 'pulled' ||
     (notice.kind === 'abandoned' && notice.strayCommits > 0)
   );
 }
@@ -98,17 +100,18 @@ function textOf(
     case 'done':
       return notices.done(notice.change);
     case 'undone':
-      return notices.undone(notice.change);
+      return together(notices.undone(notice.change), [
+        notice.areChoicesStashed === true && notices.choicesStashed,
+      ]);
     case 'done_with_remains': {
       const { change, isWorkStashed, strayCommits } = notice;
       // Riprendendo uno stash le modifiche tornano: può non farlo una versione che era in stage.
       const isStash = change.kind === 'stash_popped' || change.kind === 'stash_applied';
       const stashed = isStash === true ? notices.stagedVersionStashed : notices.workStashed;
-      const remains = [
-        ...(isWorkStashed === true ? [stashed] : []),
-        ...(strayCommits > 0 ? [notices.strayCommits(strayCommits)] : []),
-      ];
-      return `${notices.done(change)}. ${remains.join(' ')}`;
+      return together(notices.done(change), [
+        isWorkStashed === true && stashed,
+        strayCommits > 0 && notices.strayCommits(strayCommits),
+      ]);
     }
     case 'blocked':
       return notices.blocked(notice.files);
@@ -119,16 +122,15 @@ function textOf(
     case 'nothing_left':
       return notices.nothingLeft;
     case 'conflicts':
-      return notice.isWorkWaiting === true
-        ? `${notices.conflicts} ${notices.workWaiting}`
-        : notices.conflicts;
+      return notices.conflicts;
     case 'abandoned': {
-      const text = notice.isBranchBack === true ? notices.abandoned : notices.abandonedWithCommits;
-      const remains = [
-        ...(notice.isWorkStashed === true ? [notices.workStashed] : []),
-        ...(notice.strayCommits > 0 ? [notices.strayCommits(notice.strayCommits)] : []),
-      ];
-      return remains.length === 0 ? text : `${text.replace(/\.$/, '')}. ${remains.join(' ')}`;
+      const { isPull, isBranchBack, isWorkStashed, strayCommits, areChoicesStashed } = notice;
+      const abandoned = isPull === true ? remotes.notices.pullAbandoned : notices.abandoned;
+      return together(isBranchBack === true ? abandoned : notices.abandonedWithCommits, [
+        isWorkStashed === true && notices.workStashed,
+        areChoicesStashed === true && notices.choicesStashed,
+        strayCommits > 0 && notices.strayCommits(strayCommits),
+      ]);
     }
     case 'drag_hint':
       return notices.dragHint;
@@ -140,5 +142,24 @@ function textOf(
       return remotes.notices.interrupted;
     case 'fetched':
       return remotes.notices.fetched;
+    case 'pulled': {
+      const { from, received, withdrawn, isWorkStashed } = notice.outcome;
+      return together(remotes.notices.pulled(from, received), [
+        withdrawn > 0 && remotes.notices.withdrawn(withdrawn),
+        isWorkStashed === true && notices.workStashed,
+      ]);
+    }
+    case 'up_to_date':
+      return remotes.notices.upToDate;
+    case 'pulled_elsewhere':
+      return remotes.notices.pulledElsewhere;
+    case 'automatic_fetch':
+      return remotes.notices.automatic(notice.isOn);
   }
+}
+
+/** Una frase e ciò che c'è da aggiungere. Da sola non ha bisogno di un punto. */
+function together(text: string, additions: readonly (string | false)[]): string {
+  const added = additions.filter((addition) => addition !== false);
+  return added.length === 0 ? text : [`${text.replace(/\.$/, '')}.`, ...added].join(' ');
 }

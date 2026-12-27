@@ -47,6 +47,9 @@ const WITH_PROGRESS: ReadonlySet<OperationName> = new Set([
   'paused.continue',
   'paused.skip',
   'remote.fetch',
+  'pull.start',
+  'pull.merge',
+  'pull.rebase',
 ]);
 
 export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesState>): Changing {

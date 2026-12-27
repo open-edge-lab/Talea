@@ -79,6 +79,15 @@ async fn write(
     }
 }
 
+/// Scrive nel file tutte e due le versioni di un conflitto aperto, con i segni che le separano.
+pub(crate) async fn show_both(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    path: &RepositoryPath,
+) -> Result<(), GitError> {
+    write(git, repository, path, "--merge").await
+}
+
 /// Riapre un conflitto: nello stage tornano le sue versioni, e nel file i segni con cui git le mostra
 /// insieme.
 pub async fn reopen_conflict(
@@ -89,7 +98,7 @@ pub async fn reopen_conflict(
     let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
     conflict.restore(git, repository).await?;
     match (conflict.version(OURS), conflict.version(THEIRS)) {
-        (Some(_), Some(_)) => write(git, repository, path, "--merge").await,
+        (Some(_), Some(_)) => show_both(git, repository, path).await,
         // Una parte lo ha eliminato: git lascia nella cartella la versione dell'altra.
         (Some(_), None) => write_version(git, repository, path, ConflictSide::Ours).await,
         (None, Some(_)) => write_version(git, repository, path, ConflictSide::Theirs).await,

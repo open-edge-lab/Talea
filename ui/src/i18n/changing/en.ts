@@ -54,6 +54,7 @@ export const changingEn: ChangingMessages = {
     workStashed: 'The local changes could not be put back: you will find them in Stashes.',
     stagedVersionStashed:
       'A file had a different version staged, which cannot be staged again: it is still in the stash.',
+    choicesStashed: 'What you wrote to resolve the conflicts is in Stashes.',
     strayCommits: (count) =>
       count === 1
         ? 'One commit was left without a branch: press Undo to go back to it.'
@@ -68,7 +69,6 @@ export const changingEn: ChangingMessages = {
       `The operation is still paused. First commit or discard ${changesTo(files)}.`,
     nothingLeft: 'There is nothing left to record: skip this commit or abandon.',
     conflicts: 'Some files have two versions: choose which one to keep.',
-    workWaiting: 'The changes put aside come back at the end.',
     abandoned: 'Operation abandoned',
     abandonedWithCommits:
       'Operation abandoned. The commits created during the pause are still in the branch.',

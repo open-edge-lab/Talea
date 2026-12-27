@@ -96,7 +96,7 @@ export interface QuestionMessages {
   };
   readonly abandonPaused: {
     readonly title: Readonly<Record<PausedOperation['kind'], string>>;
-    readonly explanation: string;
+    readonly explanation: (paused: PausedOperation['kind']) => string;
     readonly no: string;
   };
   readonly skipPaused: Answers & {

@@ -21,7 +21,7 @@ pub async fn registered_names(
 }
 
 /// Come un commit registra un file.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registered {
     pub mode: String,
     pub object: ObjectId,

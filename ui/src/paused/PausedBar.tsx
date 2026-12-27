@@ -17,7 +17,9 @@ export function PausedBar() {
 function Bar(props: { readonly status: WorkTreeStatus }) {
   const { paused, conflicted, resolved } = props.status;
   const { paused: messages } = useMessages().changing;
+  const isWorkWaiting = useChangesState((state) => state.waiting.returning !== null);
   const left = conflicted.length;
+  const describe = paused?.kind === 'work_return' ? messages.workReturn.left : messages.left;
   return (
     <div className="paused">
       <div role="status" className="paused-state">
@@ -26,7 +28,8 @@ function Bar(props: { readonly status: WorkTreeStatus }) {
           <strong className="font-[650]">
             {paused === null ? messages.conflicts : messages.title(paused)}
           </strong>{' '}
-          {(left > 0 || resolved.length > 0) && messages.left(left)}
+          {(left > 0 || resolved.length > 0) && describe(left)}
+          {isWorkWaiting === true && ` ${messages.workWaiting}`}
         </p>
       </div>
       {paused !== null && (
@@ -91,6 +94,7 @@ function Commands(props: {
 function canSkip(paused: PausedOperation): boolean {
   switch (paused.kind) {
     case 'merge':
+    case 'work_return':
       return false;
     case 'rebase':
       return paused.commit !== null;
@@ -112,6 +116,7 @@ function isLastCommit(paused: PausedOperation): boolean {
       return paused.remaining === 0;
     case 'rebase':
     case 'apply_patches':
+    case 'work_return':
       return false;
   }
 }

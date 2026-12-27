@@ -262,6 +262,11 @@ export const it: Messages = {
       'Per tornare indietro si perderebbero delle modifiche locali. Registrale in un commit o mettile da parte, poi riprova.',
     undo_not_possible:
       'Non posso annullare: dopo quella modifica il repository è cambiato, e rischierei di perdere lavoro.',
+    not_on_branch:
+      'Sei su un commit senza branch, e lì non c’è nulla da ricevere. Prima passa a un branch.',
+    no_upstream: 'Questo branch non è ancora nel remoto: non c’è nulla da ricevere.',
+    remote_branch_missing:
+      'Il branch che ricevi non è più nel remoto: qualcuno può averlo eliminato, o rinominato.',
     remote_unknown:
       'Questo repository non è collegato a un remoto, oppure quello indicato non c’è più.',
     remote_unreachable: 'Il server non risponde, oppure la connessione è caduta.',

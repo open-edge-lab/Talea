@@ -119,7 +119,7 @@ describe('Actions on the history', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await screen.findByText('In corso…');
     finish();
-    await screen.findByText(/Le modifiche messe da parte tornano alla fine/);
+    await screen.findByText('Alcuni file hanno due versioni: scegli quale tenere.');
     const row = await screen.findByRole('option', { name: /modific/i });
     expect(row.getAttribute('aria-selected')).toBe('true');
   });

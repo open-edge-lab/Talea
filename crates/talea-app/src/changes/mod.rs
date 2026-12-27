@@ -19,8 +19,10 @@ mod movers;
 mod moving;
 mod parking;
 mod paused;
+mod receiving;
 mod replaying;
 mod resetting;
+mod returning;
 mod shape;
 mod stash;
 mod tags;
@@ -45,11 +47,14 @@ pub use self::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
 pub use self::merging::{fast_forward_to, merge_branch};
 pub use self::moving::ChangeOutcome;
 pub use self::parking::{
-    LocalChanges, Parked, Reason, WaitingChanges, forget_left_behind, read_left_behind,
+    LocalChanges, Parked, Reason, WaitingChanges, WaitingStashes, forget_left_behind,
+    read_waiting_stashes,
 };
 pub use self::paused::{Abandonment, abandon_paused, continue_paused, skip_paused};
+pub use self::receiving::{PullOutcome, receive};
 pub use self::replaying::{pick_commit, rebase_onto};
 pub use self::resetting::{reset_to, reset_to_and_discard};
+pub use self::returning::ReturningWork;
 pub use self::stash::{apply_kept_stash, drop_kept_stash, pop_kept_stash, stash_everything};
 pub use self::tags::{create_new_tag, delete_known_tag};
 pub use self::trash::TrashCan;

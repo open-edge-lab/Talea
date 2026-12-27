@@ -261,6 +261,11 @@ export const en: Messages = {
       'Going back would lose local changes. Commit them or put them aside, then try again.',
     undo_not_possible:
       'This cannot be undone: the repository has changed since then, and work could be lost.',
+    not_on_branch:
+      'You are on a commit without a branch, where there is nothing to receive. Switch to a branch first.',
+    no_upstream: 'This branch is not in the remote yet: there is nothing to receive.',
+    remote_branch_missing:
+      'The branch you receive is no longer in the remote: somebody may have deleted or renamed it.',
     remote_unknown: 'This repository is not connected to a remote, or the one indicated is gone.',
     remote_unreachable: 'The server does not answer, or the connection dropped.',
     remote_not_found:

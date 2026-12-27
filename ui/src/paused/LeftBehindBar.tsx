@@ -7,13 +7,12 @@ import { useChanges, useChangesState } from '../workspace/context';
  * solito perché si è chiusa a metà, o perché l'operazione che aspettavano è finita dal terminale.
  */
 export function LeftBehindBar() {
-  const leftBehind = useChangesState((state) => state.leftBehind);
+  const stash = useChangesState((state) => state.waiting.leftBehind);
   const { leftBehind: messages } = useMessages().changing.paused;
   const changes = useChanges();
-  if (leftBehind === null) {
+  if (stash === null) {
     return null;
   }
-  const { stash } = leftBehind;
   return (
     <div className="paused">
       <div role="status" className="paused-state">

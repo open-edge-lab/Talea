@@ -40,6 +40,8 @@ export function nameOfChange(change: UndoLabel): string {
       return `unione di ${change.from}`;
     case 'fast_forwarded':
       return `avanzamento a ${change.to}`;
+    case 'pulled':
+      return `pull da ${change.from}`;
     case 'rebased':
       return `rebase su ${change.onto}`;
     case 'cherry_picked':
@@ -91,6 +93,8 @@ export function describeDone(change: UndoLabel): string {
       return `${change.from} unito`;
     case 'fast_forwarded':
       return `Il branch ora arriva dove si trova ${change.to}`;
+    case 'pulled':
+      return `Pull da ${change.from}`;
     case 'rebased':
       return `Il branch ora parte da ${change.onto}`;
     case 'cherry_picked':

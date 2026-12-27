@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { NetworkActivity, QuestionAbout } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
@@ -43,25 +43,29 @@ async function open() {
 
 const sent = (name: string) => engine.calls.filter((call) => call.name === name);
 const button = (name: string | RegExp) => screen.getByRole('button', { name, hidden: true });
+const fetch = async (user: UserEvent) => {
+  await user.click(button('Altri modi di ricevere'));
+  await user.click(screen.getByRole('menuitem', { name: /Scarica senza unire/ }));
+};
 
 describe('Fetch', () => {
   it('shows how it goes in its button, and can be interrupted', async () => {
     const user = await open();
     engine.answer('network.read', () => activity);
-    await user.click(button('Fetch'));
+    await fetch(user);
     await screen.findByText('Scarico 42%');
     await user.click(button('Interrompi'));
     expect(sent('network.interrupt')).toHaveLength(1);
     finish();
     await screen.findByText('Scaricato: branch e file non sono cambiati.');
-    expect(button('Fetch').hasAttribute('disabled')).toBe(false);
+    expect(button('Pull').hasAttribute('disabled')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Interrompi' })).toBeNull();
   });
 
   it('says why it failed, and tries again', async () => {
     const user = await open();
     engine.refuse('remote.fetch', 'remote_unreachable');
-    await user.click(button('Fetch'));
+    await fetch(user);
     await screen.findByText('Il server non risponde, oppure la connessione è caduta.');
     engine.answer('remote.fetch', () => 'done');
     await user.click(button('Riprova'));
@@ -81,7 +85,7 @@ describe('Questions of a server', () => {
   async function asked(about: QuestionAbout) {
     const user = await open();
     engine.answer('network.read', () => ({ ...activity, question: { id: 7, about } }));
-    await user.click(button('Fetch'));
+    await fetch(user);
     const dialog = await screen.findByRole('dialog');
     return { user, dialog };
   }

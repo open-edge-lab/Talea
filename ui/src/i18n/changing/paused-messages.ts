@@ -1,4 +1,4 @@
-import type { ConflictKind, PausedOperation, Resolution } from '../../generated/api';
+import type { ConflictKind, ConflictSide, PausedOperation, Resolution } from '../../generated/api';
 import type { Sides, SideWords } from '../../paused/sides';
 
 type Paused = PausedOperation['kind'];
@@ -29,6 +29,15 @@ export interface PausedMessages {
   readonly edit: string;
   readonly resolve: string;
   readonly sides: SideWords;
+  /** Si aggiunge se delle modifiche locali torneranno alla fine dell'operazione. */
+  readonly workWaiting: string;
+  /** Dopo un pull tornano le modifiche locali: le due parti sono quelle, e ciò che è arrivato. */
+  readonly workReturn: {
+    readonly left: (count: number) => string;
+    readonly about: Readonly<Record<ConflictKind, string>>;
+    readonly resolution: Readonly<Record<Resolution, string>>;
+    readonly keepVersion: Readonly<Record<ConflictSide, string>>;
+  };
   /** Modifiche messe da parte da Talea, che nessuno ha ancora rimesso a posto. */
   readonly leftBehind: {
     readonly explanation: string;

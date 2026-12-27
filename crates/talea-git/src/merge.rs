@@ -169,19 +169,43 @@ fn read_outcome(repository: &RepositoryLayout, answer: Answer) -> Result<Rewrite
     Rewrite::read(answer, COMMAND)
 }
 
+/// Che cosa si unisce, come lo racconta il messaggio del commit.
+#[derive(Debug, Clone)]
+pub enum MergeSource {
+    Branch(AnyBranch),
+    /// Un branch appena ricevuto.
+    Pulled {
+        name: String,
+        /// Indirizzo del remoto, senza password.
+        url: String,
+    },
+}
+
+impl MergeSource {
+    /// Come lo descrive git prima di comporre un messaggio.
+    fn describe(&self, commit: CommitId) -> String {
+        let (kind, name, place) = match self {
+            Self::Branch(branch @ AnyBranch::Local { .. }) => ("branch", branch.to_string(), "."),
+            Self::Branch(branch) => ("remote-tracking branch", branch.to_string(), "."),
+            Self::Pulled { name, url } => {
+                let url = url.trim_end_matches('/');
+                let url = url.strip_suffix(".git").unwrap_or(url);
+                ("branch", name.clone(), url)
+            }
+        };
+        format!("{commit}\t\t{kind} '{name}' of {place}\n")
+    }
+}
+
 /// Messaggio che git scriverebbe per un'unione. A `git merge` si indica un commit, perché il nome del
 /// branch potrebbe essere anche quello di un tag: il messaggio va quindi chiesto a parte.
 pub async fn propose_merge_message(
     git: &Git,
     repository: &RepositoryLayout,
-    branch: &AnyBranch,
+    source: &MergeSource,
     commit: CommitId,
 ) -> Result<String, GitError> {
-    let kind = match branch {
-        AnyBranch::Local { .. } => "branch",
-        AnyBranch::Remote { .. } => "remote-tracking branch",
-    };
-    let description = format!("{commit}\t\t{kind} '{branch}' of .\n");
+    let description = source.describe(commit);
     let reading = git.reading(repository, "fmt-merge-msg", [""; 0]);
     let output = reading.about(description.into_bytes()).output().await?;
     Ok(String::from_utf8_lossy(&output).trim_end().to_owned())

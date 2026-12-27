@@ -21,6 +21,8 @@ export const pausedIt: PausedMessages = {
         return `Commit contrario in pausa${others(paused.remaining)}.`;
       case 'apply_patches':
         return 'Applicazione di patch in pausa.';
+      case 'work_return':
+        return 'Pull riuscito.';
     }
   },
   heading: (paused, { ours, theirs }) => {
@@ -33,6 +35,8 @@ export const pausedIt: PausedMessages = {
       case 'revert':
       case 'apply_patches':
         return null;
+      case 'work_return':
+        return 'Le tue modifiche e quelle arrivate';
     }
   },
   conflicts: 'Le modifiche riprese sono in conflitto.',
@@ -48,6 +52,7 @@ export const pausedIt: PausedMessages = {
     cherry_pick: 'Completa la copia',
     revert: 'Crea il commit',
     apply_patches: 'Continua',
+    work_return: 'Fatto',
   },
   abandon: {
     merge: 'Abbandona l’unione',
@@ -55,6 +60,7 @@ export const pausedIt: PausedMessages = {
     cherry_pick: 'Abbandona la copia',
     revert: 'Abbandona',
     apply_patches: 'Abbandona',
+    work_return: 'Annulla il pull',
   },
   skip: 'Salta questo commit',
   running: 'In corso…',
@@ -82,6 +88,37 @@ export const pausedIt: PausedMessages = {
     opposite: 'commit contrario',
     patch: 'patch',
     commit: 'commit in arrivo',
+    mine: 'le tue',
+    arrived: 'quelle arrivate',
+  },
+  workWaiting: 'Le modifiche che non avevi in un commit aspettano da parte, e tornano alla fine.',
+  workReturn: {
+    left: (count) => {
+      if (count === 0) {
+        return 'Hai scelto come unire le tue modifiche.';
+      }
+      return count === 1
+        ? 'Un file che stavi modificando è cambiato anche nel remoto, nelle stesse righe.'
+        : `${count} file che stavi modificando sono cambiati anche nel remoto, nelle stesse righe.`;
+    },
+    about: {
+      both_modified: 'cambiato da te e nel remoto',
+      both_added: 'aggiunto da te e nel remoto',
+      both_deleted: 'eliminato da te e nel remoto, o rinominato in due modi diversi',
+      added_by_us: 'aggiunto nel remoto',
+      added_by_them: 'aggiunto da te',
+      deleted_by_us: 'eliminato nel remoto',
+      deleted_by_them: 'eliminato da te',
+    },
+    resolution: {
+      ours: 'tenute quelle arrivate',
+      theirs: 'tenute le tue',
+      edited: 'risolto a mano',
+    },
+    keepVersion: {
+      ours: 'Tieni le modifiche arrivate',
+      theirs: 'Tieni le tue modifiche',
+    },
   },
   leftBehind: {
     explanation:

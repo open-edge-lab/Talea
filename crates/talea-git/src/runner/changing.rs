@@ -1,32 +1,18 @@
 //! Comandi che modificano un repository.
 
+mod running;
+
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
 
 use talea_core::RepositoryLayout;
 use tokio_util::sync::CancellationToken;
 
-use super::answer::Answer;
-use super::change_settings::{OPTIONS, VARIABLES, WITHOUT_MAINTENANCE, can_be_silenced};
-use super::invocation::{ConfigOverride, Variable, location_if_needed, override_variables};
-use super::locks::{
-    PATIENCE, index_lock, network_locks, possible_locks, remove_lock_left_behind, wait_until_free,
-};
-use super::network::{self, Network};
-use super::protections::{Protections, REPOSITORY_VARIABLES};
-use super::{ChangingGit, Git, Starting};
-use crate::error::GitError;
-use crate::filters::disable_filters;
+use super::invocation::Variable;
+use super::locks::index_lock;
+use super::network::Network;
+use super::{ChangingGit, Git};
 use crate::foreseen_merge::Strategy;
-use crate::nested::ignore_nested;
-use crate::process::{Bond, Companion, Console, ProcessLimits, ProcessRequest, run_change};
-
-/// Un hook può impiegare molto, e chi aspetta può fermarlo: il limite serve solo per quelli dimenticati.
-const LIMITS: ProcessLimits = ProcessLimits {
-    time: Duration::from_hours(1),
-    stdout_bytes: u64::MAX,
-};
 
 impl ChangingGit {
     pub(crate) fn change<'a, I>(
@@ -173,138 +159,5 @@ impl<'a> Change<'a> {
     pub(crate) fn interruptible(mut self, interruption: &CancellationToken) -> Self {
         self.interruption = interruption.clone();
         self
-    }
-
-    /// Esegue il comando, che deve riuscire.
-    pub(crate) async fn run(self) -> Result<Vec<u8>, GitError> {
-        let command = self.command;
-        let answer = self.answer().await?;
-        if answer.exit_code == Some(0) {
-            Ok(answer.stdout)
-        } else {
-            Err(answer.into_failure(command))
-        }
-    }
-
-    /// Esegue il comando e ne riporta la risposta, qualunque sia.
-    pub(crate) async fn answer(self) -> Result<Answer, GitError> {
-        let Self {
-            git,
-            repository,
-            command,
-            network,
-            ..
-        } = self;
-        if let Some(lock) = &self.awaited {
-            wait_until_free(lock, PATIENCE).await?;
-        }
-        git.look_again(repository).await;
-        let started = Instant::now();
-        let started_at = SystemTime::now();
-        let runs_hooks = self.runs_hooks && git.runs_hooks();
-        let overrides = self.overrides(runs_hooks).await?;
-        let interruption = self.interruption.clone();
-        let running = git.log.start(Starting {
-            folder: repository.root(),
-            command,
-            arguments: &self.arguments,
-            input: &self.input,
-            is_change: true,
-        });
-        let request = self.request(runs_hooks, &overrides);
-        let progress = network.map(Network::progress);
-        // In un'allocazione a sé: è grande, come per le letture.
-        let finished = Box::pin(run_change(request, &interruption, progress)).await;
-        let output = match finished {
-            Ok(output) => output,
-            Err(error) => {
-                running.failed(&error);
-                let locks = match network {
-                    // Intanto l'utente può aver cominciato un commit: la sua prenotazione non si tocca.
-                    Some(_) => network_locks(repository),
-                    None => possible_locks(repository),
-                };
-                for lock in locks {
-                    remove_lock_left_behind(&lock, started_at);
-                }
-                return Err(GitError::from_process(command, error));
-            }
-        };
-        tracing::debug!(
-            command,
-            exit_code = output.status.code(),
-            elapsed_ms = started.elapsed().as_millis(),
-            "git changed the repository"
-        );
-        let answer = Answer::from(output);
-        running.exited(answer.exit_code, &answer.everything_said());
-        Ok(answer)
-    }
-
-    /// Impostazioni che per questo comando prevalgono su quelle del repository.
-    async fn overrides(&self, runs_hooks: bool) -> Result<Vec<ConfigOverride>, GitError> {
-        let (git, repository) = (self.git, self.repository);
-        let mut overrides = Vec::new();
-        if !runs_hooks {
-            overrides.extend(git.without_configured_hooks());
-        }
-        if !git.runs_filters() {
-            if !can_be_silenced(self.command, &self.arguments) {
-                return Err(GitError::SettingsWouldChange);
-            }
-            overrides.extend(disable_filters(git, repository).await?);
-            overrides.push(ConfigOverride {
-                key: "core.fsmonitor".to_owned(),
-                value: "false".into(),
-            });
-        }
-        if !self.looks_into_nested {
-            overrides.extend(ignore_nested(git, repository).await?);
-        }
-        if !(self.follows_folders && git.follows_folders()) {
-            overrides.push(ConfigOverride {
-                key: "merge.directoryRenames".to_owned(),
-                value: "false".into(),
-            });
-        }
-        overrides.extend(self.network.and_then(Network::accounts));
-        Ok(overrides)
-    }
-
-    fn request(self, runs_hooks: bool, overrides: &[ConfigOverride]) -> ProcessRequest<'a> {
-        let (git, network) = (self.git, self.network);
-        let no_hooks = (!runs_hooks).then(|| Protections::no_hooks(&git.installation));
-        let no_network = (!git.runs_filters()).then(|| git.protections.no_network());
-        let is_ordinary = self.command != "maintenance";
-        ProcessRequest {
-            program: git.installation.executable(),
-            arguments: OPTIONS
-                .iter()
-                .chain(WITHOUT_MAINTENANCE.iter().filter(|_| is_ordinary))
-                .chain(network.iter().flat_map(|_| network::OPTIONS))
-                .map(OsString::from)
-                .chain(no_hooks.into_iter().flatten())
-                .chain([self.command.into()])
-                .chain(self.arguments)
-                .collect(),
-            directory: Some(self.repository.root()),
-            set_variables: VARIABLES
-                .iter()
-                .map(|(name, value)| ((*name).into(), OsString::from(value)))
-                .chain([("PATH".into(), git.installation.path().to_owned())])
-                .chain(location_if_needed(self.repository))
-                .chain(git.installation.variables())
-                .chain(no_network.into_iter().flatten())
-                .chain(network.into_iter().flat_map(Network::variables))
-                .chain(self.variables)
-                .chain(override_variables(overrides))
-                .collect(),
-            removed_variables: REPOSITORY_VARIABLES,
-            limits: network.map_or(LIMITS, |_| network::LIMITS),
-            console: Console::Hidden,
-            bond: Bond::Loose,
-            input: self.input,
-            companion: self.strategy.map(|strategy| strategy as &dyn Companion),
-        }
     }
 }

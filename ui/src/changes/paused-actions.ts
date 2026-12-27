@@ -73,10 +73,8 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
     }
     await settle(result, EVERYTHING);
     if (result?.ok === true && result.value.kind === 'done') {
-      const { isWorkStashed, isBranchBack, strayCommits } = result.value;
-      changes.setState({
-        notice: { kind: 'abandoned', isWorkStashed, isBranchBack, strayCommits },
-      });
+      const isPull = paused.kind === 'work_return';
+      changes.setState({ notice: { ...result.value, kind: 'abandoned', isPull } });
     }
   }
 
@@ -144,5 +142,7 @@ function describe(paused: PausedOperation, nameOf: (commit: string) => string): 
     case 'cherry_pick':
     case 'apply_patches':
       return { kind: 'cherry_picked', subject: '' };
+    case 'work_return':
+      return { kind: 'stash_popped' };
   }
 }

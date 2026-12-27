@@ -8,6 +8,7 @@ mod filters;
 #[cfg(windows)]
 mod names;
 mod nested;
+mod remotes;
 mod unseen;
 #[cfg(windows)]
 mod windows_places;

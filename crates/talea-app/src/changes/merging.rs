@@ -4,15 +4,39 @@ use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, ErrorCode, OperationError};
 use talea_git::{
-    Arrival, ForeseenMerge, GitError, HeadMover, NamedReference, fast_forward, foresee_merge,
-    merge, propose_merge_message, read_head, read_merge_bases,
+    Arrival, ForeseenMerge, GitError, HeadMover, MergeSource, NamedReference, fast_forward,
+    foresee_merge, merge, propose_merge_message, read_head, read_merge_bases,
 };
 
 use super::ChangeTurn;
+use super::in_the_way::SetAside;
 use super::merge_obstacles::MergeReach;
 use super::moving::{ChangeOutcome, Relocation, relocate};
 use super::parking::{LocalChanges, Reason};
 use crate::undo::{Inverse, UndoLabel};
+
+/// Un commit da portare nel branch corrente.
+#[derive(Debug, Clone)]
+pub struct Incoming {
+    pub commit: CommitId,
+    /// Branch che ci porta: è il nome che l'utente conosce.
+    pub branch: AnyBranch,
+    pub label: UndoLabel,
+    pub aside: SetAside,
+    /// Vero se, dove le modifiche locali si scontrano con ciò che arriva, l'utente sceglie subito.
+    pub lets_choose: bool,
+}
+
+impl Incoming {
+    /// Come si riconoscono le modifiche messe da parte.
+    pub fn reason(&self, reason: Reason) -> Reason {
+        if self.lets_choose {
+            reason.letting_choose()
+        } else {
+            reason
+        }
+    }
+}
 
 /// Unisce un branch con un commit di unione.
 pub async fn merge_branch(
@@ -20,8 +44,26 @@ pub async fn merge_branch(
     branch: &AnyBranch,
     local_changes: LocalChanges,
 ) -> Result<ChangeOutcome, OperationError> {
+    let incoming = Incoming {
+        commit: find(turn, branch).await?,
+        branch: branch.clone(),
+        label: UndoLabel::Merged {
+            from: branch.to_string(),
+        },
+        aside: local_changes.into(),
+        lets_choose: false,
+    };
+    merge_commit(turn, incoming, MergeSource::Branch(branch.clone())).await
+}
+
+/// Come [`merge_branch`], per un commit che si conosce già. `source` è come lo racconta il messaggio.
+pub async fn merge_commit(
+    turn: &ChangeTurn,
+    incoming: Incoming,
+    source: MergeSource,
+) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let commit = find(turn, branch).await?;
+    let (commit, branch) = (incoming.commit, &incoming.branch);
     let (bases, head) = tokio::try_join!(
         read_merge_bases(git.reader(), layout, commit),
         read_head(git.reader(), layout),
@@ -33,16 +75,14 @@ pub async fn merge_branch(
     let (foresight, reach) = MergeReach::read(turn, commit, &bases, foreseeing).await?;
     let foreseen = foresight.known();
     let relocation = Relocation {
-        label: UndoLabel::Merged {
-            from: branch.to_string(),
-        },
+        label: incoming.label.clone(),
         arrivals: vec![foreseen.map_or(Arrival::Merge { commit }, ForeseenMerge::arrival)],
-        local_changes,
-        reason: Reason::merging(commit),
+        aside: incoming.aside,
+        reason: incoming.reason(Reason::merging(commit)),
         merge: Some(reach),
         mover: HeadMover::Merge(branch.clone()),
     };
-    let message = propose_merge_message(git.reader(), layout, branch, commit);
+    let message = propose_merge_message(git.reader(), layout, &source, commit);
     let work =
         async |message: String| merge(git, layout, branch, commit, &message, &foresight).await;
     relocate(turn, relocation, message, work, async |from, to| {
@@ -70,15 +110,32 @@ pub async fn fast_forward_to(
             format!("the current branch contains commits that {branch} does not"),
         ));
     }
-    let relocation = Relocation {
+    let incoming = Incoming {
+        commit,
+        branch: branch.clone(),
         label: UndoLabel::FastForwarded {
             to: branch.to_string(),
         },
+        aside: local_changes.into(),
+        lets_choose: false,
+    };
+    advance_to(turn, &incoming).await
+}
+
+/// Porta il branch corrente a un commit che ne è la continuazione. Può anche non averne ancora nessuno.
+pub async fn advance_to(
+    turn: &ChangeTurn,
+    incoming: &Incoming,
+) -> Result<ChangeOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let (commit, branch) = (incoming.commit, &incoming.branch);
+    let relocation = Relocation {
+        label: incoming.label.clone(),
         arrivals: vec![Arrival::Whole {
             commit: commit.to_string(),
         }],
-        local_changes,
-        reason: Reason::moving(),
+        aside: incoming.aside,
+        reason: incoming.reason(Reason::moving()),
         merge: None,
         mover: HeadMover::Merge(branch.clone()),
     };

@@ -1,7 +1,9 @@
 import { Icon, type IconName } from '../components/Icon';
 import type { Transfer } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import type { MenuEntries } from '../menus/menu-subject';
 import { useChanges, useChangesState } from '../workspace/context';
+import { MoreWays } from './MoreWays';
 import type { NetworkButton } from './network';
 
 /** Pulsante che parla con il remoto. Mentre lavora mostra a che punto è, e la freccia diventa "Interrompi". */
@@ -11,12 +13,15 @@ export function NetworkPair(props: {
   readonly label: string;
   readonly hint: string;
   /** Quanti commit aspettano, se ce ne sono. */
-  readonly count?: number;
-  readonly isDisabled?: boolean;
+  readonly count: number;
+  readonly isDisabled: boolean;
   readonly describe: (transfer: Transfer) => string;
   readonly onRun: () => void;
+  /** Titolo e voci del menu accanto. */
+  readonly more: string;
+  readonly entries: MenuEntries;
 }) {
-  const { button, icon, label, hint, count = 0, isDisabled = false, describe, onRun } = props;
+  const { button, icon, label, hint, count, isDisabled, describe, onRun, more, entries } = props;
   const { remotes, bytes } = useMessages();
   const changes = useChanges();
   const network = useChangesState((state) => state.network);
@@ -25,6 +30,8 @@ export function NetworkPair(props: {
   const percent = transfer?.percent ?? null;
   const progress = transfer === null ? label : describe(transfer);
   const received = transfer?.bytes ?? null;
+  // Un'unione cominciata va fino in fondo.
+  const canStop = isMine === true && transfer?.phase !== 'joining';
   return (
     <span className="pair" data-running={isMine} style={{ '--done': `${percent ?? 0}%` }}>
       <button
@@ -40,7 +47,7 @@ export function NetworkPair(props: {
         </span>
         {count > 0 && isMine === false && <b className="font-[650]">{count}</b>}
       </button>
-      {isMine === true && (
+      {canStop === true && (
         <button
           type="button"
           title={remotes.interrupt}
@@ -48,9 +55,10 @@ export function NetworkPair(props: {
           onClick={() => void changes.interruptNetwork()}
           className="tool px-1"
         >
-          <Icon name="close" />
+          <Icon name="close" isSmall />
         </button>
       )}
+      {isMine === false && <MoreWays title={more} entries={entries} />}
     </span>
   );
 }

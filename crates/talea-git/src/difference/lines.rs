@@ -13,7 +13,7 @@ use talea_core::{
 use super::parser::{FileMode, Patch, version_of};
 use super::{ComparedFile, NewFile, read_new_file, staged_patch, unstaged_patch};
 use crate::error::GitError;
-use crate::object_id::ObjectId;
+use crate::hashing::store_content;
 use crate::runner::ChangingGit;
 use crate::stage::{stage_files, unstage_files};
 use crate::work_file::{WorkFile, create_beside, replace_with};
@@ -222,17 +222,7 @@ async fn write_to_stage(
     mode: FileMode,
     content: Vec<u8>,
 ) -> Result<(), GitError> {
-    const HASH: &str = "hash-object";
-    let reading = git
-        .reader()
-        .reading(repository, HASH, ["-w", "--stdin"])
-        .about(content);
-    let output = reading.output().await?;
-    let output = String::from_utf8_lossy(&output);
-    let object = ObjectId::parse(output.trim_end()).ok_or_else(|| GitError::InvalidOutput {
-        command: HASH,
-        reason: format!("unexpected answer {output:?}"),
-    })?;
+    let object = store_content(git.reader(), repository, content).await?;
     let entry = format!("{},{object},{path}", mode.as_str());
     let arguments = ["--add", "--cacheinfo", &entry];
     let change = git.change(repository, "update-index", arguments);

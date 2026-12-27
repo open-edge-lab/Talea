@@ -12,6 +12,7 @@ mod open_repositories;
 mod operation;
 pub mod operations;
 mod private_folder;
+mod pulling;
 mod repo_queue;
 mod settings;
 mod state;

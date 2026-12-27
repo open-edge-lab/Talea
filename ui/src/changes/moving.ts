@@ -21,12 +21,18 @@ export async function move(changing: Changing, run: Move, change: UndoLabel): Pr
   if (isAccepted === false) {
     return false;
   }
-  return finish(changing, await run('put_aside'), change, { isWorkAside: true });
+  return finish(changing, await run('put_aside'), change);
+}
+
+/** Porta dove si sceglie fra due versioni. */
+export async function showConflicts({ changes, settle, showChanges }: Changing): Promise<void> {
+  await settle(null, EVERYTHING);
+  // Ciò che si è messo da parte lo dice la striscia dell'operazione in pausa, finché aspetta.
+  changes.setState({ notice: { kind: 'conflicts' } });
+  showChanges();
 }
 
 interface Situation {
-  /** Vero se le modifiche locali sono state messe da parte. */
-  readonly isWorkAside?: boolean;
   /** Vero se l'operazione era già in pausa. */
   readonly isPaused?: boolean;
 }
@@ -36,7 +42,7 @@ export async function finish(
   changing: Changing,
   result: Result<ChangeOutcome> | null,
   change: UndoLabel,
-  { isWorkAside = false, isPaused = false }: Situation = {},
+  { isPaused = false }: Situation = {},
 ): Promise<boolean> {
   const { changes, settle, showChanges } = changing;
   if (result?.ok !== true) {
@@ -67,9 +73,7 @@ export async function finish(
       return false;
     }
     case 'conflicts':
-      await settle(result, EVERYTHING);
-      changes.setState({ notice: { kind: 'conflicts', isWorkWaiting: isWorkAside } });
-      showChanges();
+      await showConflicts(changing);
       return false;
     case 'unchanged':
       await settle(result, EVERYTHING);

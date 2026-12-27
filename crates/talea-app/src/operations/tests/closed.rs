@@ -59,7 +59,7 @@ fn assert_work_is_offered(test: TestRepository) {
     Runtime::new().unwrap().block_on(async {
         let bench = Bench::new(test).await;
         assert_eq!(bench.text("new.txt"), None);
-        let left = bench.call("waiting.read", json!({})).await;
+        let left = bench.left_behind().await;
         if cfg!(unix) && bench.status().await["paused"] != Value::Null {
             assert_eq!(left, Value::Null);
             let outcome = bench.call("paused.abort", json!({})).await;
@@ -69,7 +69,7 @@ fn assert_work_is_offered(test: TestRepository) {
         }
         assert_eq!(bench.text("README.md").unwrap(), "mine\n");
         assert_eq!(bench.text("new.txt").unwrap(), "new\n");
-        assert_eq!(bench.call("waiting.read", json!({})).await, Value::Null);
+        assert_eq!(bench.left_behind().await, Value::Null);
     });
 }
 

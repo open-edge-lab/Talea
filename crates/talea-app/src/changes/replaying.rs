@@ -4,12 +4,12 @@ use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, Head, OperationError, References};
 use talea_git::{
-    Arrival, HeadMover, NamedReference, Pick, pick, read_commit, read_head, read_movements_of,
-    read_references, rebase,
+    Arrival, HeadMover, NamedReference, Pick, Replaying, pick, read_commit, read_head,
+    read_movements_of, read_references, rebase,
 };
 
 use super::ChangeTurn;
-use super::merging::find;
+use super::merging::{Incoming, find};
 use super::moving::{ChangeOutcome, Relocation, relocate};
 use super::parking::{LocalChanges, Reason};
 use crate::undo::{Inverse, UndoLabel};
@@ -20,13 +20,30 @@ pub async fn rebase_onto(
     branch: &AnyBranch,
     local_changes: LocalChanges,
 ) -> Result<ChangeOutcome, OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
-    let onto = find(turn, branch).await?;
-    let known = read_references(git.reader(), layout).await?;
-    let relocation = Relocation {
+    let incoming = Incoming {
+        commit: find(turn, branch).await?,
+        branch: branch.clone(),
         label: UndoLabel::Rebased {
             onto: branch.to_string(),
         },
+        aside: local_changes.into(),
+        lets_choose: false,
+    };
+    replay_onto(turn, incoming, Replaying::default()).await
+}
+
+/// Come [`rebase_onto`], su un commit che si conosce già.
+pub async fn replay_onto(
+    turn: &ChangeTurn,
+    incoming: Incoming,
+    replaying: Replaying,
+) -> Result<ChangeOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let onto = incoming.commit;
+    let known = read_references(git.reader(), layout).await?;
+    let relocation = Relocation {
+        reason: incoming.reason(Reason::rebasing(onto)),
+        label: incoming.label,
         arrivals: vec![
             Arrival::Whole {
                 commit: onto.to_string(),
@@ -35,12 +52,11 @@ pub async fn rebase_onto(
                 onto: onto.to_string(),
             },
         ],
-        local_changes,
-        reason: Reason::rebasing(onto),
+        aside: incoming.aside,
         merge: None,
         mover: HeadMover::Rebase,
     };
-    let work = async |()| rebase(git, layout, onto).await;
+    let work = async |()| rebase(git, layout, onto, replaying).await;
     let outcome = relocate(turn, relocation, ready(Ok(())), work, async |from, to| {
         let moved = other_branches_moved(turn, &known, &from).await?;
         let back = Inverse::GoBack { from, to };
@@ -120,7 +136,7 @@ pub async fn pick_commit(
             Pick::Opposite => UndoLabel::Reverted { subject },
         },
         arrivals,
-        local_changes,
+        aside: local_changes.into(),
         reason: match kind {
             Pick::Copy => Reason::copying(commit),
             Pick::Opposite => Reason::reverting(commit),

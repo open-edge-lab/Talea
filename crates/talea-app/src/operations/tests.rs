@@ -44,6 +44,7 @@ mod parking_twice;
 mod partial_discards;
 mod paused;
 mod pausing_around;
+mod pulling;
 mod refused_merges;
 mod renamed_folders;
 mod replays;

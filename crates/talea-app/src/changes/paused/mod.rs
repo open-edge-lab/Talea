@@ -36,8 +36,9 @@ use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
 use super::movers::has_gone_alone;
 use super::moving::{ChangeOutcome, complete, or_every_change, refuse_ignored};
-use super::parking::Parked;
+use super::parking::{Parked, Restored};
 use super::replaying::other_branches_moved;
+use super::returning::{finish_return, pause_return};
 use crate::undo::Inverse;
 
 /// Registra ciò che è stato risolto e va avanti. Un rebase può fermarsi di nuovo al commit successivo.
@@ -45,6 +46,9 @@ pub async fn continue_paused(
     turn: &ChangeTurn,
     paused: &PausedOperation,
 ) -> Result<ChangeOutcome, OperationError> {
+    if let PausedOperation::WorkReturn { stash } = paused {
+        return finish_return(turn, *stash).await;
+    }
     let suspended = Suspended::read(turn, paused).await?;
     if !suspended.status.conflicted.is_empty() {
         let detail = "some files are still in conflict";
@@ -67,7 +71,15 @@ pub async fn skip_paused(
     turn: &ChangeTurn,
     paused: &PausedOperation,
 ) -> Result<ChangeOutcome, OperationError> {
+    if matches!(paused, PausedOperation::WorkReturn { .. }) {
+        return Err(nothing_to_skip());
+    }
     without_announced(turn, paused, async |suspended| skip(turn, suspended).await).await
+}
+
+fn nothing_to_skip() -> OperationError {
+    let detail = "there are no commits to skip";
+    OperationError::new(ErrorCode::NothingPaused, detail)
 }
 
 async fn skip(
@@ -76,8 +88,7 @@ async fn skip(
 ) -> Result<ChangeOutcome, OperationError> {
     let paused = suspended.paused.clone();
     if matches!(suspended.paused, PausedOperation::Merge { .. }) {
-        let detail = "a merge has no commits to skip";
-        return Err(OperationError::new(ErrorCode::NothingPaused, detail));
+        return Err(nothing_to_skip());
     }
     if let Some(blocked) = suspended.in_the_way() {
         return Ok(blocked);
@@ -245,9 +256,21 @@ async fn finish(
     }
     let start = match start.filter(|start| start.commit().is_some()) {
         Some(start) if has_gone_alone(turn, &paused, &start).await => start,
-        // Git non ricorda da dove era partita, non c'era nessun commit, o ci sono anche quelli di qualcun altro: non si
-        // può annullare.
-        _ => return complete(turn, None, parked).await,
+        // Git non ricorda da dove era partita, non c'era nessun commit, o ci sono anche quelli di qualcun altro: non si può
+        // annullare.
+        _ => {
+            let Some(parked) = parked else {
+                return Ok(ChangeOutcome::DONE);
+            };
+            return Ok(match parked.restore(turn).await? {
+                Restored::Back { .. } => ChangeOutcome::DONE,
+                Restored::Stashed { .. } => ChangeOutcome::done(true),
+                Restored::ToChoose(returned) => {
+                    pause_return(turn, None, returned).await?;
+                    ChangeOutcome::Conflicts
+                }
+            });
+        }
     };
     let label = label_of(turn, &paused, after, known).await?;
     let mut actions = vec![Inverse::GoBack {

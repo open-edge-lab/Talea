@@ -1,49 +1,76 @@
 //! Ritorno delle modifiche messe da parte, quando l'operazione è riuscita.
 
-use talea_core::{OperationError, WorkTreeStatus};
-use talea_git::{Rewrite, read_status};
+use talea_core::{ChosenFiles, CommitId, OperationError, WorkTreeStatus};
+use talea_git::{Rewrite, read_status, settle_stash};
 
 use super::Parked;
 use crate::changes::ChangeTurn;
+use crate::changes::local_work::LocalWork;
 use crate::changes::stash::{Applied, apply_on_top};
 use crate::changes::work_return::WorkReturn;
 use crate::undo::Inverse;
 
-/// Com'è andato il ritorno delle modifiche.
+/// Com'è andato il ritorno delle modifiche. `actions` dice come rimettere quelle di prima, dopo aver annullato
+/// l'operazione.
 #[derive(Debug)]
-pub struct Restored {
-    /// Come rimettere le modifiche di prima, dopo aver annullato l'operazione.
-    pub actions: Vec<Inverse>,
-    /// Vero se le modifiche sono rimaste nello stash.
-    pub is_work_stashed: bool,
+pub enum Restored {
+    Back {
+        actions: Vec<Inverse>,
+    },
+    /// Sono rimaste nello stash.
+    Stashed {
+        actions: Vec<Inverse>,
+    },
+    /// Sono nella cartella, ma di alcuni file l'utente deve scegliere una versione. Lo stash resta finché non ha finito.
+    ToChoose(Returned),
+}
+
+/// Modifiche tornate dove si scontrano con ciò che è arrivato.
+#[derive(Debug, Clone)]
+pub struct Returned {
+    pub stash: CommitId,
+    /// Copia esatta. Manca se le ha messe da parte un altro processo.
+    pub work: Option<LocalWork>,
+    /// File cambiati fuori da quelli dello stash.
+    pub also_changed: Option<ChosenFiles>,
 }
 
 impl Parked {
     /// L'operazione è riuscita: le modifiche tornano sopra al suo risultato. Se non ci stanno restano nello
-    /// stash, e la cartella rimane com'è.
+    /// stash, e la cartella rimane com'è. O sceglie l'utente, se chi le ha messe da parte ha voluto così.
     pub async fn restore(self, turn: &ChangeTurn) -> Result<Restored, OperationError> {
         if self.is_taken_back(turn).await? {
-            return Ok(Restored {
+            return Ok(Restored::Back {
                 actions: Vec::new(),
-                is_work_stashed: false,
             });
         }
         let status = read_status(turn.git().reader(), turn.layout()).await?;
-        if let Some(applied) = self.apply(turn, &status).await? {
+        let lets_choose = self.note.as_ref().is_some_and(|it| it.reason.lets_choose());
+        let applied = if lets_choose {
+            self.apply_everywhere(turn, &status).await?
+        } else {
+            self.apply(turn, &status).await?.map(|it| (it, false))
+        };
+        if let Some((applied, has_conflicts)) = applied {
+            let also_changed = applied.also_changed;
+            if has_conflicts {
+                let returned = Returned {
+                    stash: self.stash,
+                    work: self.work,
+                    also_changed,
+                };
+                return Ok(Restored::ToChoose(returned));
+            }
             let actions = match &self.work {
                 // Tornando indietro si riscrive la copia esatta, al posto di ciò che ne è derivato.
                 Some(work) => {
-                    let also = applied.also_changed;
-                    let back = WorkReturn::after_git(turn, work.clone(), also).await?;
+                    let back = WorkReturn::after_git(turn, work.clone(), also_changed).await?;
                     vec![Inverse::RestoreWork(Box::new(back))]
                 }
                 None => Vec::new(),
             };
             self.forget(turn).await;
-            return Ok(Restored {
-                actions,
-                is_work_stashed: false,
-            });
+            return Ok(Restored::Back { actions });
         }
         let mut actions = Vec::new();
         // Se durante la pausa l'utente ha modificato gli stessi file, tornando indietro li perderebbe: allora
@@ -59,10 +86,7 @@ impl Parked {
             // Chi ha chiesto l'operazione saprà che le modifiche sono rimaste lì.
             note.remove(turn.layout());
         }
-        Ok(Restored {
-            actions,
-            is_work_stashed: true,
-        })
+        Ok(Restored::Stashed { actions })
     }
 
     /// Applica lo stash alla cartella, che è come dice `status`. Se non riesce del tutto rimette ogni cosa
@@ -84,5 +108,41 @@ impl Parked {
         }
         applied.take_away(turn).await?;
         Ok(None)
+    }
+
+    /// Come [`Self::apply`], ma dove le modifiche si scontrano con ciò che è arrivato le lascia nella cartella, in
+    /// conflitto. Dice anche se ce ne sono.
+    async fn apply_everywhere(
+        &self,
+        turn: &ChangeTurn,
+        status: &WorkTreeStatus,
+    ) -> Result<Option<(Applied, bool)>, OperationError> {
+        if !turn.is_still_trusted().await {
+            return Ok(None);
+        }
+        let applied = apply_on_top(turn, status, self.stash).await?;
+        let is_applied = match &applied.outcome {
+            Ok(Rewrite::Done | Rewrite::Conflicts) => true,
+            Ok(Rewrite::Blocked { .. }) => applied.lacks_only_new,
+            _ => false,
+        };
+        let settled = if is_applied {
+            settle_stash(turn.git(), turn.layout(), self.stash).await
+        } else {
+            tracing::info!(outcome = ?applied.outcome, "the local changes stay in a stash");
+            applied.take_away(turn).await?;
+            return Ok(None);
+        };
+        match settled {
+            // Senza scontri, ciò che era in stage e non può tornarci resta solo nello stash: come sempre.
+            Ok(settled) if settled.has_conflicts || settled.is_whole => {
+                Ok(Some((applied, settled.has_conflicts)))
+            }
+            other => {
+                tracing::info!(outcome = ?other, "the local changes stay in a stash");
+                applied.take_away(turn).await?;
+                Ok(None)
+            }
+        }
     }
 }

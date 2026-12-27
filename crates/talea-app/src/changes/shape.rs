@@ -49,7 +49,8 @@ impl Shape {
             PausedOperation::Merge { .. }
             | PausedOperation::CherryPick { .. }
             | PausedOperation::Revert { .. }
-            | PausedOperation::ApplyPatches { .. } => None,
+            | PausedOperation::ApplyPatches { .. }
+            | PausedOperation::WorkReturn { .. } => None,
         }
     }
 

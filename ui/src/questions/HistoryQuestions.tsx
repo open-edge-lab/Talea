@@ -58,7 +58,7 @@ export function AbandonPausedQuestion({ question, close }: Asked<'abandon_paused
       isFinal
       onClose={close}
     >
-      <p>{abandonPaused.explanation}</p>
+      <p>{abandonPaused.explanation(question.paused)}</p>
     </QuestionForm>
   );
 }

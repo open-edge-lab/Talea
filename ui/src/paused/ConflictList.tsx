@@ -5,8 +5,7 @@ import type { ConflictSide, Resolution, WorkTreeStatus } from '../generated/api'
 import { useMessages } from '../i18n/language';
 import { useActions, useChanges } from '../workspace/context';
 import { filesOfList, type ListedFile } from '../workspace/files';
-import type { Sides } from './sides';
-import { useSides } from './use-sides';
+import { type ConflictWords, useConflictWords } from './use-sides';
 
 /** Caratteri di un nome come `main` o `develop`. */
 const SHORT_NAME = 8;
@@ -29,21 +28,21 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
   const { status } = props;
   const titleId = useId();
   const { paused: messages } = useMessages().changing;
-  const sides = useSides(status);
+  const words = useConflictWords(status);
   const staged = filesOfList(status, 'staged');
   const open = filesOfList(status, 'conflicted');
   const changed = new Set(filesOfList(status, 'unstaged').map(({ path }) => path));
   const conflicts: readonly Conflict[] = [
     ...status.conflicted.map(({ path, conflict }) => ({
       path,
-      about: messages.about[conflict](sides),
+      about: words.about(conflict),
       resolution: null,
       isOutdated: true,
       file: open.find((file) => file.path === path),
     })),
     ...status.resolved.map(({ path, resolution }) => ({
       path,
-      about: messages.resolution(resolution, sides),
+      about: words.resolution(resolution),
       resolution,
       isOutdated: changed.has(path),
       file: staged.find((file) => file.path === path),
@@ -67,7 +66,7 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
         </h2>
         <ul>
           {sorted.map((conflict) => (
-            <ConflictRow key={conflict.path} conflict={conflict} sides={sides} />
+            <ConflictRow key={conflict.path} conflict={conflict} words={words} />
           ))}
         </ul>
       </section>
@@ -75,7 +74,7 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
   );
 }
 
-function ConflictRow(props: { readonly conflict: Conflict; readonly sides: Sides }) {
+function ConflictRow(props: { readonly conflict: Conflict; readonly words: ConflictWords }) {
   const { path, about, resolution, isOutdated, file } = props.conflict;
   const { paused: messages } = useMessages().changing;
   const actions = useActions();
@@ -126,20 +125,19 @@ function ConflictRow(props: { readonly conflict: Conflict; readonly sides: Sides
 /** Tiene la versione di una parte. Premuto di nuovo, rimette il file in conflitto. */
 function Version(props: {
   readonly conflict: Conflict;
-  readonly sides: Sides;
+  readonly words: ConflictWords;
   readonly side: ConflictSide;
 }) {
-  const { conflict, sides, side } = props;
+  const { conflict, words, side } = props;
   const { path, resolution } = conflict;
-  const { paused: messages } = useMessages().changing;
   const changes = useChanges();
   const isChosen = resolution === side;
-  const name = sides[side];
+  const name = words.sides[side];
   return (
     <button
       type="button"
       aria-pressed={isChosen}
-      title={messages.keepVersion(name)}
+      title={words.keepVersion(side)}
       // Se manca spazio si accorcia solo un nome lungo: due corti ci stanno sempre.
       className={name.length <= SHORT_NAME ? 'shrink-0' : undefined}
       onClick={() =>

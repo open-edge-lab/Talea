@@ -15,7 +15,8 @@ use super::suspended::Suspended;
 use crate::changes::ChangeTurn;
 use crate::changes::hidden::keep_hidden;
 use crate::changes::local_work::{ChangedFiles, choose};
-use crate::changes::parking::{Parked, Reason};
+use crate::changes::parking::{Parked, Reason, Restored};
+use crate::changes::returning::abandon_return;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Com'è andato l'abbandono di un'operazione in pausa.
@@ -33,6 +34,8 @@ pub enum Abandonment {
         is_branch_back: bool,
         /// Commit creati dall'utente fra un passo e l'altro di un rebase, e che non sono in nessun branch.
         stray_commits: u64,
+        /// Vero se ciò che l'utente ha scritto per risolvere i conflitti è ora in uno stash.
+        are_choices_stashed: bool,
     },
     /// L'operazione è ancora in pausa: questi file andrebbero persi.
     Blocked { files: Vec<String> },
@@ -44,6 +47,10 @@ pub async fn abandon_paused(
     turn: &ChangeTurn,
     paused: &PausedOperation,
 ) -> Result<Abandonment, OperationError> {
+    if let PausedOperation::WorkReturn { stash } = paused {
+        // Raro, e molto più grande del resto.
+        return Box::pin(abandon_return(turn, *stash)).await;
+    }
     without_announced(turn, paused, async |suspended| {
         abandon(turn, suspended).await
     })
@@ -140,7 +147,7 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
     if let Some(aside) = aside {
         let restored = aside.restore(turn).await;
         is_work_stashed |= is_left(&restored);
-        is_work_stashed |= restored.is_ok_and(|restored| restored.is_work_stashed);
+        is_work_stashed |= matches!(restored, Ok(Restored::Stashed { .. }));
     }
     Ok(Abandonment::Done {
         is_work_stashed,
@@ -149,6 +156,7 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
             Some(own_commits) => own_commits.leave(turn).await,
             None => 0,
         },
+        are_choices_stashed: false,
     })
 }
 

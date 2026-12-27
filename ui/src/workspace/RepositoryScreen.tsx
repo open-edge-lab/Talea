@@ -13,6 +13,7 @@ import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { useAutomaticFetch } from '../remotes/use-automatic-fetch';
 import { ResultsBar } from '../search/ResultsBar';
+import { usePreference } from '../state/use-preference';
 import { useActions, useWorkspace, useWorkspaceState } from './context';
 import { Footer } from './Footer';
 import { PanelHandle } from './PanelHandle';
@@ -34,7 +35,8 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
   const openFile = useWorkspaceState((state) => state.openFile);
   const searchInput = useRef<HTMLInputElement>(null);
   useShortcuts(searchInput);
-  useAutomaticFetch(true);
+  const [automatic, setAutomatic] = usePreference('automatic-fetch', ['on', 'off'], 'on');
+  useAutomaticFetch(automatic === 'on');
 
   return (
     <MenuProvider>
@@ -49,6 +51,8 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
           opener={props.opener}
           searchInput={searchInput}
           onToggleReferences={() => setIsShowingReferences(!isShowingReferences)}
+          isFetchingAlone={automatic === 'on'}
+          onFetchAlone={(isOn) => setAutomatic(isOn === true ? 'on' : 'off')}
         />
         {isShowingReferences === true && (
           <>

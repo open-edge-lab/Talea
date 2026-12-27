@@ -24,4 +24,6 @@ pub enum TransferPhase {
     Assembling,
     /// I file vengono scritti nella cartella di lavoro.
     WritingFiles,
+    /// Ciò che è arrivato si unisce al branch corrente. La rete non serve più, e non ci si può fermare a metà.
+    Joining,
 }

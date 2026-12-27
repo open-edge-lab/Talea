@@ -128,6 +128,14 @@ impl Head {
             Self::Unborn { .. } => None,
         }
     }
+
+    /// Nome del branch corrente, anche se non ha ancora commit.
+    pub fn branch(&self) -> Option<&str> {
+        match self {
+            Self::Branch { name, .. } | Self::Unborn { name } => Some(name),
+            Self::Detached { .. } => None,
+        }
+    }
 }
 
 #[cfg(test)]

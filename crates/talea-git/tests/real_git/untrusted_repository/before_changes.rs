@@ -2,8 +2,8 @@
 
 use talea_core::{AnyBranch, CommitId, ReferenceName, RepositoryPath};
 use talea_git::{
-    Arrival, Replayed, StagedFile, can_follow_folders, count_only_in_branch, count_own_commits,
-    count_published, count_unreachable, discover_repository, find_overwritten,
+    Arrival, MergeSource, Replayed, StagedFile, can_follow_folders, count_only_in_branch,
+    count_own_commits, count_published, count_unreachable, discover_repository, find_overwritten,
     find_overwritten_by_first, list_stashes, propose_merge_message, read_branch_settings,
     read_difference, read_editor, read_hidden, read_merge_bases, read_patched, read_status,
     read_touched, read_touched_by_merge, read_unregistered, registered_names, staged_as_in,
@@ -14,7 +14,7 @@ use super::super::installed_git;
 use super::Trap;
 
 /// Due branch in conflitto, uno stash e tutti i programmi che la configurazione può indicare.
-fn trap_in_every_setting() -> Trap {
+pub fn trap_in_every_setting() -> Trap {
     let trap = Trap::new();
     let git = |arguments: &[&str]| trap.test.git(arguments);
     trap.test
@@ -167,8 +167,8 @@ async fn nothing_is_started_while_preparing_a_change() {
     assert_eq!(conflict.unwrap().path(), &readme);
     let status = read_status(&git, &repository).await.unwrap();
     assert_eq!(status.conflicted.len(), 1);
-    let branch = AnyBranch::Local { name };
-    let message = propose_merge_message(&git, &repository, &branch, topic).await;
+    let source = MergeSource::Branch(AnyBranch::Local { name });
+    let message = propose_merge_message(&git, &repository, &source, topic).await;
     assert_eq!(message.unwrap().trim_end(), "Merge branch 'topic'");
     // L'editor del repository lo sceglie chi lo ha scritto: conta solo quello dell'utente.
     let editor = read_editor(&git, &repository).await.unwrap();

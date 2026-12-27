@@ -118,7 +118,7 @@ async fn go(
         arrivals: vec![Arrival::Whole {
             commit: destination.start(),
         }],
-        local_changes,
+        aside: local_changes.into(),
         reason: Reason::moving(),
         merge: None,
         mover: HeadMover::Switch,

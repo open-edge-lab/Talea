@@ -12,6 +12,9 @@ export interface SideWords {
   readonly opposite: string;
   readonly patch: string;
   readonly commit: string;
+  /** Le modifiche dell'utente, e quelle ricevute con un pull. */
+  readonly mine: string;
+  readonly arrived: string;
 }
 
 /**
@@ -37,6 +40,8 @@ export function sidesOf(
       return { ours, theirs: words.opposite };
     case 'apply_patches':
       return { ours, theirs: words.patch };
+    case 'work_return':
+      return { ours: words.arrived, theirs: words.mine };
   }
 }
 

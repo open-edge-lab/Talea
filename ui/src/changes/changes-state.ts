@@ -1,4 +1,4 @@
-import type { LeftBehind, NextUndo, Transfer, UndoLabel } from '../generated/api';
+import type { NextUndo, PullOutcome, Transfer, UndoLabel, WaitingStashes } from '../generated/api';
 import type { OpenQuestion } from '../questions/question';
 import type { NetworkButton } from '../remotes/network';
 import type { Failure } from '../transport/transport';
@@ -20,7 +20,13 @@ export type CommitProgress =
 
 /** Avviso su ciò che è appena successo. */
 export type Notice =
-  | { readonly kind: 'done' | 'undone'; readonly change: UndoLabel }
+  | { readonly kind: 'done'; readonly change: UndoLabel }
+  | {
+      readonly kind: 'undone';
+      readonly change: UndoLabel;
+      /** Vero se ciò che era stato scritto per risolvere dei conflitti è in uno stash. */
+      readonly areChoicesStashed: boolean;
+    }
   /** Riuscita, ma qualcosa è rimasto indietro. */
   | {
       readonly kind: 'done_with_remains';
@@ -39,11 +45,7 @@ export type Notice =
       /** Vero se le loro modifiche vanno registrate in un commit, e non aggiunte a quello in corso. */
       readonly needsCommit: boolean;
     }
-  | {
-      readonly kind: 'conflicts';
-      /** Vero se delle modifiche locali aspettano la fine dell'operazione. */
-      readonly isWorkWaiting: boolean;
-    }
+  | { readonly kind: 'conflicts' }
   /** L'operazione in pausa è stata abbandonata. */
   | {
       readonly kind: 'abandoned';
@@ -52,6 +54,10 @@ export type Notice =
       readonly isBranchBack: boolean;
       /** Commit creati durante un rebase in pausa, che ora nessun branch contiene. */
       readonly strayCommits: number;
+      /** Vero se ciò che era stato scritto per risolvere i conflitti è in uno stash. */
+      readonly areChoicesStashed: boolean;
+      /** Vero se si è rinunciato a un pull già riuscito, mentre tornavano le modifiche locali. */
+      readonly isPull: boolean;
     }
   | { readonly kind: 'drag_hint' }
   /** Non c'era nulla da fare. */
@@ -63,6 +69,12 @@ export type Notice =
   | { readonly kind: 'interrupted' }
   /** Scaricato senza unire nulla. */
   | { readonly kind: 'fetched' }
+  | { readonly kind: 'pulled'; readonly outcome: Extract<PullOutcome, { kind: 'done' }> }
+  /** Nel remoto non c'era nulla di nuovo. */
+  | { readonly kind: 'up_to_date' }
+  /** Scaricato, ma nel frattempo l'utente è passato a un altro branch. */
+  | { readonly kind: 'pulled_elsewhere' }
+  | { readonly kind: 'automatic_fetch'; readonly isOn: boolean }
   | { readonly kind: 'network_interrupted' }
   /** Il remoto non ha risposto come ci si aspettava: spesso basta riprovare. */
   | {
@@ -90,8 +102,8 @@ export interface ChangesState {
   readonly network: RunningNetwork | null;
   /** Ciò che Annulla riporterebbe indietro. Manca se ora non si può annullare nulla. */
   readonly undo: NextUndo | null;
-  /** Modifiche che Talea aveva messo da parte e che nessuno ha ancora rimesso a posto. */
-  readonly leftBehind: LeftBehind | null;
+  /** Modifiche che Talea ha messo da parte, e che non sono ancora tornate al loro posto. */
+  readonly waiting: WaitingStashes;
   readonly question: OpenQuestion | null;
   readonly notice: Notice | null;
 }
@@ -105,7 +117,7 @@ export const INITIAL_CHANGES: ChangesState = {
   isBusy: false,
   network: null,
   undo: null,
-  leftBehind: null,
+  waiting: { returning: null, leftBehind: null },
   question: null,
   notice: null,
 };

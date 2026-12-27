@@ -14,7 +14,7 @@ use thiserror::Error;
 pub struct ReferenceName(String);
 
 /// Branch locale, o di un remoto.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AnyBranch {
     Local {

@@ -9,6 +9,7 @@ use tokio::io::AsyncReadExt;
 use crate::arrivals::Arrival;
 use crate::error::GitError;
 use crate::replay::Pick;
+use crate::returning::read_returning;
 use crate::runner::Git;
 use crate::series::Series;
 
@@ -39,11 +40,15 @@ pub async fn read_paused(
     if commit.is_some() {
         return Ok(Some(PausedOperation::Revert { commit, remaining }));
     }
-    // Di una serie può essere concluso il commit in conflitto, e mancare gli altri.
-    Ok(series.map(|series| match series.kind() {
-        Pick::Copy => PausedOperation::CherryPick { commit, remaining },
-        Pick::Opposite => PausedOperation::Revert { commit, remaining },
-    }))
+    if let Some(series) = series {
+        // Può essere concluso il commit in conflitto, e mancare gli altri.
+        return Ok(Some(match series.kind() {
+            Pick::Copy => PausedOperation::CherryPick { commit, remaining },
+            Pick::Opposite => PausedOperation::Revert { commit, remaining },
+        }));
+    }
+    let returning = read_returning(git, repository).await?;
+    Ok(returning.map(|known| PausedOperation::WorkReturn { stash: known.stash }))
 }
 
 /// Dove si era prima dell'operazione in pausa, se git lo ricorda. `head` è dove ci si trova ora.
@@ -79,7 +84,7 @@ pub async fn read_start(
                 (None, head) => head.clone(),
             })
         }
-        PausedOperation::ApplyPatches { .. } => None,
+        PausedOperation::ApplyPatches { .. } | PausedOperation::WorkReturn { .. } => None,
     }
 }
 
@@ -184,7 +189,9 @@ impl LastMerged {
             PausedOperation::Rebase { .. } => "REBASE_HEAD",
             PausedOperation::CherryPick { .. } => "CHERRY_PICK_HEAD",
             PausedOperation::Revert { .. } => "REVERT_HEAD",
-            PausedOperation::ApplyPatches { .. } => return Self::Unknown,
+            PausedOperation::ApplyPatches { .. } | PausedOperation::WorkReturn { .. } => {
+                return Self::Unknown;
+            }
         };
         let folder = repository.git_dir();
         if folder.join("rebase-apply").exists() {

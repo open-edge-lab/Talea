@@ -37,7 +37,7 @@ function twoCommits() {
   });
   engine.answer('undo.last', () => {
     const subject = subjects.pop() ?? '';
-    return { change: { kind: 'commit', subject }, message: null };
+    return { change: { kind: 'commit', subject }, message: null, areChoicesStashed: false };
   });
 }
 
@@ -72,7 +72,11 @@ describe('Undo', () => {
     engine.answer('repo.status', () => ({ ...cleanStatus, untracked: ['new.txt'] }));
     const change = { kind: 'commit', subject: 'Old' } as const;
     engine.answer('undo.next', () => ({ step: 7, change }));
-    engine.answer('undo.last', () => ({ change, message: 'Old\n\nBody' }));
+    engine.answer('undo.last', () => ({
+      change,
+      message: 'Old\n\nBody',
+      areChoicesStashed: false,
+    }));
     const user = await open();
     const undo = await screen.findByTitle('Annulla: commit «Old»');
     undo.focus();

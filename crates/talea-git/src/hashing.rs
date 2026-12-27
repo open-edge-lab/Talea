@@ -37,6 +37,21 @@ pub async fn hash_files(
     parse(&output, names.len())
 }
 
+/// Registra un contenuto fra gli oggetti di git, così com'è.
+pub async fn store_content(
+    git: &Git,
+    repository: &RepositoryLayout,
+    content: Vec<u8>,
+) -> Result<ObjectId, GitError> {
+    let reading = git.reading(repository, HASH, ["-w", "--stdin"]);
+    let output = reading.about(content).output().await?;
+    let mut objects = parse(&output, 1)?;
+    objects.pop().ok_or_else(|| GitError::InvalidOutput {
+        command: HASH,
+        reason: "no identifier".to_owned(),
+    })
+}
+
 /// Come [`hash_files`], ma con i filtri: i file come li registrerebbe git. Su Windows possono cambiare anche i
 /// fine riga.
 pub async fn hash_as_registered(

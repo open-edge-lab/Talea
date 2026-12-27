@@ -232,5 +232,5 @@ async fn stashes_of_another_folder_are_not_confused() {
     assert_eq!(outcome, done(false));
     assert_eq!(bench.text("README.md").unwrap(), "mine again\n");
     assert_eq!(bench.stashes(), 2);
-    assert_eq!(bench.call("waiting.read", json!({})).await, Value::Null);
+    assert_eq!(bench.left_behind().await, Value::Null);
 }

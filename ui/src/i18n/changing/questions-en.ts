@@ -157,9 +157,12 @@ export const questionsEn: QuestionMessages = {
       cherry_pick: 'Abandon the copy?',
       revert: 'Abandon the opposite commit?',
       apply_patches: 'Abandon the patches?',
+      work_return: 'Undo the pull?',
     },
-    explanation:
-      'The choices made on the conflicts are lost, and the branch goes back to how it was before starting. Other local changes stay.',
+    explanation: (paused) =>
+      paused === 'work_return'
+        ? 'Branch and files go back as they were. If you have already written something to combine the two versions, you will find it in Stashes.'
+        : 'The choices made on the conflicts are lost, and the branch goes back to how it was before starting. Other local changes stay.',
     no: 'Keep working on it',
   },
   skipPaused: {

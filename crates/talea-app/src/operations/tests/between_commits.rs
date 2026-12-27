@@ -133,7 +133,7 @@ async fn two_windows_share_a_pause() {
     let second = first.restarted().await;
     assert_eq!(second.call("paused.continue", json!({})).await, done(false));
     assert_eq!(second.text("README.md").unwrap(), "mine\n");
-    assert_eq!(second.call("waiting.read", json!({})).await, Value::Null);
+    assert_eq!(second.left_behind().await, Value::Null);
 }
 
 /// Una pausa in ogni cartella, ognuna con il suo lavoro da parte.

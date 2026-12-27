@@ -1,12 +1,15 @@
 //! Modifiche messe da parte.
 
+mod content;
 mod create;
+mod settle;
 
 use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, RepositoryLayout};
 
 pub use self::create::{StashContent, create_stash};
+pub use self::settle::{Settled, settle_choices, settle_stash};
 use crate::arrivals::Arrival;
 use crate::commit::read_commit;
 use crate::comparison::compare;
@@ -26,6 +29,8 @@ pub struct Reapplied {
     /// Falso se di un file era in stage una versione diversa da quella sul disco, e non ci è tornata: resta
     /// solo nello stash.
     pub is_whole: bool,
+    /// Vero se è rimasto da parte solo qualche file nuovo, perché ne è arrivato un altro con lo stesso nome.
+    pub lacks_only_new: bool,
 }
 
 /// Rimette nella cartella di lavoro delle modifiche messe da parte, che restano comunque nell'elenco.
@@ -56,7 +61,8 @@ pub async fn apply_stash(
     let taken = answer.stderr.lines();
     let taken = taken.filter_map(|line| line.strip_suffix(" already exists, no checkout"));
     let files: Vec<_> = taken.map(str::to_owned).collect();
-    let rewrite = if !files.is_empty() {
+    let lacks_only_new = !files.is_empty();
+    let rewrite = if lacks_only_new {
         Rewrite::Blocked { files }
     } else if answer.exit_code != Some(0) && has_conflicts(git.reader(), repository).await? {
         // Non scrive nemmeno se qualcosa è andato in conflitto.
@@ -64,7 +70,11 @@ pub async fn apply_stash(
     } else {
         Rewrite::read(answer, COMMAND)?
     };
-    Ok(Reapplied { rewrite, is_whole })
+    Ok(Reapplied {
+        rewrite,
+        is_whole,
+        lacks_only_new,
+    })
 }
 
 /// Vero se di un file lo stash contiene due versioni: quella in stage e, diversa, quella sul disco.

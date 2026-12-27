@@ -60,7 +60,13 @@ pub fn done(is_work_stashed: bool) -> Value {
 
 /// Risposta di un'operazione abbandonata.
 pub fn abandoned(is_work_stashed: bool) -> Value {
-    json!({ "kind": "done", "isWorkStashed": is_work_stashed, "isBranchBack": true, "strayCommits": 0 })
+    json!({
+        "kind": "done",
+        "isWorkStashed": is_work_stashed,
+        "isBranchBack": true,
+        "strayCommits": 0,
+        "areChoicesStashed": false,
+    })
 }
 
 pub fn conflicts() -> Value {
@@ -213,6 +219,15 @@ impl Bench {
         let refused = self.try_call(operation, input).await;
         assert_eq!(self.picture(), before, "{operation} left something behind");
         refused.expect_err(operation)
+    }
+
+    /// Modifiche rimaste indietro, come le si indica a chi le riprende.
+    pub async fn left_behind(&self) -> Value {
+        let waiting = self.call("waiting.read", json!({})).await;
+        match &waiting["leftBehind"] {
+            Value::Null => Value::Null,
+            stash => json!({ "stash": stash }),
+        }
     }
 
     pub async fn status(&self) -> Value {
