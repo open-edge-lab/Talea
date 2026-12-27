@@ -27,8 +27,9 @@ export function ChangesView(props: { readonly status: WorkTreeStatus }) {
   const heading = paused === null ? null : changing.paused.heading(paused.kind, sides);
   const isFree = canCommit(status);
   return (
-    <div className="flex h-full flex-col">
-      <div ref={viewport} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+    // Se il pannello è troppo basso scorre tutto: il pulsante del commit resta sempre raggiungibile.
+    <div className="flex h-full flex-col overflow-x-hidden overflow-y-auto">
+      <div ref={viewport} className="min-h-24 flex-1 overflow-x-hidden overflow-y-auto">
         {/* Un solo figlio: chi disegna solo le righe visibili ne osserva l'altezza. */}
         <div>
           <h1 className="px-4 pt-4 pb-3 text-[17px] leading-[1.3] font-[650] wrap-anywhere">
