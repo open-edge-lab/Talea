@@ -12,9 +12,6 @@ use crate::stage::one_per_field;
 const LIST: &str = "ls-files";
 const UPDATE: &str = "update-index";
 
-/// Con più file di così i nomi non starebbero nella riga di comando: si legge tutto lo stage.
-const MOST_NAMES: usize = 100;
-
 /// Numero di una voce senza conflitti. Le versioni di un file in conflitto sono tre: quella di partenza,
 /// la nostra e la loro.
 pub const SETTLED: u8 = 0;
@@ -137,10 +134,7 @@ impl StagedFiles {
         repository: &RepositoryLayout,
         files: &ChosenFiles,
     ) -> Result<Self, GitError> {
-        let mut names: Vec<_> = files.names().collect();
-        if names.len() > MOST_NAMES {
-            names.clear();
-        }
+        let names: Vec<_> = files.names().collect();
         let found = read_entries(git, repository, "--stage", &names).await?;
         // Lo stesso file può comparire più volte fra quelli scelti.
         let files = files.iter().map(|path| {
@@ -261,15 +255,15 @@ pub async fn read_hidden(
     Ok(hidden.collect())
 }
 
-/// Voci di un elenco dello stage, per file. Senza nomi, quelle di tutti i file.
+/// Voci di un elenco dello stage, per file. Senza nomi, o se sono molti, quelle di tutti i file.
 pub async fn read_entries(
     git: &Git,
     repository: &RepositoryLayout,
     list: &str,
     names: &[&str],
 ) -> Result<BTreeMap<String, Vec<Entry>>, GitError> {
-    let arguments = [list, "-z", "--"].into_iter().chain(names.iter().copied());
-    let output = git.reading(repository, LIST, arguments).output().await?;
+    let reading = git.reading(repository, LIST, [list, "-z", "--"]);
+    let output = reading.among(names).output().await?;
     let output = String::from_utf8_lossy(&output);
     let mut entries: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for line in output.split_terminator('\0') {

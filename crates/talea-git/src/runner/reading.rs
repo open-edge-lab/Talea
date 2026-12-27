@@ -1,11 +1,16 @@
 //! Lettura da avviare, con ciò che la distingue dalle altre.
 
+use std::ffi::OsString;
+
 use talea_core::{CommitId, RepositoryLayout};
 
 use super::Git;
-use super::invocation::{Invocation, Programs, STREAMING_LIMITS, override_variables};
+use super::invocation::{Invocation, Programs, READ_LIMITS, STREAMING_LIMITS, override_variables};
 use crate::error::GitError;
 use crate::filters::disable_filters;
+
+/// Su Windows un comando non può superare i 32.767 caratteri.
+const MOST_NAMES: usize = 100;
 
 /// Comando che non modifica il repository.
 ///
@@ -26,6 +31,22 @@ impl Reading<'_> {
     pub(crate) fn about(mut self, input: Vec<u8>) -> Self {
         self.invocation.input = input;
         self.invocation.limits = STREAMING_LIMITS;
+        self
+    }
+
+    /// Anche se riceve dei dati, deve rispondere in fretta.
+    pub(crate) fn quickly(mut self) -> Self {
+        self.invocation.limits = READ_LIMITS;
+        self
+    }
+
+    /// Solo sui file indicati, se i nomi stanno in un comando: chi chiama cerca comunque i suoi nella risposta. Vanno in
+    /// fondo, dopo `--`.
+    pub(crate) fn among(mut self, names: &[&str]) -> Self {
+        if names.len() <= MOST_NAMES {
+            let names = names.iter().map(OsString::from);
+            self.invocation.arguments.extend(names);
+        }
         self
     }
 

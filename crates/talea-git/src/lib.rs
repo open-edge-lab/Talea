@@ -4,6 +4,7 @@ mod arrivals;
 mod authorship;
 mod branches;
 mod changes;
+mod checked_out;
 mod commit;
 mod comparison;
 mod conflicts;

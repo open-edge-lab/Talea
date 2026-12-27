@@ -124,6 +124,24 @@ async fn a_filter_that_never_repeats_does_not_stop_undo() {
     }
 }
 
+/// Quando sono molti si confrontano a gruppi.
+#[tokio::test]
+async fn many_files_behind_that_filter_come_back() {
+    let test = with_a_locked_file(RANDOM);
+    let names: Vec<_> = (0..21).map(|number| format!("{number}.key")).collect();
+    let write = |content| names.iter().for_each(|name| test.write(name, content));
+    write("a key\n");
+    test.commit("Keys");
+    write("a new key\n");
+    let bench = Bench::new(test).await;
+    bench.trust().await;
+    bench.call("discard.files", json!({ "files": names })).await;
+    bench.call("undo.last", json!({})).await;
+    for name in &names {
+        assert_eq!(bench.text(name).as_deref(), Some("a new key\n"), "{name}");
+    }
+}
+
 /// Mentre un hook lavora l'utente lo riscrive: annullando lo scarto non deve sparire.
 #[tokio::test]
 async fn what_is_saved_behind_that_filter_is_not_covered() {

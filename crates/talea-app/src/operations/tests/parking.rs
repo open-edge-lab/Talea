@@ -204,3 +204,29 @@ async fn a_new_file_equal_to_the_arriving_one() {
     assert_eq!(outcome, done(true));
     assert_eq!(stashed(&bench, "README.md"), "mine");
 }
+
+/// I nomi dei file di una cartella eliminata, tutti insieme, non stanno in un comando di Windows.
+#[tokio::test]
+async fn a_big_deleted_folder_comes_back() {
+    const FOLDER: &str = "packages/a-component-with-a-long-name/generated-files";
+    let test = TestRepository::with_commit();
+    for number in 0..600 {
+        test.write(&format!("{FOLDER}/file-{number}.txt"), "text\n");
+    }
+    test.commit("Folder");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.write("topic.txt", "topic\n");
+    test.commit("Topic");
+    test.git(&["switch", "--quiet", "main"]);
+    std::fs::remove_dir_all(test.work_tree().join(FOLDER)).unwrap();
+    let bench = Bench::new(test).await;
+    let outcome = bench
+        .call("branch.switch", switch_to_topic("put_aside"))
+        .await;
+    assert_eq!(outcome, done(false));
+    let status = bench.test.git(&["status", "--porcelain"]);
+    assert_eq!(
+        status.lines().filter(|line| line.contains(FOLDER)).count(),
+        600
+    );
+}

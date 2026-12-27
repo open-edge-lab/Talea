@@ -12,9 +12,6 @@ use crate::runner::{ChangingGit, Git, Reach};
 use crate::staged_file::{Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
 use crate::work_file::{self, WorkFile};
 
-/// Con più conflitti di così l'elenco non starebbe nella riga di comando: si legge tutto lo stage.
-const MOST_NAMES: usize = 100;
-
 fn number_of(side: ConflictSide) -> u8 {
     match side {
         ConflictSide::Ours => OURS,
@@ -148,10 +145,7 @@ pub async fn read_resolved(
     if conflicts.is_empty() {
         return Ok(Vec::new());
     }
-    let mut names: Vec<_> = conflicts.keys().map(String::as_str).collect();
-    if names.len() > MOST_NAMES {
-        names.clear();
-    }
+    let names: Vec<_> = conflicts.keys().map(String::as_str).collect();
     let mut staged = read_entries(git, repository, "--stage", &names).await?;
     let resolved = conflicts.into_iter().filter_map(|(path, conflict)| {
         let entries = staged.remove(&path).unwrap_or_default();

@@ -15,9 +15,9 @@ pub async fn registered_names(
     commit: CommitId,
     names: &[&str],
 ) -> Result<Vec<String>, GitError> {
-    let commit = commit.to_string();
-    let registered = read_registered(git, repository, &commit, names.iter().copied()).await?;
-    Ok(registered.into_keys().collect())
+    let registered = read_registered(git, repository, &commit.to_string(), names).await?;
+    let known = names.iter().filter(|name| registered.contains_key(**name));
+    Ok(known.map(|name| (*name).to_owned()).collect())
 }
 
 /// Come un commit registra un file.
@@ -27,16 +27,15 @@ pub struct Registered {
     pub object: ObjectId,
 }
 
-/// Contenuti registrati da un commit, per nome. Senza `names` sono tutti.
-pub async fn read_registered<'a>(
+/// Contenuti registrati da un commit, per nome. Senza nomi, o se sono molti, quelli di tutti i file.
+pub async fn read_registered(
     git: &Git,
     repository: &RepositoryLayout,
-    commit: &'a str,
-    names: impl IntoIterator<Item = &'a str>,
+    commit: &str,
+    names: &[&str],
 ) -> Result<BTreeMap<String, Registered>, GitError> {
-    let arguments = ["-r", "-z", commit, "--"].into_iter().chain(names);
-    let output = git.reading(repository, "ls-tree", arguments);
-    let output = output.output().await?;
+    let reading = git.reading(repository, "ls-tree", ["-r", "-z", commit, "--"]);
+    let output = reading.among(names).output().await?;
     let output = String::from_utf8_lossy(&output);
     // Per ogni file `<modo> <tipo> <oggetto>`, un tab e il nome.
     let lines = output.split_terminator('\0').filter_map(|line| {

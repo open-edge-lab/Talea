@@ -8,6 +8,7 @@ use std::path::Path;
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
+use crate::checked_out::written_from_stage;
 use crate::error::GitError;
 use crate::hashing::{Purpose, hash_as_registered, hash_files};
 use crate::object_id::ObjectId;
@@ -15,12 +16,6 @@ use crate::registered::read_registered;
 use crate::runner::{ChangingGit, Git};
 use crate::staged_file::{SETTLED, read_entries};
 use crate::work_file::{WorkFile, is_readable, is_work_file};
-
-/// Con più nomi di così non starebbero nella riga di comando: si legge tutto.
-const MOST_NAMES: usize = 100;
-
-/// Per ognuno serve un comando: oltre, si rinuncia a sapere chi li ha scritti.
-const MOST_COMPARED: usize = 20;
 
 /// Fra i file indicati, quelli che contengono proprio ciò che un commit registra per loro. Il commit si può
 /// indicare anche con il nome completo di un riferimento.
@@ -33,9 +28,8 @@ pub async fn written_from(
     if files.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let names = files.iter().map(RepositoryPath::as_str);
-    let names = names.filter(|_| files.len() <= MOST_NAMES);
-    let registered = read_registered(git.reader(), repository, commit, names).await?;
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    let registered = read_registered(git.reader(), repository, commit, &names).await?;
     let contents = read_contents(git, repository, files).await?;
     let written = contents.into_iter();
     let written = written.filter(|(path, content)| {
@@ -56,7 +50,7 @@ pub async fn moved_from(
     if files.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let registered = read_registered(git.reader(), repository, commit, []).await?;
+    let registered = read_registered(git.reader(), repository, commit, &[]).await?;
     let mut places: HashMap<_, Vec<_>> = HashMap::new();
     for (name, registered) in &registered {
         places
@@ -100,38 +94,8 @@ pub async fn known_contents(
     let (copied, unknown) = divide(git.reader(), repository, bytes).await?;
     known.extend(copied);
     // Quasi mai, o solo per ciò che l'utente ha appena salvato.
-    for path in unknown.into_iter().take(MOST_COMPARED) {
-        match is_as_checked_out(git.reader(), repository, &path).await {
-            Ok(true) => {
-                known.insert(path);
-            }
-            // Un filtro fermo, per esempio sulla rete, lo sarebbe anche per gli altri.
-            Err(GitError::TimedOut { .. }) => break,
-            // Non è in stage, o è troppo grande: allora non si sa.
-            Ok(false) | Err(_) => {}
-        }
-    }
+    known.extend(written_from_stage(git.reader(), repository, unknown).await?);
     Ok(known)
-}
-
-/// Vero se un file è identico a ciò che git scrive partendo dallo stage. Con alcuni filtri dal file non si risale alla
-/// versione registrata: uno che cifra, per esempio, può dare ogni volta un risultato diverso.
-async fn is_as_checked_out(
-    git: &Git,
-    repository: &RepositoryLayout,
-    path: &RepositoryPath,
-) -> Result<bool, GitError> {
-    let version = format!(":0:{path}");
-    let reading = git.reading(repository, "cat-file", ["--filters", &version]);
-    let written = reading.of_work_files().output().await?;
-    let path = repository.root().join(path.as_str());
-    // Prima la lunghezza: nella cartella può esserci un file enorme.
-    let length = tokio::fs::metadata(&path).await.map(|found| found.len());
-    if !length.is_ok_and(|length| u64::try_from(written.len()) == Ok(length)) {
-        return Ok(false);
-    }
-    let content = tokio::fs::read(&path).await;
-    Ok(content.is_ok_and(|content| content == written))
 }
 
 /// Contenuto dei file byte per byte, come lo registrerebbe git senza filtri.
@@ -187,15 +151,12 @@ pub async fn staged_as_in(
     commit: &str,
     files: &[RepositoryPath],
 ) -> Result<BTreeSet<RepositoryPath>, GitError> {
-    let mut names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
     if names.is_empty() {
         return Ok(BTreeSet::new());
     }
-    if names.len() > MOST_NAMES {
-        names.clear();
-    }
     let (registered, staged) = tokio::try_join!(
-        read_registered(git, repository, commit, names.iter().copied()),
+        read_registered(git, repository, commit, &names),
         read_entries(git, repository, "--stage", &names),
     )?;
     let is_same = |path: &&RepositoryPath| {

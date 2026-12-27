@@ -1,0 +1,165 @@
+//! File identici a ciò che git scrive nella cartella partendo dallo stage.
+
+use std::collections::BTreeSet;
+use std::hash::{BuildHasher, RandomState};
+use std::path::PathBuf;
+
+use talea_core::{RepositoryLayout, RepositoryPath};
+
+use crate::error::GitError;
+use crate::object_id::ObjectId;
+use crate::runner::Git;
+use crate::staged_file::{SETTLED, read_entries};
+
+const COMMAND: &str = "cat-file";
+
+/// Quanti se ne leggono con un comando solo: per ognuno può partire un filtro, e il tempo è lo stesso per tutti.
+const MOST_FILES: usize = 20;
+
+/// La risposta si tiene in memoria.
+const MOST_BYTES: u64 = 32 * 1024 * 1024;
+
+/// File di lavoro, e ciò che ne contiene lo stage.
+struct Staged {
+    path: RepositoryPath,
+    place: PathBuf,
+    object: ObjectId,
+}
+
+/// Fra i file indicati, quelli identici a ciò che git scrive partendo dallo stage. Con alcuni filtri dal file non si
+/// risale alla versione registrata: uno che cifra, per esempio, può dare ogni volta un risultato diverso.
+///
+/// Mancano quelli di cui non si riesce a sapere.
+pub async fn written_from_stage(
+    git: &Git,
+    repository: &RepositoryLayout,
+    files: Vec<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    if files.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    let entries = read_entries(git, repository, "--stage", &names).await?;
+    let staged = files.into_iter().filter_map(|path| {
+        let [entry] = entries.get(path.as_str())?.as_slice() else {
+            return None;
+        };
+        let is_known = entry.version == SETTLED && fits_in_a_line(path.as_str());
+        is_known.then(|| Staged {
+            place: repository.root().join(path.as_str()),
+            object: entry.object,
+            path,
+        })
+    });
+    let mut groups = divide(staged);
+    let mut written = BTreeSet::new();
+    while let Some(group) = groups.pop() {
+        match compare(git, repository, &group).await {
+            Ok(same) => written.extend(same),
+            // Un filtro fermo, per esempio sulla rete, lo sarebbe anche per gli altri.
+            Err(GitError::TimedOut { .. }) => break,
+            // Basta un file per fermare git: gli altri si leggono da soli.
+            Err(_) if group.len() > 1 => groups.extend(group.into_iter().map(|file| vec![file])),
+            Err(_) => {}
+        }
+    }
+    Ok(written)
+}
+
+/// Git riceve un file per riga, e salta gli spazi con cui comincia il nome.
+fn fits_in_a_line(name: &str) -> bool {
+    !name.contains(['\n', '\r']) && !name.starts_with([' ', '\t'])
+}
+
+/// Un file identico a quello dello stage ha le stesse dimensioni: quelle sul disco bastano a dividere.
+fn divide(files: impl Iterator<Item = Staged>) -> Vec<Vec<Staged>> {
+    let mut groups: Vec<Vec<Staged>> = Vec::new();
+    let mut bytes = MOST_BYTES;
+    for file in files {
+        let Ok(size) = file.place.metadata().map(|found| found.len()) else {
+            continue;
+        };
+        if size > MOST_BYTES {
+            continue;
+        }
+        bytes += size;
+        match groups.last_mut() {
+            Some(group) if group.len() < MOST_FILES && bytes <= MOST_BYTES => group.push(file),
+            _ => {
+                bytes = size;
+                groups.push(vec![file]);
+            }
+        }
+    }
+    groups
+}
+
+async fn compare(
+    git: &Git,
+    repository: &RepositoryLayout,
+    files: &[Staged],
+) -> Result<Vec<RepositoryPath>, GitError> {
+    // Precede ogni file. Le dimensioni che indica git sono quelle prima dei filtri, e non dicono dove finisce.
+    let mark = format!("talea-{:016x}", RandomState::new().hash_one(files.len()));
+    let request = files
+        .iter()
+        .map(|file| format!("{} {}\n", file.object, file.path));
+    let request = request.collect::<String>().into_bytes();
+    let header = format!("--batch={mark}");
+    let reading = git.reading(repository, COMMAND, ["--filters", &header]);
+    let output = reading.of_work_files().about(request).quickly().output();
+    let output = output.await?;
+    let contents = split(&output, &mark);
+    if contents.len() != files.len() {
+        return Err(GitError::InvalidOutput {
+            command: COMMAND,
+            reason: format!("{} files instead of {}", contents.len(), files.len()),
+        });
+    }
+    let mut same = Vec::new();
+    for (file, written) in files.iter().zip(contents) {
+        // Prima la lunghezza: nel frattempo nella cartella può essere arrivato un file enorme.
+        let length = tokio::fs::metadata(&file.place)
+            .await
+            .map(|found| found.len());
+        let has_same_length = length.is_ok_and(|length| u64::try_from(written.len()) == Ok(length));
+        if has_same_length
+            && tokio::fs::read(&file.place)
+                .await
+                .is_ok_and(|content| content == written)
+        {
+            same.push(file.path.clone());
+        }
+    }
+    Ok(same)
+}
+
+/// Contenuti di una risposta: ognuno segue una riga con `mark`, e finisce con un a capo che non gli appartiene.
+fn split<'a>(output: &'a [u8], mark: &str) -> Vec<&'a [u8]> {
+    let line = format!("{mark}\n").into_bytes();
+    let mut contents = Vec::new();
+    let mut rest = output;
+    while let Some(content) = rest.strip_prefix(line.as_slice()) {
+        let next = content
+            .windows(line.len() + 1)
+            .position(|part| part[0] == b'\n' && part[1..] == line);
+        let end = next.unwrap_or(content.len().saturating_sub(1));
+        contents.push(&content[..end]);
+        rest = content.get(end + 1..).unwrap_or_default();
+    }
+    contents
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split;
+
+    #[test]
+    fn contents_are_told_apart() {
+        let output = b"mark\nfirst\n\nmark\n\nmark\nlast, without an end\n";
+        let expected: [&[u8]; 3] = [b"first\n", b"", b"last, without an end"];
+        assert_eq!(split(output, "mark"), expected);
+        assert_eq!(split(b"0000 missing\n", "mark"), Vec::<&[u8]>::new());
+        assert_eq!(split(b"mark\n", "mark"), [b""]);
+    }
+}
