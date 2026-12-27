@@ -101,8 +101,14 @@ pub async fn known_contents(
     known.extend(copied);
     // Quasi mai, o solo per ciò che l'utente ha appena salvato.
     for path in unknown.into_iter().take(MOST_COMPARED) {
-        if is_as_checked_out(git.reader(), repository, &path).await {
-            known.insert(path);
+        match is_as_checked_out(git.reader(), repository, &path).await {
+            Ok(true) => {
+                known.insert(path);
+            }
+            // Un filtro fermo, per esempio sulla rete, lo sarebbe anche per gli altri.
+            Err(GitError::TimedOut { .. }) => break,
+            // Non è in stage, o è troppo grande: allora non si sa.
+            Ok(false) | Err(_) => {}
         }
     }
     Ok(known)
@@ -114,15 +120,18 @@ async fn is_as_checked_out(
     git: &Git,
     repository: &RepositoryLayout,
     path: &RepositoryPath,
-) -> bool {
+) -> Result<bool, GitError> {
     let version = format!(":0:{path}");
     let reading = git.reading(repository, "cat-file", ["--filters", &version]);
-    // Se fallisce non è in stage, o è troppo grande: allora non si sa.
-    let Ok(written) = reading.of_work_files().output().await else {
-        return false;
-    };
-    let content = tokio::fs::read(repository.root().join(path.as_str())).await;
-    content.is_ok_and(|content| content == written)
+    let written = reading.of_work_files().output().await?;
+    let path = repository.root().join(path.as_str());
+    // Prima la lunghezza: nella cartella può esserci un file enorme.
+    let length = tokio::fs::metadata(&path).await.map(|found| found.len());
+    if !length.is_ok_and(|length| u64::try_from(written.len()) == Ok(length)) {
+        return Ok(false);
+    }
+    let content = tokio::fs::read(&path).await;
+    Ok(content.is_ok_and(|content| content == written))
 }
 
 /// Contenuto dei file byte per byte, come lo registrerebbe git senza filtri.
