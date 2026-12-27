@@ -10,6 +10,7 @@ mod never_started;
 mod own_changes;
 mod retreat;
 mod stale_files;
+mod step;
 mod suspended;
 
 use std::iter;
@@ -244,8 +245,8 @@ async fn finish(
     }
     let start = match start.filter(|start| start.commit().is_some()) {
         Some(start) if has_gone_alone(turn, &paused, &start).await => start,
-        // Git non ricorda da dove era partita, non c'era nessun commit, o ci sono anche quelli di qualcun altro: non si può
-        // annullare.
+        // Git non ricorda da dove era partita, non c'era nessun commit, o ci sono anche quelli di qualcun altro: non si
+        // può annullare.
         _ => return complete(turn, None, parked).await,
     };
     let label = label_of(turn, &paused, after, known).await?;

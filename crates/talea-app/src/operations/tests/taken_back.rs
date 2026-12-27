@@ -1,5 +1,5 @@
-//! Dal terminale l'utente riprende del lavoro con `git stash pop`, mentre un'operazione lavora o è in pausa. Anche così git
-//! scrive `AUTO_MERGE`: quel lavoro non deve sembrare dell'operazione, perché lo stash non c'è più.
+//! Dal terminale l'utente riprende del lavoro con `git stash pop`, mentre un'operazione lavora o è in pausa. Anche così
+//! git scrive `AUTO_MERGE`: quel lavoro non deve sembrare dell'operazione, perché lo stash non c'è più.
 
 use std::path::Path;
 use std::process::Command;
@@ -7,16 +7,13 @@ use std::process::Command;
 use serde_json::{Value, json};
 use talea_testkit::TestRepository;
 
-use super::bench::{
-    Bench, conflicts, done, merge_topic as merge, rebase_topic as rebase, with_conflict,
-    with_two_stories,
-};
+use super::bench::{Bench, merge_topic as merge, rebase_topic as rebase, with_two_stories};
 use super::meanwhile::{WAIT, call_and_act};
 
-const LINES: &str = "a\nb\nc\nd\ne\nf\ng\n";
+pub const LINES: &str = "a\nb\nc\nd\ne\nf\ng\n";
 
 /// Cambia l'ultima riga di un file, e la mette da parte.
-fn put_work_aside(test: &TestRepository, name: &str) {
+pub fn put_work_aside(test: &TestRepository, name: &str) {
     let content = String::from_utf8(test.read(name).unwrap()).unwrap();
     test.write(name, &content.replace("h\n", "WORK\n"));
     test.git(&["stash", "push", "--quiet"]);
@@ -34,7 +31,7 @@ fn ask(bench: &Bench, arguments: &[&str], index: Option<&Path>) -> Option<String
 }
 
 /// Vero se quella riga si ritrova: nella cartella, in uno stash o nel cestino.
-fn is_work_somewhere(bench: &Bench, name: &str) -> bool {
+pub fn is_work_somewhere(bench: &Bench, name: &str) -> bool {
     let is_there = |text: String| text.contains("WORK");
     let trashed = bench.test.parent().join("trash").join(name);
     let mut stashed = (0..bench.stashes()).filter_map(|number| {
@@ -47,7 +44,7 @@ fn is_work_somewhere(bench: &Bench, name: &str) -> bool {
 }
 
 /// `mine.txt` è solo di questo branch, `both.txt` di entrambi. Nessuno dei due c'entra con le operazioni.
-fn with_own_files() -> TestRepository {
+pub fn with_own_files() -> TestRepository {
     let test = TestRepository::with_commit();
     let lines = format!("{LINES}h\n");
     test.write("both.txt", &lines);
@@ -62,7 +59,7 @@ fn with_own_files() -> TestRepository {
 }
 
 /// Come avviare un'operazione, e l'hook che la può rifiutare.
-fn starting(bench: &Bench, operation: &str) -> (Value, &'static str) {
+pub fn starting(bench: &Bench, operation: &str) -> (Value, &'static str) {
     let commit = |name| bench.test.git(&["rev-parse", name]);
     let picking = |name| json!({ "commit": commit(name), "localChanges": "keep" });
     match operation {
@@ -162,99 +159,4 @@ async fn work_taken_back_before_a_merge_stays() {
     assert_eq!(bench.text("mine.txt"), Some(expected));
     let status = bench.test.git(&["status", "--porcelain"]);
     assert_eq!(status, " M mine.txt");
-}
-
-/// Risolti i conflitti si può riprendere uno stash, anche prima di aver concluso. Poi si cambia idea.
-#[tokio::test]
-async fn work_taken_back_during_a_pause_stays() {
-    // `lines.txt` lo cambia anche l'operazione, senza conflitti.
-    for name in ["mine.txt", "lines.txt"] {
-        for operation in ["merge.start", "commit.cherry_pick", "rebase.start"] {
-            let case = format!("{operation}, {name}");
-            let test = with_conflict();
-            let lines = format!("{LINES}h\n");
-            test.write("mine.txt", &lines);
-            test.write("lines.txt", &lines);
-            test.commit("Mine");
-            test.git(&["switch", "--quiet", "topic"]);
-            test.write("lines.txt", &lines.replace('a', "TOPIC"));
-            test.git(&["add", "lines.txt"]);
-            test.git(&["commit", "--quiet", "--amend", "--no-edit"]);
-            test.git(&["switch", "--quiet", "main"]);
-            // Le due versioni di `lines.txt` hanno una storia in comune.
-            put_work_aside(&test, name);
-            let bench = Bench::new(test).await;
-            let subjects = bench.subjects();
-            let (input, _) = starting(&bench, operation);
-            assert_eq!(bench.call(operation, input).await, conflicts(), "{case}");
-            for conflicted in ["shared.txt", "lines.txt"] {
-                bench.test.write(conflicted, &lines);
-                bench.terminal(&["add", conflicted]);
-            }
-            bench.terminal(&["stash", "pop"]);
-            bench.terminal(&["add", "--all"]);
-            bench.call("paused.abort", json!({})).await;
-            assert_eq!(bench.status().await["paused"], Value::Null, "{case}");
-            assert_eq!(bench.subjects(), subjects, "{case}");
-            assert!(is_work_somewhere(&bench, name), "{case}");
-        }
-    }
-}
-
-/// Un rebase dal terminale si ferma fra un commit e l'altro, perché le prove non passano: non sta applicando nulla, e tutto
-/// ciò che è in stage è dell'utente.
-#[tokio::test]
-async fn work_taken_back_between_two_commits_stays() {
-    let test = with_own_files();
-    put_work_aside(&test, "both.txt");
-    let bench = Bench::new(test).await;
-    let subjects = bench.subjects();
-    bench.terminal(&["rebase", "--exec", "exit 1", "topic"]);
-    assert_eq!(bench.status().await["paused"]["kind"], "rebase");
-    bench.terminal(&["stash", "pop"]);
-    bench.terminal(&["add", "--all"]);
-    bench.call("paused.abort", json!({})).await;
-    assert_eq!(bench.status().await["paused"], Value::Null);
-    assert_eq!(bench.subjects(), subjects);
-    assert!(is_work_somewhere(&bench, "both.txt"));
-}
-
-/// Talea ha messo da parte le modifiche, e mentre lavora un hook l'utente non le vede più: le cerca, le riprende e continua a
-/// scrivere. Alla fine non c'è nulla da rimettere a posto, e nemmeno da cercare in uno stash.
-#[tokio::test]
-async fn work_put_aside_by_talea_can_be_taken_back_by_hand() {
-    for code in [0, 1] {
-        let test = with_own_files();
-        for name in ["both.txt", "mine.txt"] {
-            test.write(name, &format!("{LINES}WORK\n"));
-        }
-        let bench = Bench::new(test).await;
-        bench.user_hook("pre-merge-commit", &format!("{WAIT}; exit {code}"));
-        let input = merge("put_aside");
-        let outcome = call_and_act(&bench, "merge.start", input, || {
-            bench.terminal(&["stash", "pop"]);
-            bench
-                .test
-                .write("mine.txt", &format!("{LINES}WORK\nMORE\n"));
-        });
-        let outcome = outcome.await.unwrap();
-        if code == 0 {
-            assert_eq!(outcome, done(false));
-        } else {
-            assert_eq!(outcome["kind"], "refused");
-        }
-        let expected = [
-            ("both.txt", format!("{LINES}WORK\n")),
-            ("mine.txt", format!("{LINES}WORK\nMORE\n")),
-        ];
-        for (name, content) in expected {
-            assert_eq!(bench.text(name), Some(content), "{code}");
-        }
-        assert_eq!(bench.stashes(), 0, "{code}");
-        assert_eq!(
-            bench.call("waiting.read", json!({})).await,
-            Value::Null,
-            "{code}"
-        );
-    }
 }

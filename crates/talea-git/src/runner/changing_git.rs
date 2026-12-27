@@ -118,6 +118,10 @@ impl ChangingGit {
         permissions.followed_folders.store(true, Ordering::Relaxed);
     }
 
+    pub(crate) fn follows_folders(&self) -> bool {
+        self.0.permissions.followed_folders.load(Ordering::Relaxed)
+    }
+
     /// Da qui in poi i file nuovi restano nella loro cartella.
     pub(crate) fn leave_folders(&self) {
         let permissions = &self.0.permissions;

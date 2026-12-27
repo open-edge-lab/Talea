@@ -1,6 +1,7 @@
 //! Operazioni ferme a metà, riconosciute dai file che git lascia fra i suoi dati.
 
 use std::path::Path;
+use std::time::SystemTime;
 
 use talea_core::{CommitId, Head, PausedOperation, RepositoryLayout};
 use tokio::io::AsyncReadExt;
@@ -166,8 +167,8 @@ pub enum LastMerged {
     Known(String),
     /// Nulla: applicava una patch, o usava una strategia che non lo dice.
     Unknown,
-    /// Il risultato di qualcos'altro, o non si può escludere. Di solito l'utente ha ripreso uno stash dal terminale, e lì
-    /// dentro ci sono anche le sue modifiche.
+    /// Il risultato di qualcos'altro, o non si può escludere. Di solito l'utente ha ripreso uno stash dal terminale, e
+    /// lì dentro ci sono anche le sue modifiche.
     Doubtful,
 }
 
@@ -176,8 +177,8 @@ impl LastMerged {
         let Some(tree) = read_last_merged(git, repository).await else {
             return Self::Unknown;
         };
-        // Che si è fermato git lo scrive subito dopo. Se non lo ha scritto non stava applicando nulla, come fra un commit e
-        // l'altro di un rebase.
+        // Che si è fermato git lo scrive subito dopo. Se non lo ha scritto non stava applicando nulla, come fra un
+        // commit e l'altro di un rebase.
         let announced = match paused {
             PausedOperation::Merge { .. } => "MERGE_HEAD",
             PausedOperation::Rebase { .. } => "REBASE_HEAD",
@@ -185,18 +186,35 @@ impl LastMerged {
             PausedOperation::Revert { .. } => "REVERT_HEAD",
             PausedOperation::ApplyPatches { .. } => return Self::Unknown,
         };
+        let folder = repository.git_dir();
+        if folder.join("rebase-apply").exists() {
+            // Con `rebase.backend=apply` git lo scrive prima di unire, e dalle date non si capisce nulla.
+            return Self::Unknown;
+        }
         // Con il formato `reftable` non sono file, e non lo si può sapere.
-        let written = |name| {
-            let found = repository.git_dir().join(name).metadata();
-            found.and_then(|found| found.modified()).ok()
-        };
-        let times = written(LAST_MERGED).zip(written(announced));
-        if times.is_some_and(|(merged, announced)| merged <= announced) {
+        let times = written(&folder.join(LAST_MERGED)).zip(written(&folder.join(announced)));
+        let is_own = times.is_some_and(|(merged, announced)| {
+            let stashes = stashes_changed(repository);
+            merged <= announced && stashes.is_none_or(|changed| changed < merged)
+        });
+        if is_own {
             Self::Known(tree)
         } else {
             Self::Doubtful
         }
     }
+}
+
+fn written(file: &Path) -> Option<SystemTime> {
+    file.metadata().and_then(|found| found.modified()).ok()
+}
+
+/// L'ultima volta che è cambiato l'elenco degli stash. `git stash pop` lo cambia appena ha rimesso le modifiche, e
+/// succede anche mentre un hook lavora: cioè prima che git scriva di essersi fermato.
+fn stashes_changed(repository: &RepositoryLayout) -> Option<SystemTime> {
+    let list = repository.common_dir().join("logs/refs/stash");
+    // Tolto l'ultimo, il file non c'è più.
+    written(&list).or_else(|| written(list.parent()?))
 }
 
 /// Commit indicato da un riferimento speciale. Di solito è un file; con il formato `reftable` lo sa

@@ -50,6 +50,7 @@ mod saved_meanwhile;
 mod sparse;
 mod stashes;
 mod taken_back;
+mod taken_back_paused;
 mod trust;
 mod undoing;
 mod undoing_later;
