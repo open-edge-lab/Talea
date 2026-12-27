@@ -1,0 +1,296 @@
+//! Server Git di prova: risponde come GitHub o GitLab, ma solo a questo computer, e sa anche comportarsi male.
+
+mod http;
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use tempfile::TempDir;
+
+use self::http::Request;
+use crate::isolated_git;
+
+/// Che cosa va storto, da qui in poi.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Mischief {
+    #[default]
+    None,
+    /// Rifiuta tutto con questo codice: 403, 404, 500.
+    Refuses(u16),
+    /// Riceve la richiesta e non risponde più.
+    Hangs,
+    /// Risponde all'elenco dei branch, poi la connessione cade dopo questi byte di contenuto.
+    FallsAfter(usize),
+    /// Invia il contenuto a pezzi di questi byte, con una pausa dopo ognuno.
+    IsSlow { bytes: usize, pause: Duration },
+    /// Esegue la richiesta, ma la connessione cade prima della risposta.
+    FallsBeforeAnswering,
+    /// Risponde con una pagina, come fanno le reti degli alberghi.
+    SendsAPage,
+}
+
+#[derive(Debug, Default)]
+struct Manners {
+    mischief: Mischief,
+    /// Nome e password da indicare, nella forma che ha l'intestazione della richiesta.
+    account: Option<String>,
+    /// Chiamato fra l'elenco dei branch e il resto: è allora che un collega può arrivare prima.
+    meanwhile: Option<Meanwhile>,
+    requests: Vec<String>,
+}
+
+struct Meanwhile(Box<dyn FnOnce() + Send>);
+
+impl std::fmt::Debug for Meanwhile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Meanwhile")
+    }
+}
+
+/// Finisce insieme alla prova.
+#[derive(Debug)]
+pub struct GitServer {
+    folder: TempDir,
+    address: SocketAddr,
+    manners: Arc<Mutex<Manners>>,
+}
+
+impl GitServer {
+    pub fn start() -> Self {
+        let folder = tempfile::tempdir().expect("temporary folder");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("free port");
+        let address = listener.local_addr().expect("address of the server");
+        let manners = Arc::new(Mutex::new(Manners::default()));
+        let site = Site {
+            root: folder.path().to_owned(),
+            manners: Arc::clone(&manners),
+        };
+        // Il processo della prova finisce senza aspettarlo.
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let site = site.clone();
+                thread::spawn(move || site.serve(stream));
+            }
+        });
+        Self {
+            folder,
+            address,
+            manners,
+        }
+    }
+
+    /// Crea un repository vuoto, e ne restituisce l'indirizzo.
+    pub fn create(&self, name: &str) -> String {
+        let made = isolated_git(self.folder.path())
+            .args(["init", "--quiet", "--bare", "--initial-branch=main"])
+            .args(["--template=", name])
+            .status();
+        assert!(made.is_ok_and(|made| made.success()), "{name} not created");
+        self.url(name)
+    }
+
+    pub fn url(&self, name: &str) -> String {
+        format!("http://{}/{name}", self.address)
+    }
+
+    /// Cartella di un repository, per guardarci dentro senza passare dalla rete.
+    pub fn repository(&self, name: &str) -> PathBuf {
+        self.folder.path().join(name)
+    }
+
+    /// Comando eseguito direttamente nel server.
+    pub fn git(&self, name: &str, arguments: &[&str]) -> String {
+        let output = isolated_git(&self.repository(name))
+            .args(arguments)
+            .output();
+        let output = output.expect("git must be installed");
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "git {arguments:?} failed: {errors}"
+        );
+        String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned()
+    }
+
+    pub fn misbehave(&self, mischief: Mischief) {
+        self.manners().mischief = mischief;
+    }
+
+    /// Da qui in poi risponde solo a chi si fa riconoscere.
+    pub fn require_account(&self, user: &str, password: &str) {
+        self.manners().account = Some(http::basic_account(user, password));
+    }
+
+    /// Esegue qualcosa una volta sola, dopo aver detto a qualcuno quali branch ci sono.
+    pub fn meanwhile(&self, action: impl FnOnce() + Send + 'static) {
+        self.manners().meanwhile = Some(Meanwhile(Box::new(action)));
+    }
+
+    /// Richieste ricevute, come `GET /team.git/info/refs`.
+    pub fn requests(&self) -> Vec<String> {
+        self.manners().requests.clone()
+    }
+
+    fn manners(&self) -> MutexGuard<'_, Manners> {
+        lock(&self.manners)
+    }
+}
+
+fn lock(manners: &Mutex<Manners>) -> MutexGuard<'_, Manners> {
+    manners.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Ciò che serve per rispondere a una richiesta.
+#[derive(Debug, Clone)]
+struct Site {
+    root: PathBuf,
+    manners: Arc<Mutex<Manners>>,
+}
+
+/// Che cosa chiede `git`.
+#[derive(Debug, Clone, Copy)]
+struct Asked<'a> {
+    repository: &'a str,
+    /// `upload-pack` per ricevere, `receive-pack` per inviare.
+    service: &'a str,
+    is_list: bool,
+}
+
+impl Site {
+    /// Una connessione che cade non è un errore della prova: di solito l'ha chiesto lei.
+    fn serve(&self, mut stream: TcpStream) {
+        let Some(request) = Request::read(&mut stream) else {
+            return;
+        };
+        let (mischief, is_known) = {
+            let mut manners = lock(&self.manners);
+            manners.requests.push(request.line());
+            let account = manners.account.as_ref();
+            let is_known = account.is_none_or(|account| request.account() == Some(account));
+            (manners.mischief.clone(), is_known)
+        };
+        if !is_known {
+            let asks = "WWW-Authenticate: Basic realm=\"Talea test\"\r\n";
+            http::answer(&mut stream, 401, asks, b"");
+            return;
+        }
+        let Some(asked) = Asked::by(&request) else {
+            http::answer(&mut stream, 404, "", b"");
+            return;
+        };
+        match mischief {
+            Mischief::Refuses(code) => return http::answer(&mut stream, code, "", b""),
+            Mischief::Hangs => return wait_until_closed(&mut stream),
+            Mischief::SendsAPage => {
+                let kind = "Content-Type: text/html\r\n";
+                return http::answer(
+                    &mut stream,
+                    200,
+                    kind,
+                    b"<html>\nWelcome to the hotel\n</html>\n",
+                );
+            }
+            _ => {}
+        }
+        let content = self.run(asked, &request);
+        let meanwhile = lock(&self.manners).meanwhile.take_if(|_| asked.is_list);
+        if let Some(Meanwhile(action)) = meanwhile {
+            action();
+        }
+        let kind = asked.content_type();
+        match mischief {
+            Mischief::FallsBeforeAnswering if !asked.is_list => {}
+            Mischief::FallsAfter(bytes) if !asked.is_list => {
+                http::start(&mut stream, 200, &kind, content.len());
+                // Se chi ascolta se n'è già andato, è caduta lo stesso.
+                let _ = stream.write_all(&content[..bytes.min(content.len())]);
+            }
+            Mischief::IsSlow { bytes, pause } if !asked.is_list => {
+                http::start(&mut stream, 200, &kind, content.len());
+                for part in content.chunks(bytes) {
+                    if stream.write_all(part).is_err() {
+                        return;
+                    }
+                    thread::sleep(pause);
+                }
+            }
+            _ => http::answer(&mut stream, 200, &kind, &content),
+        }
+    }
+
+    /// Risposta di git, che del protocollo sa già tutto.
+    fn run(&self, asked: Asked<'_>, request: &Request) -> Vec<u8> {
+        let protocol = request.header("git-protocol").unwrap_or_default();
+        let mut command = isolated_git(&self.root);
+        command
+            .args([asked.service, "--stateless-rpc"])
+            .args(asked.is_list.then_some("--advertise-refs"))
+            .arg(asked.repository)
+            .env("GIT_PROTOCOL", protocol)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut process = command.spawn().expect("git must be installed");
+        let mut input = process.stdin.take().expect("input of the process");
+        let body = request.body.clone();
+        // Chi serve può rispondere prima di aver letto tutto.
+        let sending = thread::spawn(move || drop(input.write_all(&body)));
+        let mut content = Vec::new();
+        let output = process.stdout.take().expect("output of the process");
+        let mut output = std::io::BufReader::new(output);
+        output.read_to_end(&mut content).expect("answer of git");
+        sending.join().expect("the request was delivered");
+        process.wait().expect("git ends");
+        if asked.is_list && !protocol.contains("version=2") {
+            let service = format!("# service=git-{}\n", asked.service);
+            let title = format!("{:04x}{service}0000", service.len() + 4);
+            content.splice(..0, title.into_bytes());
+        }
+        content
+    }
+}
+
+impl<'a> Asked<'a> {
+    fn by(request: &'a Request) -> Option<Self> {
+        let path = request.path.strip_prefix('/')?;
+        let is_list = path.contains("/info/refs?service=git-");
+        let (repository, service) = path
+            .split_once("/info/refs?service=git-")
+            .or_else(|| path.rsplit_once("/git-"))?;
+        let is_service = ["upload-pack", "receive-pack"].contains(&service);
+        let is_plain = !repository.contains("..") && !Path::new(repository).is_absolute();
+        (is_service && is_plain).then_some(Self {
+            repository,
+            service,
+            is_list,
+        })
+    }
+
+    fn content_type(self) -> String {
+        let end = if self.is_list {
+            "advertisement"
+        } else {
+            "result"
+        };
+        format!(
+            "Content-Type: application/x-git-{}-{end}\r\nCache-Control: no-cache\r\n",
+            self.service
+        )
+    }
+}
+
+fn wait_until_closed(stream: &mut TcpStream) {
+    let mut rest = Vec::new();
+    // Finisce anche con un errore, se chi aspetta viene chiuso di forza.
+    let _ = stream.read_to_end(&mut rest);
+}
+
+#[cfg(test)]
+mod tests;

@@ -3,6 +3,8 @@
 // Crate usato solo dai test: un'operazione di preparazione che fallisce deve fermarli subito.
 #![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
 
+mod git_server;
+
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -12,6 +14,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use tempfile::TempDir;
+
+pub use self::git_server::{GitServer, Mischief};
 
 /// Configurazione globale di git durante le prove, al posto di quella del PC.
 const GLOBAL_CONFIG: &str = "[user]
@@ -50,6 +54,18 @@ fn installed_git() -> &'static InstalledGit {
         let path = path.expect("folders without separators");
         InstalledGit { program, path }
     })
+}
+
+/// Comando di git in una cartella, senza la configurazione del PC. Chi chiama aggiunge gli argomenti.
+fn isolated_git(folder: &Path) -> Command {
+    let InstalledGit { program, path } = installed_git();
+    let mut command = Command::new(program);
+    command
+        .current_dir(folder)
+        .env("PATH", path)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", folder.join("no.gitconfig"));
+    command
 }
 
 /// Scrive uno script che git può avviare, anche su Unix.
