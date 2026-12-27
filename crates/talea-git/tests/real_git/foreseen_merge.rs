@@ -193,12 +193,18 @@ impl Merging {
     }
 }
 
-/// Una forma alla volta durerebbe un minuto: ne avanzano alcune insieme.
+/// Una forma alla volta durerebbe un minuto: ne avanzano alcune insieme. Tutte sarebbero troppe: con un centinaio di
+/// processi git non risponde più in tempo.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_result_is_the_one_git_would_write() {
+    const TOGETHER: usize = 4;
     let mut comparing = JoinSet::new();
-    for (shape, theirs, ours) in SHAPES {
-        comparing.spawn(compare(shape, *theirs, *ours));
+    for first in 0..TOGETHER {
+        comparing.spawn(async move {
+            for (shape, theirs, ours) in SHAPES.iter().skip(first).step_by(TOGETHER) {
+                compare(shape, *theirs, *ours).await;
+            }
+        });
     }
     comparing.join_all().await;
 }
