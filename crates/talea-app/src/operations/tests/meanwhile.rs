@@ -12,7 +12,8 @@ use super::waiting::stashed;
 
 pub const WRITTEN: &str = "written while the hook was running\n";
 /// Ciò che fa un hook per aspettare che l'utente abbia scritto.
-pub const WAIT: &str = "touch ../running; while [ ! -e ../written ]; do sleep 0.05; done";
+pub const WAIT: &str = "touch ../running; \
+    while [ ! -e ../written ] && [ $((tries += 1)) -lt 600 ]; do sleep 0.05; done";
 
 /// Fa partire un'operazione e, mentre l'hook aspetta, ciò che fa l'utente.
 pub async fn call_and_act(

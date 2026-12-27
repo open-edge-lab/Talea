@@ -4,10 +4,12 @@ use std::sync::{MutexGuard, PoisonError};
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{ChosenFiles, CommitId, CommitMessage, ErrorCode, OperationError, RepositoryPath};
+use talea_core::{
+    ChosenFiles, CommitId, CommitMessage, ErrorCode, Head, OperationError, RepositoryPath,
+};
 use talea_git::{
-    CommitAnswer, Movement, amend_commit, create_commit, read_head, read_movements, read_paused,
-    read_status, stage_files, unstage_files,
+    CommitAnswer, Movement, amend_commit, create_commit, read_commit, read_head, read_movements,
+    read_paused, read_status, stage_files, unstage_files,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -92,9 +94,7 @@ pub async fn commit_changes(
             )),
         };
     };
-    // Un hook può correggere il commit appena creato, che resta quello. Se invece ne ha creato uno qualcun altro, annullando
-    // se ne andrebbe anche il suo.
-    let is_alone = movements.len() <= 1 || movements.iter().all(is_own);
+    let is_alone = movements.len() <= 1 || is_only_one(turn, commit, &before, &new).await;
     if paused.is_some() || !is_alone {
         // Per tornare indietro da un'operazione in pausa la si abbandona, e il branch torna a prima di cominciare.
         return Ok(CommitOutcome::Created { commit });
@@ -112,6 +112,26 @@ pub async fn commit_changes(
     let step = UndoStep::new(label, vec![back]).with_message(message);
     turn.journal().record(step);
     Ok(CommitOutcome::Created { commit })
+}
+
+/// Vero se il branch è andato avanti di quel commit soltanto. Un hook può averlo corretto, ma il posto è lo stesso. Se
+/// invece ne ha creato uno qualcun altro, annullando se ne andrebbe anche il suo.
+async fn is_only_one(turn: &ChangeTurn, commit: CommitId, before: &Head, new: &NewCommit) -> bool {
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let Some(known) = before.commit() else {
+        return true;
+    };
+    let expected = match new {
+        NewCommit::Next { .. } => Ok(vec![known]),
+        NewCommit::Amended => read_commit(git, layout, known).await.map(|it| it.parents),
+    };
+    match (expected, read_commit(git, layout, commit).await) {
+        (Ok(expected), Ok(created)) => created.parents == expected,
+        (Err(error), _) | (_, Err(error)) => {
+            tracing::warn!(%error, "the new commit cannot be undone: its parents are not known");
+            false
+        }
+    }
 }
 
 /// Mette in stage i file, se ce ne sono. Restituisce quelli da togliere se il commit non riesce.

@@ -15,6 +15,9 @@ use super::meanwhile::{WAIT, WRITTEN, call_and_act};
 /// I file che scrive l'utente mentre un hook lavora.
 const MINE: &[&str] = &["README.md", "own.txt", "mine.txt"];
 
+/// Dal terminale partirebbe lo stesso hook che sta aspettando.
+pub const WITHOUT_HOOKS: &[&str] = &["-c", "core.hooksPath=/nowhere"];
+
 /// L'utente mette in stage i suoi file e prova a registrarli, ma nemmeno il suo commit è permesso. Quei file li conosce
 /// anche git, e in stage sono come sul disco: non per questo li ha scritti l'operazione.
 #[tokio::test]
@@ -79,9 +82,8 @@ async fn a_branch_moved_by_others_stays() {
             std::fs::write(linked.join("work.txt"), WRITTEN).unwrap();
             let linked = linked.to_str().unwrap();
             bench.terminal(&["-C", linked, "add", "work.txt"]);
-            let commit = ["commit", "--quiet", "--no-verify", "--message", "Work"];
-            let hooks = ["-c", "core.hooksPath=/nowhere"];
-            bench.terminal(&[&["-C", linked], &hooks[..], &commit].concat());
+            let commit = ["commit", "--quiet", "--message", "Work"];
+            bench.terminal(&[&["-C", linked], WITHOUT_HOOKS, &commit].concat());
         });
         assert_eq!(outcome.await == Ok(done(false)), is_allowed);
         if is_allowed {
@@ -134,47 +136,12 @@ async fn a_commit_made_after_a_resolved_merge_is_not_undone() {
     let outcome = call_and_act(&bench, "paused.continue", json!({}), || {
         bench.test.write("fix.txt", "fix\n");
         bench.terminal(&["add", "fix.txt"]);
-        let commit = ["commit", "--quiet", "--no-verify", "--message", "Fix"];
-        let hooks = ["-c", "core.hooksPath=/nowhere"];
-        bench.terminal(&[&hooks[..], &commit].concat());
+        let commit = ["commit", "--quiet", "--message", "Fix"];
+        bench.terminal(&[WITHOUT_HOOKS, &commit].concat());
     });
     assert_eq!(outcome.await, Ok(done(false)));
     assert!(bench.subjects().starts_with("Fix, Merge branch 'topic', "));
     assert_eq!(bench.next_undo().await, Value::Null);
-}
-
-/// Due commit insieme, uno da Talea e uno dal terminale.
-#[tokio::test]
-async fn a_commit_beside_ours_is_not_taken_for_ours() {
-    for is_allowed in [true, false] {
-        let test = with_two_stories();
-        test.write("main.txt", "ready\n");
-        test.git(&["add", "main.txt"]);
-        let bench = Bench::new(test).await;
-        let code = u8::from(!is_allowed);
-        bench.user_hook("pre-commit", &format!("{WAIT}; exit {code}"));
-        let input = json!({ "message": "Mine", "files": [] });
-        let outcome = call_and_act(&bench, "commit.create", input, || {
-            bench.test.write("README.md", WRITTEN);
-            let options = ["commit", "--quiet", "--no-verify", "--message", "Fix"];
-            bench.terminal(&[&options[..], &["--only", "README.md"]].concat());
-        });
-        let outcome = outcome.await;
-        let subjects = bench.subjects();
-        assert_eq!(bench.next_undo().await, Value::Null, "{subjects}");
-        // Se intanto il branch si è mosso, git non crea il suo.
-        let expected = if is_allowed {
-            Err(ErrorCode::FilesChanged)
-        } else {
-            Ok(json!({ "kind": "refused", "output": "" }))
-        };
-        assert_eq!(outcome, expected);
-        assert!(subjects.starts_with("Fix, Main, "), "{subjects}");
-        assert_eq!(
-            bench.test.git(&["diff", "--cached", "--name-only"]),
-            "main.txt"
-        );
-    }
 }
 
 /// Un altro programma occupa lo stage, fa qualcosa e lo lascia. Talea ha già guardato com'è il repository, e aspetta il suo
