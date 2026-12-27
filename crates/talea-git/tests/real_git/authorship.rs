@@ -2,11 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChosenFiles, RepositoryPath};
-use talea_git::{
-    Purpose, SavedFiles, Stamps, is_stage_of_git, known_contents, moved_from, staged_as_in,
-    written_from,
-};
+use talea_core::RepositoryPath;
+use talea_git::{is_stage_of_git, known_contents, moved_from, staged_as_in, written_from};
 use talea_testkit::TestRepository;
 
 use super::Workshop;
@@ -92,6 +89,9 @@ async fn a_stage_changed_by_someone_else_is_recognised() {
 #[tokio::test]
 async fn a_file_that_cannot_be_read_does_not_stop_the_others() {
     use std::os::windows::fs::OpenOptionsExt;
+
+    use talea_core::ChosenFiles;
+    use talea_git::{Purpose, SavedFiles, Stamps};
 
     let test = TestRepository::with_commit();
     for name in ["a.txt", "b.txt", "c.txt"] {

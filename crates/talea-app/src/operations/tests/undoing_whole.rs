@@ -5,8 +5,8 @@ use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
 use super::bench::{
-    Bench, abandoned, conflicts, done, merge_topic as merge, rebase_topic as rebase, with_conflict,
-    with_topic, with_two_stories,
+    Bench, abandoned, conflicts, done, merge_topic as merge, with_conflict, with_topic,
+    with_two_stories,
 };
 
 /// Annulla la creazione di un branch, dopo che delle modifiche erano state messe da parte e riprese.
@@ -86,6 +86,8 @@ async fn a_new_branch_with_a_long_name() {
 #[cfg(windows)]
 #[tokio::test]
 async fn a_failed_undo_of_a_rebase_moves_no_branch() {
+    use super::bench::rebase_topic as rebase;
+
     let test = with_two_stories();
     test.git(&["branch", "middle"]);
     test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nTOP\n");
