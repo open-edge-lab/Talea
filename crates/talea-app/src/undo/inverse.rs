@@ -105,18 +105,21 @@ impl Inverse {
         }
     }
 
-    pub async fn is_possible(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
-        Ok(self.is_as_left(turn).await? || self.is_done(turn).await?)
+    /// `head` è dove ci si trova.
+    pub async fn is_possible(
+        &self,
+        turn: &ChangeTurn,
+        head: &Head,
+    ) -> Result<bool, OperationError> {
+        Ok(self.is_as_left(turn, head).await? || self.is_done(turn, Some(head)).await?)
     }
 
     /// Vero se il repository è ancora come lo ha lasciato la modifica.
-    async fn is_as_left(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
+    async fn is_as_left(&self, turn: &ChangeTurn, head: &Head) -> Result<bool, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let read = async |name| NamedReference::read(git.reader(), layout, name).await;
         Ok(match self {
-            Self::MoveHead { from, .. } | Self::GoBack { from, .. } => {
-                read_head(git.reader(), layout).await? == *from
-            }
+            Self::MoveHead { from, .. } | Self::GoBack { from, .. } => head == from,
             Self::RestoreWork(work) => work.is_possible(turn).await?,
             Self::RestoreStage { after, .. } => picture_stage(git, layout).await? == *after,
             Self::RestoreStagedFile { before, after } => {
@@ -140,16 +143,19 @@ impl Inverse {
     }
 
     /// Vero se è già tornato indietro qualcun altro, per esempio l'utente dal terminale. Non resta nulla da fare, e
-    /// il passo non deve impedire di annullare quelli prima.
-    async fn is_done(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
+    /// il passo non deve impedire di annullare quelli prima. `head` serve solo a quelli che lo cambiano.
+    async fn is_done(
+        &self,
+        turn: &ChangeTurn,
+        head: Option<&Head>,
+    ) -> Result<bool, OperationError> {
         let (git, layout) = (turn.git().reader(), turn.layout());
         let read = async |name| NamedReference::read(git, layout, name).await;
         Ok(match self {
             Self::MoveHead { from, to, .. } => {
-                let now = read_head(git, layout).await?;
-                now.commit() == *to && branch_of(&now) == branch_of(from)
+                head.is_some_and(|now| now.commit() == *to && branch_of(now) == branch_of(from))
             }
-            Self::GoBack { to, .. } => read_head(git, layout).await? == *to,
+            Self::GoBack { to, .. } => head == Some(to),
             Self::DeleteBranch { created, .. } => !read(created.name.clone()).await?.exists(),
             Self::RestoreBranch { name, commit, .. } => {
                 read(NamedReference::branch(name)).await?.commit() == Some(*commit)
@@ -177,10 +183,20 @@ impl Inverse {
             let stashes = list_stashes(git.reader(), layout).await?;
             Ok::<_, OperationError>(stashes.contains(stash))
         };
-        if self.is_done(turn).await? {
+        let head = match self {
+            Self::MoveHead { .. } | Self::GoBack { .. } => {
+                Some(read_head(git.reader(), layout).await?)
+            }
+            _ => None,
+        };
+        if self.is_done(turn, head.as_ref()).await? {
             return Ok(Rewrite::Done);
         }
         match self {
+            Self::MoveHead { from, .. } if head.as_ref() != Some(from) => {
+                let detail = format!("the current commit was {from:?} and now is {head:?}");
+                return Err(OperationError::new(ErrorCode::UndoNotPossible, detail));
+            }
             Self::MoveHead {
                 from,
                 to,

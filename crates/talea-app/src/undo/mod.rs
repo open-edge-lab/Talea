@@ -46,7 +46,7 @@ pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<UndoStep, Ope
     let status = read_status(git, layout).await?;
     // Prima si controlla tutto, poi si comincia: fermarsi a metà sarebbe peggio che non partire.
     for action in &step.actions {
-        if !action.is_possible(turn).await? {
+        if !action.is_possible(turn, &status.head).await? {
             return Err(OperationError::new(
                 ErrorCode::UndoNotPossible,
                 format!("the repository changed after {:?}", step.label),

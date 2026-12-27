@@ -47,19 +47,17 @@ async fn read_unborn(git: &Git, repository: &RepositoryLayout) -> Result<Head, G
 /// Riporta il branch corrente da `from` a `to`, senza toccare stage e file. Senza `to` torna un branch
 /// che non ha ancora commit.
 ///
-/// Se nel frattempo si è spostato non cambia nulla.
+/// `from` è dove ci si trova, letto subito prima: se intanto il branch si è spostato non cambia nulla.
 pub async fn move_head(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     from: &Head,
     to: Option<CommitId>,
 ) -> Result<(), GitError> {
-    let current = read_head(git.reader(), repository).await?;
-    let known = from.commit().filter(|_| current == *from);
-    let Some(known) = known else {
-        return Err(GitError::Outdated {
-            reason: format!("the current commit was {from:?} and now is {current:?}"),
-        });
+    const COMMAND: &str = "update-ref";
+    let has_moved = |reason: String| GitError::Outdated { reason };
+    let Some(known) = from.commit() else {
+        return Err(has_moved(format!("there is no commit in {from:?}")));
     };
     let known = known.to_string();
     let reason = ["-m", "talea: undo"].map(str::to_owned);
@@ -67,12 +65,13 @@ pub async fn move_head(
         Some(to) => vec!["HEAD".to_owned(), to.to_string(), known],
         None => vec!["-d".to_owned(), "HEAD".to_owned(), known],
     };
-    git.change(
-        repository,
-        "update-ref",
-        reason.into_iter().chain(arguments),
-    )
-    .run()
-    .await
-    .map(drop)
+    let arguments = reason.into_iter().chain(arguments);
+    let answer = git.change(repository, COMMAND, arguments).answer().await?;
+    if answer.exit_code == Some(0) {
+        Ok(())
+    } else if answer.stderr.contains("but expected") {
+        Err(has_moved(answer.stderr))
+    } else {
+        Err(answer.into_failure(COMMAND))
+    }
 }
