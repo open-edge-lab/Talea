@@ -156,7 +156,7 @@ impl Content {
         if let Some(files) = chosen(out) {
             unstage_files(git, repository, &files).await?;
         }
-        if let Some(files) = chosen(same) {
+        if let Some(files) = still_there(git.reader(), repository, same).await? {
             stage_files(git, repository, &files).await?;
         }
         if let Some(files) = chosen(older.keys().cloned()) {
@@ -173,6 +173,25 @@ impl Content {
 fn chosen(names: impl IntoIterator<Item = String>) -> Option<ChosenFiles> {
     let paths = names.into_iter().filter_map(RepositoryPath::parse);
     ChosenFiles::try_from(paths.collect::<Vec<_>>()).ok()
+}
+
+/// Quelli che esistono ancora, nella cartella o in stage. Un collega può averne eliminato o spostato uno, e se l'utente lo
+/// lascia così non c'è più nulla da mettere in stage.
+async fn still_there(
+    git: &Git,
+    repository: &RepositoryLayout,
+    files: Vec<String>,
+) -> Result<Option<ChosenFiles>, GitError> {
+    let names: Vec<_> = files.iter().map(String::as_str).collect();
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let staged = read_entries(git, repository, "--stage", &names).await?;
+    let is_there = |name: &String| {
+        let path = RepositoryPath::parse(name.as_str());
+        staged.contains_key(name) || path.is_some_and(|path| is_work_file(repository, &path))
+    };
+    Ok(chosen(files.into_iter().filter(is_there)))
 }
 
 /// File di cui lo stage contiene una versione diversa dall'ultimo commit.

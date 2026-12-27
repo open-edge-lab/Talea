@@ -4,6 +4,7 @@ mod abandoning;
 mod choosing;
 mod combinations;
 mod encounter;
+mod gone;
 mod interruptions;
 mod many;
 mod refusals;
