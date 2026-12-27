@@ -88,7 +88,8 @@ struct WayBack {
 }
 
 impl WayBack {
-    /// Niente se da allora il branch si è spostato: tornare indietro lascerebbe dei commit senza branch.
+    /// Niente se il branch non è più dove lo ha lasciato l'operazione: tornando indietro qualche commit resterebbe senza
+    /// branch.
     async fn find(
         turn: &ChangeTurn,
         status: &WorkTreeStatus,
@@ -99,13 +100,13 @@ impl WayBack {
             onto,
             branch: name,
         } = pause;
-        let from = Head::Branch {
+        let from = onto.map(|commit| Head::Branch {
             name: name.clone(),
-            commit: onto,
-        };
-        if status.head != from {
+            commit,
+        });
+        let Some(from) = from.filter(|from| status.head == *from) else {
             return Ok(None);
-        }
+        };
         let stash = read_commit(turn.git().reader(), turn.layout(), stash).await?;
         let to = stash.parents.first().copied();
         let to = to.map(|commit| Head::Branch { name, commit });

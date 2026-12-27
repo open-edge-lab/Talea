@@ -72,7 +72,7 @@ pub async fn pause_return(
     let layout = turn.layout();
     let stash = returned.stash;
     let head = read_head(turn.git().reader(), layout).await?;
-    let (Head::Branch { name, commit: onto }, files) =
+    let (Head::Branch { name, .. }, files) =
         (head, returned_files(turn, stash, Some(&returned)).await?)
     else {
         let detail = "the current branch changed while the local changes were coming back";
@@ -84,7 +84,8 @@ pub async fn pause_return(
     };
     let returning = ReturningStash {
         stash,
-        onto,
+        // Non dove si trova adesso: un commit arrivato dopo non è dell'operazione.
+        onto: operation.as_ref().and_then(end_of),
         branch: name,
     };
     write_returning(layout, &returning)?;
@@ -96,6 +97,14 @@ pub async fn pause_return(
         left,
     });
     Ok(())
+}
+
+/// Commit a cui è arrivata un'operazione.
+fn end_of((_, actions): &Reversible) -> Option<CommitId> {
+    actions.iter().find_map(|action| match action {
+        Inverse::GoBack { from, .. } => from.commit(),
+        _ => None,
+    })
 }
 
 /// L'utente ha scelto. Restano le sue modifiche, con in stage ciò che c'era prima.

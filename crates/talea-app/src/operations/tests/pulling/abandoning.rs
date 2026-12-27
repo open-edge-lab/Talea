@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use super::choosing::{choice, clash, open_conflicts};
 use super::{Team, lines};
 use crate::operations::tests::bench::{Bench, blocked};
+use crate::operations::tests::beside_others::WITHOUT_HOOKS;
+use crate::operations::tests::meanwhile::{WAIT, call_and_act};
 
 /// Risposta di un pull abbandonato.
 fn abandoned(are_choices_stashed: bool) -> Value {
@@ -139,6 +141,30 @@ async fn a_commit_made_in_the_meantime_stays() {
     assert_eq!(outcome["isWorkStashed"], true);
     assert!(bench.subjects().starts_with("Joined, "));
     assert_eq!(bench.status().await["paused"], Value::Null);
+    let known = bench.test.git(&["show", "stash@{0}:shared.txt"]) + "\n";
+    assert_eq!(known, lines(&[(2, "WORK")]));
+}
+
+/// Lo stesso, se il commit arriva mentre il pull sta finendo: quando comincio a scegliere c'è già.
+#[tokio::test]
+async fn a_commit_made_while_the_pull_ends_stays() {
+    let team = super::team().await;
+    let bench = &team.bench;
+    team.colleague_sends("shared.txt", &lines(&[(2, "THEIRS")]));
+    team.fetch().await;
+    bench.test.write("shared.txt", &lines(&[(2, "WORK")]));
+    bench.user_hook("post-merge", WAIT);
+    let pulled = call_and_act(bench, "pull.merge", json!({}), || {
+        bench.test.write("fix.txt", "fix\n");
+        bench.terminal(&["add", "fix.txt"]);
+        let commit = ["commit", "--quiet", "--message", "Fix"];
+        bench.terminal(&[WITHOUT_HOOKS, &commit].concat());
+    });
+    assert_eq!(pulled.await.unwrap()["kind"], "conflicts");
+    let outcome = abandon(bench).await;
+    assert_eq!(outcome["isBranchBack"], false);
+    assert!(bench.subjects().starts_with("Fix, "));
+    assert_eq!(bench.text("fix.txt").as_deref(), Some("fix\n"));
     let known = bench.test.git(&["show", "stash@{0}:shared.txt"]) + "\n";
     assert_eq!(known, lines(&[(2, "WORK")]));
 }

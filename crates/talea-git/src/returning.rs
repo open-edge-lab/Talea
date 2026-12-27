@@ -15,6 +15,8 @@ use crate::runner::Git;
 use crate::stash::list_stashes;
 
 const NAME: &str = "talea-returning-work";
+/// Al posto di un commit, se manca.
+const NOWHERE: &str = "-";
 /// Più di così non lo ha scritto Talea: due commit e il nome di un branch.
 const LONGEST_BYTES: u64 = 4096;
 
@@ -22,8 +24,9 @@ const LONGEST_BYTES: u64 = 4096;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReturningStash {
     pub stash: CommitId,
-    /// Commit su cui sono tornate. Quello da cui venivano lo ricorda lo stash.
-    pub onto: CommitId,
+    /// Dove l'operazione ha portato il branch. Quello da cui veniva lo ricorda lo stash. Manca se non si può tornare indietro:
+    /// intanto qualcun altro può aver creato un commit.
+    pub onto: Option<CommitId>,
     /// Il branch corrente in quel momento.
     pub branch: String,
 }
@@ -49,10 +52,16 @@ pub async fn read_returning(
 /// Come lo scrive [`write_returning`].
 fn parse(text: &str) -> Option<ReturningStash> {
     let mut parts = text.trim_end().splitn(3, ' ');
+    let stash = CommitId::parse(parts.next()?)?;
+    let onto = match parts.next()? {
+        NOWHERE => None,
+        commit => Some(CommitId::parse(commit)?),
+    };
+    let branch = parts.next()?.to_owned();
     Some(ReturningStash {
-        stash: CommitId::parse(parts.next()?)?,
-        onto: CommitId::parse(parts.next()?)?,
-        branch: parts.next()?.to_owned(),
+        stash,
+        onto,
+        branch,
     })
 }
 
@@ -65,6 +74,7 @@ pub fn write_returning(
         onto,
         branch,
     } = returning;
+    let onto = onto.map_or_else(|| NOWHERE.to_owned(), |commit| commit.to_string());
     let place = place(repository);
     #[cfg(feature = "faults")]
     crate::faults::before_writing().map_err(|error| GitError::file(&place, error))?;
@@ -96,8 +106,10 @@ mod tests {
         let [stash, onto] = ["a1", "b2"].map(|part| part.repeat(20));
         let known = parse(&format!("{stash} {onto} feature/x\n")).unwrap();
         assert_eq!(known.stash.to_string(), stash);
-        assert_eq!(known.onto.to_string(), onto);
+        assert_eq!(known.onto.unwrap().to_string(), onto);
         assert_eq!(known.branch, "feature/x");
+        let known = parse(&format!("{stash} - main\n")).unwrap();
+        assert_eq!(known.onto, None);
         for other in ["", "a b c", &stash, &format!("{stash} {onto}")] {
             assert_eq!(parse(other), None);
         }
