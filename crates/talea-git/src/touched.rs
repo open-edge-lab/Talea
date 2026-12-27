@@ -90,15 +90,21 @@ pub async fn read_touched_by_merge(
     bases: &[CommitId],
     commit: CommitId,
 ) -> Result<Touched, GitError> {
-    let mut touched = Touched::default();
-    if bases.is_empty() {
-        touched = read_touched(git, repository, None, commit).await?;
-    }
-    for base in bases {
-        touched.extend(read_touched(git, repository, Some(*base), commit).await?);
-    }
-    // Dove i due branch hanno già lo stesso contenuto non cambia nulla: per esempio se la stessa correzione è in entrambi.
-    let different = compare(git, repository, "HEAD", &commit.to_string()).await?;
+    let to = commit.to_string();
+    let changed = async {
+        let mut touched = Touched::default();
+        if bases.is_empty() {
+            touched = read_touched(git, repository, None, commit).await?;
+        }
+        for base in bases {
+            touched.extend(read_touched(git, repository, Some(*base), commit).await?);
+        }
+        Ok::<_, GitError>(touched)
+    };
+    // Dove i due branch hanno già lo stesso contenuto non cambia nulla: per esempio se la stessa correzione è in
+    // entrambi.
+    let different = compare(git, repository, "HEAD", &to);
+    let (mut touched, different) = tokio::try_join!(changed, different)?;
     let different = Touched::from(different);
     touched.retain(|name| different.contains(name));
     Ok(touched)
@@ -123,8 +129,12 @@ pub async fn read_touched(
         });
     };
     let from = from.to_string();
-    let mut touched = Touched::from(compare(git, repository, &from, &to).await?);
-    for (old, new) in read_renames(git, repository, &from).await? {
+    let (change, renames) = tokio::try_join!(
+        compare(git, repository, &from, &to),
+        read_renames(git, repository, &from),
+    )?;
+    let mut touched = Touched::from(change);
+    for (old, new) in renames {
         if touched.contains(&old) {
             touched.brought.insert(new);
         }
