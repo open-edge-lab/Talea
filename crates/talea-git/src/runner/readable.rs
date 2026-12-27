@@ -24,15 +24,20 @@ pub struct FileNames {
 
 /// Separa gli argomenti dai file che il comando riceve a parte.
 pub fn file_names(arguments: &[OsString], input: &[u8]) -> (Vec<String>, FileNames) {
-    let texts = arguments.iter().map(|argument| argument.to_string_lossy());
-    let texts = texts.filter(|text| !FILES_APART.contains(&text.as_ref()));
-    let texts = texts.map(|text| without_passwords(&text));
+    // Dopo `--` ci sono solo nomi, e un file può chiamarsi come un'opzione.
+    let options = arguments.iter().take_while(|argument| *argument != "--");
+    let options = options.map(|argument| argument.to_string_lossy());
+    let has_files = options.clone().any(|option| option == FILES_APART[0]);
+    let names = arguments.iter().map(|argument| argument.to_string_lossy());
+    let names = names.skip(options.clone().count());
+    let options = options.filter(|option| !FILES_APART.contains(&option.as_ref()));
+    let texts = options.chain(names).map(|text| without_passwords(&text));
     let all = texts.clone().count();
     let mut shown = short_list(texts);
     if shown.len() < all {
         shown.push(CUT.to_owned());
     }
-    if !arguments.iter().any(|argument| argument == FILES_APART[0]) {
+    if !has_files {
         return (shown, FileNames::default());
     }
     let input = String::from_utf8_lossy(input);
@@ -74,7 +79,8 @@ fn without_passwords(text: &str) -> String {
     while let Some(found) = rest.find(SCHEME_END) {
         let (before, after) = rest.split_at(found + SCHEME_END.len());
         safe.push_str(before);
-        let is_end = |character: char| character.is_whitespace() || "/\\'\"<>".contains(character);
+        // Una password può contenere anche delle virgolette.
+        let is_end = |character: char| character.is_whitespace() || character == '/';
         let address = &after[..after.find(is_end).unwrap_or(after.len())];
         rest = after;
         if let Some((user, _)) = address.rsplit_once('@') {
@@ -107,6 +113,10 @@ mod tests {
                 "https://***@example.com/a",
             ),
             ("https://me:p@ss@example.com", "https://***@example.com"),
+            (
+                "'https://me:it's\\\"<>@example.com'",
+                "'https://***@example.com'",
+            ),
             ("ssh://git@example.com/a.git", "ssh://git@example.com/a.git"),
             ("ssh://git:secret@example.com/a", "ssh://***@example.com/a"),
             ("https://example.com/@me", "https://example.com/@me"),
@@ -133,6 +143,10 @@ mod tests {
             count: 2,
         };
         assert_eq!(files, expected);
+        let named_like_one = ["-z", "--", "--pathspec-from-file=-", "a.txt"].map(OsString::from);
+        let (shown, files) = file_names(&named_like_one, b"commit message");
+        assert_eq!(shown, ["-z", "--", "--pathspec-from-file=-", "a.txt"]);
+        assert_eq!(files, FileNames::default());
         // Gli altri dati non sono nomi di file.
         let (_, files) = file_names(&[], b"commit message");
         assert_eq!(files, FileNames::default());

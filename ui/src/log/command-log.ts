@@ -1,4 +1,5 @@
 import type { LoggedCommand } from '../generated/api';
+import { shellWord } from './shell-word';
 
 /** Quanti se ne tengono a pannello aperto. Il motore ne ricorda altrettanti. */
 const MOST_COMMANDS = 1000;
@@ -42,9 +43,5 @@ export function actionsOf(
 /** Come lo si scriverebbe nel terminale. */
 export function textOf({ arguments: words, files }: LoggedCommand): string {
   const separator = files.length === 0 ? [] : ['--'];
-  return ['git', ...words, ...separator, ...files].map(quoted).join(' ');
-}
-
-function quoted(word: string): string {
-  return word === '' || /\s/.test(word) === true ? `"${word}"` : word;
+  return ['git', ...words, ...separator, ...files].map(shellWord).join(' ');
 }
