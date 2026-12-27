@@ -2,10 +2,11 @@
 //! dal repository, non deve cambiare.
 
 use serde_json::json;
+use talea_core::ErrorCode;
 #[cfg(windows)]
 use talea_testkit::TestRepository;
 
-use super::bench::{Bench, merge_topic as merge, with_two_stories};
+use super::bench::{Bench, done, merge_topic as merge, with_topic, with_two_stories};
 
 const WORK: &str = "an hour of work\n";
 
@@ -37,6 +38,52 @@ async fn what_is_saved_while_a_merge_waits_is_not_replaced() {
     assert_eq!(bench.text("main.txt").unwrap(), "X2 as well\n");
     assert_eq!(bench.subjects(), "Main, Second, First commit");
     assert_eq!(bench.status().await["paused"], json!(null));
+}
+
+/// Un altro programma occupava lo stage mentre Talea veniva chiusa: git ha annunciato l'unione, e nient'altro.
+#[tokio::test]
+async fn a_merge_that_never_started_is_not_completed() {
+    let test = with_two_stories();
+    let topic = test.git(&["rev-parse", "topic"]);
+    test.write(".git/MERGE_HEAD", &format!("{topic}\n"));
+    test.write(".git/MERGE_MSG", "Merge branch 'topic'\n");
+    test.write(".git/MERGE_MODE", "no-ff");
+    let bench = Bench::new(test).await;
+    assert_eq!(bench.status().await["paused"]["kind"], "merge");
+    if knows_merges_before(&bench) {
+        let refused = bench.try_call("paused.continue", json!({})).await;
+        assert_eq!(refused, Err(ErrorCode::MergeNotStarted));
+    }
+    assert_eq!(bench.subjects(), "Main, Second, First commit");
+    bench.call("paused.abort", json!({})).await;
+    assert_eq!(bench.status().await["paused"], json!(null));
+    let merged = bench.call("merge.start", merge("keep")).await;
+    assert_eq!(merged, done(false));
+    assert_eq!(bench.text("topic.txt").as_deref(), Some("topic\n"));
+}
+
+/// Se invece l'altro branch non ha nulla di nuovo, non c'è nulla da perdere.
+#[tokio::test]
+async fn a_merge_without_news_is_completed() {
+    let test = with_topic();
+    test.git(&["checkout", "--quiet", "topic", "--", "."]);
+    test.commit("The same changes");
+    test.git(&["merge", "--quiet", "--no-commit", "topic"]);
+    let bench = Bench::new(test).await;
+    assert_eq!(bench.status().await["paused"]["kind"], "merge");
+    let completed = bench.call("paused.continue", json!({})).await;
+    assert_eq!(completed, done(false));
+    let parents = bench.test.git(&["log", "-1", "--format=%P"]);
+    assert_eq!(parents.split(' ').count(), 2);
+}
+
+/// Dalla 2.38 git sa calcolare un'unione senza cominciarla.
+fn knows_merges_before(bench: &Bench) -> bool {
+    let git = std::env::var("TALEA_GIT").unwrap_or_else(|_| "git".to_owned());
+    let mut git = std::process::Command::new(git);
+    let git = git.args(["merge-tree", "--write-tree", "main", "topic"]);
+    let output = git.current_dir(bench.test.work_tree()).output().unwrap();
+    output.status.success()
 }
 
 /// Con due strategie git ne prova una dopo l'altra, e in mezzo torna indietro.

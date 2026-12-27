@@ -46,6 +46,7 @@ pub enum ErrorCode {
     NothingPaused,
     ConflictsLeft,
     ConflictMarkersLeft,
+    MergeNotStarted,
     CannotFastForward,
     NoCommits,
     EditorUnknown,

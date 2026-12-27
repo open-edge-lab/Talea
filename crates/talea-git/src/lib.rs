@@ -84,7 +84,7 @@ pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
 pub use filters::uses_filters;
-pub use foreseen_merge::{ForeseenMerge, Foresight, foresee_merge};
+pub use foreseen_merge::{ForeseenMerge, Foresight, foresee_merge, would_change};
 pub use hashing::Purpose;
 pub use head::{move_head, read_head};
 pub use hidden_files::read_hidden;

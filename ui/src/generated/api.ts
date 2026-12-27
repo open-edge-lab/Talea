@@ -517,6 +517,7 @@ export type ErrorCode =
   | 'nothing_paused'
   | 'conflicts_left'
   | 'conflict_markers_left'
+  | 'merge_not_started'
   | 'cannot_fast_forward'
   | 'no_commits'
   | 'editor_unknown'
@@ -1777,6 +1778,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'nothing_paused') ||
     (value === 'conflicts_left') ||
     (value === 'conflict_markers_left') ||
+    (value === 'merge_not_started') ||
     (value === 'cannot_fast_forward') ||
     (value === 'no_commits') ||
     (value === 'editor_unknown') ||

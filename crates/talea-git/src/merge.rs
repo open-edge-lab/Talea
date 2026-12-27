@@ -5,6 +5,7 @@ use talea_core::{AnyBranch, CommitId, RepositoryLayout};
 use crate::conflicts::has_conflicts;
 use crate::error::GitError;
 use crate::foreseen_merge::{Ending, ForeseenMerge, Foresight, STRATEGY, has_moved, reason_only};
+use crate::head::read_head;
 use crate::movements::merge_action;
 use crate::rewrite::Rewrite;
 use crate::runner::{Answer, Change, ChangingGit, Git, index_lock};
@@ -111,10 +112,15 @@ async fn write_foreseen(
     let answer = answer?;
     // Anche a chi viene fermato dall'utente il sistema può dare 1: allora git non ha fatto in tempo ad annunciare l'unione.
     let is_announced = || repository.git_dir().join("MERGE_HEAD").exists();
+    if answer.exit_code == Some(0) {
+        let now = read_head(git.reader(), repository).await?.commit();
+        return if has_succeeded(ending, now == Some(foreseen.start())) {
+            Rewrite::read(answer, COMMAND)
+        } else {
+            Err(answer.into_failure(COMMAND))
+        };
+    }
     match (ending, answer.exit_code) {
-        (Ending::Applied | Ending::Unused, Some(0)) => Rewrite::read(answer, COMMAND),
-        // Lo script è stato fermato e su Windows git non se n'è accorto: il commit scarta ciò che arrivava.
-        (_, Some(0)) => Err(answer.into_failure(COMMAND)),
         (Ending::Applied, Some(1)) if !is_announced() => Err(answer.into_failure(COMMAND)),
         (Ending::Applied, Some(1)) if foreseen.is_clean() => {
             // Un hook non ha permesso il commit.
@@ -138,6 +144,17 @@ async fn write_foreseen(
             }
             read_outcome(repository, answer)
         }
+    }
+}
+
+/// Per git l'unione è riuscita. Su Windows però lo crede anche se la strategia è stata fermata, e allora il suo commit scarta
+/// ciò che arrivava: conta ciò che ha dichiarato lei. Non la avvia solo se il branch conteneva già tutto, e allora resta
+/// dov'era.
+fn has_succeeded(ending: Ending, is_still_there: bool) -> bool {
+    match ending {
+        Ending::Applied => true,
+        Ending::Unused => is_still_there,
+        Ending::Excluded | Ending::GivenUp => false,
     }
 }
 
@@ -191,4 +208,26 @@ pub async fn fast_forward(
     );
     let answer = change.recorded_as(merge_action(branch)).answer().await?;
     Rewrite::read(answer, COMMAND)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_succeeded;
+    use crate::foreseen_merge::Ending;
+
+    #[test]
+    fn a_merge_that_nobody_wrote_did_not_succeed() {
+        for (ending, is_still_there, expected) in [
+            (Ending::Applied, false, true),
+            // C'era già tutto.
+            (Ending::Unused, true, true),
+            // La shell è caduta prima di cominciare.
+            (Ending::Unused, false, false),
+            (Ending::Excluded, false, false),
+            (Ending::GivenUp, false, false),
+        ] {
+            let found = has_succeeded(ending, is_still_there);
+            assert_eq!(found, expected, "{ending:?}, still there: {is_still_there}");
+        }
+    }
 }

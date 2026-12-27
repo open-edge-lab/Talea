@@ -116,6 +116,23 @@ pub async fn foresee_merge(
     })))
 }
 
+/// Vero se unendo un commit a quello corrente, che è `head`, cambierebbe qualcosa. Niente se questa versione di git non lo
+/// sa dire prima.
+pub async fn would_change(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    head: CommitId,
+    commit: CommitId,
+) -> Result<Option<bool>, GitError> {
+    if git.reader().version() < FIRST_FORESEEING {
+        return Ok(None);
+    }
+    let (ours, theirs) = (head.to_string(), commit.to_string());
+    let merged = merge_apart(git, repository, &ours, &theirs).await?;
+    let changed = read_changed(git, repository, &ours, &merged).await?;
+    Ok(Some(!merged.is_clean || !changed.is_empty()))
+}
+
 struct Calculated {
     merged: Merged,
     /// File che cambierà, oltre a quelli in conflitto.
@@ -225,6 +242,11 @@ impl Merged {
 impl ForeseenMerge {
     pub fn arrival(&self) -> Arrival {
         self.merged.arrival()
+    }
+
+    /// Commit a cui si unisce l'altro.
+    pub(crate) fn start(&self) -> CommitId {
+        self.head
     }
 
     /// Falso se prima del commit l'utente deve guardare qualcosa. Di solito dei file in conflitto, ma non sempre: git può

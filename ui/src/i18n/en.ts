@@ -248,6 +248,8 @@ export const en: Messages = {
     conflicts_left: 'Some files are still in conflict: choose a version for each of them first.',
     conflict_markers_left:
       'The file still contains the marks Git uses to show both versions (<<<<<<< and >>>>>>>). Remove them and try again.',
+    merge_not_started:
+      'This merge never started: completing it would lose the changes of the other branch. Abandon it and try again.',
     cannot_fast_forward:
       'The two branches have moved on separately: a merge or a rebase is needed.',
     no_commits: 'The current branch has no commits yet.',

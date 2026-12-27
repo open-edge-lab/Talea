@@ -6,6 +6,7 @@
 mod abandon;
 mod announced;
 mod label;
+mod never_started;
 mod own_changes;
 mod retreat;
 mod stale_files;
@@ -23,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::announced::without_announced;
 use self::label::label_of;
+use self::never_started::refuse_never_started;
 use self::own_changes::{OwnChanges, changed_twice, left_out_of_commit, recreated, take_out};
 use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
@@ -54,6 +56,7 @@ pub async fn continue_paused(
     if !files.is_empty() {
         return Ok(ChangeOutcome::Blocked { files });
     }
+    refuse_never_started(turn, &suspended).await?;
     advance(turn, suspended, Step::Continue).await
 }
 
