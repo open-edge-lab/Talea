@@ -15,7 +15,7 @@ La revisione della Fase 2 trova quindici modi di perdere lavoro. Si correggono t
 500 prove passano con due versioni di `git`. La revisione delle correzioni ne trova altri ventinove: sette funzionavano
 prima di correggere. Corretti anche quelli, un terzo giro ne trova diciassette, dieci dei quali nuovi; un quarto ne
 trova quattro, e il più grave nasce da una comodità aggiunta per un difetto minore. Il quinto ne trova cinque, uno solo
-dei quali nuovo: un limite di venti file messo per prudenza.
+dei quali nuovo: un limite di venti file messo per prudenza. Il sesto quattro, tutti minori.
 
 ## Root cause
 
