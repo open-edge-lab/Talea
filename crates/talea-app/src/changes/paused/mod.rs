@@ -7,17 +7,16 @@ mod abandon;
 mod announced;
 mod label;
 mod own_changes;
+mod retreat;
 mod stale_files;
+mod suspended;
 
-use std::collections::BTreeSet;
+use std::iter;
 
-use talea_core::{
-    ErrorCode, FileChange, Head, OperationError, PausedOperation, References, RepositoryPath,
-    WorkTreeStatus,
-};
+use talea_core::{ErrorCode, OperationError, PausedOperation, References, WorkTreeStatus};
 use talea_git::{
-    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, is_repository,
-    read_paused, read_references, read_remaining, read_start, read_status, resume,
+    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, read_paused,
+    read_references, read_remaining, read_status, resume,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -27,7 +26,9 @@ use self::label::label_of;
 use self::own_changes::{
     OwnChanges, changed_twice, keep_hidden, left_out_of_commit, recreated, take_out,
 };
+use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
+use self::suspended::Suspended;
 use super::ChangeTurn;
 use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
@@ -35,56 +36,6 @@ use super::moving::{ChangeOutcome, complete, or_every_change, refuse_ignored};
 use super::parking::Parked;
 use super::replaying::other_branches_moved;
 use crate::undo::Inverse;
-
-/// Operazione in pausa, e da dove era partita.
-struct Suspended {
-    paused: PausedOperation,
-    /// Manca se git non lo ricorda.
-    start: Option<Head>,
-    status: WorkTreeStatus,
-}
-
-impl Suspended {
-    /// `expected` è ciò che l'utente vede: se nel frattempo si è passati ad altro, la sua scelta non vale più.
-    async fn read(turn: &ChangeTurn, expected: &PausedOperation) -> Result<Self, OperationError> {
-        let mut status = read_status(turn.git().reader(), turn.layout()).await?;
-        let paused = status.paused.clone().ok_or_else(|| {
-            let detail = "there is no paused operation";
-            OperationError::new(ErrorCode::NothingPaused, detail)
-        })?;
-        if paused != *expected {
-            let detail = format!("the paused operation is now {paused:?}");
-            return Err(OperationError::new(ErrorCode::FilesChanged, detail));
-        }
-        let start = read_start(turn.layout(), &paused, &status.head).await;
-        // Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso.
-        let root = turn.layout().root();
-        let is_file = |file: &FileChange| {
-            let path = RepositoryPath::parse(file.path.as_str());
-            path.is_none_or(|path| !is_repository(root, &path))
-        };
-        status.unstaged.retain(is_file);
-        Ok(Self {
-            paused,
-            start,
-            status,
-        })
-    }
-
-    /// Modifiche che impediscono a un rebase di andare avanti. Git si rifiuta senza dire quali sono, o
-    /// saltando un commit le butta via.
-    fn in_the_way(&self) -> Option<ChangeOutcome> {
-        let PausedOperation::Rebase { commit, .. } = &self.paused else {
-            return None;
-        };
-        // Fra un commit e l'altro ciò che è in stage non appartiene a nessuno dei due: ne serve uno suo.
-        let staged = self.status.staged.iter().filter(|_| commit.is_none());
-        let files = self.status.unstaged.iter().chain(staged);
-        let files: BTreeSet<_> = files.map(|file| file.path.clone()).collect();
-        let files = files.into_iter().collect::<Vec<_>>();
-        (!files.is_empty()).then_some(ChangeOutcome::Blocked { files })
-    }
-}
 
 /// Registra ciò che è stato risolto e va avanti. Un rebase può fermarsi di nuovo al commit successivo.
 pub async fn continue_paused(
@@ -197,6 +148,13 @@ async fn advance(
         return Ok(blocked);
     }
     let loose = LooseChanges::keep_known(turn, &suspended.status).await?;
+    let retreat = match step {
+        Step::Skip => {
+            let head = suspended.status.head.commit();
+            Some(Retreat::prepare(turn, head, iter::empty()).await?)
+        }
+        _ => None,
+    };
     let mut rewrite = {
         let interruption = turn.repository().interruptible();
         resume(git, layout, &suspended.paused, step, &interruption.token).await
@@ -220,12 +178,14 @@ async fn advance(
     if after.paused.is_none() {
         return finish(turn, suspended, rewrite, &after, &known).await;
     }
-    if rewrite.is_err() {
-        // Si può riprovare solo se la cartella è come prima.
-        replace_stale_files(turn, &suspended.status, &after).await?;
-    }
     let is_still_there =
         after.paused.as_ref() == Some(&suspended.paused) && after.head == suspended.status.head;
+    match &retreat {
+        Some(retreat) if is_still_there => retreat.make_up(turn, &rewrite).await,
+        // Si può riprovare solo se la cartella è come prima.
+        _ if rewrite.is_err() => replace_stale_files(turn, &suspended.status, &after).await?,
+        _ => {}
+    }
     Ok(match rewrite? {
         Rewrite::Refused { output } => ChangeOutcome::Refused { output },
         Rewrite::Blocked { files } => ChangeOutcome::Blocked {

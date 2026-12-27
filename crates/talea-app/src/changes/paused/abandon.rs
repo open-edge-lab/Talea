@@ -1,23 +1,19 @@
 //! Abbandono di un'operazione in pausa.
 
-use std::collections::BTreeSet;
-
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{CommitId, ErrorCode, Head, OperationError, PausedOperation};
 use talea_git::{
-    Arrival, GitError, Replayed, Rewrite, StagedFiles, Step, count_own_commits, count_unreachable,
-    find_overwritten, read_autostashes, read_head, read_paused, read_status, restore_from_stage,
-    resume,
+    Arrival, Replayed, Rewrite, StagedFiles, count_own_commits, count_unreachable,
+    find_overwritten, read_autostashes, read_head, read_paused, read_status,
 };
-use tokio_util::sync::CancellationToken;
 
-use super::Suspended;
 use super::announced::without_announced;
 use super::own_changes::{
     OwnChanges, changed_twice, keep_hidden, only_staged, recreated, take_out,
 };
-use super::stale_files::replace_abandoned_files;
+use super::retreat::Retreat;
+use super::suspended::Suspended;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason};
@@ -95,22 +91,31 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
             return Err(error);
         }
     };
-    let outcome = abort(turn, &suspended).await;
+    let start = suspended.start.as_ref().and_then(Head::commit);
+    // In un rebase aspettano da parte anche queste.
+    let in_place = own.names().filter(|_| !is_rebase);
+    let (retreat, outcome) = match Retreat::prepare(turn, start, in_place).await {
+        Ok(retreat) => {
+            let outcome = retreat.abandon(turn, &suspended).await;
+            (Some(retreat), outcome)
+        }
+        Err(error) => (None, Err(error)),
+    };
     if let Some(hidden) = &hidden {
         hidden.try_to_put_back(turn).await;
     }
     // Queste versioni sono dell'utente, e tornano in stage in ogni caso.
-    staged.restore(git, layout).await?;
+    let staged = staged.restore(git, layout).await;
     if read_paused(git.reader(), layout).await?.is_some() {
-        let given_back = match aside {
-            Some(aside) => aside.give_back(turn).await,
-            None => Ok(()),
-        };
-        edited.restore(git, layout).await?;
-        if outcome.is_err() {
-            replace_abandoned_files(turn, &suspended).await?;
+        let staged = staged.and(edited.restore(git, layout).await);
+        if let Some(retreat) = &retreat {
+            retreat.make_up(turn, &outcome).await;
         }
-        given_back?;
+        // Per ultime: sopra ai file che git ha lasciato a metà le modifiche non starebbero.
+        if let Some(aside) = aside {
+            aside.give_back(turn).await?;
+        }
+        staged?;
         return match outcome? {
             Rewrite::Blocked { files } => Ok(Abandonment::Blocked { files }),
             other => Err(OperationError::new(
@@ -119,6 +124,7 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
             )),
         };
     }
+    staged?;
     if let Err(error) = outcome {
         // Non è più in pausa, ed è ciò che conta.
         tracing::warn!(%error, "the operation was abandoned, but git complained");
@@ -235,36 +241,6 @@ async fn beware_of_going_back(
     let mut arrivals = read_autostashes(git.reader(), layout).await;
     arrivals.extend([start, changed]);
     turn.beware_of(&arrivals).await
-}
-
-async fn abort(turn: &ChangeTurn, suspended: &Suspended) -> Result<Rewrite, GitError> {
-    let (git, layout) = (turn.git(), turn.layout());
-    let step = match suspended.status.head {
-        // Git non sa tornare a un branch senza commit. Saltare l'unico in corso ha lo stesso effetto.
-        Head::Unborn { .. } => Step::Skip,
-        _ => Step::Abort,
-    };
-    let abort = async || {
-        let never = CancellationToken::new();
-        resume(git, layout, &suspended.paused, step, &never).await
-    };
-    let first = abort().await;
-    let Err(error) = first else {
-        return first;
-    };
-    // Git non torna indietro se un file già unito è stato modificato ancora: anche quelle modifiche fanno
-    // parte di ciò a cui si rinuncia.
-    let status = read_status(git.reader(), layout).await?;
-    let staged: BTreeSet<_> = status.staged.iter().map(|file| &file.path).collect();
-    let edited = status.unstaged.iter().map(|file| &file.path);
-    let edited = edited.filter(|path| staged.contains(path));
-    match choose(edited.map(String::as_str)) {
-        Ok(Some(edited)) => {
-            restore_from_stage(git, layout, &edited).await?;
-            abort().await
-        }
-        _ => Err(error),
-    }
 }
 
 /// File che non stanno in nessun commit, e che un rebase abbandonato sovrascriverebbe in silenzio tornando a

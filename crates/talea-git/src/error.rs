@@ -113,7 +113,9 @@ impl GitError {
         match self {
             Self::NotFound { .. } | Self::Start(_) => ErrorCode::GitNotFound,
             Self::UnsupportedVersion { .. } => ErrorCode::GitVersionUnsupported,
-            Self::Failed { stderr, .. } if is_about_a_file(stderr) => ErrorCode::FileNotWritable,
+            Self::Failed { stderr, .. } if is_about_a_file(stderr) || is_locked(stderr) => {
+                ErrorCode::FileNotWritable
+            }
             Self::Communication(_) | Self::Failed { .. } => ErrorCode::GitCommandFailed,
             Self::TimedOut { .. } => ErrorCode::GitTimedOut,
             Self::Interrupted { .. } => ErrorCode::ChangeInterrupted,
@@ -149,6 +151,11 @@ pub(crate) fn is_about_a_file(stderr: &str) -> bool {
         "unable to write file",
     ];
     reasons.iter().any(|reason| stderr.contains(reason))
+}
+
+/// Vero se un altro programma tiene un file tutto per sé, e non lo si può nemmeno copiare.
+fn is_locked(stderr: &str) -> bool {
+    stderr.contains("for reading: Permission denied")
 }
 
 impl From<GitError> for OperationError {

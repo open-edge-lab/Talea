@@ -3,7 +3,7 @@
 use talea_core::{ChosenFiles, OperationError, PausedOperation};
 use talea_git::{StagedFiles, announce_again, is_work_file};
 
-use super::Suspended;
+use super::suspended::Suspended;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{announced_files, choose};
 

@@ -1,6 +1,8 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
 mod abandoning;
+#[cfg(windows)]
+mod abandoning_failed;
 mod abandoning_renames;
 mod abandoning_shapes;
 mod abandoning_work;

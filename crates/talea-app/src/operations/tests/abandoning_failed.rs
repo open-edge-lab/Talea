@@ -1,0 +1,165 @@
+//! Abbandonare un'operazione, o saltare un commit, mentre un altro programma tiene aperto un file. Git si ferma dopo
+//! averne già riscritti altri: l'operazione è ancora in pausa, e tutto deve essere com'era.
+
+use serde_json::json;
+use talea_core::ErrorCode;
+use talea_testkit::{TestRepository, write_script};
+
+use super::abandoning::every_operation;
+use super::bench::{Bench, abandoned, conflicts, merge_topic as merge, rebase_topic as rebase};
+use super::meanwhile::{WAIT, WRITTEN, call_and_act};
+
+/// `a.txt` e `shared.txt` sono in conflitto. `topic` toglie `gone.txt`, cambia `merged.txt` e aggiunge `topic.txt`.
+fn with_two_conflicts() -> TestRepository {
+    let test = TestRepository::with_commit();
+    for name in ["a.txt", "gone.txt", "merged.txt", "other.txt", "shared.txt"] {
+        test.write(name, "old\n");
+    }
+    test.commit("Files");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.git(&["rm", "--quiet", "gone.txt"]);
+    for name in ["a.txt", "merged.txt", "shared.txt", "topic.txt"] {
+        test.write(name, "theirs\n");
+    }
+    test.commit("Topic");
+    test.git(&["switch", "--quiet", "main"]);
+    for name in ["a.txt", "shared.txt"] {
+        test.write(name, "ours\n");
+    }
+    test.commit("Main");
+    test
+}
+
+/// Mentre `shared.txt` è aperto in un altro programma, un'operazione non riesce e non cambia nulla.
+async fn fails_without_a_trace(bench: &Bench, operation: &str) {
+    let before = bench.picture();
+    let held = bench.hold("shared.txt");
+    let refused = bench.try_call(operation, json!({})).await;
+    drop(held);
+    assert_eq!(refused, Err(ErrorCode::FileNotWritable), "{operation}");
+    assert_eq!(bench.picture(), before, "{operation}");
+    assert_eq!(bench.stashes(), 0, "{operation}");
+}
+
+/// Il lavoro su un conflitto non è in nessun commit, e nemmeno in stage. Chiuso l'altro programma, si torna indietro.
+#[tokio::test]
+async fn the_other_conflicts_stay() {
+    for index in 0..3 {
+        for written in [None, Some("ours and theirs, an hour of work\n")] {
+            let test = with_two_conflicts();
+            let (operation, input) = every_operation(&test)[index].clone();
+            let bench = Bench::new(test).await;
+            let start = bench.picture();
+            assert_eq!(bench.call(operation, input).await, conflicts());
+            if let Some(written) = written {
+                bench.test.write("a.txt", written);
+            }
+            if operation != "merge.start" {
+                fails_without_a_trace(&bench, "paused.skip").await;
+            }
+            fails_without_a_trace(&bench, "paused.abort").await;
+            let outcome = bench.call("paused.abort", json!({})).await;
+            assert_eq!(outcome, abandoned(false), "{operation}");
+            assert_eq!(bench.picture(), start, "{operation}");
+        }
+    }
+}
+
+/// Lo stesso con tutto ciò che si può fare durante una pausa. `merged.txt` può anche tornare a mano com'era prima.
+#[tokio::test]
+async fn every_other_change_stays() {
+    for index in 0..3 {
+        for merged in ["mine\n", "old\n"] {
+            let test = with_two_conflicts();
+            let (operation, input) = every_operation(&test)[index].clone();
+            let bench = Bench::new(test).await;
+            assert_eq!(bench.call(operation, input).await, conflicts());
+            bench.test.write("merged.txt", merged);
+            for name in ["README.md", "a.txt", "fresh.txt", "new.txt", "notes.txt"] {
+                bench.test.write(name, "mine\n");
+            }
+            bench.terminal(&["add", "README.md", "fresh.txt"]);
+            bench.terminal(&["add", "--intent-to-add", "notes.txt"]);
+            for name in ["other.txt", "topic.txt"] {
+                std::fs::remove_file(bench.test.work_tree().join(name)).unwrap();
+            }
+            fails_without_a_trace(&bench, "paused.abort").await;
+        }
+    }
+}
+
+/// Un programma può anche non lasciar leggere un file: allora non si comincia nemmeno.
+#[tokio::test]
+async fn a_conflict_that_cannot_be_read() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let bench = Bench::new(with_two_conflicts()).await;
+    assert_eq!(bench.call("merge.start", merge("keep")).await, conflicts());
+    let before = bench.picture();
+    let mut options = std::fs::File::options();
+    let options = options.read(true).write(true).share_mode(0);
+    let locked = options.open(bench.test.work_tree().join("a.txt")).unwrap();
+    let refused = bench.try_call("paused.abort", json!({})).await;
+    drop(locked);
+    assert_eq!(refused, Err(ErrorCode::FileNotWritable));
+    assert_eq!(bench.picture(), before);
+}
+
+/// Mentre git lavora, rallentato da un filtro, l'utente salva un file portato dall'unione e uno in conflitto.
+#[tokio::test]
+async fn what_is_saved_meanwhile_stays() {
+    let test = TestRepository::with_commit();
+    let slow = test.parent().join("slow.sh");
+    write_script(&slow, &format!("[ -e ../slow ] && {{ {WAIT}; }}; cat"));
+    let smudge = format!("sh '{}'", slow.to_string_lossy().replace('\\', "/"));
+    let global = test.global_config();
+    for (key, value) in [("clean", "cat"), ("smudge", smudge.as_str())] {
+        let key = format!("filter.slow.{key}");
+        test.git(&["config", "--file", global.to_str().unwrap(), &key, value]);
+    }
+    test.write(".gitattributes", "aaa.txt filter=slow\n");
+    for name in ["a.txt", "aaa.txt", "shared.txt"] {
+        test.write(name, "old\n");
+    }
+    test.commit("Files");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    for name in ["a.txt", "aaa.txt", "shared.txt", "topic.txt"] {
+        test.write(name, "theirs\n");
+    }
+    test.commit("Topic");
+    test.git(&["switch", "--quiet", "main"]);
+    for name in ["a.txt", "shared.txt"] {
+        test.write(name, "ours\n");
+    }
+    test.commit("Main");
+    let bench = Bench::new(test).await;
+    bench.trust().await;
+    assert_eq!(bench.call("merge.start", merge("keep")).await, conflicts());
+    std::fs::write(bench.test.parent().join("slow"), "").unwrap();
+    let held = bench.hold("shared.txt");
+    let abandon = call_and_act(&bench, "paused.abort", json!({}), || {
+        for name in ["README.md", "a.txt", "topic.txt"] {
+            bench.test.write(name, WRITTEN);
+        }
+    });
+    assert_eq!(abandon.await, Err(ErrorCode::FileNotWritable));
+    drop(held);
+    for name in ["README.md", "a.txt", "topic.txt"] {
+        assert_eq!(bench.text(name).as_deref(), Some(WRITTEN), "{name}");
+    }
+    assert_eq!(bench.text("aaa.txt").as_deref(), Some("theirs\n"));
+}
+
+/// Una modifica che non sta sulla versione di partenza finisce in uno stash solo quando si torna davvero indietro.
+#[tokio::test]
+async fn a_change_waits_until_the_rebase_is_abandoned() {
+    let bench = Bench::new(with_two_conflicts()).await;
+    assert_eq!(
+        bench.call("rebase.start", rebase("keep")).await,
+        conflicts()
+    );
+    bench.test.write("merged.txt", "mine\n");
+    fails_without_a_trace(&bench, "paused.abort").await;
+    assert_eq!(bench.call("paused.abort", json!({})).await, abandoned(true));
+    assert_eq!(bench.stashes(), 1);
+}

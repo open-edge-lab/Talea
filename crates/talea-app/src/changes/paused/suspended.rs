@@ -1,0 +1,68 @@
+//! Un'operazione in pausa, come la si legge dal repository.
+
+use std::collections::BTreeSet;
+
+use talea_core::{
+    ErrorCode, FileChange, Head, OperationError, PausedOperation, RepositoryPath, WorkTreeStatus,
+};
+use talea_git::{is_repository, read_start, read_status};
+
+use crate::changes::ChangeTurn;
+use crate::changes::moving::ChangeOutcome;
+
+/// Operazione in pausa, e da dove era partita.
+pub struct Suspended {
+    pub paused: PausedOperation,
+    /// Manca se git non lo ricorda.
+    pub start: Option<Head>,
+    pub status: WorkTreeStatus,
+}
+
+impl Suspended {
+    /// `expected` è ciò che l'utente vede: se nel frattempo si è passati ad altro, la sua scelta non vale più.
+    pub async fn read(
+        turn: &ChangeTurn,
+        expected: &PausedOperation,
+    ) -> Result<Self, OperationError> {
+        let status = read_status(turn.git().reader(), turn.layout()).await?;
+        let paused = status.paused.clone().ok_or_else(|| {
+            let detail = "there is no paused operation";
+            OperationError::new(ErrorCode::NothingPaused, detail)
+        })?;
+        if paused != *expected {
+            let detail = format!("the paused operation is now {paused:?}");
+            return Err(OperationError::new(ErrorCode::FilesChanged, detail));
+        }
+        let start = read_start(turn.layout(), &paused, &status.head).await;
+        Ok(Self {
+            paused,
+            start,
+            status: without_submodules(turn, status),
+        })
+    }
+
+    /// Modifiche che impediscono a un rebase di andare avanti. Git si rifiuta senza dire quali sono, o
+    /// saltando un commit le butta via.
+    pub fn in_the_way(&self) -> Option<ChangeOutcome> {
+        let PausedOperation::Rebase { commit, .. } = &self.paused else {
+            return None;
+        };
+        // Fra un commit e l'altro ciò che è in stage non appartiene a nessuno dei due: ne serve uno suo.
+        let staged = self.status.staged.iter().filter(|_| commit.is_none());
+        let files = self.status.unstaged.iter().chain(staged);
+        let files: BTreeSet<_> = files.map(|file| file.path.clone()).collect();
+        let files = files.into_iter().collect::<Vec<_>>();
+        (!files.is_empty()).then_some(ChangeOutcome::Blocked { files })
+    }
+}
+
+/// Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso.
+pub fn without_submodules(turn: &ChangeTurn, mut status: WorkTreeStatus) -> WorkTreeStatus {
+    let root = turn.layout().root();
+    let is_file = |file: &FileChange| {
+        let path = RepositoryPath::parse(file.path.as_str());
+        path.is_none_or(|path| !is_repository(root, &path))
+    };
+    status.unstaged.retain(is_file);
+    status
+}
