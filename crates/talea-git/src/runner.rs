@@ -21,11 +21,14 @@ use std::time::Instant;
 use talea_core::RepositoryLayout;
 
 pub(crate) use self::answer::Answer;
+pub(crate) use self::changing::Change;
 pub use self::changing_git::{ChangingGit, Reach};
 use self::command_log::Starting;
 pub use self::command_log::{CommandLog, Origin, RecentCommands, on_behalf_of};
 pub(crate) use self::invocation::ConfigOverride;
 use self::invocation::{Invocation, Programs};
+pub use self::locks::wait_for_stage;
+pub(crate) use self::locks::{GIVEN_UP, index_lock};
 use self::protections::{Protections, REPOSITORY_VARIABLES};
 pub use self::reading::Reading;
 pub use self::watch::Consent;

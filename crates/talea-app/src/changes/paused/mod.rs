@@ -255,5 +255,5 @@ async fn finish(
     if matches!(paused, PausedOperation::Rebase { .. }) {
         actions.extend(other_branches_moved(turn, known, after).await?);
     }
-    complete(turn, label, actions, parked).await
+    complete(turn, Some((label, actions)), parked).await
 }

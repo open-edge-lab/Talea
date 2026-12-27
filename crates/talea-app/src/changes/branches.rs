@@ -6,8 +6,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
-    Arrival, Destination, GitError, NamedReference, count_only_in_branch, count_unreachable,
-    read_branch_settings, switch,
+    Arrival, Destination, GitError, HeadMover, NamedReference, count_only_in_branch,
+    count_unreachable, read_branch_settings, switch,
 };
 
 use super::ChangeTurn;
@@ -121,6 +121,7 @@ async fn go(
         local_changes,
         reason: Reason::moving(),
         merge: None,
+        mover: HeadMover::Switch,
     };
     let work = async |()| switch(git, layout, destination).await;
     let mut without_branch = None;

@@ -2,6 +2,7 @@
 //! dal repository, non deve cambiare.
 
 use serde_json::json;
+#[cfg(windows)]
 use talea_testkit::TestRepository;
 
 use super::bench::{Bench, merge_topic as merge, with_two_stories};

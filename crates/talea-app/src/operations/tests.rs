@@ -32,6 +32,8 @@ mod merge_losses;
 mod merge_stops;
 mod merges;
 mod merges_halfway;
+mod merges_interfered;
+mod merges_unusual;
 mod own_changes;
 mod parking;
 mod parking_twice;

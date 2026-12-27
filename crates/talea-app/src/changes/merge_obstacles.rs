@@ -7,8 +7,8 @@ use talea_core::{
     ChangeKind, CommitId, OperationError, RepositoryLayout, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    ForeseenMerge, find_obstructed, is_repository, is_work_file, read_hidden,
-    read_touched_by_merge, written_from,
+    Foresight, find_obstructed, is_repository, is_work_file, read_hidden, read_touched_by_merge,
+    written_from,
 };
 
 use super::ChangeTurn;
@@ -17,7 +17,11 @@ use super::local_work::{announced_files, parse_all};
 
 /// File che un'unione cambierà.
 #[derive(Debug, Clone)]
-pub struct MergeReach(BTreeSet<String>);
+pub struct MergeReach {
+    names: BTreeSet<String>,
+    /// Vero se, non riuscendo, git riscriverebbe anche tutti gli altri.
+    is_everything: bool,
+}
 
 impl MergeReach {
     /// Se il risultato non si conosce ancora, quelli che potrebbe cambiare. `bases` sono i commit in comune.
@@ -25,14 +29,23 @@ impl MergeReach {
         turn: &ChangeTurn,
         commit: CommitId,
         bases: &[CommitId],
-        foreseen: Option<&ForeseenMerge>,
+        foresight: &Foresight,
     ) -> Result<Self, OperationError> {
-        if let Some(foreseen) = foreseen {
-            return Ok(Self(foreseen.names()));
-        }
-        let (git, layout) = (turn.git().reader(), turn.layout());
-        let touched = read_touched_by_merge(git, layout, bases, commit).await?;
-        Ok(Self(&touched.brought | &touched.removed))
+        let names = if let Some(foreseen) = foresight.known() {
+            foreseen.names()
+        } else {
+            let (git, layout) = (turn.git().reader(), turn.layout());
+            let touched = read_touched_by_merge(git, layout, bases, commit).await?;
+            &touched.brought | &touched.removed
+        };
+        Ok(Self {
+            names,
+            is_everything: foresight.goes_back(),
+        })
+    }
+
+    fn includes(&self, name: &str) -> bool {
+        self.is_everything || self.names.contains(name)
     }
 
     /// Rifiuta l'unione se cambierebbe un file nascosto a git, e modificato: nemmeno Talea può metterlo da parte.
@@ -40,7 +53,7 @@ impl MergeReach {
         let layout = turn.layout();
         let hidden = read_hidden(turn.git().reader(), layout).await?;
         let hidden = hidden.iter().map(String::as_str);
-        let touched = parse_all(hidden.filter(|name| self.0.contains(*name)))?;
+        let touched = parse_all(hidden.filter(|name| self.includes(name)))?;
         // Quasi sempre.
         if touched.is_empty() {
             return Ok(());
@@ -74,7 +87,7 @@ impl MergeReach {
         };
         for file in &status.unstaged {
             let is_unchanged = file.change == ChangeKind::Modified && is_submodule(&file.path);
-            if self.0.contains(&file.path) && !is_unchanged {
+            if self.includes(&file.path) && !is_unchanged {
                 found.insert(&file.path);
             }
         }

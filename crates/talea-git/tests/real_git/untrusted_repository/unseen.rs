@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout, RepositoryPath};
 use talea_git::{
-    ChangingGit, Consent, GitError, Pick, Reach, apply_stash, discover_repository, foresee_merge,
-    is_stage_of_git, known_contents, merge, moved_from, pick, read_programs, read_status,
-    restore_from_stage, save_stage, stage_files, written_from,
+    ChangingGit, Consent, Foresight, GitError, Pick, Reach, apply_stash, discover_repository,
+    foresee_merge, is_stage_of_git, known_contents, merge, moved_from, pick, read_programs,
+    read_status, restore_from_stage, save_stage, stage_files, written_from,
 };
 
-use super::super::isolated_git;
+use super::super::{head_of, isolated_git};
 use super::Trap;
 use super::changes::chosen;
 
@@ -168,9 +168,13 @@ async fn commands_that_may_start_other_programs_are_refused() {
     let branch = AnyBranch::Local {
         name: ReferenceName::parse("topic").unwrap(),
     };
-    let foreseen = foresee_merge(&git, &layout, &branch, topic).await;
-    assert!(!matches!(foreseen, Ok(Some(_))));
-    let merged = merge(&git, &layout, &branch, topic, "Merge", None).await;
+    let foreseen = foresee_merge(&git, &layout, &head_of(&trap.test), &branch, topic).await;
+    assert!(!matches!(foreseen, Ok(Foresight::Known(_))));
+    let left_to_git = Foresight::LeftToGit {
+        is_strategy_chosen: false,
+        goes_back: false,
+    };
+    let merged = merge(&git, &layout, &branch, topic, "Merge", &left_to_git).await;
     assert!(matches!(merged, Err(GitError::SettingsWouldChange)));
     let applied = apply_stash(&git, &layout, stash).await;
     assert!(matches!(applied, Err(GitError::SettingsWouldChange)));

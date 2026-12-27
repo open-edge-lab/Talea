@@ -24,7 +24,9 @@ mod leftovers;
 mod linked_folders;
 mod locate;
 mod merge;
+mod merge_options;
 mod moved_folders;
+mod movements;
 mod named_references;
 mod nested;
 mod new_commit;
@@ -72,14 +74,14 @@ pub use difference::{
     stage_lines, unstage_lines, write_work_file,
 };
 pub use discard::{
-    SavedStage, StagePicture, clear_files, find_obstructed, is_stage, is_stage_empty,
+    SavedStage, StagePicture, carry_stage, clear_files, find_obstructed, is_stage, is_stage_empty,
     picture_stage, remove_files, restore_from_stage, restore_stage, save_stage,
 };
 pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
 pub use filters::uses_filters;
-pub use foreseen_merge::{ForeseenMerge, foresee_merge};
+pub use foreseen_merge::{ForeseenMerge, Foresight, foresee_merge};
 pub use hashing::Purpose;
 pub use head::{move_head, read_head};
 pub use hidden_files::read_hidden;
@@ -90,6 +92,7 @@ pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use merge::{fast_forward, merge, propose_merge_message, read_merge_bases};
 pub use moved_folders::can_follow_folders;
+pub use movements::{HeadMover, Movement, read_movements};
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
 pub use overwriting::{find_overwritten, find_overwritten_by_first};
@@ -103,6 +106,7 @@ pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use rewrite::Rewrite;
 pub use runner::{
     ChangingGit, CommandLog, Consent, Git, Origin, Reach, Reading, RecentCommands, on_behalf_of,
+    wait_for_stage,
 };
 pub use saved_files::SavedFiles;
 pub use stage::{announce_again, stage_files, unstage_files};

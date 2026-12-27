@@ -2,12 +2,12 @@
 
 use talea_core::{CommitId, Head, OperationError, ReferenceName};
 use talea_git::{
-    Arrival, Destination, Rewrite, SavedStage, find_overwritten, picture_stage, read_head,
-    read_status, reset_branch, save_stage, switch,
+    Arrival, Destination, HeadMover, Rewrite, SavedStage, find_overwritten, picture_stage,
+    read_head, read_status, reset_branch, save_stage, switch,
 };
 
 use super::ChangeTurn;
-use super::attempt::{attempt, refuse_if_paused};
+use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::discard::Discard;
 use super::hidden::refuse_hidden;
 use super::moving::{complete, still_in_the_way};
@@ -74,7 +74,12 @@ pub async fn reset_to_and_discard(
         None => Destination::Commit(commit),
     };
     let moving = switch(git, layout, destination);
-    let moved = attempt(turn, &clean, &arrivals, None, moving).await;
+    let plan = Plan {
+        arrivals: &arrivals,
+        rewritten: None,
+        mover: &HeadMover::Reset,
+    };
+    let moved = attempt(turn, &clean, plan, moving).await;
     let refusal = match moved {
         Ok(Rewrite::Done) => None,
         Ok(Rewrite::Blocked { files }) => {
@@ -98,5 +103,5 @@ pub async fn reset_to_and_discard(
         actions.extend(discard.way_back().await?);
     }
     let label = UndoLabel::Reset { to: short(commit) };
-    complete(turn, label, actions, None).await.map(drop)
+    complete(turn, Some((label, actions)), None).await.map(drop)
 }

@@ -4,7 +4,7 @@ use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, Head, OperationError, References};
 use talea_git::{
-    Arrival, NamedReference, Pick, pick, read_commit, read_head, read_references, rebase,
+    Arrival, HeadMover, NamedReference, Pick, pick, read_commit, read_head, read_references, rebase,
 };
 
 use super::ChangeTurn;
@@ -37,6 +37,7 @@ pub async fn rebase_onto(
         local_changes,
         reason: Reason::rebasing(onto),
         merge: None,
+        mover: HeadMover::Rebase,
     };
     let work = async |()| rebase(git, layout, onto).await;
     let outcome = relocate(turn, relocation, ready(Ok(())), work, async |from, to| {
@@ -117,6 +118,10 @@ pub async fn pick_commit(
             Pick::Opposite => Reason::reverting(commit),
         },
         merge: None,
+        mover: match kind {
+            Pick::Copy => HeadMover::CherryPick,
+            Pick::Opposite => HeadMover::Revert,
+        },
     };
     let is_merge = details.parents.len() > 1;
     let work = async |()| pick(git, layout, commit, is_merge, kind).await;

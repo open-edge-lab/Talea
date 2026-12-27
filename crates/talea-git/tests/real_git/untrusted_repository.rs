@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime};
 use talea_core::{CommitId, FileDifference, RepositoryPath};
 use talea_git::{
     ComparedFile, discover_repository, read_commit, read_commit_difference, read_commit_files,
-    read_commit_line_counts, read_commits_changing, read_history, read_references,
+    read_commit_line_counts, read_commits_changing, read_history, read_movements, read_references,
     read_staged_difference, read_unstaged_difference,
 };
 use talea_testkit::{TestRepository, write_script};
@@ -182,6 +182,9 @@ async fn signatures_are_not_verified() {
         .await
         .unwrap();
     read_references(&git, &repository).await.unwrap();
+    let first = CommitId::parse(&trap.test.git(&["rev-parse", "HEAD@{1}"])).unwrap();
+    let movements = read_movements(&git, &repository, first).await.unwrap();
+    assert_eq!(movements.unwrap().len(), 1);
     let tip = CommitId::parse(&commit).unwrap();
     let mut read = 0;
     read_history(&git, &repository, &[tip], &[], |commits| {

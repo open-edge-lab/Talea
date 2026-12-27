@@ -90,9 +90,8 @@ pub async fn forget_paused(
     repository: &RepositoryLayout,
     paused: &PausedOperation,
 ) -> Result<(), GitError> {
-    let command = command_of(paused);
-    git.change(repository, command, ["--quit"]).run().await?;
-    Ok(())
+    let change = git.change(repository, command_of(paused), ["--quit"]);
+    change.without_stage().run().await.map(drop)
 }
 
 /// Toglie ciò che un'operazione dimenticata può aver lasciato fra i dati di git, come il messaggio che

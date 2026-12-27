@@ -26,6 +26,14 @@ impl Comparison {
         let names = self.added.into_iter().chain(self.changed);
         names.chain(self.removed).collect()
     }
+
+    /// Anche i submodule.
+    pub fn into_all_names(mut self) -> BTreeSet<String> {
+        let submodules = std::mem::take(&mut self.submodules);
+        let mut names = self.into_names();
+        names.extend(submodules);
+        names
+    }
 }
 
 /// Nomi dei file diversi fra due commit.

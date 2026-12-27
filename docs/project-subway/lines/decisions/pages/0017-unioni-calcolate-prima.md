@@ -19,6 +19,10 @@ La prima correzione cercava prima gli ostacoli, e teneva una copia di ciò che `
 indipendente l'ha bocciata: restavano sette modi di perdere lavoro, e uno lo aggiungeva lei, rimettendo una copia più
 vecchia di ciò che l'utente aveva appena salvato.
 
+Una seconda revisione ha bocciato anche la prima versione di questa decisione. Un commit creato mentre Talea calcolava
+veniva annullato in silenzio, e un'unione scritta a metà passava per una da risolvere: concludendola si scartava il
+lavoro dell'altro branch.
+
 ## Decision
 
 - **Il risultato si calcola a parte**, con `git merge-tree --write-tree`: gli stessi file che scriverebbe `git merge`,
@@ -26,14 +30,25 @@ vecchia di ciò che l'utente aveva appena salvato.
 - **Gli ostacoli sono esatti.** Si confronta la cartella con ciò che cambierà davvero, non con ciò che potrebbe
   cambiare: un file uguale nei due branch non ferma più nulla.
 - **A `git merge` lo si consegna con una strategia sua**, `talea`: uno script che scrive il risultato con
-  `git read-tree -m -u`, lo stesso passo di `git switch`, che si rifiuta invece di sovrascrivere. Lo script non risponde
-  mai con un codice maggiore di 1, l'unico che farebbe tornare indietro `git`.
+  `git read-tree -m -u`, lo stesso passo di `git switch`, che si rifiuta invece di sovrascrivere.
+- **Lo script lavora con lo stage prenotato** (`index.lock`), dall'inizio alla fine: nessun altro può creare un commit o
+  mettere qualcosa in stage nel frattempo. Prima di toccare un file controlla che il commit corrente sia ancora quello
+  con cui l'unione è stata calcolata. Lo stage nuovo, conflitti compresi, prende il posto dell'altro in un colpo solo.
+- **Se non riesce, tiene la prenotazione e dice a `git` di non farcela.** Per tornare indietro `git` avrebbe bisogno di
+  quella: si ferma lì, senza cancellare nulla e senza credere che ci sia un'unione da concludere. Toglie la prenotazione
+  Talea, che poi rimette a posto i file. Se Talea si è chiusa proprio allora la riconosce dal contenuto, dopo 10 secondi.
+- **Com'è andata lo dice la strategia**, non `git`: per lui anche un'unione mai cominciata è in conflitto. Pulita è solo
+  quella che `git merge-tree` dice pulita. Senza file in conflitto può esserci comunque qualcosa da guardare, come un file
+  nuovo in una cartella che l'altro branch ha diviso in due.
 - **Commit, messaggio, hook e firma restano di `git merge`.** Il commit che nasce è identico a quello del terminale.
-- **Se si ferma a metà** i file che dovevano cambiare restano in conflitto nello stage: chi trovasse il repository così,
-  perché anche Talea si è chiusa, non può concludere per sbaglio un'unione che scarterebbe il lavoro dell'altro branch.
-- Con le versioni precedenti alla 2.38, che non tornano indietro, e se l'utente ha scelto delle opzioni per il branch
-  (`branch.<nome>.mergeOptions`) unisce `git` come sempre. Gli ostacoli si ricavano allora dai commit in comune: tutti,
-  perché se i due branch si sono già uniti fra loro ce n'è più di uno.
+- **Il branch torna indietro solo se lo ha mosso Talea**, qualunque sia l'operazione. Lo racconta `git reflog`: un commit
+  creato dal terminale mentre un hook lavora resta dov'è, e Annulla non lo lascia mai indietro.
+- **Lo script si avvia dalla cartella temporanea.** Su Linux può essere montata in modo da non avviare nulla: allora sta
+  fra i dati di `git`, da cui partono anche gli hook.
+- Unisce `git` come sempre in tre casi: con le versioni precedenti alla 2.38, che non tornano indietro; se per quel branch
+  l'utente ha scelto una strategia (`branch.<nome>.mergeOptions` con `-s` o `-X`); se lo script non può partire da nessuna
+  parte. Negli ultimi due basta una modifica nascosta, ovunque si trovi, e l'unione non parte: tornando indietro `git` la
+  perderebbe.
 
 ## Alternatives considered
 
@@ -43,10 +58,15 @@ vecchia di ciò che l'utente aveva appena salvato.
   molti team usano.
 - **`git merge-recursive` al posto dello script**: fino alla 2.49 unisce con un altro algoritmo, e il risultato non
   sarebbe quello del terminale.
+- **Rispondere sempre 0 o 1, anche se lo script non è riuscito**: era la prima versione. `git` non torna indietro, ma
+  crede che ci siano conflitti da risolvere, e se Talea si chiude lo crede anche chi apre il terminale.
 
 ## Consequences
 
 - Ogni unione avvia una shell, come fanno già gli hook, e dura circa 0,2 secondi in più.
+- Se la corrente salta mentre lo script scrive, resta `index.lock`, come per ogni altro comando di `git`.
+- Resta scoperto un caso solo: la shell non parte, e il codice che risponde il sistema è maggiore di 1. Allora `git` torna
+  indietro da sé.
 - Il movimento del branch (`git reflog`) dice "Merge made by the 'talea' strategy".
 - Nei file in conflitto c'è il nome del branch, non più il commit.
 - La stessa preparazione serve al pull: sapere prima che cosa cambia permette di mettere da parte solo i file

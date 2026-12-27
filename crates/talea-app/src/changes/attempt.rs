@@ -1,16 +1,23 @@
 //! Comandi che riscrivono molti file, e che possono fermarsi a metà.
 
 use std::fmt::Display;
+use std::time::Duration;
 
 use talea_core::{ChosenFiles, ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, Rewrite, SavedStage, forget_leftovers, forget_paused, move_head, point_head,
-    read_difference, read_head, read_status, restore_stage, save_stage,
+    Arrival, GitError, HeadMover, Rewrite, SavedStage, carry_stage, forget_leftovers,
+    forget_paused, move_head, point_head, read_difference, read_status, restore_stage, save_stage,
+    wait_for_stage,
 };
 
 use super::ChangeTurn;
 use super::half_written::{HalfWritten, LeftStage};
+use super::movers::{find_home, has_left_commits_behind};
 use super::work_return::changed_since;
+
+/// Attesa che un altro programma liberi lo stage, quando c'è da rimediare a un comando non riuscito. È più lunga del
+/// solito: rinunciare vorrebbe dire lasciare le cose a metà.
+const TIME_TO_REPAIR: Duration = Duration::from_secs(30);
 
 /// Rifiuta un'operazione se ce n'è un'altra in pausa, o se restano dei conflitti.
 pub fn refuse_if_paused(status: &WorkTreeStatus) -> Result<(), OperationError> {
@@ -23,22 +30,34 @@ pub fn refuse_if_paused(status: &WorkTreeStatus) -> Result<(), OperationError> {
     ))
 }
 
+/// Che cosa farà un comando.
+#[derive(Debug, Clone, Copy)]
+pub struct Plan<'a> {
+    pub arrivals: &'a [Arrival],
+    /// File che cambia di proposito, oltre a quelli in arrivo.
+    pub rewritten: Option<&'a ChosenFiles>,
+    pub mover: &'a HeadMover,
+}
+
 /// Esegue un comando e, se non riesce dopo aver già riscritto qualcosa, rimette tutto com'era.
 ///
 /// Succede per esempio su Windows, quando un altro programma tiene aperto uno dei file. `before` è la
 /// cartella prima di cominciare. Chi chiama ha già controllato con `find_overwritten` che i file in
-/// arrivo non ne sovrascrivano altri: quelli che si trovano dopo li ha quindi scritti il comando. `rewritten`
-/// sono i file che `work` cambia di proposito, oltre a quelli in arrivo.
+/// arrivo non ne sovrascrivano altri: quelli che si trovano dopo li ha quindi scritti il comando.
 pub async fn attempt<E>(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,
-    arrivals: &[Arrival],
-    rewritten: Option<&ChosenFiles>,
+    plan: Plan<'_>,
     work: impl Future<Output = Result<Rewrite, E>>,
 ) -> Result<Rewrite, OperationError>
 where
     OperationError: From<E>,
 {
+    let Plan {
+        arrivals,
+        rewritten,
+        ..
+    } = plan;
     let stage = match before.head.commit() {
         // Di solito non c'è nulla in stage, e allora coincide con l'ultimo commit.
         Some(commit) if before.staged.is_empty() => SavedStage::of_commit(commit),
@@ -56,9 +75,15 @@ where
             Ok(Rewrite::Done)
         };
     }
+    if matches!(outcome, Ok(Rewrite::Done))
+        && has_left_commits_behind(turn, &before.head, plan.mover).await
+    {
+        let detail = "a commit was created in the meantime, and would be left behind";
+        outcome = Err(OperationError::new(ErrorCode::FilesChanged, detail));
+    }
     let is_refused = matches!(outcome, Ok(Rewrite::Blocked { .. }));
     if !matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
-        && let Err(problem) = repair(turn, before, arrivals, stage, is_refused).await
+        && let Err(problem) = repair(turn, before, plan, stage, is_refused).await
     {
         tracing::error!(%problem, "a failed change could not be examined");
     }
@@ -95,7 +120,7 @@ async fn is_half_done(
 async fn repair(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,
-    arrivals: &[Arrival],
+    plan: Plan<'_>,
     stage: SavedStage,
     is_refused: bool,
 ) -> Result<(), OperationError> {
@@ -110,21 +135,27 @@ async fn repair(
         // Lo stesso, ma intanto l'utente ha salvato qualcosa: può essere proprio ciò che lo ha impedito.
         return Ok(());
     }
+    let home = find_home(turn, &before.head, &failed.head, plan.mover, plan.arrivals);
+    let Some(home) = home.await else {
+        tracing::warn!("somebody else may have moved the head: it stays where it is");
+        return Ok(());
+    };
+    let is_same_stage = left == LeftStage::Untouched
+        && failed.conflicted == before.conflicted
+        && home.commit() == before.head.commit();
+    // Anche un'unione che non è cominciata sembra in pausa: va dimenticata pure se un altro programma occupa lo stage.
+    if !is_same_stage {
+        put_stage_back(turn, before, &home, stage).await?;
+    }
     if let Some(paused) = failed.paused.as_ref().filter(|_| before.paused.is_none()) {
         report(forget_paused(git, layout, paused).await);
     }
-    // Se un altro programma lo tiene occupato non si possono rimettere nemmeno i file: meglio restare dove si è
-    // arrivati, che tornare al branch di prima con i file dell'altro.
-    restore_stage(git, layout, stage).await?;
-    let head = read_head(git.reader(), layout).await?;
-    match (&head, &before.head) {
+    match (&failed.head, &home) {
+        (from, to) if from == to => {}
         (Head::Branch { name, .. }, Head::Branch { name: known, .. }) if name == known => {
-            if head != before.head {
-                report(move_head(git, layout, &head, before.head.commit()).await);
-            }
+            report(move_head(git, layout, &failed.head, home.commit()).await);
         }
-        _ if head != before.head => report(point_head(git, layout, &before.head).await),
-        _ => {}
+        _ => report(point_head(git, layout, &home).await),
     }
     if before.paused.is_none() {
         report(forget_leftovers(git, layout).await);
@@ -134,10 +165,34 @@ async fn repair(
         before,
         failed: &failed,
         stage: left,
-        arrivals,
+        arrivals: plan.arrivals,
     };
-    report(half_written.put_files_back().await);
-    Ok(())
+    half_written.put_files_back().await
+}
+
+/// Rimette lo stage com'era, nel commit in cui si torna.
+///
+/// Se un altro programma lo tiene occupato non si possono rimettere nemmeno i file: meglio restare dove si è arrivati, che
+/// tornare al branch di prima con i file dell'altro.
+async fn put_stage_back(
+    turn: &ChangeTurn,
+    before: &WorkTreeStatus,
+    home: &Head,
+    stage: SavedStage,
+) -> Result<(), GitError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    report(wait_for_stage(layout, TIME_TO_REPAIR).await);
+    let moved = before.head.commit().zip(home.commit());
+    match moved.filter(|(known, start)| known != start) {
+        None => restore_stage(git, layout, stage).await,
+        Some((_, start)) if before.staged.is_empty() => {
+            restore_stage(git, layout, SavedStage::of_commit(start)).await
+        }
+        Some((known, start)) => {
+            restore_stage(git, layout, stage).await?;
+            carry_stage(git, layout, known, start).await
+        }
+    }
 }
 
 fn report<E: Display>(outcome: Result<(), E>) {

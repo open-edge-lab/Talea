@@ -184,9 +184,28 @@ pub async fn restore_stage(
     // con lo sparse checkout sembrerebbe aver perso quelli che non ha sul disco.
     let arguments = ["--reset".to_owned(), tree.to_string()];
     git.change(repository, "read-tree", arguments).run().await?;
-    // Le altre vanno confrontate con i file, o git li rileggerebbe a ogni comando. Risponde con un
-    // errore se qualcuno è modificato, e qui è normale.
-    let refresh = ["-q", "--refresh"];
-    let answer = git.change(repository, "update-index", refresh);
+    refresh(git, repository).await
+}
+
+/// Confronta con i file le voci appena riscritte, o git li rileggerebbe a ogni comando. Risponde con un errore se qualcuno
+/// è modificato, e qui è normale.
+async fn refresh(git: &ChangingGit, repository: &RepositoryLayout) -> Result<(), GitError> {
+    let answer = git.change(repository, "update-index", ["-q", "--refresh"]);
     answer.answer().await.map(drop)
+}
+
+/// Porta lo stage da un commit a un altro senza toccare i file: ciò che conteneva di diverso resta. Serve se intanto un
+/// altro programma ha creato dei commit.
+pub async fn carry_stage(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    from: CommitId,
+    to: CommitId,
+) -> Result<(), GitError> {
+    let options = ["-m", "-i"].map(str::to_owned);
+    let arguments = options
+        .into_iter()
+        .chain([from.to_string(), to.to_string()]);
+    git.change(repository, "read-tree", arguments).run().await?;
+    refresh(git, repository).await
 }

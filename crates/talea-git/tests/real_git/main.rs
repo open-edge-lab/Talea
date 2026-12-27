@@ -23,7 +23,7 @@ mod work_tree_status;
 use std::path::Path;
 use std::sync::Arc;
 
-use talea_core::{Program, RepositoryLayout, WorkTreeStatus};
+use talea_core::{CommitId, Head, Program, RepositoryLayout, WorkTreeStatus};
 use talea_git::{
     ChangingGit, Consent, Git, GitError, GitInstallation, RepositoryPrograms, SearchEnvironment,
     discover_repository, read_status,
@@ -87,6 +87,14 @@ async fn status_of(folder: &Path) -> Result<WorkTreeStatus, GitError> {
     let git = installed_git().await;
     let repository = discover_repository(&git, folder).await?;
     read_status(&git, &repository).await
+}
+
+/// Dove si trova il branch corrente, che è `main`.
+fn head_of(test: &TestRepository) -> Head {
+    Head::Branch {
+        name: "main".to_owned(),
+        commit: CommitId::parse(&test.git(&["rev-parse", "HEAD"])).unwrap(),
+    }
 }
 
 /// Confronta due percorsi anche quando la cartella temporanea passa da un collegamento.

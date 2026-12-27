@@ -9,10 +9,12 @@ mod discard_lines;
 mod exact_copies;
 mod half_written;
 mod hidden;
+mod in_the_way;
 mod local_work;
 mod loose;
 mod merge_obstacles;
 mod merging;
+mod movers;
 mod moving;
 mod parking;
 mod paused;
@@ -25,7 +27,7 @@ mod turn;
 mod work_return;
 mod work_trees;
 
-pub use self::attempt::attempt;
+pub use self::attempt::{Plan, attempt};
 pub use self::branches::{
     BranchDeletion, StartOfBranch, create_branch, delete_branch, delete_merged_branch, detach_head,
     rename_branch, switch_branch, track_branch,

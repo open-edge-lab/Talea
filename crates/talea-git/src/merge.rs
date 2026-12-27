@@ -2,10 +2,12 @@
 
 use talea_core::{AnyBranch, CommitId, RepositoryLayout};
 
+use crate::conflicts::has_conflicts;
 use crate::error::GitError;
-use crate::foreseen_merge::{ForeseenMerge, STRATEGY};
+use crate::foreseen_merge::{ForeseenMerge, Foresight, STRATEGY, has_moved, reason_only};
+use crate::movements::merge_action;
 use crate::rewrite::Rewrite;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::{Answer, Change, ChangingGit, Git, index_lock};
 
 const COMMAND: &str = "merge";
 
@@ -36,58 +38,106 @@ pub async fn read_merge_bases(
 }
 
 /// Unisce un commit con un commit di unione, anche quando al branch basterebbe avanzare. `branch` è il
-/// nome con cui l'utente lo conosce. Il risultato, se c'è, è quello di [`crate::foresee_merge`].
+/// nome con cui l'utente lo conosce.
 pub async fn merge(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     branch: &AnyBranch,
     commit: CommitId,
     message: &str,
-    foreseen: Option<&ForeseenMerge>,
+    foresight: &Foresight,
 ) -> Result<Rewrite, GitError> {
-    let strategy = foreseen.map(ForeseenMerge::as_strategy).transpose()?;
-    let arguments = [
-        "--no-ff",
-        "--no-edit",
-        // Il riepilogo dei file cambiati non lo leggerebbe nessuno, e su molti file costa parecchio.
-        "--no-stat",
-        // Le modifiche locali le mette da parte Talea: così valgono anche per i file nuovi.
-        "--no-autostash",
-        "-m",
-        message,
-        &commit.to_string(),
-    ];
-    // Con più di una strategia, fra un tentativo e l'altro git tornerebbe indietro.
-    let name = strategy.as_ref().map_or("ort", |_| STRATEGY);
-    let arguments = [format!("--strategy={name}")]
-        .into_iter()
-        .chain(arguments.map(str::to_owned));
-    let mut change = git
-        .change(repository, COMMAND, arguments)
-        .leaving_nested_alone()
-        .following_folders()
-        .recorded_as(format!("merge {branch}"));
-    if let Some(strategy) = &strategy {
-        change = change.with_strategy(strategy);
+    let commit = commit.to_string();
+    let merging = |strategy: Option<&str>| {
+        let strategy = strategy.map(|name| format!("--strategy={name}"));
+        let options = [
+            "--no-ff",
+            "--no-edit",
+            // Il riepilogo dei file cambiati non lo leggerebbe nessuno, e su molti file costa parecchio.
+            "--no-stat",
+            // Se l'utente vuole l'elenco dei commit, nel messaggio c'è già.
+            "--no-log",
+            // Le modifiche locali le mette da parte Talea: così valgono anche per i file nuovi.
+            "--no-autostash",
+            "-m",
+            message,
+            &commit,
+        ];
+        let arguments = strategy.into_iter().chain(options.map(str::to_owned));
+        git.change(repository, COMMAND, arguments)
+            .leaving_nested_alone()
+            .following_folders()
+            .recorded_as(merge_action(branch))
+    };
+    match foresight {
+        Foresight::Known(foreseen) => {
+            write_foreseen(git, repository, merging(Some(STRATEGY)), foreseen).await
+        }
+        Foresight::LeftToGit {
+            is_strategy_chosen, ..
+        } => {
+            // Con più di una, fra un tentativo e l'altro git tornerebbe indietro: a quella scelta dall'utente non se ne
+            // aggiungono.
+            let strategy = (!is_strategy_chosen).then_some("ort");
+            let answer = merging(strategy).answer().await?;
+            if answer.exit_code == Some(1) {
+                if answer.stderr.contains("Not committing merge") {
+                    return Ok(answer.into_refusal());
+                }
+                // Non tutte le strategie lo raccontano allo stesso modo.
+                if has_conflicts(git.reader(), repository).await? {
+                    return Ok(Rewrite::Conflicts);
+                }
+            }
+            read_outcome(repository, answer)
+        }
     }
-    let answer = change.answer().await?;
-    if answer.stderr.contains("Not committing merge") {
-        // Un hook non ha permesso il commit di unione.
-        return Ok(answer.into_refusal());
+}
+
+/// Consegna a `git merge` un risultato già calcolato. Com'è andata lo dice la strategia: git confonde un conflitto con
+/// un'unione che non è nemmeno cominciata.
+async fn write_foreseen(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    merging: Change<'_>,
+    foreseen: &ForeseenMerge,
+) -> Result<Rewrite, GitError> {
+    let strategy = foreseen.as_strategy(repository)?;
+    let answer = merging.with_strategy(&strategy).answer().await;
+    strategy.release();
+    let answer = answer?;
+    match (strategy.is_applied(), answer.exit_code) {
+        (_, Some(0)) => Rewrite::read(answer, COMMAND),
+        (true, Some(1)) if foreseen.is_clean() => {
+            // Un hook non ha permesso il commit.
+            Ok(answer.into_refusal())
+        }
+        (true, Some(1)) => Ok(Rewrite::Conflicts),
+        (true, _) => Err(answer.into_author_failure(COMMAND)),
+        (false, exit_code) => {
+            if exit_code == Some(1) {
+                let forgetting = git.change(repository, COMMAND, ["--quit"]);
+                forgetting.without_stage().run().await?;
+            }
+            let answer = reason_only(answer);
+            if has_moved(&answer) {
+                let reason = answer.stderr;
+                return Err(GitError::Outdated { reason });
+            }
+            read_outcome(repository, answer)
+        }
     }
-    if let (Some(strategy), Some(foreseen)) = (&strategy, foreseen)
-        && answer.exit_code == Some(1)
-        && foreseen.has_conflicts()
-        && strategy.is_applied()
-    {
-        return Ok(Rewrite::Conflicts);
+}
+
+/// Se un altro programma sta usando lo stage git non sempre lo dice: a volte parla solo di uno stash non riuscito, o
+/// crede che ci siano dei conflitti.
+fn read_outcome(repository: &RepositoryLayout, answer: Answer) -> Result<Rewrite, GitError> {
+    let lock = index_lock(repository);
+    let is_busy = || lock.symlink_metadata().is_ok() || answer.is_about_a_busy_stage();
+    if answer.is_unexplained() && is_busy() {
+        return Err(GitError::Busy { lock });
     }
-    let rewrite = Rewrite::read(answer, COMMAND);
-    if strategy.is_some() && matches!(rewrite, Ok(Rewrite::Blocked { .. })) {
-        // Non è cambiato nulla, ma git crede che ci siano dei conflitti da risolvere.
-        git.change(repository, COMMAND, ["--quit"]).run().await?;
-    }
-    rewrite
+    Rewrite::read(answer, COMMAND)
 }
 
 /// Messaggio che git scriverebbe per un'unione. A `git merge` si indica un commit, perché il nome del
@@ -121,9 +171,6 @@ pub async fn fast_forward(
         COMMAND,
         ["--ff-only", "--no-stat", "--no-autostash", &commit],
     );
-    let answer = change
-        .recorded_as(format!("merge {branch}"))
-        .answer()
-        .await?;
+    let answer = change.recorded_as(merge_action(branch)).answer().await?;
     Rewrite::read(answer, COMMAND)
 }

@@ -40,8 +40,12 @@ al posto di un file, una cartella collegata, un file salvato durante la firma. U
 stessa. **Inseguire uno a uno i casi in cui un programma distrugge qualcosa non basta: bisogna non metterlo in
 condizione di farlo.**
 
-Ora l'unione si calcola a parte e si applica con una strategia che non chiede mai a `git` di tornare indietro
+Ora l'unione si calcola a parte e si applica con una strategia che non lascia tornare indietro `git`
 ([decisione 0017](../../decisions/pages/0017-unioni-calcolate-prima.md)). Ogni caso trovato è una prova:
-`operations/tests/refused_merges.rs`, `merge_losses.rs` e `merge_stops.rs`.
+`operations/tests/refused_merges.rs`, `merge_losses.rs`, `merge_stops.rs`, `merges_interfered.rs` e `merges_unusual.rs`.
+
+Calcolare prima ha aperto un'altra falla: **fra il calcolo e la scrittura passa del tempo, e intanto qualcuno può creare
+un commit.** Un risultato calcolato vale solo per il commit di partenza, e va controllato di nuovo quando nessun altro può
+più cambiarlo, cioè con lo stage già prenotato.
 
 Un file nascosto a `git` non si può mettere da parte: se un'operazione dovrebbe cambiarlo, Talea lo nomina e si ferma.

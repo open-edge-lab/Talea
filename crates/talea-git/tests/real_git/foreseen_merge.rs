@@ -1,10 +1,10 @@
 //! Unioni calcolate prima di cominciarle: il risultato deve essere quello che scriverebbe git da solo.
 
 use talea_core::{AnyBranch, CommitId, ReferenceName, RepositoryLayout};
-use talea_git::{ChangingGit, ForeseenMerge, Rewrite, foresee_merge, merge};
+use talea_git::{ChangingGit, Foresight, GitError, Rewrite, foresee_merge, merge};
 use talea_testkit::TestRepository;
 
-use super::changing_git;
+use super::{changing_git, head_of};
 
 const LINES: &str = "a\nb\nc\nd\ne\nf\ng\nh\n";
 
@@ -63,6 +63,16 @@ const SHAPES: &[(&str, Work, Work)] = &[
         },
     ),
     (
+        // Nessun file è in conflitto, ma git non sa in quale delle due va quello nuovo.
+        "a new file in a folder split in two",
+        |test| test.write("one/new.txt", "topic\n"),
+        |test| {
+            rename(test, "one/first.txt", "left/first.txt");
+            rename(test, "one/second.txt", "right/second.txt");
+            remove(test, "one/third.txt");
+        },
+    ),
+    (
         "a folder there and a file here",
         |test| test.write("place/inside.txt", "topic\n"),
         |test| test.write("place", "main\n"),
@@ -93,6 +103,12 @@ fn write_bytes(test: &TestRepository, name: &str, content: &[u8]) {
     test.write(name, "");
     std::fs::write(test.work_tree().join(name), content).unwrap();
 }
+
+/// Lascia fare a git, che è il termine di paragone.
+const LEFT_TO_GIT: Foresight = Foresight::LeftToGit {
+    is_strategy_chosen: false,
+    goes_back: false,
+};
 
 struct Merging {
     test: TestRepository,
@@ -129,17 +145,26 @@ impl Merging {
         }
     }
 
-    async fn foresee(&self) -> Option<ForeseenMerge> {
-        let foreseen = foresee_merge(&self.git, &self.layout, &self.branch, self.commit);
-        foreseen.await.unwrap()
+    /// Niente se questa versione di git non sa farlo.
+    async fn foresee(&self) -> Option<Foresight> {
+        let head = head_of(&self.test);
+        let foresight = foresee_merge(&self.git, &self.layout, &head, &self.branch, self.commit);
+        let foresight = foresight.await.unwrap();
+        foresight.known().is_some().then_some(foresight)
     }
 
-    async fn merge(&self, foreseen: Option<&ForeseenMerge>) -> Rewrite {
+    async fn merge(&self, foresight: &Foresight) -> Result<Rewrite, GitError> {
         let (git, layout) = (&self.git, &self.layout);
         // Anche git, da solo, segue le cartelle rinominate.
         git.follow_folders();
-        let merging = merge(git, layout, &self.branch, self.commit, "Merge", foreseen);
-        merging.await.unwrap()
+        merge(git, layout, &self.branch, self.commit, "Merge", foresight).await
+    }
+
+    /// Per git non c'è nessuna unione da concludere, e lo stage è libero.
+    fn assert_not_started(&self) {
+        for name in ["MERGE_HEAD", "MERGE_MSG", "index.lock"] {
+            assert_eq!(self.test.read(&format!(".git/{name}")), None, "{name}");
+        }
     }
 
     /// Stage, file, risultato e messaggio. Il nome dato all'altra parte può cambiare.
@@ -175,7 +200,8 @@ async fn the_result_is_the_one_git_would_write() {
             return;
         };
         assert_eq!(one.picture(), before, "{shape}: nothing changes yet");
-        let (outcome, expected) = tokio::join!(one.merge(Some(&foreseen)), other.merge(None));
+        let (outcome, expected) = tokio::join!(one.merge(&foreseen), other.merge(&LEFT_TO_GIT));
+        let (outcome, expected) = (outcome.unwrap(), expected.unwrap());
         assert_eq!(outcome, expected, "{shape}");
         assert_eq!(one.picture(), other.picture(), "{shape}");
         let auto = |test: &TestRepository| test.git(&["rev-parse", "AUTO_MERGE^{tree}"]);
@@ -206,33 +232,45 @@ async fn half_a_merge_cannot_be_concluded_by_mistake() {
     let mut options = std::fs::File::options();
     let place = merging.test.work_tree().join("one/first.txt");
     let held = options.read(true).share_mode(3).open(place).unwrap();
-    let (git, layout) = (&merging.git, &merging.layout);
-    let outcome = merge(
-        git,
-        layout,
-        &merging.branch,
-        merging.commit,
-        "Merge",
-        Some(&foreseen),
-    );
-    assert!(outcome.await.is_err());
+    let staged = merging.test.git(&["ls-files", "--stage"]);
+    assert!(merging.merge(&foreseen).await.is_err());
     drop(held);
-    let unmerged = merging
-        .test
-        .git(&["diff", "--name-only", "--diff-filter=U"]);
-    assert_eq!(unmerged, "new.txt\none/first.txt");
+    // Lo stage cambia tutto insieme, o per niente. E per git non c'è nulla da concludere.
+    assert_eq!(merging.test.git(&["ls-files", "--stage"]), staged);
+    merging.assert_not_started();
 }
 
 /// Qualcosa finisce in stage mentre si prepara l'unione: non deve entrare nel suo commit.
 #[tokio::test]
 async fn what_is_staged_in_the_meantime_does_not_enter_the_merge() {
     let merging = Merging::new(SHAPES[0].1, SHAPES[0].2).await;
-    let foreseen = merging.foresee().await;
+    let foreseen = merging.foresee().await.unwrap_or(LEFT_TO_GIT);
     merging.test.write("one/second.txt", "mine\n");
     merging.test.git(&["add", "one/second.txt"]);
     let before = merging.picture();
-    let outcome = merging.merge(foreseen.as_ref()).await;
+    let outcome = merging.merge(&foreseen).await.unwrap();
     assert!(matches!(outcome, Rewrite::Blocked { .. }), "{outcome:?}");
     assert_eq!(merging.picture(), before);
-    assert_eq!(merging.test.read(".git/MERGE_HEAD"), None);
+    merging.assert_not_started();
+}
+
+/// Un commit creato dal terminale mentre Talea calcola: il risultato non lo contiene, e scrivendolo sparirebbe.
+#[tokio::test]
+async fn a_commit_made_in_the_meantime_is_not_reverted() {
+    let merging = Merging::new(SHAPES[0].1, SHAPES[0].2).await;
+    let Some(foreseen) = merging.foresee().await else {
+        return;
+    };
+    merging.test.write("two/other.txt", "FIX\n");
+    merging.test.write("two/work.txt", "hours of work\n");
+    merging.test.commit("Fix");
+    let before = merging.picture();
+    let outcome = merging.merge(&foreseen).await;
+    assert!(
+        matches!(outcome, Err(GitError::Outdated { .. })),
+        "{outcome:?}"
+    );
+    assert_eq!(merging.picture(), before);
+    assert_eq!(merging.test.git(&["log", "-1", "--format=%s"]), "Fix");
+    merging.assert_not_started();
 }

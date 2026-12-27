@@ -32,6 +32,12 @@ impl Answer {
         is_about_a_file(&self.stderr)
     }
 
+    /// Vero se un altro programma stava usando lo stage.
+    pub(crate) fn is_about_a_busy_stage(&self) -> bool {
+        let is_locked = self.stderr.contains("index.lock': File exists");
+        is_locked || self.stderr.contains("Unable to write index")
+    }
+
     /// Vero se git non sa con quale nome ed email firmare.
     pub(crate) fn is_about_the_author(&self) -> bool {
         self.stderr.contains("tell me who you are") || self.stderr.contains("empty ident name")

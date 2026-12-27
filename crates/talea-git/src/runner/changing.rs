@@ -1,7 +1,7 @@
 //! Comandi che modificano un repository.
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use talea_core::RepositoryLayout;
@@ -10,7 +10,9 @@ use tokio_util::sync::CancellationToken;
 use super::answer::Answer;
 use super::change_settings::{OPTIONS, VARIABLES};
 use super::invocation::{ConfigOverride, Variable, listed, location_if_needed, override_variables};
-use super::locks::{index_lock, possible_locks, remove_lock_left_behind, wait_until_free};
+use super::locks::{
+    PATIENCE, index_lock, possible_locks, remove_lock_left_behind, wait_until_free,
+};
 use super::protections::{Protections, REPOSITORY_VARIABLES};
 use super::{ChangingGit, Git, Starting};
 use crate::error::GitError;
@@ -47,6 +49,7 @@ impl ChangingGit {
             runs_hooks: true,
             looks_into_nested: true,
             follows_folders: false,
+            awaited: Some(index_lock(repository)),
         }
     }
 }
@@ -65,6 +68,8 @@ pub(crate) struct Change<'a> {
     runs_hooks: bool,
     looks_into_nested: bool,
     follows_folders: bool,
+    /// Prenotazione di un altro programma, che si aspetta prima di cominciare.
+    awaited: Option<PathBuf>,
 }
 
 impl Change<'_> {
@@ -119,9 +124,15 @@ impl Change<'_> {
         folders.push(if cfg!(windows) { ";" } else { ":" });
         folders.push(strategy.folder());
         self.variables.push(("PATH".into(), folders));
-        let variables = strategy.variables().into_iter();
+        let variables = strategy.variables().iter();
         self.variables
-            .extend(variables.map(|(name, value)| (name.into(), value)));
+            .extend(variables.map(|(name, value)| ((*name).into(), value.clone())));
+        self
+    }
+
+    /// Non legge e non scrive lo stage: può partire anche se un altro programma lo sta usando.
+    pub(crate) fn without_stage(mut self) -> Self {
+        self.awaited = None;
         self
     }
 
@@ -178,8 +189,9 @@ impl Change<'_> {
             command,
             ..
         } = self;
-        let lock = index_lock(repository);
-        wait_until_free(&lock).await?;
+        if let Some(lock) = &self.awaited {
+            wait_until_free(lock, PATIENCE).await?;
+        }
         git.look_again(repository).await;
         let started = Instant::now();
         let started_at = SystemTime::now();

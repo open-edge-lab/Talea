@@ -10,14 +10,15 @@ mod label;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, Rewrite, clear_files, find_overwritten, read_status, restore_stage, save_stage,
+    Arrival, HeadMover, Rewrite, clear_files, find_overwritten, read_status, restore_stage,
+    save_stage,
 };
 
 pub use self::inverse::Inverse;
 pub use self::journal::{Moment, UndoJournal, UndoStep};
 pub use self::label::{UndoLabel, short};
 use crate::changes::{
-    ChangeTurn, ChangedFiles, LocalWork, Parked, Reason, Scope, WorkReturn, attempt, choose,
+    ChangeTurn, ChangedFiles, LocalWork, Parked, Plan, Reason, Scope, WorkReturn, attempt, choose,
 };
 
 /// Annulla l'ultima modifica e la restituisce. `expected` è quella che l'utente vede: con un doppio clic la
@@ -99,7 +100,16 @@ async fn run(
     };
     let rewritten = actions.iter().filter_map(Inverse::work);
     let rewritten = choose(rewritten.flat_map(WorkReturn::files))?;
-    let done = attempt(turn, &status, &arrivals, rewritten.as_ref(), work).await;
+    let plan = Plan {
+        arrivals: &arrivals,
+        rewritten: rewritten.as_ref(),
+        mover: if actions.iter().any(Inverse::moves_branch) {
+            &HeadMover::Reset
+        } else {
+            &HeadMover::Switch
+        },
+    };
+    let done = attempt(turn, &status, plan, work).await;
     if done.is_err()
         && let Some(work) = actions.iter().find_map(Inverse::work)
     {

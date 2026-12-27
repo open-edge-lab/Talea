@@ -4,8 +4,8 @@ use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, ErrorCode, OperationError};
 use talea_git::{
-    Arrival, ForeseenMerge, GitError, NamedReference, fast_forward, foresee_merge, merge,
-    propose_merge_message, read_merge_bases,
+    Arrival, ForeseenMerge, GitError, HeadMover, NamedReference, fast_forward, foresee_merge,
+    merge, propose_merge_message, read_head, read_merge_bases,
 };
 
 use super::ChangeTurn;
@@ -22,13 +22,16 @@ pub async fn merge_branch(
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let commit = find(turn, branch).await?;
-    let bases = read_merge_bases(git.reader(), layout, commit).await?;
+    let (bases, head) = tokio::try_join!(
+        read_merge_bases(git.reader(), layout, commit),
+        read_head(git.reader(), layout),
+    )?;
     if bases.contains(&commit) {
         return Ok(ChangeOutcome::Unchanged);
     }
-    let foreseen = foresee_merge(git, layout, branch, commit).await?;
-    let foreseen = foreseen.as_ref();
-    let reach = MergeReach::read(turn, commit, &bases, foreseen).await?;
+    let foresight = foresee_merge(git, layout, &head, branch, commit).await?;
+    let foreseen = foresight.known();
+    let reach = MergeReach::read(turn, commit, &bases, &foresight).await?;
     let relocation = Relocation {
         label: UndoLabel::Merged {
             from: branch.to_string(),
@@ -37,9 +40,11 @@ pub async fn merge_branch(
         local_changes,
         reason: Reason::merging(commit),
         merge: Some(reach),
+        mover: HeadMover::Merge(branch.clone()),
     };
     let message = propose_merge_message(git.reader(), layout, branch, commit);
-    let work = async |message: String| merge(git, layout, branch, commit, &message, foreseen).await;
+    let work =
+        async |message: String| merge(git, layout, branch, commit, &message, &foresight).await;
     relocate(turn, relocation, message, work, async |from, to| {
         Ok(vec![Inverse::GoBack { from, to }])
     })
@@ -75,6 +80,7 @@ pub async fn fast_forward_to(
         local_changes,
         reason: Reason::moving(),
         merge: None,
+        mover: HeadMover::Merge(branch.clone()),
     };
     let work = async |()| fast_forward(git, layout, branch, commit).await;
     relocate(turn, relocation, ready(Ok(())), work, async |from, to| {

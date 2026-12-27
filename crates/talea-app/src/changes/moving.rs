@@ -4,17 +4,19 @@ use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{ErrorCode, Head, OperationError, RepositoryLayout, WorkTreeStatus};
+use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, GitError, Rewrite, can_follow_folders, find_overwritten, find_overwritten_by_first,
-    read_head, read_status,
+    Arrival, GitError, HeadMover, Rewrite, can_follow_folders, find_overwritten,
+    find_overwritten_by_first, read_head, read_status,
 };
 
 use super::ChangeTurn;
-use super::attempt::{attempt, refuse_if_paused};
+use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::hidden::refuse_hidden;
+use super::in_the_way::Ground;
 use super::local_work::ChangedFiles;
 use super::merge_obstacles::MergeReach;
+use super::movers::find_start;
 use super::parking::{LocalChanges, Parked, Reason};
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
@@ -66,6 +68,8 @@ pub struct Relocation {
     pub reason: Reason,
     /// Per un'unione, i file che cambierà.
     pub merge: Option<MergeReach>,
+    /// Chi lo eseguirà.
+    pub mover: HeadMover,
 }
 
 /// Esegue `work` e prepara il ritorno, che `back` ricava da dove si è arrivati e da dove si era. Ciò che
@@ -85,6 +89,7 @@ pub async fn relocate<P>(
         local_changes,
         reason,
         merge,
+        mover,
     } = relocation;
     let (git, layout) = (turn.git(), turn.layout());
     let refuse_hidden_ones = async {
@@ -130,113 +135,82 @@ pub async fn relocate<P>(
     }
     .with_obstacles_to(layout, merge.as_ref());
     let outcome = if in_the_way.is_empty() {
-        attempt(turn, &before, &arrivals, None, work(prepared)).await
+        let plan = Plan {
+            arrivals: &arrivals,
+            rewritten: None,
+            mover: &mover,
+        };
+        attempt(turn, &before, plan, work(prepared)).await
     } else {
         Ok(Rewrite::Blocked { files: in_the_way })
     };
-    let after = match outcome {
-        Ok(Rewrite::Done) => read_head(git.reader(), layout).await?,
+    let (after, start) = match outcome {
+        Ok(Rewrite::Done) => tokio::try_join!(read_head(git.reader(), layout), async {
+            Ok(find_start(turn, &before.head, &mover).await)
+        },)?,
         Ok(Rewrite::Conflicts) => {
             if let Some(parked) = parked {
                 parked.wait(turn);
             }
             return Ok(ChangeOutcome::Conflicts);
         }
-        _ => before.head.clone(),
+        _ => (before.head.clone(), None),
     };
     if after == before.head {
-        let was_put_aside = parked.is_some();
-        if let Some(parked) = parked
-            && let Err(error) = parked.give_back(turn).await
-        {
-            // Che siano rimaste nello stash conta più del motivo per cui l'operazione non è riuscita.
-            tracing::warn!(?outcome, "the operation failed too");
-            return Err(error);
-        }
-        return match outcome? {
-            Rewrite::Blocked { files } => {
-                refuse_hidden(turn, &files).await?;
-                if was_put_aside {
-                    return Err(still_in_the_way(&files));
-                }
-                Ok(ChangeOutcome::Blocked {
-                    files: or_every_change(files, &before),
-                })
-            }
-            Rewrite::Refused { output } => Ok(ChangeOutcome::Refused { output }),
-            _ => Ok(ChangeOutcome::Unchanged),
-        };
+        return stay(turn, outcome, parked, &before).await;
     }
-    let actions = back(after, before.head).await?;
-    if !is_reversible {
-        return Ok(ChangeOutcome::DONE);
-    }
-    complete(turn, label, actions, parked).await
+    let operation = match start {
+        Some(start) => Some((label, back(after, start).await?)),
+        None => None,
+    };
+    complete(turn, operation, parked).await
 }
 
-/// La cartella un attimo prima di cominciare.
-struct Ground {
-    before: WorkTreeStatus,
+/// Il branch è rimasto dov'era: le modifiche messe da parte tornano, e si dice perché non è cambiato nulla.
+async fn stay(
+    turn: &ChangeTurn,
+    outcome: Result<Rewrite, OperationError>,
     parked: Option<Parked>,
-    /// File per cui non si può cominciare.
-    in_the_way: Vec<String>,
-}
-
-impl Ground {
-    /// Mette da parte tutte le modifiche, e guarda di nuovo.
-    async fn cleared(
-        self,
-        turn: &ChangeTurn,
-        arrivals: &[Arrival],
-        reason: Reason,
-    ) -> Result<Self, OperationError> {
-        let parked = Parked::put_everything_aside(turn, &self.before, reason).await?;
-        let Some(parked) = parked else {
-            return Ok(self);
-        };
-        let (git, layout) = (turn.git().reader(), turn.layout());
-        let looked = tokio::try_join!(
-            read_status(git, layout),
-            // Ciò che è ignorato non si mette da parte, e può trovarsi accanto a ciò che lo è stato.
-            find_overwritten(git, layout, arrivals),
-        );
-        match looked {
-            Ok((before, in_the_way)) => Ok(Self {
-                before,
-                parked: Some(parked),
-                in_the_way,
-            }),
-            Err(error) => {
-                parked.give_back(turn).await?;
-                Err(error.into())
+    before: &WorkTreeStatus,
+) -> Result<ChangeOutcome, OperationError> {
+    let was_put_aside = parked.is_some();
+    if let Some(parked) = parked
+        && let Err(error) = parked.give_back(turn).await
+    {
+        // Che siano rimaste nello stash conta più del motivo per cui l'operazione non è riuscita.
+        tracing::warn!(?outcome, "the operation failed too");
+        return Err(error);
+    }
+    match outcome? {
+        Rewrite::Blocked { files } => {
+            refuse_hidden(turn, &files).await?;
+            if was_put_aside {
+                return Err(still_in_the_way(&files));
             }
+            Ok(ChangeOutcome::Blocked {
+                files: or_every_change(files, before),
+            })
         }
-    }
-
-    /// Un'unione vuole anche lo stage pulito, e senza modifiche i file che cambierà.
-    fn with_obstacles_to(mut self, layout: &RepositoryLayout, merge: Option<&MergeReach>) -> Self {
-        if let Some(merge) = merge {
-            self.in_the_way
-                .extend(merge.obstacles(layout, &self.before));
-            self.in_the_way.sort();
-            self.in_the_way.dedup();
-        }
-        self
+        Rewrite::Refused { output } => Ok(ChangeOutcome::Refused { output }),
+        _ => Ok(ChangeOutcome::Unchanged),
     }
 }
 
-/// Rimette a posto le modifiche messe da parte e rende annullabile l'operazione.
+/// Come si chiama un'operazione, e che cosa fare per annullarla.
+pub type Reversible = (UndoLabel, Vec<Inverse>);
+
+/// Rimette a posto le modifiche messe da parte e rende annullabile l'operazione, se si può.
 pub async fn complete(
     turn: &ChangeTurn,
-    label: UndoLabel,
-    mut actions: Vec<Inverse>,
+    operation: Option<Reversible>,
     parked: Option<Parked>,
 ) -> Result<ChangeOutcome, OperationError> {
     let mut is_work_stashed = false;
+    let mut work = Vec::new();
     if let Some(parked) = parked {
         match parked.restore(turn).await {
             Ok(restored) => {
-                actions.extend(restored.actions);
+                work = restored.actions;
                 is_work_stashed = restored.is_work_stashed;
             }
             Err(error) => {
@@ -246,9 +220,12 @@ pub async fn complete(
             }
         }
     }
-    // I nomi per ultimi: se i file non tornano al loro posto, non si possono più rimettere com'erano.
-    actions.sort_by_key(Inverse::is_about_a_name);
-    turn.journal().record(UndoStep::new(label, actions));
+    if let Some((label, mut actions)) = operation {
+        actions.extend(work);
+        // I nomi per ultimi: se i file non tornano al loro posto, non si possono più rimettere com'erano.
+        actions.sort_by_key(Inverse::is_about_a_name);
+        turn.journal().record(UndoStep::new(label, actions));
+    }
     Ok(ChangeOutcome::done(is_work_stashed))
 }
 

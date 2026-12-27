@@ -87,6 +87,11 @@ impl Inverse {
         matches!(self, Self::DeleteBranch { .. } | Self::SetReference { .. })
     }
 
+    /// Vero se riporta altrove il branch corrente, o il commit corrente di chi lavora senza branch.
+    pub fn moves_branch(&self) -> bool {
+        matches!(self, Self::GoBack { from, to } if branch_of(from) == branch_of(to))
+    }
+
     /// Modifiche locali che rimette com'erano.
     pub fn work(&self) -> Option<&WorkReturn> {
         match self {

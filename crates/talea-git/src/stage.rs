@@ -23,7 +23,8 @@ pub async fn stage_files(
     if files.is_empty() {
         return Ok(());
     }
-    let change = git.change(repository, "add", ["--all"]);
+    // I file li ha scelti l'utente: vanno bene anche quelli che uno sparse checkout terrebbe fuori dal disco.
+    let change = git.change(repository, "add", ["--all", "--sparse"]);
     let names = files.into_iter().map(RepositoryPath::as_str);
     let staged = change.on_files(names).run().await;
     staged.map(drop).map_err(outdated_if_missing)
