@@ -76,6 +76,10 @@ fn explain(answer: Answer) -> Result<CommitAnswer, GitError> {
         Some(1) => Ok(CommitAnswer::Refused {
             output: without_terminal_codes(&answer.stderr),
         }),
+        // Mentre lavorava un hook il branch è andato avanti: ne ha creato uno qualcun altro.
+        _ if answer.stderr.contains("cannot lock ref 'HEAD'") => Err(GitError::Outdated {
+            reason: answer.stderr,
+        }),
         _ => Err(answer.into_author_failure(COMMAND)),
     }
 }

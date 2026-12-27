@@ -12,6 +12,9 @@ use super::bench::{
 };
 use super::meanwhile::{WAIT, WRITTEN, call_and_act};
 
+/// I file che scrive l'utente mentre un hook lavora.
+const MINE: &[&str] = &["README.md", "own.txt", "mine.txt"];
+
 /// L'utente mette in stage i suoi file e prova a registrarli, ma nemmeno il suo commit è permesso. Quei file li conosce
 /// anche git, e in stage sono come sul disco: non per questo li ha scritti l'operazione.
 #[tokio::test]
@@ -23,12 +26,16 @@ async fn files_of_a_refused_commit_stay() {
         "rebase.start",
     ];
     for operation in operations {
-        let bench = Bench::new(with_two_stories()).await;
+        let test = with_two_stories();
+        // Solo questo branch lo contiene: per git è fra i file diversi dall'altro.
+        test.write("own.txt", "own\n");
+        test.commit("Own");
+        let bench = Bench::new(test).await;
         let commit = |name| bench.test.git(&["rev-parse", name]);
         let (input, hook) = match operation {
             "merge.start" => (merge("keep"), "pre-merge-commit"),
             "rebase.start" => (rebase("keep"), "prepare-commit-msg"),
-            "commit.revert" => (json!({ "commit": commit("HEAD") }), "prepare-commit-msg"),
+            "commit.revert" => (json!({ "commit": commit("HEAD~1") }), "prepare-commit-msg"),
             _ => (json!({ "commit": commit("topic") }), "prepare-commit-msg"),
         };
         let mut input = input;
@@ -37,15 +44,16 @@ async fn files_of_a_refused_commit_stay() {
         bench.user_hook("pre-commit", "exit 1");
         let before = bench.subjects();
         let outcome = call_and_act(&bench, operation, input, || {
-            bench.test.write("README.md", WRITTEN);
-            bench.test.write("mine.txt", WRITTEN);
-            bench.terminal(&["add", "README.md", "mine.txt"]);
+            for name in MINE {
+                bench.test.write(name, WRITTEN);
+            }
+            bench.terminal(&[&["add"], MINE].concat());
             bench.terminal(&["commit", "--quiet", "--message", "Refused"]);
         });
         let outcome = outcome.await;
         assert_ne!(outcome, Ok(done(false)), "{operation}");
         assert_eq!(bench.subjects(), before, "{operation}");
-        for name in ["README.md", "mine.txt"] {
+        for name in MINE {
             assert_eq!(bench.text(name).as_deref(), Some(WRITTEN), "{operation}");
         }
         // Ciò che ha scritto l'operazione non c'è più.
@@ -156,7 +164,7 @@ async fn a_commit_beside_ours_is_not_taken_for_ours() {
         assert_eq!(bench.next_undo().await, Value::Null, "{subjects}");
         // Se intanto il branch si è mosso, git non crea il suo.
         let expected = if is_allowed {
-            Err(ErrorCode::GitCommandFailed)
+            Err(ErrorCode::FilesChanged)
         } else {
             Ok(json!({ "kind": "refused", "output": "" }))
         };

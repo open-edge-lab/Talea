@@ -80,7 +80,9 @@ export GIT_INDEX_FILE
 # Senza file registrati può mancare anche lo stage.
 [ -e "$TALEA_INDEX" ] || without_hooks read-tree --empty || exit 2
 without_hooks read-tree -m -u "$TALEA_HEAD" "$TALEA_TREE" || exit 2
-if [ -n "$TALEA_CONFLICTS" ]; then
+case $TALEA_CONFLICTS in
+none) ;;
+some)
 	# Uno sparse checkout tiene fuori dal disco anche i file da risolvere.
 	if [ -s "$TALEA_MERGE/outside" ]; then
 		without_hooks checkout-index --quiet --ignore-skip-worktree-bits -z --stdin <"$TALEA_MERGE/outside"
@@ -89,7 +91,12 @@ if [ -n "$TALEA_CONFLICTS" ]; then
 	# Anche git ricorda che cosa ha scritto, per riconoscerlo dopo.
 	git update-ref AUTO_MERGE "$TALEA_TREE"
 	answer=1
-fi
+	;;
+*)
+	# Nel dubbio, un file con i segni di un conflitto non deve finire in un commit.
+	exit 2
+	;;
+esac
 unset GIT_INDEX_FILE
 {
 	while IFS= read -r line; do

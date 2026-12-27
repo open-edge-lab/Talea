@@ -113,6 +113,10 @@ impl HalfWritten<'_> {
             unknown.retain(|path| !moved.contains(path));
             written.extend(moved);
         }
+        if self.is_result_known() {
+            // Ogni versione che il comando può aver scritto è già stata riconosciuta: questi sono dell'utente.
+            return Ok(written);
+        }
         unknown.retain(|path| arriving.contains(path.as_str()));
         let merged = known_contents(git, layout, unknown).await?;
         // Nel cestino: il loro contenuto non è altrove, e potrebbe averlo messo in stage l'utente.
@@ -123,6 +127,18 @@ impl HalfWritten<'_> {
         }
         written.extend(merged);
         Ok(written)
+    }
+
+    /// Vero se si sa che cosa contengono i file in cui il comando ha unito due versioni. Se l'utente ha scelto una strategia
+    /// sua, git può non ricordarlo.
+    fn is_result_known(self) -> bool {
+        let is_exact = |arrival: &Arrival| {
+            matches!(
+                arrival,
+                Arrival::Whole { .. } | Arrival::Merged { .. } | Arrival::Files { .. }
+            )
+        };
+        self.merged.is_some() || self.arrivals.iter().all(is_exact)
     }
 
     /// Commit e cartelle con ciò che può aver scritto il comando. Se ha già creato dei commit, i suoi file possono essere come

@@ -28,10 +28,30 @@ async fn files_staged_in_the_meantime_stay() {
     assert_eq!(bench.trashed(), "");
 }
 
-/// Una versione dell'utente al posto di quella unita: dallo stage non si distinguono, ma nulla va perso.
+/// Una versione dell'utente al posto di quella unita: non è quella che ha scritto git, e resta dov'è.
 #[tokio::test]
-async fn an_arriving_file_staged_in_the_meantime_is_in_the_trash() {
+async fn an_arriving_file_staged_in_the_meantime_stays() {
     let bench = Bench::new(with_two_stories()).await;
+    bench.user_hook("pre-merge-commit", &format!("{WAIT}; exit 1"));
+    let outcome = call_and_act(&bench, "merge.start", merge("keep"), || {
+        bench.test.write("shared.txt", WRITTEN);
+        bench.terminal(&["add", "shared.txt"]);
+    });
+    assert_eq!(outcome.await.unwrap()["kind"], "refused");
+    assert_eq!(bench.text("shared.txt").as_deref(), Some(WRITTEN));
+    assert_eq!(bench.text("topic.txt"), None);
+    assert_eq!(bench.trashed(), "");
+}
+
+/// Con una strategia scelta dall'utente git non ricorda il risultato: non si sa chi l'ha scritta, ma nulla va perso.
+#[tokio::test]
+async fn a_version_of_unknown_origin_is_in_the_trash() {
+    let test = with_two_stories();
+    test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nMAIN\n");
+    test.commit("Another line");
+    test.git(&["config", "branch.main.mergeOptions", "--strategy=resolve"]);
+    let bench = Bench::new(test).await;
+    bench.trust().await;
     bench.user_hook("pre-merge-commit", &format!("{WAIT}; exit 1"));
     let outcome = call_and_act(&bench, "merge.start", merge("keep"), || {
         bench.test.write("shared.txt", WRITTEN);

@@ -49,7 +49,7 @@ impl ForeseenMerge {
         });
         let folder = prepared.map_err(|error| GitError::file(&self.place, error))?;
         let stage = repository.git_dir().join("index");
-        let conflicts = if merged.is_clean { "" } else { "some" };
+        let conflicts = if merged.is_clean { "none" } else { "some" };
         let variables = [
             ("TALEA_MERGE", as_seen_by_sh(folder.path().to_owned())),
             ("TALEA_HEAD", self.head.to_string().into()),
