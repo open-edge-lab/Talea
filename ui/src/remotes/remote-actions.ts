@@ -4,6 +4,7 @@ import type { PullOutcome } from '../generated/api';
 import type { Failure, Result } from '../transport/transport';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import { createNetwork } from './network';
+import { createRemoteSettings, type RemoteSettingsActions } from './remote-settings';
 
 const REFERENCES = { references: true, files: false };
 const EVERYTHING = { references: true, files: true };
@@ -11,7 +12,7 @@ const EVERYTHING = { references: true, files: true };
 /** Ricevere e unire: come vuole la configurazione di git, o in un modo scelto apposta. */
 export type Pull = 'pull.start' | 'pull.merge' | 'pull.rebase';
 
-export interface RemoteActions {
+export interface RemoteActions extends RemoteSettingsActions {
   /** Scarica ciò che c'è di nuovo, senza unirlo. Senza un nome, dal remoto del branch corrente. */
   readonly fetch: (remote?: string) => Promise<void>;
   /** Lo stesso, ogni tanto e senza che l'utente l'abbia chiesto: non dice nulla, nemmeno se non riesce. */
@@ -118,6 +119,7 @@ export function createRemoteActions(parts: WorkspaceParts, changing: Changing): 
   }
 
   return {
+    ...createRemoteSettings(parts, changing, fetch),
     fetch,
     pull,
     explainAutomaticFetch: (isOn) =>

@@ -14,6 +14,7 @@ export type MenuSubject =
       readonly name: string;
       readonly commit: CommitId;
     }
+  | { readonly kind: 'remote'; readonly name: string }
   | { readonly kind: 'tag'; readonly name: string; readonly commit: CommitId }
   | { readonly kind: 'stash'; readonly commit: CommitId; readonly message: string }
   | { readonly kind: 'work_tree'; readonly folder: string; readonly isCurrent: boolean }

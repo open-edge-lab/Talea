@@ -50,6 +50,15 @@ export function branchEntries(
     ...(isLocal === true
       ? [{ label: messages.rename, run: () => void changes.renameBranch(name) }]
       : []),
+    ...(isLocal === true && tools.hasRemoteBranches === true
+      ? [
+          {
+            label: tools.remoteMessages.settings.follow.menu,
+            detail: 'upstream',
+            run: () => void changes.followBranch(name),
+          },
+        ]
+      : []),
     ...(isLocal === true && isElsewhere === true
       ? [
           {

@@ -28,6 +28,7 @@ mod history;
 mod identity;
 mod leftovers;
 mod linked_folders;
+mod local_settings;
 mod locate;
 mod maintenance;
 mod merge;
@@ -109,6 +110,7 @@ pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
 pub use leftovers::{Replayed, count_own_commits, read_current, read_incoming};
 pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
+pub use local_settings::{LocalSettings, SettingsChange, read_local_settings};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use maintenance::tidy_up;
 pub use merge::{MergeSource, fast_forward, merge, propose_merge_message, read_merge_bases};
@@ -123,7 +125,10 @@ pub use programs::{RepositoryPrograms, read_programs};
 pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
 pub use registered::registered_names;
-pub use remotes::{Remotes, read_remotes};
+pub use remotes::{
+    RemoteBranches, Remotes, add_remote, change_remote_url, follow_branch, read_remote_branches,
+    read_remotes, remove_remote, rename_remote,
+};
 pub use replay::{Pick, Replaying, pick, rebase};
 pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use returning::{ReturningStash, forget_returning, read_returning, write_returning};

@@ -87,6 +87,7 @@ function SubjectMenu(props: CurrentMenu & { readonly onClose: () => void }) {
 function titleOf(subject: MenuSubject): string {
   switch (subject.kind) {
     case 'local_branch':
+    case 'remote':
     case 'tag':
       return subject.name;
     case 'remote_branch':

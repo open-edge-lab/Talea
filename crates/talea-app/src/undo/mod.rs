@@ -7,6 +7,7 @@ mod heads;
 mod inverse;
 mod journal;
 mod label;
+mod remotes;
 
 use std::collections::BTreeSet;
 
@@ -19,6 +20,7 @@ use talea_git::{
 pub use self::inverse::Inverse;
 pub use self::journal::{Moment, UndoJournal, UndoStep};
 pub use self::label::{UndoLabel, short};
+pub use self::remotes::RemoteInverse;
 use crate::changes::{
     ChangeTurn, ChangedFiles, LocalWork, Parked, Plan, Reason, Scope, WorkReturn, attempt, choose,
     parse_all,

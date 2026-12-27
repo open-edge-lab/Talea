@@ -36,6 +36,10 @@
     @apply text-muted text-[12.5px] font-normal;
   }
 
+  .add-remote {
+    @apply hover:bg-selected absolute right-1 grid h-7 w-7 place-items-center rounded-sm;
+  }
+
   /* I comandi prendono il posto della distanza solo quando servono. */
   .reference-visibility {
     @apply hidden gap-0.5;

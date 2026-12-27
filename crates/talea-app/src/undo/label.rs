@@ -77,6 +77,23 @@ pub enum UndoLabel {
     Reset {
         to: String,
     },
+    RemoteAdded {
+        name: String,
+    },
+    RemoteRenamed {
+        from: String,
+        to: String,
+    },
+    RemoteMoved {
+        name: String,
+    },
+    RemoteRemoved {
+        name: String,
+    },
+    /// Un branch locale segue un altro branch remoto, o nessuno.
+    Followed {
+        name: String,
+    },
     ConflictResolved {
         path: String,
     },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { References } from '../generated/api';
+import type { References, Remote } from '../generated/api';
 import { type PanelRow, panelRows } from './rows';
 
 const commit = 'a'.repeat(40);
@@ -14,6 +14,10 @@ const references: References = {
   stashes: [{ commit, base: commit, message: 'On main: later', createdAt: 0 }],
   workTrees: [],
 };
+const remotes: readonly Remote[] = [
+  { name: 'empty', url: 'https://example.com/a.git', pushUrl: null, updatesBranches: false },
+  { name: 'origin', url: '../a.git', pushUrl: null, updatesBranches: false },
+];
 const distances = new Map([['feature/graph', { branch: 'feature/graph', ahead: 2, behind: 0 }]]);
 
 function outline(rows: readonly PanelRow[]): readonly string[] {
@@ -24,6 +28,8 @@ function describeRow(row: PanelRow): string {
   switch (row.kind) {
     case 'section':
       return `${row.key} ${row.found}/${row.total}`;
+    case 'remote':
+      return `  ${row.name}: ${row.isEmpty === true ? 'nothing' : row.url}`;
     case 'folder':
       return `${'  '.repeat(row.depth)}${row.name}/`;
     case 'reference':
@@ -33,14 +39,15 @@ function describeRow(row: PanelRow): string {
 
 describe('references panel', () => {
   it('groups references by kind and folder', () => {
-    const rows = panelRows(references, distances, { filter: '', toggled: new Set() });
+    const rows = panelRows(references, remotes, distances, { filter: '', toggled: new Set() });
     expect(outline(rows)).toEqual([
       'branches 2/2',
       '  main',
       '  feature/',
       '    graph',
       'remotes 1/1',
-      '  origin/',
+      '  empty: nothing',
+      '  origin: ../a.git',
       '    main',
       'stashes 1/1',
       '  On main: later',
@@ -52,7 +59,7 @@ describe('references panel', () => {
 
   it('opens and closes sections and folders', () => {
     const toggled = new Set(['tags', 'branches:feature/', 'remotes']);
-    const rows = panelRows(references, distances, { filter: '', toggled });
+    const rows = panelRows(references, remotes, distances, { filter: '', toggled });
     expect(outline(rows)).toEqual([
       'branches 2/2',
       '  main',
@@ -67,7 +74,22 @@ describe('references panel', () => {
 
   it('opens everything that contains a match while searching', () => {
     const toggled = new Set(['branches:feature/']);
-    const rows = panelRows(references, distances, { filter: 'graph', toggled });
+    const rows = panelRows(references, remotes, distances, { filter: 'graph', toggled });
     expect(outline(rows)).toEqual(['branches 1/2', '  feature/', '    graph']);
+  });
+
+  it('keeps the branches of a remote that is gone, and the place to add the first one', () => {
+    const options = { filter: '', toggled: new Set(['branches', 'stashes']) };
+    const rows = panelRows(references, [], distances, options);
+    expect(outline(rows)).toContain('  origin: null');
+    const none = panelRows({ ...references, remoteBranches: [] }, [], distances, options);
+    expect(outline(none)).toEqual(['branches 2/2', 'remotes 0/0', 'stashes 1/1', 'tags 1/1']);
+  });
+
+  it('does not join a remote with the only folder it contains', () => {
+    const only = [{ remote: 'team/fork', name: 'feature/x', commit }];
+    const options = { filter: 'feature/x', toggled: new Set<string>() };
+    const rows = panelRows({ ...references, remoteBranches: only }, remotes, distances, options);
+    expect(outline(rows)).toEqual(['remotes 1/1', '  team/fork: null', '    feature/', '      x']);
   });
 });

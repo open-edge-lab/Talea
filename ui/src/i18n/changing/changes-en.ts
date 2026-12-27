@@ -50,6 +50,16 @@ export function nameOfChange(change: UndoLabel): string {
       return `opposite of “${change.subject}”`;
     case 'reset':
       return `return to ${change.to}`;
+    case 'remote_added':
+      return `remote ${change.name} added`;
+    case 'remote_renamed':
+      return `new name of the remote ${change.to}`;
+    case 'remote_moved':
+      return `new address of ${change.name}`;
+    case 'remote_removed':
+      return `removal of the remote ${change.name}`;
+    case 'followed':
+      return `remote branch that ${change.name} follows`;
     case 'conflict_resolved':
       return `choice for ${change.path}`;
     case 'conflict_reopened':
@@ -103,6 +113,16 @@ export function describeDone(change: UndoLabel): string {
       return 'Created a commit that removes those changes';
     case 'reset':
       return `The branch is back at ${change.to}`;
+    case 'remote_added':
+      return `Remote ${change.name} added`;
+    case 'remote_renamed':
+      return `The remote is now called ${change.to}`;
+    case 'remote_moved':
+      return `Address of ${change.name} changed`;
+    case 'remote_removed':
+      return `Remote ${change.name} removed from this repository`;
+    case 'followed':
+      return `The remote branch that ${change.name} follows has changed`;
     case 'conflict_resolved':
       return `Conflict resolved in ${change.path}`;
     case 'conflict_reopened':

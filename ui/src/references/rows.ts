@@ -1,4 +1,4 @@
-import type { BranchDistance, CommitId, References } from '../generated/api';
+import type { BranchDistance, CommitId, References, Remote } from '../generated/api';
 import { localReference, remoteReference } from '../graph/labels';
 import type { MenuSubject } from '../menus/menu-subject';
 import { buildTree, pathOf, type TreeNode } from './tree';
@@ -29,6 +29,16 @@ export type PanelRow =
       readonly found: number;
       readonly total: number;
     }
+  /** Un remoto, anche se non se n'è ancora scaricato nulla. */
+  | {
+      readonly kind: 'remote';
+      readonly key: string;
+      readonly name: string;
+      /** Manca se il remoto non c'è più, e ne sono rimasti solo i branch. */
+      readonly url: string | null;
+      readonly isOpen: boolean;
+      readonly isEmpty: boolean;
+    }
   | {
       readonly kind: 'folder';
       readonly key: string;
@@ -51,6 +61,9 @@ export interface PanelOptions {
   readonly toggled: ReadonlySet<string>;
 }
 
+/** Anche vuote: da qui si aggiunge il primo remoto. */
+const ALWAYS_SHOWN: ReadonlySet<SectionKind> = new Set<SectionKind>(['branches', 'remotes']);
+
 /** I tag sono spesso centinaia: la loro sezione parte chiusa. */
 const CLOSED_AT_START: ReadonlySet<string> = new Set<SectionKind>(['tags']);
 
@@ -62,13 +75,14 @@ interface Entry {
 /** Righe da mostrare. Durante una ricerca tutto ciò che contiene risultati è aperto. */
 export function panelRows(
   references: References,
+  remotes: readonly Remote[],
   distances: ReadonlyMap<string, BranchDistance>,
   { filter, toggled }: PanelOptions,
 ): readonly PanelRow[] {
   const isOpen = (key: string) => filter !== '' || CLOSED_AT_START.has(key) === toggled.has(key);
   return sections(references, distances).flatMap(({ kind, entries }): readonly PanelRow[] => {
     const found = entries.filter(({ value }) => value.name.toLowerCase().includes(filter));
-    if (found.length === 0 && (kind !== 'branches' || filter !== '')) {
+    if (found.length === 0 && (ALWAYS_SHOWN.has(kind) === false || filter !== '')) {
       return [];
     }
     const header: PanelRow = {
@@ -78,9 +92,48 @@ export function panelRows(
       found: found.length,
       total: entries.length,
     };
-    return header.isOpen === true
-      ? [header, ...treeRows(buildTree(found, `${kind}:`), 1, isOpen)]
-      : [header];
+    if (header.isOpen === false) {
+      return [header];
+    }
+    const inside =
+      kind === 'remotes'
+        ? remoteRows(remotes, found, isOpen, filter !== '')
+        : treeRows(buildTree(found, `${kind}:`), 1, isOpen);
+    return [header, ...inside];
+  });
+}
+
+/** Una riga per remoto, con sotto i suoi branch. */
+function remoteRows(
+  remotes: readonly Remote[],
+  found: readonly Entry[],
+  isOpen: (key: string) => boolean,
+  isFiltering: boolean,
+): readonly PanelRow[] {
+  const branches = new Map<string, Entry[]>();
+  for (const { name } of isFiltering === true ? [] : remotes) {
+    branches.set(name, []);
+  }
+  for (const { path, value } of found) {
+    const [remote = '', ...rest] = path;
+    const known = branches.get(remote) ?? [];
+    known.push({ path: rest, value });
+    branches.set(remote, known);
+  }
+  const urls = new Map(remotes.map(({ name, url }) => [name, url]));
+  return [...branches].flatMap(([name, entries]): readonly PanelRow[] => {
+    const key = `remotes:${name}/`;
+    const remote: PanelRow = {
+      kind: 'remote',
+      key,
+      name,
+      url: urls.get(name) ?? null,
+      isOpen: isOpen(key),
+      isEmpty: entries.length === 0,
+    };
+    return remote.isOpen === true
+      ? [remote, ...treeRows(buildTree(entries, key), 2, isOpen)]
+      : [remote];
   });
 }
 

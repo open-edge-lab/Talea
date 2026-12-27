@@ -40,6 +40,52 @@ export const remotesIt: RemoteMessages = {
         ? 'Talea controlla il remoto ogni 5 minuti, finché la guardi'
         : 'Il remoto si controlla solo quando lo chiedi',
   },
+  settings: {
+    no: 'Non ora',
+    nothingYet: 'niente ancora',
+    gone: 'Questo remoto non c’è più: ne restano i branch',
+    addRemote: {
+      title: 'Aggiungi un remoto',
+      name: 'Nome',
+      yes: 'Aggiungi e scarica',
+    },
+    renameRemote: {
+      title: (name) => `Rinomina il remoto ${name}`,
+      name: 'Nuovo nome',
+      yes: 'Rinomina',
+    },
+    address: {
+      menu: 'Cambia indirizzo…',
+      title: (name) => `Indirizzo di ${name}`,
+      explanation: 'Da lì ricevi, e lì invii. Dove si trovava prima non cambia nulla.',
+      onlyReceives: (pushUrl) => `Da lì ricevi. Continui a inviare a ${pushUrl}.`,
+      hidden:
+        'Quello di prima conteneva una password: qui non la mostro. Se serve ancora, scrivila.',
+      label: 'Indirizzo',
+      example: 'https://github.com/team/progetto.git',
+      hint: 'Va bene anche git@github.com:team/progetto.git, o una cartella di questo PC.',
+      problems: {
+        empty: 'Scrivi l’indirizzo.',
+        invalid: 'Questo non è l’indirizzo di un repository.',
+      },
+      yes: 'Cambia',
+    },
+    removeRemote: {
+      menu: 'Rimuovi…',
+      title: (name) => `Rimuovere ${name} da questo repository?`,
+      explanation:
+        'Lì non cambia nulla. Da qui spariscono i suoi branch, e i tuoi smettono di seguirli.',
+      yes: 'Rimuovi',
+    },
+    follow: {
+      menu: 'Scegli che cosa segue…',
+      title: (branch) => `Che cosa segue ${branch}?`,
+      explanation: 'Da quel branch riceve i commit nuovi, e lì invia i tuoi.',
+      branch: 'Branch remoto',
+      nothing: 'Nessuno',
+      yes: 'Segui',
+    },
+  },
   questions: {
     rewritten: {
       title: 'La storia del branch remoto è stata riscritta',

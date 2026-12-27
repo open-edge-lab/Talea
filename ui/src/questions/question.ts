@@ -1,4 +1,5 @@
 import type {
+  AnyBranch,
   CommitId,
   Editor,
   IdentityScope,
@@ -8,6 +9,8 @@ import type {
   Program,
   QuestionAbout,
   QuestionAnswer,
+  Remote,
+  RemoteBranch,
   WithdrawnCommit,
 } from '../generated/api';
 import type { Failure } from '../transport/transport';
@@ -89,6 +92,34 @@ export type Question =
       readonly kind: 'editor';
       readonly editors: readonly Editor[];
       readonly confirm: Confirm<[editor: KnownEditor]>;
+    }
+  | {
+      readonly kind: 'add_remote';
+      /** Nome proposto: per il primo è quello che tutti si aspettano. */
+      readonly proposal: string;
+      readonly check: CheckName;
+      readonly confirm: Confirm<[name: string, address: string]>;
+    }
+  | {
+      readonly kind: 'rename_remote';
+      readonly name: string;
+      readonly check: CheckName;
+      readonly confirm: Confirm<[newName: string]>;
+    }
+  | {
+      readonly kind: 'remote_address';
+      readonly remote: Remote;
+      readonly confirm: Confirm<[address: string]>;
+    }
+  | { readonly kind: 'remove_remote'; readonly name: string }
+  /** Da quale branch remoto riceve un branch locale. */
+  | {
+      readonly kind: 'follow_branch';
+      readonly name: string;
+      /** Quello che segue adesso, come `origin/main`. */
+      readonly current: string | null;
+      readonly known: readonly RemoteBranch[];
+      readonly confirm: Confirm<[followed: AnyBranch | null]>;
     }
   /** Nel branch remoto non ci sono più dei commit che si erano già ricevuti. */
   | {

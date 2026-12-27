@@ -8,10 +8,12 @@ import { useChanges, useWorkspace, useWorkspaceState } from '../workspace/contex
 import { branchEntries, joiningEntries } from './branch-entries';
 import { commitEntries, stashEntries, tagEntries, workTreeEntries } from './commit-entries';
 import { type MenuEntries, type MenuSubject, type Relation, tidy } from './menu-subject';
+import { remoteEntries } from './remote-entries';
 
 /** Ciò che serve alle voci di un menu. */
 export interface MenuTools {
   readonly messages: Messages['changing']['menus'];
+  readonly remoteMessages: Messages['remotes'];
   readonly changes: ChangesActions;
   readonly openRepository: (folder: string) => void;
   /** Con un'operazione in pausa si può fare solo ciò che non la tocca. */
@@ -20,6 +22,8 @@ export interface MenuTools {
   readonly head: CommitId | null;
   readonly headName: string;
   readonly localBranches: readonly string[];
+  /** Vero se si conosce almeno un branch remoto da seguire. */
+  readonly hasRemoteBranches: boolean;
 }
 
 /** Che cosa si può fare con ciò che è stato indicato. */
@@ -31,6 +35,8 @@ export function useMenuEntries(subject: MenuSubject, relation: Relation): MenuEn
       return tidy(branchEntries(subject, tools, relation));
     case 'drop':
       return tools.isPaused === true ? [] : joiningEntries(subject.other, tools, relation);
+    case 'remote':
+      return remoteEntries(subject, tools);
     case 'tag':
       return tagEntries(subject, tools);
     case 'stash':
@@ -43,7 +49,8 @@ export function useMenuEntries(subject: MenuSubject, relation: Relation): MenuEn
 }
 
 function useMenuTools(): MenuTools {
-  const { menus: messages } = useMessages().changing;
+  const { changing, remotes: remoteMessages } = useMessages();
+  const { menus: messages } = changing;
   const { openRepository } = useWorkspace();
   const changes = useChanges();
   const status = useWorkspaceState((state) => state.status);
@@ -56,12 +63,14 @@ function useMenuTools(): MenuTools {
       (status.value.paused !== null || status.value.conflicted.length > 0);
     return {
       messages,
+      remoteMessages,
       changes,
       openRepository: (folder) => void openRepository(folder),
       isPaused,
       head: head === null || head.kind === 'unborn' ? null : head.commit,
       headName: head === null ? 'HEAD' : nameOfHead(head),
       localBranches: known?.branches.map(({ name }) => name) ?? [],
+      hasRemoteBranches: known !== null && known.remoteBranches.length > 0,
     };
-  }, [messages, changes, openRepository, status, references]);
+  }, [messages, remoteMessages, changes, openRepository, status, references]);
 }

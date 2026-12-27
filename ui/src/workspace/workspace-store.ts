@@ -73,6 +73,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   async function readFirst(): Promise<void> {
     await Promise.all([readReferences('refs.known'), history.start()]);
     await readStatus();
+    void readRemotes();
     finishReading();
   }
 
@@ -83,6 +84,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
       await Promise.all([
         files === true ? readStatus() : null,
         references === true ? readReferences('refs.list') : null,
+        references === true ? readRemotes() : null,
       ]);
       finishReading();
     }
@@ -125,6 +127,13 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
         void placement.placeAgain({ isRevealed: false });
       }
       void readDistances();
+    }
+  }
+
+  async function readRemotes(): Promise<void> {
+    const result = await transport.call('remote.list', { repository: repository.id });
+    if (result.ok === true && isSame(state.getState().remotes, result.value.remotes) === false) {
+      state.setState({ remotes: result.value.remotes });
     }
   }
 

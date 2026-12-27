@@ -45,13 +45,14 @@ export function ReferencesPanel() {
 function ReferenceList(props: { readonly references: References; readonly filter: string }) {
   const { references, filter } = props;
   const distances = useWorkspaceState((state) => state.distances);
+  const remotes = useWorkspaceState((state) => state.remotes);
   const colors = useBranchColors();
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const viewport = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const rows = useMemo(
-    () => panelRows(references, distances, { filter, toggled }),
-    [references, distances, filter, toggled],
+    () => panelRows(references, remotes, distances, { filter, toggled }),
+    [references, remotes, distances, filter, toggled],
   );
   const range = useVisibleRows(viewport, list, {
     count: rows.length,

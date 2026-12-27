@@ -1,5 +1,12 @@
 import { useMessages } from '../i18n/language';
 import { NetworkQuestion } from '../remotes/NetworkQuestions';
+import {
+  AddRemoteQuestion,
+  FollowBranchQuestion,
+  RemoteAddressQuestion,
+  RemoveRemoteQuestion,
+  RenameRemoteQuestion,
+} from '../remotes/RemoteSettingsQuestions';
 import { RewrittenQuestion } from '../remotes/RewrittenQuestion';
 import { useChangesState } from '../workspace/context';
 import {
@@ -71,6 +78,16 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <SkipPausedQuestion question={question} close={close} />;
     case 'editor':
       return <EditorQuestion question={question} close={close} />;
+    case 'add_remote':
+      return <AddRemoteQuestion question={question} close={close} />;
+    case 'rename_remote':
+      return <RenameRemoteQuestion question={question} close={close} />;
+    case 'remote_address':
+      return <RemoteAddressQuestion question={question} close={close} />;
+    case 'remove_remote':
+      return <RemoveRemoteQuestion question={question} close={close} />;
+    case 'follow_branch':
+      return <FollowBranchQuestion question={question} close={close} />;
     case 'remote_rewritten':
       return <RewrittenQuestion question={question} close={close} />;
     case 'network':

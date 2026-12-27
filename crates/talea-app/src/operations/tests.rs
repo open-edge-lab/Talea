@@ -46,6 +46,7 @@ mod paused;
 mod pausing_around;
 mod pulling;
 mod refused_merges;
+mod remote_settings;
 mod renamed_folders;
 mod replays;
 mod rewritten_files;

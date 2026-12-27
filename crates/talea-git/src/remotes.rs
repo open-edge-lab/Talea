@@ -1,9 +1,15 @@
 //! Remoti di un repository.
 
+mod changing;
+
 use std::collections::BTreeMap;
 
 use talea_core::{Head, Remote, RepositoryLayout};
 
+pub use self::changing::{
+    RemoteBranches, add_remote, change_remote_url, follow_branch, read_remote_branches,
+    remove_remote, rename_remote,
+};
 use crate::error::GitError;
 use crate::head::read_head;
 use crate::runner::{Git, without_passwords};

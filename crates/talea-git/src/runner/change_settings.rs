@@ -58,6 +58,7 @@ pub fn can_be_silenced(command: &str, arguments: &[OsString]) -> bool {
         | "read-tree" | "reset" | "restore" | "symbolic-ref" | "update-index" | "update-ref"
         | "write-tree" => true,
         "am" | "cherry-pick" | "merge" | "rebase" | "revert" => first == Some("--quit"),
+        "remote" => matches!(first, Some("add" | "rename" | "set-url" | "remove")),
         "stash" => matches!(first, Some("drop" | "store")),
         "worktree" => first == Some("remove"),
         _ => false,

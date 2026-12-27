@@ -86,6 +86,12 @@ export interface BranchDistance {
   readonly branch: string;
 }
 
+export interface BranchFollowInput {
+  readonly followed?: AnyBranch | null;
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
 /**
  * Distanza fra il branch corrente e un altro.
  */
@@ -1176,6 +1182,12 @@ export interface Remote {
   readonly url: string;
 }
 
+export interface RemoteAddInput {
+  readonly address: string;
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
 export interface RemoteBranch {
   readonly commit: CommitId;
   /**
@@ -1183,6 +1195,12 @@ export interface RemoteBranch {
    */
   readonly name: string;
   readonly remote: string;
+}
+
+export interface RemoteChangeUrlInput {
+  readonly address: string;
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
 }
 
 export interface RemoteFetchInput {
@@ -1198,6 +1216,17 @@ export interface RemoteFetchInput {
 }
 
 export interface RemoteListInput {
+  readonly repository: RepositoryId;
+}
+
+export interface RemoteRemoveInput {
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
+export interface RemoteRenameInput {
+  readonly name: ReferenceName;
+  readonly newName: ReferenceName;
   readonly repository: RepositoryId;
 }
 
@@ -1471,6 +1500,11 @@ export type UndoLabel =
   | { readonly kind: 'cherry_picked'; readonly subject: string }
   | { readonly kind: 'reverted'; readonly subject: string }
   | { readonly kind: 'reset'; readonly to: string }
+  | { readonly kind: 'remote_added'; readonly name: string }
+  | { readonly from: string; readonly kind: 'remote_renamed'; readonly to: string }
+  | { readonly kind: 'remote_moved'; readonly name: string }
+  | { readonly kind: 'remote_removed'; readonly name: string }
+  | { readonly kind: 'followed'; readonly name: string }
   | { readonly kind: 'conflict_resolved'; readonly path: string }
   | { readonly kind: 'conflict_reopened'; readonly path: string };
 
@@ -1616,6 +1650,7 @@ export interface Operations {
   readonly 'branch.create': { readonly input: BranchCreateInput; readonly output: ChangeOutcome };
   readonly 'branch.delete': { readonly input: BranchDeleteInput; readonly output: BranchDeletion };
   readonly 'branch.delete_unmerged': { readonly input: BranchDeleteUnmergedInput; readonly output: null };
+  readonly 'branch.follow': { readonly input: BranchFollowInput; readonly output: null };
   readonly 'branch.rename': { readonly input: BranchRenameInput; readonly output: null };
   readonly 'branch.reset': { readonly input: BranchResetInput; readonly output: null };
   readonly 'branch.reset_hard': { readonly input: BranchResetHardInput; readonly output: null };
@@ -1669,8 +1704,12 @@ export interface Operations {
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
   readonly 'refs.relation': { readonly input: RefsRelationInput; readonly output: BranchRelation | null };
+  readonly 'remote.add': { readonly input: RemoteAddInput; readonly output: null };
+  readonly 'remote.change_url': { readonly input: RemoteChangeUrlInput; readonly output: null };
   readonly 'remote.fetch': { readonly input: RemoteFetchInput; readonly output: FetchOutcome };
   readonly 'remote.list': { readonly input: RemoteListInput; readonly output: KnownRemotes };
+  readonly 'remote.remove': { readonly input: RemoteRemoveInput; readonly output: null };
+  readonly 'remote.rename': { readonly input: RemoteRenameInput; readonly output: null };
   readonly 'repo.distrust': { readonly input: RepoDistrustInput; readonly output: null };
   readonly 'repo.forget': { readonly input: RepoForgetInput; readonly output: null };
   readonly 'repo.open': { readonly input: RepoOpenInput; readonly output: Repository };
@@ -1701,6 +1740,7 @@ export type ChangingOperation =
   | 'branch.create'
   | 'branch.delete'
   | 'branch.delete_unmerged'
+  | 'branch.follow'
   | 'branch.rename'
   | 'branch.reset'
   | 'branch.reset_hard'
@@ -1732,7 +1772,11 @@ export type ChangingOperation =
   | 'pull.rebase'
   | 'pull.start'
   | 'rebase.start'
+  | 'remote.add'
+  | 'remote.change_url'
   | 'remote.fetch'
+  | 'remote.remove'
+  | 'remote.rename'
   | 'repo.distrust'
   | 'repo.forget'
   | 'repo.trust'
@@ -2508,6 +2552,22 @@ export function isUndoLabel(value: unknown): value is UndoLabel {
     value.kind === 'reset' &&
     typeof value.to === 'string') ||
     (isRecord(value) &&
+    value.kind === 'remote_added' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
+    typeof value.from === 'string' &&
+    value.kind === 'remote_renamed' &&
+    typeof value.to === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'remote_moved' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'remote_removed' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'followed' &&
+    typeof value.name === 'string') ||
+    (isRecord(value) &&
     value.kind === 'conflict_resolved' &&
     typeof value.path === 'string') ||
     (isRecord(value) &&
@@ -2572,6 +2632,7 @@ export const outputGuards: {
   'branch.create': isChangeOutcome,
   'branch.delete': isBranchDeletion,
   'branch.delete_unmerged': (value): value is null => value === null,
+  'branch.follow': (value): value is null => value === null,
   'branch.rename': (value): value is null => value === null,
   'branch.reset': (value): value is null => value === null,
   'branch.reset_hard': (value): value is null => value === null,
@@ -2627,8 +2688,12 @@ export const outputGuards: {
   'refs.list': isReferences,
   'refs.relation': (value): value is BranchRelation | null => ((isBranchRelation(value)) ||
     (value === null)),
+  'remote.add': (value): value is null => value === null,
+  'remote.change_url': (value): value is null => value === null,
   'remote.fetch': isFetchOutcome,
   'remote.list': isKnownRemotes,
+  'remote.remove': (value): value is null => value === null,
+  'remote.rename': (value): value is null => value === null,
   'repo.distrust': (value): value is null => value === null,
   'repo.forget': (value): value is null => value === null,
   'repo.open': isRepository,

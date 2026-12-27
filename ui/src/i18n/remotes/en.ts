@@ -40,6 +40,52 @@ export const remotesEn: RemoteMessages = {
         ? 'Talea checks the remote every 5 minutes, while you are looking at it'
         : 'The remote is checked only when you ask',
   },
+  settings: {
+    no: 'Not now',
+    nothingYet: 'nothing yet',
+    gone: 'This remote is gone: only its branches are left',
+    addRemote: {
+      title: 'Add a remote',
+      name: 'Name',
+      yes: 'Add and download',
+    },
+    renameRemote: {
+      title: (name) => `Rename the remote ${name}`,
+      name: 'New name',
+      yes: 'Rename',
+    },
+    address: {
+      menu: 'Change address…',
+      title: (name) => `Address of ${name}`,
+      explanation: 'You receive from there, and send there. Nothing changes where it was before.',
+      onlyReceives: (pushUrl) => `You receive from there. You keep sending to ${pushUrl}.`,
+      hidden:
+        'The previous one contained a password, which is not shown here. Write it if you still need it.',
+      label: 'Address',
+      example: 'https://github.com/team/project.git',
+      hint: 'You can also use git@github.com:team/project.git, or a folder of this PC.',
+      problems: {
+        empty: 'Write the address.',
+        invalid: 'This is not the address of a repository.',
+      },
+      yes: 'Change',
+    },
+    removeRemote: {
+      menu: 'Remove…',
+      title: (name) => `Remove ${name} from this repository?`,
+      explanation:
+        'Nothing changes there. Its branches disappear from here, and yours stop following them.',
+      yes: 'Remove',
+    },
+    follow: {
+      menu: 'Choose what it follows…',
+      title: (branch) => `What does ${branch} follow?`,
+      explanation: 'It receives new commits from that branch, and sends yours there.',
+      branch: 'Remote branch',
+      nothing: 'Nothing',
+      yes: 'Follow',
+    },
+  },
   questions: {
     rewritten: {
       title: 'The history of the remote branch was rewritten',

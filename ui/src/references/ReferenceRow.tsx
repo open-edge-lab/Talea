@@ -31,18 +31,30 @@ export function ReferenceRow(props: {
   switch (row.kind) {
     case 'section':
       return (
-        <Group row={row} top={top} padding={8} onToggle={onToggle} className="font-[650]">
-          {messages.references.sections[row.key]}
-          <span className="ml-auto font-normal text-muted">
-            {props.isFiltering === true
-              ? messages.references.found(row.found, row.total)
-              : messages.number(row.total)}
-          </span>
-        </Group>
+        <>
+          <Group
+            row={row}
+            top={top}
+            padding={8}
+            onToggle={onToggle}
+            // A destra c'è il posto per aggiungerne uno.
+            className={row.key === 'remotes' ? 'pr-9 font-[650]' : 'pr-3 font-[650]'}
+          >
+            {messages.references.sections[row.key]}
+            <span className="ml-auto font-normal text-muted">
+              {props.isFiltering === true
+                ? messages.references.found(row.found, row.total)
+                : messages.number(row.total)}
+            </span>
+          </Group>
+          {row.key === 'remotes' && <AddRemote top={top} />}
+        </>
       );
+    case 'remote':
+      return <RemoteRow row={row} top={top} onToggle={onToggle} />;
     case 'folder':
       return (
-        <Group row={row} top={top} padding={indent(row.depth)} onToggle={onToggle}>
+        <Group row={row} top={top} padding={indent(row.depth)} onToggle={onToggle} className="pr-3">
           <span className="truncate text-muted">{row.name}</span>
         </Group>
       );
@@ -59,21 +71,70 @@ function Group(props: {
   readonly row: Extract<PanelRow, { kind: 'section' | 'folder' }>;
   readonly top: number;
   readonly padding: number;
-  readonly className?: string;
+  readonly className: string;
   readonly onToggle: (key: string) => void;
   readonly children: ReactNode;
 }) {
-  const { row, top, padding, className = '', onToggle } = props;
+  const { row, top, padding, className, onToggle } = props;
   return (
     <button
       type="button"
       aria-expanded={row.isOpen}
       onClick={() => onToggle(row.key)}
-      className={`panel-row pr-3 text-left hover:bg-selected ${className}`}
+      className={`panel-row text-left hover:bg-selected ${className}`}
       style={{ top, paddingLeft: padding }}
     >
       <Icon name={row.isOpen === true ? 'down' : 'right'} isSmall />
       {props.children}
+    </button>
+  );
+}
+
+/** Accanto al titolo della sezione: il pulsante che la apre non ne può contenere un altro. */
+function AddRemote(props: { readonly top: number }) {
+  const { settings } = useMessages().remotes;
+  const changes = useChanges();
+  return (
+    <button
+      type="button"
+      title={settings.addRemote.title}
+      aria-label={settings.addRemote.title}
+      onClick={() => void changes.addRemote()}
+      className="add-remote"
+      style={{ top: props.top }}
+    >
+      <Icon name="plus" isSmall />
+    </button>
+  );
+}
+
+function RemoteRow(props: {
+  readonly row: Extract<PanelRow, { kind: 'remote' }>;
+  readonly top: number;
+  readonly onToggle: (key: string) => void;
+}) {
+  const { row, top, onToggle } = props;
+  const { name, url } = row;
+  const { settings } = useMessages().remotes;
+  const openMenu = useMenu();
+  return (
+    <button
+      type="button"
+      aria-expanded={row.isOpen}
+      title={url ?? settings.gone}
+      onClick={() => onToggle(row.key)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        if (url !== null) {
+          openMenu(event, { kind: 'remote', name });
+        }
+      }}
+      className="panel-row pr-3 text-left hover:bg-selected"
+      style={{ top, paddingLeft: indent(1) }}
+    >
+      <Icon name={row.isOpen === true ? 'down' : 'right'} isSmall />
+      <span className="truncate">{name}</span>
+      {row.isEmpty === true && <span className="reference-note">{settings.nothingYet}</span>}
     </button>
   );
 }

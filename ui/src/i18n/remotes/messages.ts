@@ -1,4 +1,5 @@
 import type { TransferPhase } from '../../generated/api';
+import type { AddressProblem } from '../../remotes/addresses';
 
 /** Testi di ciò che passa dalla rete. */
 export interface RemoteMessages {
@@ -31,6 +32,51 @@ export interface RemoteMessages {
     readonly pulledElsewhere: string;
     readonly pullAbandoned: string;
     readonly automatic: (isOn: boolean) => string;
+  };
+  /** Quali remoti conosce il repository, e che cosa seguono i suoi branch. */
+  readonly settings: {
+    readonly no: string;
+    /** Accanto a un remoto di cui non si è ancora scaricato nulla. */
+    readonly nothingYet: string;
+    /** Il remoto non c'è più, ma i suoi branch sì. */
+    readonly gone: string;
+    readonly addRemote: {
+      readonly title: string;
+      readonly name: string;
+      readonly yes: string;
+    };
+    readonly renameRemote: {
+      readonly title: (name: string) => string;
+      readonly name: string;
+      readonly yes: string;
+    };
+    readonly address: {
+      readonly menu: string;
+      readonly title: (name: string) => string;
+      readonly explanation: string;
+      /** Si invia a un altro indirizzo, che resta. */
+      readonly onlyReceives: (pushUrl: string) => string;
+      readonly hidden: string;
+      readonly label: string;
+      readonly example: string;
+      readonly hint: string;
+      readonly problems: Readonly<Record<AddressProblem, string>>;
+      readonly yes: string;
+    };
+    readonly removeRemote: {
+      readonly menu: string;
+      readonly title: (name: string) => string;
+      readonly explanation: string;
+      readonly yes: string;
+    };
+    readonly follow: {
+      readonly menu: string;
+      readonly title: (branch: string) => string;
+      readonly explanation: string;
+      readonly branch: string;
+      readonly nothing: string;
+      readonly yes: string;
+    };
   };
   readonly questions: {
     readonly rewritten: {

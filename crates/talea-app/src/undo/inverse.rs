@@ -11,6 +11,7 @@ use talea_git::{
 };
 
 use super::heads::{branch_of, destination, go_back, named};
+use super::remotes::RemoteInverse;
 use crate::changes::{ChangeTurn, WorkReturn, is_linked, is_open_elsewhere, remove_folder};
 
 /// Ciò che riporta indietro una parte del repository. Ogni variante conosce lo stato lasciato dalla
@@ -79,6 +80,7 @@ pub enum Inverse {
         folder: PathBuf,
         head: Head,
     },
+    Remote(RemoteInverse),
 }
 
 impl Inverse {
@@ -144,6 +146,7 @@ impl Inverse {
             // Se l'utente l'ha eliminata da sé, git va ancora avvisato.
             Self::RemoveWorkTree { folder } => folder.is_dir() || is_linked(turn, folder).await?,
             Self::AddWorkTree { folder, .. } => !folder.exists(),
+            Self::Remote(remote) => remote.is_as_left(turn).await?,
         })
     }
 
@@ -173,6 +176,7 @@ impl Inverse {
             Self::RemoveWorkTree { folder } => !folder.exists() && !is_linked(turn, folder).await?,
             Self::AddWorkTree { folder, .. } => folder.exists() && is_linked(turn, folder).await?,
             Self::RestoreStage { before, .. } => is_stage(git, layout, *before).await,
+            Self::Remote(remote) => remote.is_done(turn).await?,
             Self::RestoreWork(_)
             | Self::RestoreStagedFile { .. }
             | Self::DropStash { .. }
@@ -244,6 +248,7 @@ impl Inverse {
                 let destination = destination(head, name.as_ref())?;
                 add_work_tree(git, layout, folder, destination).await?;
             }
+            Self::Remote(remote) => remote.apply(turn).await?,
         }
         Ok(Rewrite::Done)
     }
