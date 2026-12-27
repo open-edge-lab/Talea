@@ -23,7 +23,7 @@ pub use self::label::{UndoLabel, short};
 pub use self::remotes::RemoteInverse;
 use crate::changes::{
     ChangeTurn, ChangedFiles, LocalWork, Parked, Plan, Reason, Scope, WorkReturn, attempt, choose,
-    parse_all,
+    parse_all, write_by_own_rules,
 };
 
 /// Modifica annullata.
@@ -148,6 +148,13 @@ pub async fn go_back_through(
         },
     };
     let done = attempt(turn, &status, plan, work).await;
+    if done.is_ok()
+        && let Some(left) = status.head.commit()
+        && let Err(error) = write_by_own_rules(turn, left).await
+    {
+        // Il contenuto è comunque quello che git conosce.
+        tracing::warn!(%error, "some files are still written with the rules of another commit");
+    }
     if done.is_err()
         && let Some(work) = actions.iter().find_map(Inverse::work)
         && let Err(error) = clear_half_written(turn, work, &status).await

@@ -22,7 +22,7 @@ pub enum Restored {
         actions: Vec<Inverse>,
     },
     /// Sono nella cartella, ma di alcuni file l'utente deve scegliere una versione. Lo stash resta finché non ha finito.
-    ToChoose(Returned),
+    ToChoose(Box<Returned>),
 }
 
 /// Modifiche tornate dove si scontrano con ciò che è arrivato.
@@ -59,11 +59,12 @@ impl Parked {
                     work: self.work,
                     also_changed,
                 };
-                return Ok(Restored::ToChoose(returned));
+                return Ok(Restored::ToChoose(Box::new(returned)));
             }
             let actions = match &self.work {
                 // Tornando indietro si riscrive la copia esatta, al posto di ciò che ne è derivato.
                 Some(work) => {
+                    work.announce_again(turn).await;
                     let back = WorkReturn::after_git(turn, work.clone(), also_changed).await?;
                     vec![Inverse::RestoreWork(Box::new(back))]
                 }

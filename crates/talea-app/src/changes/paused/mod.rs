@@ -266,7 +266,7 @@ async fn finish(
                 Restored::Back { .. } => ChangeOutcome::DONE,
                 Restored::Stashed { .. } => ChangeOutcome::done(true),
                 Restored::ToChoose(returned) => {
-                    pause_return(turn, None, returned).await?;
+                    pause_return(turn, None, *returned).await?;
                     ChangeOutcome::Conflicts
                 }
             });

@@ -131,6 +131,9 @@ pub async fn finish_return(
     let is_whole = settle_choices(git, layout, stash, resolved).await?;
     turn.journal().forget_conflicts();
     if let Some(known) = known {
+        if let Some(work) = &known.returned.work {
+            work.announce_again(turn).await;
+        }
         known.record(turn, is_whole, choices).await?;
     }
     if is_whole {

@@ -3,6 +3,7 @@
 mod abandoning;
 mod choosing;
 mod combinations;
+mod details;
 mod encounter;
 mod gone;
 mod interruptions;

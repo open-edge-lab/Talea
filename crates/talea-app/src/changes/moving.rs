@@ -219,7 +219,7 @@ pub async fn complete(
                 is_work_stashed = true;
             }
             Ok(Restored::ToChoose(returned)) => {
-                pause_return(turn, operation, returned).await?;
+                pause_return(turn, operation, *returned).await?;
                 return Ok(ChangeOutcome::Conflicts);
             }
             Err(error) => {

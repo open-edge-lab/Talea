@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    Clearing, GitError, Purpose, SavedFiles, StagedFiles, Stamps, as_staged, clear_files,
-    is_work_file, known_contents, read_head, unstage_files, written_from,
+    Clearing, GitError, Purpose, SavedFiles, StagedFiles, Stamps, announce_again, as_staged,
+    clear_files, is_work_file, known_contents, read_head, unstage_files, written_from,
 };
 
 use super::ChangeTurn;
@@ -18,6 +18,8 @@ pub struct LocalWork {
     contents: SavedFiles,
     /// Manca se l'operazione non lo tocca.
     stage: Option<StagedFiles>,
+    /// Quelli di cui lo stage conosceva solo il nome (`git add -N`). Uno stash non lo può ricordare.
+    announced: Vec<RepositoryPath>,
     /// Quando sono stati scritti i file copiati.
     stamps: Stamps,
     /// Ultimo commit in quel momento.
@@ -43,6 +45,9 @@ impl LocalWork {
         if let Scope::FilesAndStage(status) = scope {
             let announced = announced_files(&status.unstaged);
             work.stage = work.stage.map(|stage| stage.forgetting(&announced));
+            let files = work.files.iter();
+            let files = files.filter(|path| announced.contains(path.as_str()));
+            work.announced = files.cloned().collect();
         }
         Ok(work)
     }
@@ -80,6 +85,7 @@ impl LocalWork {
             files,
             contents,
             stage,
+            announced: Vec::new(),
             stamps,
             head: head.commit(),
         })
@@ -128,8 +134,22 @@ impl LocalWork {
         let mut outcome = self.contents.restore(git, layout, seen).await;
         if let Some(stage) = &self.stage {
             outcome = outcome.and(stage.restore(git, layout).await);
+            self.announce_again(turn).await;
         }
         Ok(outcome?)
+    }
+
+    /// Lo stage torna a conoscere il nome dei file nuovi che l'utente aveva annunciato.
+    pub async fn announce_again(&self, turn: &ChangeTurn) {
+        let (git, layout) = (turn.git(), turn.layout());
+        let present = self.announced.iter();
+        let present = present.filter(|path| is_work_file(layout, path)).cloned();
+        if let Ok(present) = ChosenFiles::try_from(present.collect::<Vec<_>>())
+            && let Err(error) = announce_again(git, layout, &present).await
+        {
+            // I file ci sono: per git sono solo nuovi.
+            tracing::warn!(%error, "some files are no longer announced");
+        }
     }
 
     /// Toglie ciò che un ritorno interrotto ha fatto in tempo a rimettere: lo stage, e i file che contengono proprio la copia.
@@ -208,6 +228,7 @@ impl LocalWork {
             }
             _ => stage.restore(git, layout).await?,
         }
+        self.announce_again(turn).await;
         Ok(())
     }
 
