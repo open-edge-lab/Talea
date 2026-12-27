@@ -9,6 +9,7 @@ use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
 pub use self::entries::{Entry, OURS, SETTLED, SUBMODULE, THEIRS, read_entries};
 use crate::error::GitError;
+use crate::object_id::ObjectId;
 use crate::registered::Registered;
 use crate::runner::{ChangingGit, Git};
 use crate::stage::one_per_field;
@@ -166,6 +167,11 @@ impl StagedFiles {
         let known = files.filter_map(|path| self.0.get_key_value(path));
         let known = known.map(|(path, entries)| (path.clone(), entries.clone()));
         Self(known.collect())
+    }
+
+    /// Contenuti di tutte le voci, versioni di un conflitto comprese.
+    pub(crate) fn objects(&self) -> impl Iterator<Item = ObjectId> {
+        self.0.values().flatten().map(|entry| entry.object)
     }
 
     /// Vero se lo stage contiene il file.

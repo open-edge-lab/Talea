@@ -9,6 +9,7 @@ use crate::comparison::{Comparison, compare};
 use crate::error::GitError;
 use crate::registered::{Registered, read_registered};
 use crate::runner::Git;
+use crate::touched::read_renames;
 use crate::version_merge::{Versions, merge_versions};
 
 /// Che cosa contiene uno stash, e che cosa è arrivato da allora.
@@ -98,17 +99,32 @@ impl Content {
             return Ok(found);
         }
         let [base, stage] = [1, 2].map(|parent| format!("{}^{parent}", self.stash));
+        // Se in stage un file aveva cambiato nome, ciò che è arrivato riguarda quello di prima.
+        let renames = read_renames(git, repository, &base, &stage).await?;
+        let origins: BTreeMap<_, _> = renames.into_iter().map(|(old, new)| (new, old)).collect();
+        let origin_of = |name: &str| {
+            origins
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| name.to_owned())
+        };
+        let earlier: Vec<_> = names.iter().map(|name| origin_of(name)).collect();
+        let earlier: Vec<_> = earlier.iter().map(String::as_str).collect();
         let (base, mut stage, arrived) = tokio::try_join!(
-            read_registered(git, repository, &base, &names),
+            read_registered(git, repository, &base, &earlier),
             read_registered(git, repository, &stage, &names),
-            read_registered(git, repository, "HEAD", &names),
+            read_registered(git, repository, "HEAD", &earlier),
         )?;
-        for name in names {
+        for (name, origin) in names.into_iter().zip(earlier) {
             let ready = stage.remove(name);
-            let fitting = if !self.arrived.contains(name) {
+            let has_arrived = self.arrived.contains(name);
+            let fitting = if !has_arrived && !self.arrived.contains(origin) {
                 Some(ready)
+            } else if has_arrived && name != origin {
+                // Ne è arrivato un altro con il nome nuovo.
+                None
             } else if let (Some(base), Some(ours), Some(theirs)) =
-                (base.get(name), arrived.get(name), &ready)
+                (base.get(origin), arrived.get(origin), &ready)
             {
                 let versions = Versions { base, ours, theirs };
                 merge_versions(git, repository, versions).await?.map(Some)

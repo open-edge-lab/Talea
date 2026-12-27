@@ -216,7 +216,7 @@ pub async fn staged_as_in(
 
 /// Contenuto dei file come lo registrerebbe git. Mancano quelli che non sono né file né collegamenti, o che un altro
 /// programma non lascia leggere.
-async fn read_contents(
+pub(crate) async fn read_contents(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     files: Vec<RepositoryPath>,

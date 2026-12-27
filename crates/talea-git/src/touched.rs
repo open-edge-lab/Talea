@@ -131,7 +131,7 @@ pub async fn read_touched(
     let from = from.to_string();
     let (change, renames) = tokio::try_join!(
         compare(git, repository, &from, &to),
-        read_renames(git, repository, &from),
+        read_renames(git, repository, &from, "HEAD"),
     )?;
     let mut touched = Touched::from(change);
     for (old, new) in renames {
@@ -142,14 +142,15 @@ pub async fn read_touched(
     Ok(touched)
 }
 
-/// File che da allora hanno preso un altro nome nel branch corrente: quello di prima e quello di adesso.
-async fn read_renames(
+/// File che fra due commit hanno preso un altro nome: quello di prima e quello di dopo.
+pub async fn read_renames(
     git: &Git,
     repository: &RepositoryLayout,
     from: &str,
+    to: &str,
 ) -> Result<Vec<(String, String)>, GitError> {
     let arguments = ["-r", "-z", "--name-status", "-M", "--diff-filter=R"];
-    let arguments = arguments.into_iter().chain([from, "HEAD", "--"]);
+    let arguments = arguments.into_iter().chain([from, to, "--"]);
     let output = git.reading(repository, COMPARE, arguments).output().await?;
     let output = String::from_utf8_lossy(&output);
     // Per ognuno quanto si somigliano, il vecchio nome e il nuovo.

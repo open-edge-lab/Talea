@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, Head, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, ReturningStash, Rewrite, drop_stash, find_overwritten, read_arriving, read_commit,
-    read_status, unstage_files,
+    Arrival, ReturningStash, Rewrite, drop_stash, find_overwritten_after, read_arriving,
+    read_commit, read_status, unstage_files,
 };
 
 use super::choices::{Choices, has_writing, is_unique};
@@ -41,9 +41,9 @@ pub async fn abandon_return(
         return Ok(abandoned(false, way.is_none(), false));
     };
     let has_choices = match &known {
-        Some(known) => has_writing(turn, &status, known).await?,
+        Some(known) => has_writing(turn, known).await?,
         // Talea è stata chiusa, e non sa più com'erano tornati.
-        None => is_unique(turn, &status, stash, files.iter().cloned().collect()).await?,
+        None => is_unique(turn, stash, None, files.iter().cloned().collect()).await?,
     };
     let choices = Choices::keep(turn, &files).await?;
     let is_branch_back = way.is_some();
@@ -123,12 +123,12 @@ impl WayBack {
         let (git, layout) = (turn.git().reader(), turn.layout());
         let commit = self.to.commit().map(|commit| commit.to_string());
         let arrivals = [commit.map_or(Arrival::Unknown, |commit| Arrival::Whole { commit })];
-        let covered = find_overwritten(git, layout, &arrivals).await?;
+        let returned: BTreeSet<_> = returned.iter().flat_map(|files| files.names()).collect();
+        let covered = find_overwritten_after(git, layout, &arrivals, &returned).await?;
         let arriving = read_arriving(git, layout, &arrivals).await;
         let arriving = arriving.unwrap_or_default();
         let changed = ChangedFiles::of(status).tracked.into_iter();
         let changed = changed.filter(|name| arriving.contains(*name));
-        let returned: BTreeSet<_> = returned.iter().flat_map(|files| files.names()).collect();
         let files = changed.map(str::to_owned).chain(covered);
         let files = files.filter(|name| !returned.contains(name.as_str()));
         Ok(files.collect::<BTreeSet<_>>().into_iter().collect())

@@ -60,7 +60,7 @@ pub use self::remotes::{
 pub use self::replaying::{pick_commit, rebase_onto};
 pub use self::resetting::{reset_to, reset_to_and_discard};
 pub use self::returning::ReturningWork;
-pub use self::rules::write_by_own_rules;
+pub use self::rules::OtherRules;
 pub use self::stash::{apply_kept_stash, drop_kept_stash, pop_kept_stash, stash_everything};
 pub use self::tags::{create_new_tag, delete_known_tag};
 pub use self::trash::TrashCan;

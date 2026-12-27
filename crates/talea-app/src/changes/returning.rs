@@ -121,7 +121,7 @@ pub async fn finish_return(
     read_pause(turn, stash).await?;
     let known = turn.repository().returning().find(stash);
     let choices = match &known {
-        Some(known) => has_writing(turn, &status, known).await?,
+        Some(known) => has_writing(turn, known).await?,
         None => false,
     };
     let resolved = status

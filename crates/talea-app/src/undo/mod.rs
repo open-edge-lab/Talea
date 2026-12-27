@@ -11,10 +11,10 @@ mod remotes;
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChosenFiles, ErrorCode, OperationError, WorkTreeStatus};
+use talea_core::{ChosenFiles, CommitId, ErrorCode, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, Clearing, HeadMover, Rewrite, Stamps, clear_files, find_overwritten, read_status,
-    restore_stage, save_stage,
+    Arrival, Clearing, HeadMover, Rewrite, Stamps, clear_files, find_overwritten_after,
+    read_status, restore_stage, save_stage,
 };
 
 pub use self::inverse::Inverse;
@@ -22,8 +22,8 @@ pub use self::journal::{Moment, UndoJournal, UndoStep};
 pub use self::label::{UndoLabel, short};
 pub use self::remotes::RemoteInverse;
 use crate::changes::{
-    ChangeTurn, ChangedFiles, LocalWork, Parked, Plan, Reason, Scope, WorkReturn, attempt, choose,
-    parse_all, write_by_own_rules,
+    ChangeTurn, ChangedFiles, LocalWork, OtherRules, Parked, Plan, Reason, Scope, WorkReturn,
+    attempt, choose, parse_all,
 };
 
 /// Modifica annullata.
@@ -113,7 +113,7 @@ pub async fn go_back_through(
     let arrivals: Vec<_> = actions.iter().filter_map(Inverse::arrival).collect();
     refuse_overwriting(turn, &arrivals, derived.as_ref()).await?;
     let reason = Reason::undoing(holds_choices);
-    let aside = Parked::put_aside(turn, &status, derived, Some(reason)).await?;
+    let aside = Parked::put_aside(turn, &status, derived.clone(), Some(reason)).await?;
     let known = status.head.clone();
     let status = match &aside {
         Some(_) => read_status(turn.git().reader(), turn.layout()).await?,
@@ -129,9 +129,20 @@ pub async fn go_back_through(
     let work = async {
         let mut rewrite = Rewrite::Done;
         for action in actions {
+            let rules = match action.arrival().and_then(|arrival| arrival.commit()) {
+                Some(to) => read_other_rules(turn, &status, &to, derived.as_ref()).await,
+                None => None,
+            };
             let done = action.apply(turn).await?;
             if done != Rewrite::Done {
                 rewrite = done;
+            }
+            // Subito: le modifiche che tornano dopo si confrontano con ciò che trovano.
+            if let Some(rules) = rules
+                && let Err(error) = rules.leave(turn).await
+            {
+                // Il contenuto è comunque quello che git conosce.
+                tracing::warn!(%error, "some files are written with the rules of another commit");
             }
         }
         Ok::<_, OperationError>(rewrite)
@@ -148,13 +159,6 @@ pub async fn go_back_through(
         },
     };
     let done = attempt(turn, &status, plan, work).await;
-    if done.is_ok()
-        && let Some(left) = status.head.commit()
-        && let Err(error) = write_by_own_rules(turn, left).await
-    {
-        // Il contenuto è comunque quello che git conosce.
-        tracing::warn!(%error, "some files are still written with the rules of another commit");
-    }
     if done.is_err()
         && let Some(work) = actions.iter().find_map(Inverse::work)
         && let Err(error) = clear_half_written(turn, work, &status).await
@@ -173,6 +177,21 @@ pub async fn go_back_through(
         }
         (done, None) => done.map(drop),
     }
+}
+
+/// I file che resterebbero scritti con le regole del commit che si lascia. Se non si riesce a saperlo si torna indietro lo
+/// stesso: il contenuto è comunque quello che git conosce.
+async fn read_other_rules(
+    turn: &ChangeTurn,
+    status: &WorkTreeStatus,
+    to: &str,
+    cleared: Option<&ChosenFiles>,
+) -> Option<OtherRules> {
+    let rules = OtherRules::read(turn, status, CommitId::parse(to)?, cleared).await;
+    rules.unwrap_or_else(|error| {
+        tracing::warn!(%error, "the files written with the rules of another commit are unknown");
+        None
+    })
 }
 
 /// Toglie le modifiche di allora che un ritorno non riuscito ha fatto in tempo a rimettere: occuperebbero il
@@ -236,9 +255,9 @@ async fn refuse_overwriting(
     arrivals: &[Arrival],
     derived: Option<&ChosenFiles>,
 ) -> Result<(), OperationError> {
-    let mut found = find_overwritten(turn.git().reader(), turn.layout(), arrivals).await?;
+    let (git, layout) = (turn.git().reader(), turn.layout());
     let derived: BTreeSet<_> = derived.iter().flat_map(|files| files.names()).collect();
-    found.retain(|name| !derived.contains(name.as_str()));
+    let found = find_overwritten_after(git, layout, arrivals, &derived).await?;
     if found.is_empty() {
         return Ok(());
     }

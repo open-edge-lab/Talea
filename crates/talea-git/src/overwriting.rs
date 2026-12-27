@@ -50,6 +50,28 @@ pub async fn find_overwritten(
     Ok(found.into_iter().collect())
 }
 
+/// Come [`find_overwritten`], se prima di scrivere qualcosa si tolgono alcuni file: il loro posto resta libero, anche quando è
+/// una cartella che contiene solo quelli.
+pub async fn find_overwritten_after(
+    git: &Git,
+    repository: &RepositoryLayout,
+    arrivals: &[Arrival],
+    leaving: &BTreeSet<&str>,
+) -> Result<Vec<String>, GitError> {
+    let mut found = find_overwritten(git, repository, arrivals).await?;
+    if found.is_empty() || leaving.is_empty() {
+        return Ok(found);
+    }
+    let mut gone: BTreeSet<_> = leaving.iter().map(|name| (*name).to_owned()).collect();
+    for arrival in arrivals {
+        if let Arrival::Whole { commit } = arrival {
+            gone.extend(compare(git, repository, "HEAD", commit).await?.removed);
+        }
+    }
+    found.retain(|name| Removed(&gone).leaves_no_room_for(repository.root(), name));
+    Ok(found)
+}
+
 /// Come [`find_overwritten`], per un branch che non ha ancora commit: non c'è nulla con cui confrontare, e ogni
 /// file in arrivo è nuovo.
 pub async fn find_overwritten_by_first(
