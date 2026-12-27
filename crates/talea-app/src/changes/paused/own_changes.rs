@@ -92,7 +92,7 @@ async fn brought_among(
         LastMerged::Known(merged) => {
             let others = rest.iter().filter(|path| !is_touched(path)).cloned();
             let moved = moved_from(turn.git(), layout, &applied, others.collect()).await?;
-            rest.retain(|path| is_touched(&path) || moved.contains(path));
+            rest.retain(|path| is_touched(&path) || moved.contains_key(path));
             brought.extend(staged_as_in(git, layout, &merged, &rest).await?);
         }
         // Non tutte le strategie lo dicono.

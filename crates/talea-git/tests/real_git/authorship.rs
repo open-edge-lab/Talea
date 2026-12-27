@@ -62,8 +62,14 @@ async fn a_moved_file_is_not_a_copy() {
     assert_eq!(test.read("old/three.txt"), None);
     test.write("elsewhere/README.md", "first\n");
     let files = paths(&["new/three.txt", "elsewhere/README.md"]);
-    let moved = moved_from(&git, &layout, "topic", files).await;
-    assert_eq!(moved.unwrap(), set(&["new/three.txt"]));
+    let moved = moved_from(&git, &layout, "topic", files).await.unwrap();
+    let [(new, old)] = moved.iter().collect::<Vec<_>>()[..] else {
+        panic!("{moved:?}");
+    };
+    assert_eq!(
+        [new, old].map(RepositoryPath::as_str),
+        ["new/three.txt", "old/three.txt"]
+    );
 }
 
 /// Un altro programma tiene un file tutto per sé: gli altri tornano comunque.

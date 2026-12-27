@@ -1,7 +1,7 @@
 //! Programmi che compaiono dopo che l'utente ha approvato gli altri: fra un comando e il successivo, o
 //! durante lo stesso comando.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout, RepositoryPath};
@@ -71,7 +71,7 @@ async fn find_who_wrote(git: &ChangingGit, layout: &RepositoryLayout) {
     let written = checked_out_from(git, layout, "HEAD", files()).await;
     assert_eq!(written.unwrap(), BTreeSet::new());
     let moved = moved_from(git, layout, "HEAD", files()).await;
-    assert_eq!(moved.unwrap(), BTreeSet::new());
+    assert_eq!(moved.unwrap(), BTreeMap::new());
 }
 
 /// Compaiono fra un comando e il successivo, qualunque sia.

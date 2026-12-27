@@ -1,9 +1,10 @@
 //! Che cosa contiene un file: proprio ciò che registra un commit, qualcosa che git conosce, o qualcosa di nuovo.
 //!
-//! Prima di scrivere un file git ce l'ha sempre fra i suoi oggetti, anche quando unisce due versioni. Il contrario non vale:
-//! conosce anche ciò che l'utente ha messo in stage. Chi ha scritto un file lo dicono solo il nome e il contenuto insieme.
+//! Prima di scrivere un file git ce l'ha sempre fra i suoi oggetti, anche quando unisce due versioni. Il contrario non
+//! vale: conosce anche ciò che l'utente ha messo in stage. Chi ha scritto un file lo dicono solo il nome e il contenuto
+//! insieme.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
@@ -38,8 +39,8 @@ pub async fn written_from(
     Ok(written.map(|(path, _)| path).collect())
 }
 
-/// Come [`written_from`], anche dove dal file non si risale a ciò che il commit registra: con certi filtri, o se lì ci sono
-/// già i fine riga di Windows. Costa di più, e serve solo quando qualcosa è andato storto.
+/// Come [`written_from`], anche dove dal file non si risale a ciò che il commit registra: con certi filtri, o se lì ci
+/// sono già i fine riga di Windows. Costa di più, e serve solo quando qualcosa è andato storto.
 pub async fn checked_out_from(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -72,15 +73,15 @@ pub async fn checked_out_from(
 }
 
 /// Fra i file nuovi indicati, quelli che git ha portato in una cartella rinominata: un commit li registra in
-/// un'altra cartella, dove però non ci sono.
+/// un'altra cartella, dove però non ci sono. Per ognuno, dove li registra.
 pub async fn moved_from(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     commit: &str,
     files: Vec<RepositoryPath>,
-) -> Result<BTreeSet<RepositoryPath>, GitError> {
+) -> Result<BTreeMap<RepositoryPath, RepositoryPath>, GitError> {
     if files.is_empty() {
-        return Ok(BTreeSet::new());
+        return Ok(BTreeMap::new());
     }
     let registered = read_registered(git.reader(), repository, commit, &[]).await?;
     let mut places: HashMap<_, Vec<_>> = HashMap::new();
@@ -96,15 +97,15 @@ pub async fn moved_from(
     let bytes = read_bytes(git.reader(), repository, regular.cloned().collect()).await?;
     let mut contents = read_contents(git, repository, files).await?;
     contents.extend(bytes);
-    let is_missing = |name: &&String| {
-        let path = RepositoryPath::parse(name.as_str());
-        path.is_some_and(|path| !is_work_file(repository, &path))
+    let missing = |name: &&String| {
+        let path = RepositoryPath::parse(name.as_str())?;
+        (!is_work_file(repository, &path)).then_some(path)
     };
-    let moved = contents.iter().filter(|(path, content)| {
-        let known = places.get(&(last_part(path.as_str()), content));
-        known.is_some_and(|names| names.iter().any(is_missing))
+    let moved = contents.iter().filter_map(|(path, content)| {
+        let known = places.get(&(last_part(path.as_str()), content))?;
+        Some((path.clone(), known.iter().find_map(missing)?))
     });
-    Ok(moved.map(|(path, _)| path.clone()).collect())
+    Ok(moved.collect())
 }
 
 fn last_part(name: &str) -> &str {

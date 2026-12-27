@@ -1,7 +1,7 @@
 //! File che un comando ha scritto prima di fermarsi. Vanno rimessi com'erano senza toccare ciò che nello stesso
 //! momento ha scritto l'utente: un hook può lavorare per minuti, e intanto nell'editor si continua.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use talea_core::{ChosenFiles, FileChange, Head, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
@@ -57,8 +57,8 @@ impl HalfWritten<'_> {
     pub async fn put_files_back(self) -> Result<(), OperationError> {
         let (git, layout) = (self.turn.git(), self.turn.layout());
         let now = read_status(git.reader(), layout).await?;
-        // Ciò che era già modificato il comando non lo ha toccato: si sarebbe rifiutato di cominciare. A meno che intanto
-        // qualcuno non lo abbia registrato.
+        // Ciò che era già modificato il comando non lo ha toccato: si sarebbe rifiutato di cominciare. A meno che
+        // intanto qualcuno non lo abbia registrato.
         let registered = self.registered_meanwhile().await?;
         let mut known = names_of(&self.before.unstaged);
         known.retain(|name| !registered.contains(*name));
@@ -71,6 +71,14 @@ impl HalfWritten<'_> {
         let seen = Stamps::of(layout, &files);
         let touched = read_touched_by(git.reader(), layout, self.arrivals).await;
         let mut written = self.written_among(files, &new, touched.as_ref()).await?;
+        // Una cartella che l'altro branch ha rinominato si porta dietro anche i file che c'erano solo in questo.
+        let mut elsewhere = parse_all(new.iter().copied())?;
+        elsewhere.retain(|path| !written.contains(path));
+        let moved = match self.home.commit() {
+            Some(home) => moved_from(git, layout, &home.to_string(), elsewhere).await?,
+            None => BTreeMap::new(),
+        };
+        written.extend(moved.keys().cloned());
         written.retain(|path| seen.is_current(layout, path));
         let (brought, rewritten): (Vec<_>, Vec<_>) = written
             .into_iter()
@@ -79,8 +87,10 @@ impl HalfWritten<'_> {
         // Git toglie un file prima di riscriverlo. Gli altri che mancano li ha eliminati l'utente.
         let touched = touched.unwrap_or_default();
         let missing = parse_all(changed)?.into_iter();
-        let missing =
-            missing.filter(|path| touched.contains(path.as_str()) && !is_work_file(layout, path));
+        let is_own = |path: &RepositoryPath| {
+            touched.contains(path.as_str()) || moved.values().any(|origin| origin == path)
+        };
+        let missing = missing.filter(|path| is_own(path) && !is_work_file(layout, path));
         put_back(self.turn, rewritten.into_iter().chain(missing)).await
     }
 
@@ -96,8 +106,8 @@ impl HalfWritten<'_> {
         }
     }
 
-    /// Fra i file che prima non erano così, quelli che ha scritto il comando. `touched` sono i nomi che può aver cambiato:
-    /// se non si sanno, conta solo ciò che si ritrova in un commit.
+    /// Fra i file che prima non erano così, quelli che ha scritto il comando. `touched` sono i nomi che può aver
+    /// cambiato: se non si sanno, conta solo ciò che si ritrova in un commit.
     async fn written_among(
         self,
         files: Vec<RepositoryPath>,
@@ -115,9 +125,9 @@ impl HalfWritten<'_> {
         elsewhere.retain(|path| new.contains(path.as_str()));
         for commit in &versions {
             let moved = moved_from(git, layout, commit, elsewhere.clone()).await?;
-            elsewhere.retain(|path| !moved.contains(path));
-            unknown.retain(|path| !moved.contains(path));
-            written.extend(moved);
+            elsewhere.retain(|path| !moved.contains_key(path));
+            unknown.retain(|path| !moved.contains_key(path));
+            written.extend(moved.into_keys());
         }
         if touched.is_none() || self.is_result_known() {
             // Ogni versione che il comando può aver scritto è già stata riconosciuta: questi sono dell'utente.
@@ -141,8 +151,8 @@ impl HalfWritten<'_> {
         Ok(written)
     }
 
-    /// Falso se, appena il comando si è fermato, il file era già diverso da quello che ha messo in stage: lo ha cambiato
-    /// qualcun altro. Se lo stage non lo ha toccato non si può sapere.
+    /// Falso se, appena il comando si è fermato, il file era già diverso da quello che ha messo in stage: lo ha
+    /// cambiato qualcun altro. Se lo stage non lo ha toccato non si può sapere.
     fn is_as_left(self, path: &RepositoryPath) -> bool {
         self.stage == LeftStage::Untouched
             || !is_named_in(&self.failed.unstaged, path, |file| &file.path)
@@ -159,8 +169,8 @@ impl HalfWritten<'_> {
         })
     }
 
-    /// Commit e cartelle con ciò che può aver scritto il comando. Se ha già creato dei commit, i suoi file possono essere come
-    /// in quello a cui è arrivato.
+    /// Commit e cartelle con ciò che può aver scritto il comando. Se ha già creato dei commit, i suoi file possono
+    /// essere come in quello a cui è arrivato.
     fn versions(self) -> Vec<String> {
         let arrived = self.arrivals.iter().filter_map(Arrival::commit);
         let reached = [&self.failed.head].into_iter();

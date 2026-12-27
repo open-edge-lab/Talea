@@ -171,3 +171,35 @@ async fn an_ignored_file_survives_a_rebase_that_goes_on() {
     assert_eq!(bench.text("new/secret.env").unwrap(), SECRET);
     assert_eq!(bench.text("old/secret.env").unwrap(), "password=\n");
 }
+
+/// `topic` ha rinominato la cartella in cui `main` ha aggiunto un file: git porta anche quello nella cartella nuova. Se
+/// poi un hook rifiuta tutto, il file torna dov'era.
+#[tokio::test]
+async fn my_files_come_back_from_a_renamed_folder() {
+    for (operation, hook) in [
+        ("merge.start", "pre-merge-commit"),
+        ("commit.cherry_pick", "prepare-commit-msg"),
+        ("rebase.start", "prepare-commit-msg"),
+    ] {
+        let test = with_renamed_folder(Some("true"));
+        test.git(&["switch", "--quiet", "topic"]);
+        // Questo git non lo ignora.
+        test.git(&["mv", "old/secret.env", "old/mine.txt"]);
+        test.git(&["commit", "--quiet", "--amend", "--no-edit"]);
+        test.write("last.txt", "last\n");
+        test.commit("Last");
+        let mut input = match operation {
+            "merge.start" => json!({ "branch": { "kind": "local", "name": "main" } }),
+            "rebase.start" => json!({ "onto": { "kind": "local", "name": "main" } }),
+            _ => json!({ "commit": test.git(&["rev-parse", "main"]) }),
+        };
+        input["localChanges"] = json!("keep");
+        let bench = Bench::new(test).await;
+        bench.user_hook(hook, "exit 1");
+        let before = bench.picture();
+        let outcome = bench.try_call(operation, input).await;
+        let is_refused = outcome.as_ref().is_ok_and(|it| it["kind"] == "refused");
+        assert!(outcome.is_err() || is_refused, "{operation}: {outcome:?}");
+        assert_eq!(bench.picture(), before, "{operation}");
+    }
+}
