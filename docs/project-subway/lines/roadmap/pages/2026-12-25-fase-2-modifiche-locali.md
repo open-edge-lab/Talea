@@ -2,7 +2,7 @@
 title: Fase 2 — Modifiche locali
 proposed_date: 2026-12-25
 target_date:
-done_date: 2026-12-26
+done_date: 2026-12-27
 priority: high
 owner: Andrea
 tags: [v1]
@@ -34,11 +34,11 @@ Rende Talea utilizzabile ogni giorno sui repository locali.
 - Le modifiche d'intralcio le mette da parte Talea anche per merge e rebase, invece di `--autostash` come
   diceva il piano: così valgono pure per i file nuovi e per lo stage (decisione 0016).
 - Operazioni nate strada facendo: `conflict.reopen`, `history.published`, `refs.relation`, `editor.list`,
-  `editor.choose`, `waiting.read` e `waiting.forget`.
+  `editor.choose`, `waiting.read` e `waiting.forget`. `commands.read` serve al log dei comandi, chiesto dall'utente.
 - La prima revisione di stati e sicurezza ha trovato strade per perdere file e per avviare programmi non
   mostrati: parcheggio, Annulla, pause e fiducia sono stati riscritti prima di chiudere la fase.
-- La seconda revisione ha riprodotto altri quindici modi gravi di perdere lavoro o di restare a metà, quasi tutti con
-  un hook lento, una pausa o uno stash di mezzo; la terza, sulle correzioni, ventinove più rari; la quarta diciassette, e
-  la quinta tre. Sono diventati prove permanenti: quelle delle operazioni sono passate da 180 a oltre 350.
+- La seconda revisione ha riprodotto altri quindici modi gravi di perdere lavoro o di restare a metà, quasi tutti con un
+  hook lento, una pausa o uno stash di mezzo; la terza, sulle correzioni, ventinove più rari; la quarta diciassette, e
+  la quinta quattro. Sono diventati prove permanenti: quelle delle operazioni sono passate da 180 a oltre 350.
 - Nel grafo un'unione in pausa non ha ancora la linea verso il branch che si sta unendo.
 - Nei cloni parziali gli oggetti mancanti non si scaricano fino alla Fase 3.

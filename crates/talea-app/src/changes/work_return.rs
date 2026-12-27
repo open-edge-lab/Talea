@@ -143,8 +143,8 @@ impl WorkReturn {
     }
 }
 
-/// Vero se riscrivere questi file non fa perdere nulla: sono come nell'ultimo commit, o non ci sono. Di quelli ignorati, e
-/// di quelli che l'utente ha nascosto a git, lo stato non dice nulla.
+/// Vero se riscrivere questi file non fa perdere nulla: sono come nell'ultimo commit, o non ci sono. Di quelli
+/// ignorati, e di quelli che l'utente ha nascosto a git, lo stato non dice nulla.
 pub async fn are_free<'a>(
     turn: &ChangeTurn,
     status: &WorkTreeStatus,

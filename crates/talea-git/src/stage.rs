@@ -29,8 +29,8 @@ pub async fn stage_files(
     staged.map(drop).map_err(outdated_if_missing)
 }
 
-/// Dice di nuovo allo stage che dei file esistono, senza il contenuto (`git add -N`). Quelli che conosce già restano come
-/// sono; uno ignorato lo aveva annunciato apposta l'utente.
+/// Dice di nuovo allo stage che dei file esistono, senza il contenuto (`git add -N`). Quelli che conosce già restano
+/// come sono; uno ignorato lo aveva annunciato apposta l'utente.
 pub async fn announce_again(
     git: &ChangingGit,
     repository: &RepositoryLayout,

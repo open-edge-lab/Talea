@@ -30,8 +30,8 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
   riportato il file all'ultimo commit non c'è nulla da perdere, e si torna indietro: purché di quel file il commit dica
   ancora ciò che diceva allora. Se intanto ne è arrivato uno che lo cambia, rimettendo quello di prima sparirebbe.
 - Un passo che l'utente ha già annullato da sé, per esempio eliminando dal terminale il branch appena creato, conta come
-  fatto: se si rifiutasse, bloccherebbe per sempre quelli prima. Ma nessun passo si dimentica da solo: può essere l'unico
-  modo di riavere ciò che si è scartato.
+  fatto: se si rifiutasse, bloccherebbe per sempre quelli prima. Ma nessun passo si dimentica da solo: può essere
+  l'unico modo di riavere ciò che si è scartato.
 - Per tornare a un commit si usa `git switch -C <branch>`, che conserva le modifiche locali e si rifiuta
   se sono d'intralcio. `git reset --keep` toglie i file dallo stage e sovrascrive quelli ignorati.
 - Se un ritorno si ferma a metà, per esempio per un file aperto in un altro programma, tutto torna com'era
@@ -66,7 +66,7 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
 - Se dal terminale si torna indietro di più passi in una volta, Annulla aspetta: riprende quando il branch è di nuovo
   dov'era.
 - Un filtro può dare ogni volta un risultato diverso, come una cifratura con un sale casuale: per `git` il file è sempre
-  modificato. Chi lo ha scritto lo dice allora il confronto con ciò che `git` scriverebbe partendo dallo stage. Un'unione
-  rifiutata può però lasciare nella cartella i file di quel tipo che portava.
+  modificato. Chi lo ha scritto lo dice allora il confronto con ciò che `git` scriverebbe partendo dallo stage.
+  Un'unione rifiutata può però lasciare nella cartella i file di quel tipo che portava.
 - Un nome solo annunciato (`git add -N`) torna come file nuovo: `git` non sa conservarlo.
 - Su macOS i file finiti nel cestino si recuperano a mano, se Talea è stata chiusa.

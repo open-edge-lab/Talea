@@ -124,8 +124,8 @@ async fn a_merge_without_a_registered_result_goes_back() {
     goes_back(&bench, &before).await;
 }
 
-/// I due branch si sono già uniti in tutte e due le direzioni, poi `topic` ha tolto una modifica di `main`: gli antenati
-/// comuni sono due, e guardandone uno solo quel file sembra non c'entrare.
+/// I due branch si sono già uniti in tutte e due le direzioni, poi `topic` ha tolto una modifica di `main`: gli
+/// antenati comuni sono due, e guardandone uno solo quel file sembra non c'entrare.
 #[tokio::test]
 async fn a_merge_after_crossed_merges_goes_back() {
     let test = TestRepository::with_commit();

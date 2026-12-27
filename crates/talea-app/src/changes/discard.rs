@@ -198,8 +198,8 @@ impl<'a> Discard<'a> {
         Ok(())
     }
 
-    /// Come [`Self::move_to_trash`], togliendoli anche dallo stage. Quelli che l'ultimo commit contiene tornano com'erano
-    /// lì.
+    /// Come [`Self::move_to_trash`], togliendoli anche dallo stage. Quelli che l'ultimo commit contiene tornano
+    /// com'erano lì.
     async fn clear_new(&self, moment: HasCopy) -> Result<(), OperationError> {
         let (git, layout) = (self.turn.git(), self.turn.layout());
         self.move_to_trash(moment).await?;

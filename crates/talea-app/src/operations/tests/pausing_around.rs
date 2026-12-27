@@ -46,8 +46,8 @@ async fn an_announced_file_that_is_ignored() {
     assert_eq!(status.trim_start(), "A wanted.log");
 }
 
-/// L'unione toglie `config.env`, e l'utente lo ricrea e lo annuncia. Un abbandono che si ferma non cambia nulla: se in stage
-/// tornasse la versione di prima, concludendo l'unione resterebbe nel commit.
+/// L'unione toglie `config.env`, e l'utente lo ricrea e lo annuncia. Un abbandono che si ferma non cambia nulla: se in
+/// stage tornasse la versione di prima, concludendo l'unione resterebbe nel commit.
 #[tokio::test]
 async fn an_announced_file_that_the_merge_removes() {
     let test = TestRepository::with_commit();

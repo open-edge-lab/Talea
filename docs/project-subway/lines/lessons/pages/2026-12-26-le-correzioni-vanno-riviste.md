@@ -13,13 +13,13 @@ links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-u
 
 La revisione della Fase 2 trova quindici modi di perdere lavoro. Si correggono tutti, ognuno con la sua prova, e oltre
 500 prove passano con due versioni di `git`. La revisione delle correzioni ne trova altri ventinove: sette funzionavano
-prima di correggere. Corretti anche quelli, un terzo giro ne trova diciassette, dieci dei quali nuovi; il quarto tre, e
-l'unico grave nasce da una comodità aggiunta per un difetto minore.
+prima di correggere. Corretti anche quelli, un terzo giro ne trova diciassette, dieci dei quali nuovi; un quarto ne
+trova quattro, e il più grave nasce da una comodità aggiunta per un difetto minore.
 
 ## Root cause
 
-1. Ogni correzione era stata provata sul caso da cui nasceva, non su ciò che dava per scontato. "È in stage, quindi lo ha
-   messo git" chiudeva un caso e ne apriva altri tre.
+1. Ogni correzione era stata provata sul caso da cui nasceva, non su ciò che dava per scontato. "È in stage, quindi lo
+   ha messo git" chiudeva un caso e ne apriva altri tre.
 2. La stessa domanda, chi ha scritto questo file, aveva una risposta diversa in cinque punti del codice.
 3. Chi corregge scrive anche le prove, e ripete nelle prove le stesse supposizioni.
 4. Le regole generose, come "non c'è nulla da perdere" o "questo passo non serve più", sbagliavano dove la fonte tace:

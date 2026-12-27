@@ -33,14 +33,14 @@ essere d'intralcio.
 - **Un file portato dall'operazione e poi cambiato** o tolto dallo stage resterebbe fuori dal suo commit:
   continuando, Talea lo nomina e aspetta.
 - **Abbandonando, o saltando un commit,** tornano il branch e i file dell'operazione. Si rinuncia alle scelte sui
-  conflitti e a nient'altro: ciò che si è fatto durante la pausa resta, con le stesse versioni in stage. Anche in un file
-  che l'operazione aveva unito da sé, dove restano allora anche le righe arrivate dall'altro branch. Che cosa ha messo in
-  stage l'operazione, submodule compresi, lo dice il confronto con il risultato di `git` (`AUTO_MERGE`); i nomi dei file
-  servono solo con le strategie che non lo registrano.
+  conflitti e a nient'altro: ciò che si è fatto durante la pausa resta, con le stesse versioni in stage. Anche in un
+  file che l'operazione aveva unito da sé, dove restano allora anche le righe arrivate dall'altro branch. Che cosa ha
+  messo in stage l'operazione, submodule compresi, lo dice il confronto con il risultato di `git` (`AUTO_MERGE`); i nomi
+  dei file servono solo con le strategie che non lo registrano.
 - I file annunciati (`git add -N`) e i submodule fermi su un altro commit non impediscono di abbandonare o di andare
   avanti: `git` si fermerebbe davanti ai primi senza dire perché.
-- Se qualcosa è finito in uno stash, o dei commit sono rimasti senza branch, lo si dice. Se un ritorno coprirebbe un file
-  dell'utente, Talea lo nomina e aspetta.
+- Se qualcosa è finito in uno stash, o dei commit sono rimasti senza branch, lo si dice. Se un ritorno coprirebbe un
+  file dell'utente, Talea lo nomina e aspetta.
 - **I file ignorati** che verrebbero sovrascritti si cercano prima di partire, e l'operazione si rifiuta. Se
   uno si trova dove `git` potrebbe portare un file nuovo seguendo una cartella rinominata, quel file resta
   nella sua cartella.

@@ -7,8 +7,8 @@ use super::Suspended;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{announced_files, choose};
 
-/// Lavora su un'operazione in pausa come se quei file fossero solo nuovi: git si fermerebbe lì davanti, senza dire quali
-/// sono. Alla fine li annuncia di nuovo.
+/// Lavora su un'operazione in pausa come se quei file fossero solo nuovi: git si fermerebbe lì davanti, senza dire
+/// quali sono. Alla fine li annuncia di nuovo.
 pub async fn without_announced<T>(
     turn: &ChangeTurn,
     paused: &PausedOperation,

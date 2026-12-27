@@ -63,8 +63,8 @@ finds.
 
 ## Command log
 
-The **Log** button, at the bottom right, shows the Git commands as Talea runs them: which action they serve, how long they
-take and how they end. When one is refused, what Git or the hook answered is right below.
+The **Log** button, at the bottom right, shows the Git commands as Talea runs them: which action they serve, how long
+they take and how they end. When one is refused, what Git or the hook answered is right below.
 
 - **Changes** shows only the commands that can change the repository, **All** also those that read it.
 - "Exit 1" is not always an error: a merge with conflicts ends that way, and commands that only read use it to say "no".

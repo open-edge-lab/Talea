@@ -62,15 +62,15 @@ L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale
 
 ## Log dei comandi
 
-Il pulsante **Log**, in basso a destra, mostra i comandi Git man mano che Talea li esegue: a quale azione servono, quanto
-durano e com'è andata. Se uno viene rifiutato, sotto c'è ciò che hanno risposto Git o l'hook.
+Il pulsante **Log**, in basso a destra, mostra i comandi Git man mano che Talea li esegue: a quale azione servono,
+quanto durano e com'è andata. Se uno viene rifiutato, sotto c'è ciò che hanno risposto Git o l'hook.
 
 - **Modifiche** mostra solo i comandi che possono cambiare il repository, **Tutti** anche quelli che leggono.
 - "Uscita 1" non è sempre un errore: un'unione con dei conflitti finisce così, e i comandi che leggono la usano per dire
   "no".
 - "+ dati" segna i comandi a cui Talea passa altro oltre a ciò che vedi, come il messaggio di un commit.
-- Le password negli indirizzi sono nascoste, e non compaiono le opzioni con cui Talea impedisce a un repository di avviare
-  i suoi programmi.
+- Le password negli indirizzi sono nascoste, e non compaiono le opzioni con cui Talea impedisce a un repository di
+  avviare i suoi programmi.
 - Valgono gli ultimi 500 comandi per genere, e si dimenticano chiudendo Talea.
 
 ## Tasti

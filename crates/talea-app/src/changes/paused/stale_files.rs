@@ -38,8 +38,8 @@ pub async fn replace_abandoned_files(
     replace(turn, &after, &known, [status.head.commit(), start], start).await
 }
 
-/// Riporta alla versione in stage i file che contengono una di quelle indicate, o che mancano, e toglie quelli nuovi che
-/// `incoming` stava portando. Restano com'erano i file con delle modifiche già note.
+/// Riporta alla versione in stage i file che contengono una di quelle indicate, o che mancano, e toglie quelli nuovi
+/// che `incoming` stava portando. Restano com'erano i file con delle modifiche già note.
 async fn replace(
     turn: &ChangeTurn,
     now: &WorkTreeStatus,

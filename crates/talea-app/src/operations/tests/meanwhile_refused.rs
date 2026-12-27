@@ -43,8 +43,8 @@ async fn an_arriving_file_staged_in_the_meantime_is_in_the_trash() {
     assert_eq!(std::fs::read_to_string(discarded).unwrap(), WRITTEN);
 }
 
-/// Git si rifiuta proprio perché l'utente ha appena rimesso una versione di prima, che lui conosce già: non l'ha scritta
-/// il comando.
+/// Git si rifiuta proprio perché l'utente ha appena rimesso una versione di prima, che lui conosce già: non l'ha
+/// scritta il comando.
 #[tokio::test]
 async fn an_older_version_put_back_by_the_user_stays() {
     let test = with_two_stories();
