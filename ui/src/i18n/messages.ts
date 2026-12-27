@@ -3,6 +3,7 @@ import type { Failure } from '../transport/transport';
 import type { ChangingMessages } from './changing/messages';
 import type { Dates } from './dates';
 import type { LogMessages } from './log/messages';
+import type { RemoteMessages } from './remotes/messages';
 
 /** Tutti i testi dell'interfaccia: una lingua a cui ne manchi uno non compila. */
 export interface Messages {
@@ -129,6 +130,7 @@ export interface Messages {
   readonly renamedFrom: (path: string) => string;
   readonly changing: ChangingMessages;
   readonly log: LogMessages;
+  readonly remotes: RemoteMessages;
   readonly difference: {
     readonly title: string;
     readonly back: string;
@@ -159,4 +161,6 @@ export interface Messages {
   readonly requestId: (id: string) => string;
   readonly dates: Dates;
   readonly number: (value: number) => string;
+  /** Quantità di dati, come "1,2 MB". */
+  readonly bytes: (value: number) => string;
 }

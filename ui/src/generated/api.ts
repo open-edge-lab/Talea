@@ -526,6 +526,11 @@ export type ErrorCode =
   | 'nothing_to_stash'
   | 'undo_not_possible'
   | 'undo_blocked'
+  | 'remote_unknown'
+  | 'remote_unreachable'
+  | 'remote_not_found'
+  | 'access_denied'
+  | 'server_not_trusted'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -533,6 +538,10 @@ export type ErrorCode =
   | 'login_code_invalid'
   | 'request_rejected'
   | 'internal';
+
+export type FetchOutcome =
+  | 'done'
+  | 'skipped';
 
 /**
  * Modifica di un singolo file.
@@ -781,6 +790,14 @@ export interface KnownIdentity {
   readonly name: string | null;
 }
 
+export interface KnownRemotes {
+  /**
+   * Nome di quello con cui lavora il branch corrente. Manca se non si capisce quale sia.
+   */
+  readonly current: string | null;
+  readonly remotes: ReadonlyArray<Remote>;
+}
+
 /**
  * Modifiche rimaste indietro.
  */
@@ -893,6 +910,54 @@ export interface MergeStartInput {
 }
 
 /**
+ * Lavoro in rete in corso.
+ */
+export interface NetworkActivity {
+  readonly isAutomatic: boolean;
+  /**
+   * Operazione che lo ha cominciato.
+   */
+  readonly operation: string;
+  /**
+   * Senza una risposta non va avanti.
+   */
+  readonly question: NetworkQuestion | null;
+  readonly remote: string;
+  /**
+   * Manca finché l'altro computer non risponde.
+   */
+  readonly transfer: Transfer | null;
+}
+
+export interface NetworkAnswerInput {
+  readonly answer: QuestionAnswer;
+  /**
+   * Quella che l'utente ha visto.
+   */
+  readonly question: number;
+  readonly repository: RepositoryId;
+}
+
+export interface NetworkInterruptInput {
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Domanda che aspetta una risposta.
+ */
+export interface NetworkQuestion {
+  readonly about: QuestionAbout;
+  /**
+   * Da indicare rispondendo: nel frattempo la domanda può essere un'altra.
+   */
+  readonly id: number;
+}
+
+export interface NetworkReadInput {
+  readonly repository: RepositoryId;
+}
+
+/**
  * Modifica che si può annullare.
  */
 export interface NextUndo {
@@ -990,6 +1055,24 @@ export interface ProgramUse {
   readonly usesFilters: boolean;
 }
 
+/**
+ * I testi li decide chi fa la domanda: anche un server, o il repository.
+ */
+export type QuestionAbout =
+  | { readonly canBeKept: boolean; readonly kind: 'account'; readonly server: string; readonly user: string | null }
+  | { readonly key: string; readonly kind: 'passphrase' }
+  | { readonly fingerprint: string; readonly kind: 'unknown_server'; readonly server: string }
+  | { readonly kind: 'other'; readonly text: string };
+
+/**
+ * Risposta dell'utente.
+ */
+export type QuestionAnswer =
+  | { readonly isKept: boolean; readonly kind: 'account'; readonly password: SecretText; readonly user: string }
+  | { readonly kind: 'text'; readonly text: SecretText }
+  | { readonly kind: 'confirmed' }
+  | { readonly kind: 'refused' };
+
 export interface RebaseStartInput {
   /**
    * Che cosa fare se delle modifiche locali sono d'intralcio.
@@ -1056,6 +1139,25 @@ export interface RefsRelationInput {
   readonly repository: RepositoryId;
 }
 
+/**
+ * Un remoto, com'è scritto nella configurazione. Gli indirizzi non contengono mai password.
+ */
+export interface Remote {
+  readonly name: string;
+  /**
+   * Dove si invia, se è un altro posto.
+   */
+  readonly pushUrl: string | null;
+  /**
+   * Vero per una copia speculare: scaricando cambiano anche i branch locali.
+   */
+  readonly updatesBranches: boolean;
+  /**
+   * Da dove si riceve.
+   */
+  readonly url: string;
+}
+
 export interface RemoteBranch {
   readonly commit: CommitId;
   /**
@@ -1063,6 +1165,22 @@ export interface RemoteBranch {
    */
   readonly name: string;
   readonly remote: string;
+}
+
+export interface RemoteFetchInput {
+  /**
+   * Vero se non l'ha chiesto l'utente: allora non fa domande, e solo dove lui ha già usato il remoto.
+   */
+  readonly isAutomatic: boolean;
+  /**
+   * Se manca è quello con cui lavora il branch corrente.
+   */
+  readonly remote?: string | null;
+  readonly repository: RepositoryId;
+}
+
+export interface RemoteListInput {
+  readonly repository: RepositoryId;
 }
 
 export interface RepoDistrustInput {
@@ -1177,6 +1295,11 @@ export type RowKind =
   | 'stash';
 
 /**
+ * Testo che non deve comparire nei log.
+ */
+export type SecretText = string;
+
+/**
  * Chi e quando.
  */
 export interface Signature {
@@ -1280,6 +1403,27 @@ export interface TagDeleteInput {
   readonly name: ReferenceName;
   readonly repository: RepositoryId;
 }
+
+/**
+ * A che punto è.
+ */
+export interface Transfer {
+  /**
+   * Dati già passati, all'incirca.
+   */
+  readonly bytes: number | null;
+  /**
+   * Manca finché non si sa quanto lavoro c'è. Conta gli oggetti: uno solo può essere un file enorme.
+   */
+  readonly percent: number | null;
+  readonly phase: TransferPhase;
+}
+
+export type TransferPhase =
+  | 'preparing'
+  | 'moving'
+  | 'assembling'
+  | 'writing_files';
 
 /**
  * L'interfaccia ne ricava una frase nella lingua dell'utente.
@@ -1464,6 +1608,9 @@ export interface Operations {
   readonly 'identity.save': { readonly input: IdentitySaveInput; readonly output: null };
   readonly 'merge.fast_forward': { readonly input: MergeFastForwardInput; readonly output: ChangeOutcome };
   readonly 'merge.start': { readonly input: MergeStartInput; readonly output: ChangeOutcome };
+  readonly 'network.answer': { readonly input: NetworkAnswerInput; readonly output: boolean };
+  readonly 'network.interrupt': { readonly input: NetworkInterruptInput; readonly output: null };
+  readonly 'network.read': { readonly input: NetworkReadInput; readonly output: NetworkActivity | null };
   readonly 'paused.abort': { readonly input: PausedAbortInput; readonly output: Abandonment };
   readonly 'paused.continue': { readonly input: PausedContinueInput; readonly output: ChangeOutcome };
   readonly 'paused.skip': { readonly input: PausedSkipInput; readonly output: ChangeOutcome };
@@ -1472,6 +1619,8 @@ export interface Operations {
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
   readonly 'refs.list': { readonly input: RefsListInput; readonly output: References };
   readonly 'refs.relation': { readonly input: RefsRelationInput; readonly output: BranchRelation | null };
+  readonly 'remote.fetch': { readonly input: RemoteFetchInput; readonly output: FetchOutcome };
+  readonly 'remote.list': { readonly input: RemoteListInput; readonly output: KnownRemotes };
   readonly 'repo.distrust': { readonly input: RepoDistrustInput; readonly output: null };
   readonly 'repo.forget': { readonly input: RepoForgetInput; readonly output: null };
   readonly 'repo.open': { readonly input: RepoOpenInput; readonly output: Repository };
@@ -1524,10 +1673,13 @@ export type ChangingOperation =
   | 'identity.save'
   | 'merge.fast_forward'
   | 'merge.start'
+  | 'network.answer'
+  | 'network.interrupt'
   | 'paused.abort'
   | 'paused.continue'
   | 'paused.skip'
   | 'rebase.start'
+  | 'remote.fetch'
   | 'repo.distrust'
   | 'repo.forget'
   | 'repo.trust'
@@ -1787,6 +1939,11 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'nothing_to_stash') ||
     (value === 'undo_not_possible') ||
     (value === 'undo_blocked') ||
+    (value === 'remote_unknown') ||
+    (value === 'remote_unreachable') ||
+    (value === 'remote_not_found') ||
+    (value === 'access_denied') ||
+    (value === 'server_not_trusted') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||
@@ -1794,6 +1951,11 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'login_code_invalid') ||
     (value === 'request_rejected') ||
     (value === 'internal'));
+}
+
+export function isFetchOutcome(value: unknown): value is FetchOutcome {
+  return ((((value === 'done'))) ||
+    (value === 'skipped'));
 }
 
 export function isFileChange(value: unknown): value is FileChange {
@@ -1907,6 +2069,13 @@ export function isKnownIdentity(value: unknown): value is KnownIdentity {
     (value.name === null));
 }
 
+export function isKnownRemotes(value: unknown): value is KnownRemotes {
+  return isRecord(value) &&
+    ((typeof value.current === 'string') ||
+    (value.current === null)) &&
+    Array.isArray(value.remotes) && value.remotes.every((item: unknown) => isRemote(item));
+}
+
 export function isLeftBehind(value: unknown): value is LeftBehind {
   return isRecord(value) &&
     isCommitId(value.stash);
@@ -1952,6 +2121,23 @@ export function isLoggedCommand(value: unknown): value is LoggedCommand {
     ((isRequestId(value.request)) ||
     (value.request === null)) &&
     typeof value.startedAt === 'number';
+}
+
+export function isNetworkActivity(value: unknown): value is NetworkActivity {
+  return isRecord(value) &&
+    typeof value.isAutomatic === 'boolean' &&
+    typeof value.operation === 'string' &&
+    ((isNetworkQuestion(value.question)) ||
+    (value.question === null)) &&
+    typeof value.remote === 'string' &&
+    ((isTransfer(value.transfer)) ||
+    (value.transfer === null));
+}
+
+export function isNetworkQuestion(value: unknown): value is NetworkQuestion {
+  return isRecord(value) &&
+    isQuestionAbout(value.about) &&
+    typeof value.id === 'number';
 }
 
 export function isNextUndo(value: unknown): value is NextUndo {
@@ -2019,6 +2205,25 @@ export function isProgramUse(value: unknown): value is ProgramUse {
     typeof value.usesFilters === 'boolean';
 }
 
+export function isQuestionAbout(value: unknown): value is QuestionAbout {
+  return ((isRecord(value) &&
+    typeof value.canBeKept === 'boolean' &&
+    value.kind === 'account' &&
+    typeof value.server === 'string' &&
+    ((typeof value.user === 'string') ||
+    (value.user === null))) ||
+    (isRecord(value) &&
+    typeof value.key === 'string' &&
+    value.kind === 'passphrase') ||
+    (isRecord(value) &&
+    typeof value.fingerprint === 'string' &&
+    value.kind === 'unknown_server' &&
+    typeof value.server === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'other' &&
+    typeof value.text === 'string'));
+}
+
 export function isRecentRepository(value: unknown): value is RecentRepository {
   return isRecord(value) &&
     typeof value.name === 'string' &&
@@ -2034,6 +2239,15 @@ export function isReferences(value: unknown): value is References {
     Array.isArray(value.stashes) && value.stashes.every((item: unknown) => isStash(item)) &&
     Array.isArray(value.tags) && value.tags.every((item: unknown) => isTag(item)) &&
     Array.isArray(value.workTrees) && value.workTrees.every((item: unknown) => isLinkedWorkTree(item));
+}
+
+export function isRemote(value: unknown): value is Remote {
+  return isRecord(value) &&
+    typeof value.name === 'string' &&
+    ((typeof value.pushUrl === 'string') ||
+    (value.pushUrl === null)) &&
+    typeof value.updatesBranches === 'boolean' &&
+    typeof value.url === 'string';
 }
 
 export function isRemoteBranch(value: unknown): value is RemoteBranch {
@@ -2112,6 +2326,22 @@ export function isTag(value: unknown): value is Tag {
   return isRecord(value) &&
     isCommitId(value.commit) &&
     typeof value.name === 'string';
+}
+
+export function isTransfer(value: unknown): value is Transfer {
+  return isRecord(value) &&
+    ((typeof value.bytes === 'number') ||
+    (value.bytes === null)) &&
+    ((typeof value.percent === 'number') ||
+    (value.percent === null)) &&
+    isTransferPhase(value.phase);
+}
+
+export function isTransferPhase(value: unknown): value is TransferPhase {
+  return ((value === 'preparing') ||
+    (value === 'moving') ||
+    (value === 'assembling') ||
+    (value === 'writing_files'));
 }
 
 export function isUndoLabel(value: unknown): value is UndoLabel {
@@ -2266,6 +2496,10 @@ export const outputGuards: {
   'identity.save': (value): value is null => value === null,
   'merge.fast_forward': isChangeOutcome,
   'merge.start': isChangeOutcome,
+  'network.answer': (value): value is boolean => typeof value === 'boolean',
+  'network.interrupt': (value): value is null => value === null,
+  'network.read': (value): value is NetworkActivity | null => ((isNetworkActivity(value)) ||
+    (value === null)),
   'paused.abort': isAbandonment,
   'paused.continue': isChangeOutcome,
   'paused.skip': isChangeOutcome,
@@ -2275,6 +2509,8 @@ export const outputGuards: {
   'refs.list': isReferences,
   'refs.relation': (value): value is BranchRelation | null => ((isBranchRelation(value)) ||
     (value === null)),
+  'remote.fetch': isFetchOutcome,
+  'remote.list': isKnownRemotes,
   'repo.distrust': (value): value is null => value === null,
   'repo.forget': (value): value is null => value === null,
   'repo.open': isRepository,

@@ -1,15 +1,17 @@
 //! Ciò che le operazioni hanno in comune.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
-use talea_git::{Git, GitInstallation, SearchEnvironment, read_programs};
+use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
 use crate::changes::{ChangeTurn, TrashCan};
 use crate::editor::{EditorEnvironment, Launch};
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
+use crate::network::{KnownAccounts, NetworkTask, NetworkTurn};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
 use crate::settings::{Approvals, Settings};
 
@@ -21,6 +23,8 @@ pub struct AppParts {
     pub settings: Settings,
     pub trash: TrashCan,
     pub editors: EditorEnvironment,
+    /// Programma con cui git fa le sue domande. Se manca non gli risponde nessuno.
+    pub askpass: Option<PathBuf>,
 }
 
 impl AppParts {
@@ -32,6 +36,16 @@ impl AppParts {
             settings,
             trash: TrashCan::System,
             editors: EditorEnvironment::of_this_computer(),
+            askpass: None,
+        }
+    }
+
+    /// Git farà le sue domande avviando questo stesso eseguibile, che deve cominciare con [`crate::ask_for_git`].
+    #[must_use]
+    pub fn asking_for_git(self) -> Self {
+        Self {
+            askpass: std::env::current_exe().ok(),
+            ..self
         }
     }
 }
@@ -45,6 +59,8 @@ pub struct AppState {
     settings: Settings,
     trash: TrashCan,
     editors: EditorEnvironment,
+    askpass: Option<PathBuf>,
+    accounts: Arc<KnownAccounts>,
 }
 
 impl AppState {
@@ -55,6 +71,7 @@ impl AppState {
             settings,
             trash,
             editors,
+            askpass,
         } = parts;
         Self {
             search,
@@ -64,6 +81,8 @@ impl AppState {
             settings,
             trash,
             editors,
+            askpass,
+            accounts: Arc::default(),
         }
     }
 
@@ -108,6 +127,35 @@ impl AppState {
         // Prima il turno, poi il controllo: chi viene prima può portare il repository su un branch con altri
         // programmi.
         let turn = repository.queue().change_turn().await;
+        let (git, approvals) = self.approved_git(&repository).await?;
+        Ok(ChangeTurn::new(
+            repository,
+            git,
+            self.trash.clone(),
+            approvals,
+            turn,
+        ))
+    }
+
+    /// Aspetta il proprio turno per parlare con un altro computer. Intanto il repository si può leggere e modificare.
+    ///
+    /// Niente se è un lavoro automatico, e ce n'è già un altro.
+    pub(crate) async fn connect(
+        &self,
+        id: &RepositoryId,
+        task: NetworkTask,
+    ) -> Result<Option<NetworkTurn>, OperationError> {
+        let repository = self.repository(id).await?;
+        let (git, _) = self.approved_git(&repository).await?;
+        let known = Arc::clone(&self.accounts);
+        NetworkTurn::begin(repository, git, task, known, self.askpass.as_deref()).await
+    }
+
+    /// Git con cui modificare un repository, e ciò che l'utente ha approvato.
+    async fn approved_git(
+        &self,
+        repository: &OpenRepository,
+    ) -> Result<(ChangingGit, Approvals), OperationError> {
         let programs = read_programs(self.git().await?, repository.layout()).await?;
         let needed = Approvals::needed_for(&programs.list);
         let approvals = if needed.is_empty() && !programs.can_change() {
@@ -126,13 +174,7 @@ impl AppState {
         let consent = Arc::new(approvals.clone());
         let git = self.git().await?;
         let git = git.for_changes(repository.layout(), &programs, consent);
-        Ok(ChangeTurn::new(
-            repository,
-            git,
-            self.trash.clone(),
-            approvals,
-            turn,
-        ))
+        Ok((git, approvals))
     }
 
     /// Programmi che git può avviare lavorando sul repository.

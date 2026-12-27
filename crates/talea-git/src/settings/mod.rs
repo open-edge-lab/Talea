@@ -199,7 +199,7 @@ fn parse_entry(entry: &[u8], is_from_repository: bool) -> Option<Setting> {
 }
 
 /// Divide `sezione.sottosezione.nome`. La sottosezione può contenere punti, o mancare.
-fn split(key: &str) -> (&str, Option<&str>, &str) {
+pub fn split(key: &str) -> (&str, Option<&str>, &str) {
     let (section, rest) = key.split_once('.').unwrap_or((key, ""));
     match rest.rsplit_once('.') {
         Some((subsection, name)) => (section, Some(subsection), name),

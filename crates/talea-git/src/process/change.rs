@@ -4,7 +4,9 @@ use std::io;
 use std::pin::pin;
 use std::time::Duration;
 
+use talea_core::Transfer;
 use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
@@ -12,6 +14,7 @@ use super::{
     Companion, ProcessError, ProcessOutput, ProcessRequest, READ_BUFFER_BYTES, RunningProcess,
     write_input,
 };
+use crate::progress::ProgressSieve;
 
 /// Attesa dell'output dopo la fine del processo. Un programma lasciato acceso da un hook può tenerlo
 /// aperto per sempre.
@@ -31,10 +34,12 @@ const ORDERLY_STOP: Duration = Duration::from_secs(2);
 /// Quanto si conserva di ciò che scrive: conta la fine, dove di solito c'è il motivo di un rifiuto.
 const LARGEST_OUTPUT_BYTES: usize = 64 * 1024;
 
-/// Come [`super::run`], per un processo che può avviarne altri destinati a sopravvivergli.
+/// Come [`super::run`], per un processo che può avviarne altri destinati a sopravvivergli. Con `progress`,
+/// l'avanzamento che scrive fra gli errori finisce lì.
 pub(crate) async fn run_change(
     request: ProcessRequest<'_>,
     interruption: &CancellationToken,
+    progress: Option<&watch::Sender<Option<Transfer>>>,
 ) -> Result<ProcessOutput, ProcessError> {
     let mut process = RunningProcess::start(&request).map_err(ProcessError::Start)?;
     let stdin = process.child.stdin().take();
@@ -44,7 +49,7 @@ pub(crate) async fn run_change(
         let mut exchange = pin!(async {
             tokio::try_join!(
                 output.read(stdout),
-                errors.read(stderr),
+                errors.read_apart_from(progress, stderr),
                 write_input(stdin, &request.input)
             )
         });
@@ -95,15 +100,27 @@ pub(crate) async fn run_change(
 struct Tail(Vec<u8>);
 
 impl Tail {
-    async fn read(&mut self, mut reader: impl AsyncRead + Unpin) -> Result<(), ProcessError> {
-        let mut buffer = vec![0; READ_BUFFER_BYTES];
-        loop {
-            let read = reader.read(&mut buffer).await;
-            match read.map_err(ProcessError::Communication)? {
-                0 => return Ok(()),
-                read => self.push(&buffer[..read]),
+    async fn read(&mut self, reader: impl AsyncRead + Unpin) -> Result<(), ProcessError> {
+        for_each_part(reader, |part| self.push(part)).await
+    }
+
+    async fn read_apart_from(
+        &mut self,
+        progress: Option<&watch::Sender<Option<Transfer>>>,
+        reader: impl AsyncRead + Unpin,
+    ) -> Result<(), ProcessError> {
+        let Some(progress) = progress else {
+            return self.read(reader).await;
+        };
+        let mut sieve = ProgressSieve::default();
+        let sifting = for_each_part(reader, |part| {
+            if let Some(transfer) = sieve.sift(part, |line| self.push(line)) {
+                progress.send_replace(Some(transfer));
             }
-        }
+        });
+        let outcome = sifting.await;
+        self.push(&sieve.rest());
+        outcome
     }
 
     fn push(&mut self, part: &[u8]) {
@@ -118,6 +135,20 @@ impl Tail {
 
     fn into_text(self) -> String {
         String::from_utf8_lossy(&self.0).trim_end().to_owned()
+    }
+}
+
+async fn for_each_part(
+    mut reader: impl AsyncRead + Unpin,
+    mut receive: impl FnMut(&[u8]),
+) -> Result<(), ProcessError> {
+    let mut buffer = vec![0; READ_BUFFER_BYTES];
+    loop {
+        let read = reader.read(&mut buffer).await;
+        match read.map_err(ProcessError::Communication)? {
+            0 => return Ok(()),
+            read => receive(&buffer[..read]),
+        }
     }
 }
 

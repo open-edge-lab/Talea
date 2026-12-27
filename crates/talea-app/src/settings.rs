@@ -28,6 +28,7 @@ const INVALID: &str = "settings.invalid.json";
 
 /// Quanti repository recenti si ricordano.
 const MOST_RECENT: usize = 20;
+const MOST_CONNECTED: usize = 200;
 
 /// Repository aperto di recente.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -40,6 +41,14 @@ pub struct RecentRepository {
     pub opened_at: i64,
 }
 
+/// Repository che l'utente ha già collegato a un remoto: da qui in poi Talea può chiedergli da sé se c'è qualcosa di
+/// nuovo. Se l'indirizzo cambia bisogna ricominciare.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ConnectedRepository {
+    path: String,
+    url: String,
+}
+
 /// Contenuto del file.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -47,6 +56,8 @@ struct Stored {
     /// Dal più recente.
     recent: Vec<RecentRepository>,
     trusted_repositories: Vec<TrustedRepository>,
+    /// Dal più recente.
+    connected: Vec<ConnectedRepository>,
     /// Editor per i file in conflitto. È un testo perché una versione più nuova di Talea può conoscerne
     /// altri.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -99,6 +110,34 @@ impl Settings {
     pub(crate) async fn forget(&self, path: String) -> Result<(), OperationError> {
         self.change(move |stored| {
             stored.recent.retain(|known| known.path != path);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Vero se l'utente ha già usato questo remoto.
+    pub(crate) async fn is_connected(
+        &self,
+        layout: &RepositoryLayout,
+        url: &str,
+    ) -> Result<bool, OperationError> {
+        let asked = ConnectedRepository::new(layout, url);
+        self.read(move |stored| stored.connected.contains(&asked))
+            .await
+    }
+
+    pub(crate) async fn remember_connection(
+        &self,
+        layout: &RepositoryLayout,
+        url: &str,
+    ) -> Result<(), OperationError> {
+        let used = ConnectedRepository::new(layout, url);
+        if self.is_connected(layout, url).await? {
+            return Ok(());
+        }
+        self.change(move |stored| {
+            stored.connected.insert(0, used);
+            stored.connected.truncate(MOST_CONNECTED);
             Ok(())
         })
         .await
@@ -190,6 +229,15 @@ impl Settings {
             .map_err(io::Error::other)
             .flatten()
             .map_err(|error| OperationError::new(ErrorCode::SettingsNotSaved, error.to_string()))
+    }
+}
+
+impl ConnectedRepository {
+    fn new(layout: &RepositoryLayout, url: &str) -> Self {
+        Self {
+            path: layout.root().to_string_lossy().into_owned(),
+            url: url.to_owned(),
+        }
     }
 }
 

@@ -13,6 +13,7 @@ mod history;
 mod inherited_environment;
 mod installation;
 mod lines;
+mod network;
 mod new_commit;
 mod paused;
 mod programs;

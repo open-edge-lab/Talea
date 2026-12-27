@@ -48,6 +48,8 @@ impl App {
     /// un passo, e fermandosi in mezzo lascerebbero delle modifiche locali da parte.
     pub async fn finish_changes(&self) {
         self.changes.close();
+        // Un server può non rispondere più. Ciò che è già arrivato non si perde.
+        self.state.repositories().interrupt_networks();
         let finished = tokio::time::timeout(EXIT_PATIENCE, self.changes.wait());
         if finished.await.is_err() {
             tracing::warn!("closing while a change is still running");

@@ -8,11 +8,12 @@ use talea_core::RepositoryLayout;
 use tokio_util::sync::CancellationToken;
 
 use super::answer::Answer;
-use super::change_settings::{OPTIONS, VARIABLES};
+use super::change_settings::{OPTIONS, VARIABLES, WITHOUT_MAINTENANCE, can_be_silenced};
 use super::invocation::{ConfigOverride, Variable, location_if_needed, override_variables};
 use super::locks::{
-    PATIENCE, index_lock, possible_locks, remove_lock_left_behind, wait_until_free,
+    PATIENCE, index_lock, network_locks, possible_locks, remove_lock_left_behind, wait_until_free,
 };
+use super::network::{self, Network};
 use super::protections::{Protections, REPOSITORY_VARIABLES};
 use super::{ChangingGit, Git, Starting};
 use crate::error::GitError;
@@ -51,6 +52,7 @@ impl ChangingGit {
             follows_folders: false,
             awaited: Some(index_lock(repository)),
             strategy: None,
+            network: None,
         }
     }
 }
@@ -72,9 +74,19 @@ pub(crate) struct Change<'a> {
     /// Prenotazione di un altro programma, che si aspetta prima di cominciare.
     awaited: Option<PathBuf>,
     strategy: Option<&'a Strategy>,
+    /// Manca per i comandi che restano su questo computer.
+    network: Option<&'a Network>,
 }
 
 impl<'a> Change<'a> {
+    /// Per i comandi che parlano con un altro computer. Non toccano né lo stage né i file: intanto si può lavorare.
+    pub(crate) fn over(mut self, network: &'a Network) -> Self {
+        self.interruption = network.interruption().clone();
+        self.network = Some(network);
+        self.awaited = None;
+        self
+    }
+
     /// Consegna dei dati al comando.
     pub(crate) fn about(mut self, input: Vec<u8>) -> Self {
         self.input = input;
@@ -180,6 +192,7 @@ impl<'a> Change<'a> {
             git,
             repository,
             command,
+            network,
             ..
         } = self;
         if let Some(lock) = &self.awaited {
@@ -189,32 +202,8 @@ impl<'a> Change<'a> {
         let started = Instant::now();
         let started_at = SystemTime::now();
         let runs_hooks = self.runs_hooks && git.runs_hooks();
-        let no_hooks = (!runs_hooks).then(|| Protections::no_hooks(&git.installation));
-        let mut overrides = Vec::new();
-        if !runs_hooks {
-            overrides.extend(git.without_configured_hooks());
-        }
-        let runs_filters = git.runs_filters();
-        if !runs_filters && !can_be_silenced(command, &self.arguments) {
-            return Err(GitError::SettingsWouldChange);
-        }
-        if !runs_filters {
-            overrides.extend(disable_filters(git, repository).await?);
-            overrides.push(ConfigOverride {
-                key: "core.fsmonitor".to_owned(),
-                value: "false",
-            });
-        }
-        let no_network = (!runs_filters).then(|| git.protections.no_network());
-        if !self.looks_into_nested {
-            overrides.extend(ignore_nested(git, repository).await?);
-        }
-        if !(self.follows_folders && git.follows_folders()) {
-            overrides.push(ConfigOverride {
-                key: "merge.directoryRenames".to_owned(),
-                value: "false",
-            });
-        }
+        let overrides = self.overrides(runs_hooks).await?;
+        let interruption = self.interruption.clone();
         let running = git.log.start(Starting {
             folder: repository.root(),
             command,
@@ -222,40 +211,20 @@ impl<'a> Change<'a> {
             input: &self.input,
             is_change: true,
         });
-        let request = ProcessRequest {
-            program: git.installation.executable(),
-            arguments: OPTIONS
-                .iter()
-                .map(OsString::from)
-                .chain(no_hooks.into_iter().flatten())
-                .chain([command.into()])
-                .chain(self.arguments)
-                .collect(),
-            directory: Some(repository.root()),
-            set_variables: VARIABLES
-                .iter()
-                .map(|(name, value)| ((*name).into(), OsString::from(value)))
-                .chain([("PATH".into(), git.installation.path().to_owned())])
-                .chain(location_if_needed(repository))
-                .chain(git.installation.variables())
-                .chain(no_network.into_iter().flatten())
-                .chain(self.variables)
-                .chain(override_variables(&overrides))
-                .collect(),
-            removed_variables: REPOSITORY_VARIABLES,
-            limits: LIMITS,
-            console: Console::Hidden,
-            bond: Bond::Loose,
-            input: self.input,
-            companion: self.strategy.map(|strategy| strategy as &dyn Companion),
-        };
+        let request = self.request(runs_hooks, &overrides);
+        let progress = network.map(Network::progress);
         // In un'allocazione a sé: è grande, come per le letture.
-        let finished = Box::pin(run_change(request, &self.interruption)).await;
+        let finished = Box::pin(run_change(request, &interruption, progress)).await;
         let output = match finished {
             Ok(output) => output,
             Err(error) => {
                 running.failed(&error);
-                for lock in possible_locks(repository) {
+                let locks = match network {
+                    // Intanto l'utente può aver cominciato un commit: la sua prenotazione non si tocca.
+                    Some(_) => network_locks(repository),
+                    None => possible_locks(repository),
+                };
+                for lock in locks {
                     remove_lock_left_behind(&lock, started_at);
                 }
                 return Err(GitError::from_process(command, error));
@@ -271,20 +240,70 @@ impl<'a> Change<'a> {
         running.exited(answer.exit_code, &answer.everything_said());
         Ok(answer)
     }
-}
 
-/// Vero per i comandi che non possono avviare altro che hook, filtri e `core.fsmonitor`, tutti programmi che
-/// si riescono a spegnere. Gli altri possono firmare, o unire due versioni di un file con un programma scelto
-/// dal repository: con delle impostazioni che l'utente non ha approvato non partono.
-fn can_be_silenced(command: &str, arguments: &[OsString]) -> bool {
-    let first = arguments.first().and_then(|argument| argument.to_str());
-    match command {
-        "add" | "branch" | "checkout-index" | "commit-tree" | "config" | "hash-object"
-        | "read-tree" | "reset" | "restore" | "symbolic-ref" | "update-index" | "update-ref"
-        | "write-tree" => true,
-        "am" | "cherry-pick" | "merge" | "rebase" | "revert" => first == Some("--quit"),
-        "stash" => matches!(first, Some("drop" | "store")),
-        "worktree" => first == Some("remove"),
-        _ => false,
+    /// Impostazioni che per questo comando prevalgono su quelle del repository.
+    async fn overrides(&self, runs_hooks: bool) -> Result<Vec<ConfigOverride>, GitError> {
+        let (git, repository) = (self.git, self.repository);
+        let mut overrides = Vec::new();
+        if !runs_hooks {
+            overrides.extend(git.without_configured_hooks());
+        }
+        if !git.runs_filters() {
+            if !can_be_silenced(self.command, &self.arguments) {
+                return Err(GitError::SettingsWouldChange);
+            }
+            overrides.extend(disable_filters(git, repository).await?);
+            overrides.push(ConfigOverride {
+                key: "core.fsmonitor".to_owned(),
+                value: "false",
+            });
+        }
+        if !self.looks_into_nested {
+            overrides.extend(ignore_nested(git, repository).await?);
+        }
+        if !(self.follows_folders && git.follows_folders()) {
+            overrides.push(ConfigOverride {
+                key: "merge.directoryRenames".to_owned(),
+                value: "false",
+            });
+        }
+        Ok(overrides)
+    }
+
+    fn request(self, runs_hooks: bool, overrides: &[ConfigOverride]) -> ProcessRequest<'a> {
+        let (git, network) = (self.git, self.network);
+        let no_hooks = (!runs_hooks).then(|| Protections::no_hooks(&git.installation));
+        let no_network = (!git.runs_filters()).then(|| git.protections.no_network());
+        let is_ordinary = self.command != "maintenance";
+        ProcessRequest {
+            program: git.installation.executable(),
+            arguments: OPTIONS
+                .iter()
+                .chain(WITHOUT_MAINTENANCE.iter().filter(|_| is_ordinary))
+                .chain(network.iter().flat_map(|_| network::OPTIONS))
+                .map(OsString::from)
+                .chain(no_hooks.into_iter().flatten())
+                .chain([self.command.into()])
+                .chain(self.arguments)
+                .collect(),
+            directory: Some(self.repository.root()),
+            set_variables: VARIABLES
+                .iter()
+                .map(|(name, value)| ((*name).into(), OsString::from(value)))
+                .chain([("PATH".into(), git.installation.path().to_owned())])
+                .chain(location_if_needed(self.repository))
+                .chain(git.installation.variables())
+                .chain(no_network.into_iter().flatten())
+                .chain(network.into_iter().flat_map(Network::variables))
+                .chain(self.variables)
+                .chain(override_variables(overrides))
+                .collect(),
+            removed_variables: REPOSITORY_VARIABLES,
+            limits: network.map_or(LIMITS, |_| network::LIMITS),
+            console: Console::Hidden,
+            bond: Bond::Loose,
+            input: self.input,
+            companion: self.strategy.map(|strategy| strategy as &dyn Companion),
+        }
     }
 }

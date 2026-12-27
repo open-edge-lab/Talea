@@ -9,16 +9,19 @@ pub mod difference;
 pub mod error;
 pub mod history;
 pub mod logged_command;
+pub mod network_question;
 pub mod paused;
 pub mod product;
 pub mod program;
 pub mod reference_name;
 pub mod references;
+pub mod remote;
 pub mod repository;
 pub mod repository_path;
 pub mod risk;
 pub mod selection;
 pub mod status;
+pub mod transfer;
 
 pub use authoring::{
     CommitMessage, Identity, IdentityScope, InvalidIdentity, InvalidMessage, KnownIdentity,
@@ -29,10 +32,12 @@ pub use commit_id::CommitId;
 pub use difference::{DifferencePart, FileDifference, PartKind};
 pub use error::{AppError, ErrorCode, OperationError, RequestId};
 pub use logged_command::{CommandEnding, CommandOutcome, LoggedCommand};
+pub use network_question::{NetworkQuestion, QuestionAbout, QuestionAnswer, SecretText};
 pub use paused::PausedOperation;
 pub use program::{Program, ProgramKind};
 pub use reference_name::{AnyBranch, InvalidReferenceName, ReferenceName};
 pub use references::{LinkedWorkTree, LocalBranch, References, RemoteBranch, Stash, Tag};
+pub use remote::Remote;
 pub use repository::{Head, Repository, RepositoryId, RepositoryLayout};
 pub use repository_path::{ChosenFiles, NoFileChosen, PathOutsideRepository, RepositoryPath};
 pub use risk::Risk;
@@ -41,3 +46,4 @@ pub use status::{
     ChangeKind, ConflictKind, ConflictSide, ConflictedFile, FileChange, Resolution,
     ResolvedConflict, Upstream, WorkTreeStatus,
 };
+pub use transfer::{Transfer, TransferPhase};

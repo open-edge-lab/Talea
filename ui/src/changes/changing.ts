@@ -46,6 +46,7 @@ const WITH_PROGRESS: ReadonlySet<OperationName> = new Set([
   'commit.amend',
   'paused.continue',
   'paused.skip',
+  'remote.fetch',
 ]);
 
 export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesState>): Changing {

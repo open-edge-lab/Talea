@@ -36,6 +36,31 @@ pub fn possible_locks(repository: &RepositoryLayout) -> Vec<PathBuf> {
     known.into_iter().chain(branch).collect()
 }
 
+/// File con cui git prenota ciò che cambia un comando in rete: branch remoti, tag e impostazioni.
+pub fn network_locks(repository: &RepositoryLayout) -> Vec<PathBuf> {
+    let common = repository.common_dir();
+    let known = [
+        "config.lock",
+        "packed-refs.lock",
+        "reftable/tables.list.lock",
+        "shallow.lock",
+    ];
+    let mut locks: Vec<_> = known.iter().map(|name| common.join(name)).collect();
+    let mut folders = vec![common.join("refs/remotes"), common.join("refs/tags")];
+    while let Some(folder) = folders.pop() {
+        for entry in folder.read_dir().into_iter().flatten().flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => folders.push(entry.path()),
+                Ok(_) if entry.path().extension().is_some_and(|end| end == "lock") => {
+                    locks.push(entry.path());
+                }
+                _ => {}
+            }
+        }
+    }
+    locks
+}
+
 /// Aspetta che nessun altro programma stia usando lo stage.
 pub async fn wait_for_stage(
     repository: &RepositoryLayout,

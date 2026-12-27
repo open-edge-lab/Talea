@@ -6,10 +6,12 @@
 mod watching;
 
 use std::error::Error;
+use std::process::ExitCode;
 
 use serde_json::Value;
 use talea_app::{
-    App, AppFolders, AppParts, FolderAccess, Settings, start_logging, stop_starting_programs,
+    App, AppFolders, AppParts, FolderAccess, Settings, ask_for_git, start_logging,
+    stop_starting_programs,
 };
 use talea_core::{AppError, product};
 use tauri::async_runtime::block_on;
@@ -17,7 +19,10 @@ use tauri::{AppHandle, Manager, RunEvent, State};
 
 const MAIN_WINDOW: &str = "main";
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<ExitCode, Box<dyn Error>> {
+    if let Some(code) = ask_for_git() {
+        return Ok(code);
+    }
     let folders = AppFolders::prepare(std::env::var_os(product::HOME_VARIABLE))?;
     let _logs = start_logging(&folders.logs(), "desktop")?;
     tauri::Builder::default()
@@ -25,10 +30,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             show_window(handle);
         }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(App::new(AppParts::of_this_computer(
-            FolderAccess::Everywhere,
-            Settings::in_folder(folders.settings()),
-        )))
+        .manage(App::new(
+            AppParts::of_this_computer(
+                FolderAccess::Everywhere,
+                Settings::in_folder(folders.settings()),
+            )
+            .asking_for_git(),
+        ))
         .manage(watching::CurrentWatch::default())
         .invoke_handler(tauri::generate_handler![
             call_operation,
@@ -43,7 +51,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 stop_starting_programs();
             }
         });
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Unico punto di passaggio per le operazioni del motore.

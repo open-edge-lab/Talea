@@ -9,6 +9,7 @@ use std::error::Error;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use talea_app::ask_for_git;
 use talea_core::product;
 
 use crate::commands::{cert, open, serve};
@@ -33,6 +34,9 @@ enum Command {
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = ask_for_git() {
+        return code;
+    }
     match run(Arguments::parse().command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

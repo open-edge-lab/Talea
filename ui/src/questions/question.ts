@@ -6,6 +6,8 @@ import type {
   KnownIdentity,
   PausedOperation,
   Program,
+  QuestionAbout,
+  QuestionAnswer,
 } from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { ListedFile } from '../workspace/files';
@@ -86,6 +88,12 @@ export type Question =
       readonly kind: 'editor';
       readonly editors: readonly Editor[];
       readonly confirm: Confirm<[editor: KnownEditor]>;
+    }
+  /** Ciò che serve per collegarsi a un server. */
+  | {
+      readonly kind: 'network';
+      readonly about: QuestionAbout;
+      readonly confirm: Confirm<[answer: QuestionAnswer]>;
     };
 
 /** Problemi che dipendono dagli altri nomi del repository. */

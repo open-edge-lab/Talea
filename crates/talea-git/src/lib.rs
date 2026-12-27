@@ -9,11 +9,13 @@ mod clearing;
 mod commit;
 mod comparison;
 mod conflicts;
+mod credentials;
 mod difference;
 mod discard;
 mod discover;
 mod editor;
 mod error;
+mod fetch;
 mod filters;
 mod foreseen_merge;
 mod hashing;
@@ -24,6 +26,7 @@ mod identity;
 mod leftovers;
 mod linked_folders;
 mod locate;
+mod maintenance;
 mod merge;
 mod merge_options;
 mod moved_files;
@@ -31,14 +34,17 @@ mod moved_folders;
 mod movements;
 mod named_references;
 mod nested;
+mod network_failure;
 mod new_commit;
 mod object_id;
 mod overwriting;
 mod paused;
 mod process;
 mod programs;
+mod progress;
 mod references;
 mod registered;
+mod remotes;
 mod replay;
 mod resume;
 mod rewrite;
@@ -71,6 +77,7 @@ pub use comparison::read_difference;
 pub use conflicts::{
     choose_side, has_conflict_markers, mark_resolved, read_resolved, reopen_conflict,
 };
+pub use credentials::{forget_account, has_keychain, read_silent_ssh};
 pub use difference::{
     ComparedFile, LineChoice, LineDiscard, read_commit_difference, read_conflicted_difference,
     read_line_discard, read_staged_difference, read_unstaged_difference, read_untracked_file,
@@ -83,6 +90,7 @@ pub use discard::{
 pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
+pub use fetch::fetch;
 pub use filters::uses_filters;
 pub use foreseen_merge::{
     ForeseenMerge, Foresight, can_foresee, foresee_merge, remake, would_change,
@@ -95,6 +103,7 @@ pub use identity::{read_identity, save_identity};
 pub use leftovers::{Replayed, count_own_commits, read_current, read_incoming};
 pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
+pub use maintenance::tidy_up;
 pub use merge::{fast_forward, merge, propose_merge_message, read_merge_bases};
 pub use moved_folders::can_follow_folders;
 pub use movements::{HeadMover, Movement, read_movements, read_movements_of};
@@ -106,12 +115,13 @@ pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
 pub use references::read_references;
 pub use registered::registered_names;
+pub use remotes::{Remotes, read_remotes};
 pub use replay::{Pick, pick, rebase};
 pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use rewrite::Rewrite;
 pub use runner::{
-    ChangingGit, CommandLog, Consent, Git, Origin, Reach, Reading, RecentCommands, on_behalf_of,
-    wait_for_stage,
+    ChangingGit, CommandLog, Consent, Git, Network, Origin, Questions, Reach, Reading,
+    RecentCommands, on_behalf_of, wait_for_stage,
 };
 pub use saved_files::SavedFiles;
 pub use stage::{announce_again, stage_files, unstage_files};

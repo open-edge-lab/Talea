@@ -1,5 +1,6 @@
-import type { LeftBehind, NextUndo, UndoLabel } from '../generated/api';
+import type { LeftBehind, NextUndo, Transfer, UndoLabel } from '../generated/api';
 import type { OpenQuestion } from '../questions/question';
+import type { NetworkButton } from '../remotes/network';
 import type { Failure } from '../transport/transport';
 import type { MessageParts } from './commit-message';
 
@@ -60,7 +61,23 @@ export type Notice =
   /** Un hook non ha permesso un commit. Ciò che ha scritto di solito spiega perché. */
   | { readonly kind: 'refused'; readonly output: string }
   | { readonly kind: 'interrupted' }
+  /** Scaricato senza unire nulla. */
+  | { readonly kind: 'fetched' }
+  | { readonly kind: 'network_interrupted' }
+  /** Il remoto non ha risposto come ci si aspettava: spesso basta riprovare. */
+  | {
+      readonly kind: 'network_failed';
+      readonly failure: Failure;
+      readonly retry: () => Promise<void>;
+    }
   | { readonly kind: 'failed'; readonly failure: Failure };
+
+/** Lavoro in rete chiesto da questa pagina. */
+export interface RunningNetwork {
+  readonly button: NetworkButton;
+  /** Manca finché l'altro computer non risponde. */
+  readonly transfer: Transfer | null;
+}
 
 /** Che cosa sta facendo l'utente, oltre a ciò che dice il repository. */
 export interface ChangesState {
@@ -70,6 +87,7 @@ export interface ChangesState {
   readonly isResuming: boolean;
   /** Vero se una modifica sta impiegando più del solito. */
   readonly isBusy: boolean;
+  readonly network: RunningNetwork | null;
   /** Ciò che Annulla riporterebbe indietro. Manca se ora non si può annullare nulla. */
   readonly undo: NextUndo | null;
   /** Modifiche che Talea aveva messo da parte e che nessuno ha ancora rimesso a posto. */
@@ -85,6 +103,7 @@ export const INITIAL_CHANGES: ChangesState = {
   commit: { kind: 'idle' },
   isResuming: false,
   isBusy: false,
+  network: null,
   undo: null,
   leftBehind: null,
   question: null,

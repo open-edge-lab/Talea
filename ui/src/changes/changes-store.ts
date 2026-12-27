@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { createRemoteActions, type RemoteActions } from '../remotes/remote-actions';
 import type { Failure } from '../transport/transport';
 import { type BranchActions, createBranchActions } from './branch-actions';
 import { type ChangesState, INITIAL_CHANGES } from './changes-state';
@@ -19,7 +20,8 @@ export interface ChangesActions
     HistoryActions,
     PausedActions,
     StashActions,
-    WorkTreeActions {
+    WorkTreeActions,
+    RemoteActions {
   /** Rilegge che cosa si può annullare, e se sono rimaste indietro delle modifiche. */
   readonly readPast: () => Promise<void>;
   readonly closeNotice: () => void;
@@ -50,6 +52,7 @@ export function createChangesStore(parts: ChangingParts): ChangesStore {
       ...createPausedActions(parts, changing),
       ...createStashActions(parts, changing),
       ...createWorkTreeActions(parts, changing),
+      ...createRemoteActions(parts, changing),
       readPast: async () => {
         const [undo, leftBehind] = await Promise.all([
           transport.call('undo.next', { repository: repository.id }),

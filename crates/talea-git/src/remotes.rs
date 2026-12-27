@@ -1,0 +1,165 @@
+//! Remoti di un repository.
+
+use std::collections::BTreeMap;
+
+use talea_core::{Head, Remote, RepositoryLayout};
+
+use crate::error::GitError;
+use crate::head::read_head;
+use crate::runner::{Git, without_passwords};
+use crate::settings::{Setting, read_settings, split};
+
+/// Remoti di un repository, e quale usa il branch corrente.
+#[derive(Debug, Clone, Default)]
+pub struct Remotes {
+    /// In ordine alfabetico. Mancano quelli senza un indirizzo.
+    pub all: Vec<Remote>,
+    current: Option<String>,
+}
+
+impl Remotes {
+    pub fn named(&self, name: &str) -> Option<&Remote> {
+        self.all.iter().find(|remote| remote.name == name)
+    }
+
+    /// Quello da cui riceve il branch corrente. Senza un'indicazione è l'unico che c'è, o `origin`, come per git.
+    pub fn current(&self) -> Option<&Remote> {
+        let followed = self.current.as_deref().and_then(|name| self.named(name));
+        let only = || self.all.first().filter(|_| self.all.len() == 1);
+        followed.or_else(only).or_else(|| self.named("origin"))
+    }
+}
+
+pub async fn read_remotes(git: &Git, repository: &RepositoryLayout) -> Result<Remotes, GitError> {
+    let (settings, head) =
+        tokio::try_join!(read_settings(git, repository), read_head(git, repository))?;
+    let branch = match &head {
+        Head::Branch { name, .. } | Head::Unborn { name } => Some(name),
+        Head::Detached { .. } => None,
+    };
+    let key = branch.map(|branch| format!("branch.{branch}.remote"));
+    let followed = settings
+        .iter()
+        .rfind(|setting| Some(&setting.key) == key.as_ref());
+    Ok(Remotes {
+        all: remotes_in(&settings),
+        current: followed.map(|setting| setting.value.clone()),
+    })
+}
+
+/// Impostazioni di un remoto.
+#[derive(Default)]
+struct Written<'a> {
+    url: Option<&'a str>,
+    push_url: Option<&'a str>,
+    updates_branches: bool,
+}
+
+fn remotes_in(settings: &[Setting]) -> Vec<Remote> {
+    let mut remotes: BTreeMap<&str, Written<'_>> = BTreeMap::new();
+    for setting in settings {
+        let ("remote", Some(name), key) = split(&setting.key) else {
+            continue;
+        };
+        let remote = remotes.entry(name).or_default();
+        // Di più indirizzi git usa il primo, per ricevere.
+        let place = match key {
+            "url" => &mut remote.url,
+            "pushurl" => &mut remote.push_url,
+            "fetch" => {
+                remote.updates_branches |= writes_branches(&setting.value);
+                continue;
+            }
+            _ => continue,
+        };
+        // Uno vuoto cancella quelli scritti prima, per esempio per tutti i repository.
+        *place = match (setting.value.as_str(), *place) {
+            ("", _) => None,
+            (_, Some(first)) => Some(first),
+            (url, None) => Some(url),
+        };
+    }
+    let known = remotes.into_iter().filter_map(|(name, remote)| {
+        Some(Remote {
+            name: name.to_owned(),
+            url: without_passwords(remote.url?),
+            push_url: remote.push_url.map(without_passwords),
+            updates_branches: remote.updates_branches,
+        })
+    });
+    known.collect()
+}
+
+/// Vero per una regola come `+refs/*:refs/*`, che non tiene da parte ciò che arriva.
+fn writes_branches(rule: &str) -> bool {
+    let place = rule.split_once(':').map(|(_, place)| place);
+    let is_apart = |place: &str| {
+        let apart = ["refs/remotes/", "refs/tags/"];
+        place.is_empty() || apart.iter().any(|apart| place.starts_with(apart))
+    };
+    place.is_some_and(|place| !is_apart(place))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Remotes, remotes_in};
+    use crate::settings::Setting;
+
+    fn written(settings: &[(&str, &str)]) -> Vec<Setting> {
+        let settings = settings.iter().map(|(key, value)| Setting {
+            key: (*key).to_owned(),
+            value: (*value).to_owned(),
+            is_from_repository: true,
+        });
+        settings.collect()
+    }
+
+    #[test]
+    fn remotes_are_read_without_their_passwords() {
+        let settings = written(&[
+            ("remote.origin.url", "https://me:secret@example.com/a.git"),
+            ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+            ("remote.origin.url", "https://second.example.com/a.git"),
+            ("remote.a.b/c.url", "git@example.com:a.git"),
+            ("remote.a.b/c.pushurl", "/srv/a.git"),
+            ("remote.a.b/c.fetch", "+refs/*:refs/*"),
+            ("remote.only-rules.fetch", "+refs/heads/*:refs/x/*"),
+            ("remote.gone.url", "https://gone.example.com"),
+            ("remote.gone.url", ""),
+            ("remote.pushdefault", "origin"),
+        ]);
+        let remotes = remotes_in(&settings).into_iter().map(|remote| {
+            let push_url = remote.push_url.unwrap_or_default();
+            format!(
+                "{} {} {push_url} {}",
+                remote.name, remote.url, remote.updates_branches
+            )
+        });
+        assert_eq!(
+            remotes.collect::<Vec<_>>(),
+            [
+                "a.b/c git@example.com:a.git /srv/a.git true",
+                "origin https://***@example.com/a.git  false",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_current_remote_is_the_one_git_would_use() {
+        let known = |names: &[&str], current: Option<&str>| {
+            let keys = names.iter().map(|name| format!("remote.{name}.url"));
+            let keys: Vec<_> = keys.collect();
+            let settings: Vec<_> = keys.iter().map(|key| (key.as_str(), "a.git")).collect();
+            let remotes = Remotes {
+                all: remotes_in(&written(&settings)),
+                current: current.map(str::to_owned),
+            };
+            remotes.current().map(|remote| remote.name.clone())
+        };
+        assert_eq!(known(&["origin", "fork"], Some("fork")).unwrap(), "fork");
+        assert_eq!(known(&["origin", "fork"], Some(".")).unwrap(), "origin");
+        assert_eq!(known(&["fork"], None).unwrap(), "fork");
+        assert_eq!(known(&["a", "b"], None), None);
+        assert_eq!(known(&[], Some("origin")), None);
+    }
+}

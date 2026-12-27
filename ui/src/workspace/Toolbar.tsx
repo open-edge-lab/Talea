@@ -5,6 +5,7 @@ import type { Head } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import type { Messages } from '../i18n/messages';
 import { shortDistance } from '../references/ReferenceRow';
+import { NetworkPair } from '../remotes/NetworkPair';
 import { SearchBox } from '../search/SearchBox';
 import { toggleTheme } from '../theme';
 import { useActions, useChanges, useChangesState, useWorkspaceState } from './context';
@@ -29,6 +30,7 @@ export function Toolbar(props: {
       <RepositoryMenu opener={props.opener} />
       <CurrentBranch />
       <UndoButton />
+      <ReceiveButton />
       <BranchButton />
       <StashButton />
       <IconButton icon="refresh" label={toolbar.refresh} onClick={() => void actions.refresh()} />
@@ -81,6 +83,22 @@ function UndoButton() {
       <Icon name="undo" />
       <span className="max-[1040px]:sr-only">{undo.button}</span>
     </button>
+  );
+}
+
+/** Chiede al remoto se c'è qualcosa di nuovo. */
+function ReceiveButton() {
+  const { remotes } = useMessages();
+  const changes = useChanges();
+  return (
+    <NetworkPair
+      button="receive"
+      icon="receive"
+      label={remotes.receive.button}
+      hint={remotes.receive.hint}
+      describe={({ phase }) => remotes.receiving[phase]}
+      onRun={() => void changes.fetch()}
+    />
   );
 }
 

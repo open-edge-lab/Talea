@@ -1,7 +1,9 @@
+import { createBytes } from './bytes';
 import { changingEn } from './changing/en';
 import { createDates } from './dates';
 import { logEn } from './log/en';
 import type { Messages } from './messages';
+import { remotesEn } from './remotes/en';
 
 const integers = new Intl.NumberFormat('en');
 
@@ -164,6 +166,7 @@ export const en: Messages = {
   renamedFrom: (path) => `from ${path}`,
   changing: changingEn,
   log: logEn,
+  remotes: remotesEn,
   difference: {
     title: 'Differences',
     back: 'Back to the graph',
@@ -258,6 +261,14 @@ export const en: Messages = {
       'Going back would lose local changes. Commit them or put them aside, then try again.',
     undo_not_possible:
       'This cannot be undone: the repository has changed since then, and work could be lost.',
+    remote_unknown: 'This repository is not connected to a remote, or the one indicated is gone.',
+    remote_unreachable: 'The server does not answer, or the connection dropped.',
+    remote_not_found:
+      'The server cannot find this repository. Check the address of the remote, and whether you may see it.',
+    access_denied:
+      'The server does not recognize you, or you do not have permission. Check your username, password and SSH key.',
+    server_not_trusted:
+      'The identity of the server cannot be verified: its certificate, or its SSH key, is not the expected one.',
     settings_not_saved: 'Talea could not save its settings.',
     operation_unknown: 'This feature is not available in the current version.',
     operation_input_invalid: 'The request is not valid.',
@@ -271,4 +282,5 @@ export const en: Messages = {
   // Con il giorno prima del mese una data non cambia significato da un paese all'altro.
   dates: createDates('en-GB', { today: 'today', yesterday: 'yesterday' }),
   number: integers.format,
+  bytes: createBytes('en'),
 };

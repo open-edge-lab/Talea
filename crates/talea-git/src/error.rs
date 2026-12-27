@@ -79,6 +79,18 @@ pub enum GitError {
         #[source]
         source: io::Error,
     },
+    /// Non è fra quelli del repository.
+    #[error("there is no remote named {name:?}")]
+    RemoteUnknown { name: String },
+    #[error("the remote cannot be reached: {reason}")]
+    Unreachable { reason: String },
+    #[error("the remote does not exist, or hides it: {reason}")]
+    RemoteNotFound { reason: String },
+    #[error("the remote refused access: {reason}")]
+    AccessDenied { reason: String },
+    /// Il certificato, o la chiave di ssh, non è quello atteso.
+    #[error("the identity of the server is not known: {reason}")]
+    ServerNotTrusted { reason: String },
     #[error("no git repository in {}", directory.display())]
     NotARepository { directory: PathBuf },
     #[error("{} belongs to another user and git does not trust it", directory.display())]
@@ -134,6 +146,11 @@ impl GitError {
             Self::SigningFailed { .. } => ErrorCode::SigningFailed,
             Self::OutputTooLarge { .. } | Self::InvalidOutput { .. } => ErrorCode::GitOutputInvalid,
             Self::MissingDirectory { .. } | Self::MissingFile { .. } => ErrorCode::PathNotFound,
+            Self::RemoteUnknown { .. } => ErrorCode::RemoteUnknown,
+            Self::Unreachable { .. } => ErrorCode::RemoteUnreachable,
+            Self::RemoteNotFound { .. } => ErrorCode::RemoteNotFound,
+            Self::AccessDenied { .. } => ErrorCode::AccessDenied,
+            Self::ServerNotTrusted { .. } => ErrorCode::ServerNotTrusted,
             Self::NotARepository { .. } => ErrorCode::RepositoryNotFound,
             Self::NotTrusted { .. } => ErrorCode::RepositoryNotTrusted,
             Self::WithoutWorkTree { .. } => ErrorCode::RepositoryWithoutWorkTree,

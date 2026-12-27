@@ -4038,8 +4038,10 @@ dependencies = [
 name = "talea-app"
 version = "0.2.0"
 dependencies = [
+ "data-encoding",
  "directories",
  "dunce",
+ "getrandom 0.4.4",
  "notify",
  "schemars 1.2.3",
  "serde",
@@ -4064,9 +4066,12 @@ version = "0.2.0"
 dependencies = [
  "clap",
  "open",
+ "serde_json",
  "talea-app",
  "talea-core",
+ "talea-git",
  "talea-server",
+ "talea-testkit",
  "thiserror 2.0.24",
  "time",
  "tokio",

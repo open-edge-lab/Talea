@@ -181,6 +181,16 @@ const ANSWERS: Answers = {
   'merge.start': () => DONE,
   'merge.fast_forward': () => DONE,
   'rebase.start': () => DONE,
+  'remote.list': () => ({
+    remotes: [
+      { name: 'origin', url: 'https://example.com/a.git', pushUrl: null, updatesBranches: false },
+    ],
+    current: 'origin',
+  }),
+  'remote.fetch': () => 'done',
+  'network.read': () => null,
+  'network.answer': () => true,
+  'network.interrupt': () => null,
   'commit.cherry_pick': () => DONE,
   'commit.revert': () => DONE,
   'branch.reset': () => null,

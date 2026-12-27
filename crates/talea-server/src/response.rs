@@ -44,6 +44,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         }
         ErrorCode::OperationUnknown
         | ErrorCode::PathNotFound
+        | ErrorCode::RemoteUnknown
         | ErrorCode::RepositoryNotFound
         | ErrorCode::RepositoryNotOpen => StatusCode::NOT_FOUND,
         ErrorCode::ProgramsNotTrusted
@@ -81,7 +82,13 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::RepositoryNotWatchable
         | ErrorCode::RepositoryWithoutWorkTree
         | ErrorCode::WorkTreeElsewhere => StatusCode::CONFLICT,
-        ErrorCode::GitCommandFailed | ErrorCode::GitOutputInvalid => StatusCode::BAD_GATEWAY,
+        // Un accesso negato non è 401 né 403: lo nega un altro server, e quello a Talea vale ancora.
+        ErrorCode::AccessDenied
+        | ErrorCode::GitCommandFailed
+        | ErrorCode::GitOutputInvalid
+        | ErrorCode::RemoteNotFound
+        | ErrorCode::RemoteUnreachable
+        | ErrorCode::ServerNotTrusted => StatusCode::BAD_GATEWAY,
         ErrorCode::GitNotFound | ErrorCode::GitVersionUnsupported => {
             StatusCode::SERVICE_UNAVAILABLE
         }

@@ -10,7 +10,14 @@ import { HookRefusal } from './HookRefusal';
 const SHORT_MS = 2600;
 /** Un avviso da leggere con calma, o che propone di tornare indietro. */
 const LONG_MS = 7000;
-const SHORT: ReadonlySet<Notice['kind']> = new Set(['undone', 'interrupted']);
+const SHORT: ReadonlySet<Notice['kind']> = new Set([
+  'undone',
+  'interrupted',
+  'network_interrupted',
+  'fetched',
+]);
+/** Restano finché non li si chiude: spiegano perché qualcosa non è riuscito. */
+const LASTING: ReadonlySet<Notice['kind']> = new Set(['failed', 'refused', 'network_failed']);
 
 /** Avviso su ciò che è appena successo. Un errore resta finché non lo si chiude. */
 export function NoticeBar() {
@@ -22,20 +29,30 @@ export function NoticeBar() {
   const isBusy = useChangesState((state) => state.isBusy);
 
   useEffect(() => {
-    if (notice === null || notice.kind === 'failed' || notice.kind === 'refused') {
+    if (notice === null || LASTING.has(notice.kind) === true) {
       return;
     }
     const timer = setTimeout(changes.closeNotice, SHORT.has(notice.kind) ? SHORT_MS : LONG_MS);
     return () => clearTimeout(timer);
   }, [notice, changes]);
 
-  if (notice?.kind === 'failed' || notice?.kind === 'refused') {
+  if (
+    notice?.kind === 'failed' ||
+    notice?.kind === 'refused' ||
+    notice?.kind === 'network_failed'
+  ) {
     return (
       <div className="toast toast-failure">
-        {notice.kind === 'failed' ? (
-          <FailureNotice failure={notice.failure} />
-        ) : (
+        {notice.kind === 'refused' ? (
           <HookRefusal output={notice.output} />
+        ) : (
+          <FailureNotice failure={notice.failure} />
+        )}
+        {notice.kind === 'network_failed' && (
+          <button type="button" onClick={() => void notice.retry()} className="tool">
+            <Icon name="refresh" />
+            {messages.remotes.notices.retry}
+          </button>
         )}
         <button
           type="button"
@@ -74,8 +91,8 @@ function canBeUndone(notice: Notice): boolean {
 }
 
 function textOf(
-  notice: Exclude<Notice, { kind: 'failed' | 'refused' }>,
-  { changing: { notices } }: Messages,
+  notice: Exclude<Notice, { kind: 'failed' | 'refused' | 'network_failed' }>,
+  { changing: { notices }, remotes }: Messages,
 ): string {
   switch (notice.kind) {
     case 'done':
@@ -119,5 +136,9 @@ function textOf(
       return notices.unchanged;
     case 'interrupted':
       return notices.interrupted;
+    case 'network_interrupted':
+      return remotes.notices.interrupted;
+    case 'fetched':
+      return remotes.notices.fetched;
   }
 }

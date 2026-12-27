@@ -37,7 +37,7 @@ async fn run_script(
         input: Vec::new(),
         companion: None,
     };
-    run_change(request, interruption).await
+    run_change(request, interruption, None).await
 }
 
 const PATIENT: Duration = Duration::from_secs(30);

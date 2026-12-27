@@ -82,7 +82,7 @@ pub fn readable(answer: &str) -> String {
 
 /// Nasconde nome e password dagli indirizzi, come `https://nome:password@server`. Un token può stare anche da solo, al
 /// posto del nome; quello di `ssh://git@server` invece non è un segreto.
-fn without_passwords(text: &str) -> String {
+pub fn without_passwords(text: &str) -> String {
     const SCHEME_END: &str = "://";
     let mut safe = String::with_capacity(text.len());
     let mut rest = text;

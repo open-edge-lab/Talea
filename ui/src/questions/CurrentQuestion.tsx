@@ -1,4 +1,5 @@
 import { useMessages } from '../i18n/language';
+import { NetworkQuestion } from '../remotes/NetworkQuestions';
 import { useChangesState } from '../workspace/context';
 import {
   DeleteUnmergedQuestion,
@@ -69,6 +70,8 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <SkipPausedQuestion question={question} close={close} />;
     case 'editor':
       return <EditorQuestion question={question} close={close} />;
+    case 'network':
+      return <NetworkQuestion question={question} close={close} />;
   }
 }
 

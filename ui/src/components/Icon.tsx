@@ -23,6 +23,8 @@ const SHAPES = {
       <circle cx="5.4" cy="5.4" r=".6" />
     </>
   ),
+  receive: <path d="M8 2.5v7.3M4.8 7 8 10.2 11.2 7M3 13.5h10" />,
+  send: <path d="M8 10.8V3.5M4.8 6.3 8 3.1l3.2 3.2M3 13.5h10" />,
   stash: <path d="M2.5 9.3 4.4 3.5h7.2l1.9 5.8v3.2h-11zM2.5 9.3h3.2l1 1.6h2.6l1-1.6h3.2" />,
   folder: <path d="M2.2 12.6V3.4h4l1.5 1.9h6.1v7.3z" />,
   search: (

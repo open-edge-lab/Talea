@@ -11,6 +11,7 @@ import { LeftBehindBar } from '../paused/LeftBehindBar';
 import { PausedBar } from '../paused/PausedBar';
 import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
+import { useAutomaticFetch } from '../remotes/use-automatic-fetch';
 import { ResultsBar } from '../search/ResultsBar';
 import { useActions, useWorkspace, useWorkspaceState } from './context';
 import { Footer } from './Footer';
@@ -33,6 +34,7 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
   const openFile = useWorkspaceState((state) => state.openFile);
   const searchInput = useRef<HTMLInputElement>(null);
   useShortcuts(searchInput);
+  useAutomaticFetch(true);
 
   return (
     <MenuProvider>

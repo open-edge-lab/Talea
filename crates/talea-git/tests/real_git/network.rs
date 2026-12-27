@@ -1,0 +1,212 @@
+//! Comandi in rete, contro un server che sa anche comportarsi male.
+
+use std::time::Duration;
+
+use talea_core::{ErrorCode, OperationError, RepositoryLayout, Transfer, TransferPhase};
+use talea_git::{ChangingGit, GitError, Network, Questions, fetch, read_remotes};
+use talea_testkit::{GitServer, Mischief, TestRepository};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+use super::changing_git;
+
+/// Un collega ha inviato dei commit che qui mancano.
+struct Team {
+    server: GitServer,
+    test: TestRepository,
+    git: ChangingGit,
+    layout: RepositoryLayout,
+    colleague: TestRepository,
+}
+
+impl Team {
+    async fn new() -> Self {
+        let server = GitServer::start();
+        let url = server.create("team.git");
+        let test = TestRepository::with_commit();
+        test.git(&["remote", "add", "origin", &url]);
+        test.git(&["push", "--quiet", "--set-upstream", "origin", "main"]);
+        let colleague = TestRepository::unborn();
+        colleague.git(&["remote", "add", "origin", &url]);
+        colleague.git(&["pull", "--quiet", "origin", "main"]);
+        let team = Self {
+            git: changing_git(&test).await.0,
+            layout: changing_git(&test).await.1,
+            server,
+            test,
+            colleague,
+        };
+        team.colleague_sends("theirs.txt", "theirs\n");
+        team
+    }
+
+    fn colleague_sends(&self, name: &str, content: &str) {
+        self.colleague.write(name, content);
+        self.colleague.commit("Theirs");
+        self.colleague.git(&["push", "--quiet", "origin", "main"]);
+    }
+
+    async fn fetch(&self) -> Result<(), GitError> {
+        fetch(&self.git, &self.layout, "origin", &quiet_network()).await
+    }
+
+    /// Ciò che si sa del branch remoto.
+    fn known(&self) -> String {
+        self.test.git(&["rev-parse", "refs/remotes/origin/main"])
+    }
+
+    /// Ciò che un comando fermato a metà potrebbe lasciare.
+    fn locks(&self) -> Vec<String> {
+        let mut folders = vec![self.test.work_tree().join(".git")];
+        let mut locks = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for entry in folder.read_dir().unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|end| end == "lock") {
+                    locks.push(path.display().to_string());
+                }
+            }
+        }
+        locks
+    }
+}
+
+fn quiet_network() -> Network {
+    let (progress, _) = watch::channel(None);
+    Network::new(
+        CancellationToken::new(),
+        progress,
+        Questions::Unanswered { ssh: None },
+    )
+}
+
+#[tokio::test]
+async fn a_fetch_changes_only_what_is_known_of_the_remote() {
+    let team = Team::new().await;
+    team.test.write("README.md", "mine\n");
+    team.test.write(".git/FETCH_HEAD", "from the terminal\n");
+    // L'utente sta creando un commit: il suo stage è occupato.
+    team.test.write(".git/index.lock", "");
+    team.fetch().await.unwrap();
+    std::fs::remove_file(team.test.work_tree().join(".git/index.lock")).unwrap();
+    let theirs = team.colleague.git(&["rev-parse", "HEAD"]);
+    assert_eq!(team.known(), theirs);
+    assert_ne!(team.test.git(&["rev-parse", "HEAD"]), theirs);
+    assert_eq!(team.test.read("README.md").unwrap(), b"mine\n");
+    let left = team.test.read(".git/FETCH_HEAD").unwrap();
+    assert_eq!(left, b"from the terminal\n");
+    let remotes = read_remotes(team.git.reader(), &team.layout).await.unwrap();
+    let current = remotes.current().unwrap();
+    assert_eq!(current.url, team.server.url("team.git"));
+}
+
+#[tokio::test]
+async fn a_failed_fetch_changes_nothing_and_says_why() {
+    let team = Team::new().await;
+    let before = team.known();
+    for (mischief, code) in [
+        (Mischief::FallsAfter(60), ErrorCode::RemoteUnreachable),
+        (Mischief::FallsBeforeAnswering, ErrorCode::RemoteUnreachable),
+        (Mischief::Refuses(500), ErrorCode::RemoteUnreachable),
+        (Mischief::Refuses(403), ErrorCode::AccessDenied),
+        (Mischief::Refuses(404), ErrorCode::RemoteNotFound),
+    ] {
+        team.server.misbehave(mischief.clone());
+        let error = OperationError::from(team.fetch().await.unwrap_err());
+        assert_eq!(error.code, code, "{mischief:?}: {}", error.detail);
+        assert_eq!(team.known(), before, "{mischief:?}");
+        assert_eq!(team.locks(), Vec::<String>::new(), "{mischief:?}");
+    }
+    team.server.misbehave(Mischief::None);
+    team.server.require_account("me", "secret");
+    let error = OperationError::from(team.fetch().await.unwrap_err());
+    assert_eq!(error.code, ErrorCode::AccessDenied, "{}", error.detail);
+}
+
+/// Un collega ha eliminato il branch `a`, e ne ha creato uno che si chiama `a/b`.
+#[tokio::test]
+async fn a_branch_can_take_the_place_of_a_deleted_one() {
+    let team = Team::new().await;
+    team.colleague.git(&["push", "--quiet", "origin", "main:a"]);
+    team.fetch().await.unwrap();
+    team.colleague
+        .git(&["push", "--quiet", "origin", "--delete", "a"]);
+    team.colleague
+        .git(&["push", "--quiet", "origin", "main:a/b"]);
+    team.fetch().await.unwrap();
+    let known = team
+        .test
+        .git(&["for-each-ref", "--format=%(refname)", "refs/remotes"]);
+    assert_eq!(known, "refs/remotes/origin/a/b\nrefs/remotes/origin/main");
+}
+
+#[tokio::test]
+async fn a_slow_fetch_is_followed_and_can_be_stopped() {
+    let team = Team::new().await;
+    // Numeri che non si comprimono: se no passerebbero in un attimo.
+    let noise = (0..60_000_u32).map(|number| number.wrapping_mul(2_654_435_761).to_string());
+    let noise = noise.collect::<Vec<_>>().join("\n");
+    team.colleague_sends("large.txt", &noise);
+    let before = team.known();
+    team.server.misbehave(Mischief::IsSlow {
+        bytes: 4000,
+        pause: Duration::from_millis(100),
+    });
+    let interruption = CancellationToken::new();
+    let (progress, mut seen) = watch::channel(None);
+    let network = Network::new(
+        interruption.clone(),
+        progress,
+        Questions::Unanswered { ssh: None },
+    );
+    let fetching = fetch(&team.git, &team.layout, "origin", &network);
+    let stopping = async {
+        let is_moving = |transfer: &Option<Transfer>| {
+            transfer.is_some_and(|transfer| {
+                transfer.phase == TransferPhase::Moving
+                    && transfer.percent.is_some_and(|percent| percent > 0)
+            })
+        };
+        let started = tokio::time::timeout(Duration::from_secs(30), seen.wait_for(is_moving));
+        started.await.expect("no progress was seen").unwrap();
+        interruption.cancel();
+    };
+    let (outcome, ()) = tokio::join!(fetching, stopping);
+    assert!(matches!(outcome, Err(GitError::Interrupted { .. })));
+    assert_eq!(team.known(), before);
+    assert_eq!(team.locks(), Vec::<String>::new());
+    team.server.misbehave(Mischief::None);
+    team.fetch().await.unwrap();
+    assert_ne!(team.known(), before);
+}
+
+/// Senza un tempo limite: chi aspetta può sempre fermarlo.
+#[tokio::test]
+async fn a_server_that_never_answers_can_be_left() {
+    let team = Team::new().await;
+    team.server.misbehave(Mischief::Hangs);
+    let interruption = CancellationToken::new();
+    let (progress, _) = watch::channel(None);
+    let network = Network::new(
+        interruption.clone(),
+        progress,
+        Questions::Unanswered { ssh: None },
+    );
+    let stopping = async {
+        while !team
+            .server
+            .requests()
+            .last()
+            .is_some_and(|line| line.starts_with("GET"))
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        interruption.cancel();
+    };
+    let fetching = fetch(&team.git, &team.layout, "origin", &network);
+    let (outcome, ()) = tokio::join!(fetching, stopping);
+    assert!(matches!(outcome, Err(GitError::Interrupted { .. })));
+}

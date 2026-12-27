@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::changes::{ExactCopies, WaitingChanges};
 use crate::history::History;
+use crate::network::NetworkSlot;
 use crate::repo_queue::RepositoryQueue;
 use crate::undo::UndoJournal;
 use crate::watch::WatchSlot;
@@ -17,6 +18,7 @@ use crate::watch::WatchSlot;
 pub struct OpenRepository {
     repository: Repository,
     queue: RepositoryQueue,
+    network: Arc<NetworkSlot>,
     history: Arc<History>,
     watch: WatchSlot,
     undo: UndoJournal,
@@ -29,6 +31,11 @@ pub struct OpenRepository {
 impl OpenRepository {
     pub fn queue(&self) -> &RepositoryQueue {
         &self.queue
+    }
+
+    /// Chi parla con un altro computer. Non occupa la coda.
+    pub fn network(&self) -> &Arc<NetworkSlot> {
+        &self.network
     }
 
     pub fn layout(&self) -> &RepositoryLayout {
@@ -66,8 +73,8 @@ pub struct OpenRepositories(Mutex<Inner>);
 #[derive(Debug, Default)]
 struct Inner {
     by_id: HashMap<RepositoryId, Arc<OpenRepository>>,
-    /// Le cartelle di lavoro collegate condividono branch e commit, quindi anche la coda.
-    queues: HashMap<PathBuf, RepositoryQueue>,
+    /// Le cartelle di lavoro collegate condividono branch e commit, quindi anche la coda e la rete.
+    shared: HashMap<PathBuf, (RepositoryQueue, Arc<NetworkSlot>)>,
 }
 
 impl OpenRepositories {
@@ -78,8 +85,8 @@ impl OpenRepositories {
         if known.is_some_and(|known| known.repository == repository) {
             return;
         }
-        let queue = inner
-            .queues
+        let (queue, network) = inner
+            .shared
             .entry(repository.layout.common_dir().to_owned())
             .or_default()
             .clone();
@@ -87,6 +94,7 @@ impl OpenRepositories {
         let opened = OpenRepository {
             repository,
             queue,
+            network,
             history: Arc::default(),
             watch: WatchSlot::default(),
             undo: UndoJournal::default(),
@@ -101,6 +109,13 @@ impl OpenRepositories {
         self.lock().by_id.get(id).cloned().ok_or_else(|| {
             OperationError::new(ErrorCode::RepositoryNotOpen, format!("{id} is not open"))
         })
+    }
+
+    /// Ferma chi parla con un altro computer: lo si fa prima di chiudere Talea.
+    pub fn interrupt_networks(&self) {
+        for (_, network) in self.lock().shared.values() {
+            network.interrupt();
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {

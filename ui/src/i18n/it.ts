@@ -1,7 +1,9 @@
+import { createBytes } from './bytes';
 import { changingIt } from './changing/it';
 import { createDates } from './dates';
 import { logIt } from './log/it';
 import type { Messages } from './messages';
+import { remotesIt } from './remotes/it';
 
 const integers = new Intl.NumberFormat('it');
 
@@ -164,6 +166,7 @@ export const it: Messages = {
   renamedFrom: (path) => `da ${path}`,
   changing: changingIt,
   log: logIt,
+  remotes: remotesIt,
   difference: {
     title: 'Differenze',
     back: 'Torna al grafo',
@@ -259,6 +262,15 @@ export const it: Messages = {
       'Per tornare indietro si perderebbero delle modifiche locali. Registrale in un commit o mettile da parte, poi riprova.',
     undo_not_possible:
       'Non posso annullare: dopo quella modifica il repository è cambiato, e rischierei di perdere lavoro.',
+    remote_unknown:
+      'Questo repository non è collegato a un remoto, oppure quello indicato non c’è più.',
+    remote_unreachable: 'Il server non risponde, oppure la connessione è caduta.',
+    remote_not_found:
+      'Il server non trova questo repository. Controlla l’indirizzo del remoto, e se hai il permesso di vederlo.',
+    access_denied:
+      'Il server non ti riconosce, o non hai il permesso. Controlla nome utente, password e chiave SSH.',
+    server_not_trusted:
+      'Non posso verificare l’identità del server: il suo certificato, o la sua chiave SSH, non è quello atteso.',
     settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',
     operation_unknown: 'Questa funzione non è disponibile nella versione in uso.',
     operation_input_invalid: 'La richiesta non è valida.',
@@ -271,4 +283,5 @@ export const it: Messages = {
   requestId: (id) => `Richiesta ${id}`,
   dates: createDates('it', { today: 'oggi', yesterday: 'ieri' }),
   number: integers.format,
+  bytes: createBytes('it'),
 };
