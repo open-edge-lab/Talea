@@ -201,6 +201,24 @@ async fn work_taken_back_during_a_pause_stays() {
     }
 }
 
+/// Un rebase dal terminale si ferma fra un commit e l'altro, perché le prove non passano: non sta applicando nulla, e tutto
+/// ciò che è in stage è dell'utente.
+#[tokio::test]
+async fn work_taken_back_between_two_commits_stays() {
+    let test = with_own_files();
+    put_work_aside(&test, "both.txt");
+    let bench = Bench::new(test).await;
+    let subjects = bench.subjects();
+    bench.terminal(&["rebase", "--exec", "exit 1", "topic"]);
+    assert_eq!(bench.status().await["paused"]["kind"], "rebase");
+    bench.terminal(&["stash", "pop"]);
+    bench.terminal(&["add", "--all"]);
+    bench.call("paused.abort", json!({})).await;
+    assert_eq!(bench.status().await["paused"], Value::Null);
+    assert_eq!(bench.subjects(), subjects);
+    assert!(is_work_somewhere(&bench, "both.txt"));
+}
+
 /// Talea ha messo da parte le modifiche, e mentre lavora un hook l'utente non le vede più: le cerca, le riprende e continua a
 /// scrivere. Alla fine non c'è nulla da rimettere a posto, e nemmeno da cercare in uno stash.
 #[tokio::test]

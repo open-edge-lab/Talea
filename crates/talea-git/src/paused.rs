@@ -166,9 +166,9 @@ pub enum LastMerged {
     Known(String),
     /// Nulla: applicava una patch, o usava una strategia che non lo dice.
     Unknown,
-    /// Da allora qualcuno ha unito altro. Di solito l'utente, riprendendo uno stash dal terminale: lì dentro ci sono anche
-    /// le sue modifiche.
-    Rewritten,
+    /// Il risultato di qualcos'altro, o non si può escludere. Di solito l'utente ha ripreso uno stash dal terminale, e lì
+    /// dentro ci sono anche le sue modifiche.
+    Doubtful,
 }
 
 impl LastMerged {
@@ -176,7 +176,8 @@ impl LastMerged {
         let Some(tree) = read_last_merged(git, repository).await else {
             return Self::Unknown;
         };
-        // Che si è fermato git lo scrive subito dopo.
+        // Che si è fermato git lo scrive subito dopo. Se non lo ha scritto non stava applicando nulla, come fra un commit e
+        // l'altro di un rebase.
         let announced = match paused {
             PausedOperation::Merge { .. } => "MERGE_HEAD",
             PausedOperation::Rebase { .. } => "REBASE_HEAD",
@@ -184,16 +185,16 @@ impl LastMerged {
             PausedOperation::Revert { .. } => "REVERT_HEAD",
             PausedOperation::ApplyPatches { .. } => return Self::Unknown,
         };
-        // Con il formato `reftable` non sono file, e non si può sapere.
+        // Con il formato `reftable` non sono file, e non lo si può sapere.
         let written = |name| {
             let found = repository.git_dir().join(name).metadata();
             found.and_then(|found| found.modified()).ok()
         };
         let times = written(LAST_MERGED).zip(written(announced));
-        if times.is_some_and(|(merged, announced)| merged > announced) {
-            Self::Rewritten
-        } else {
+        if times.is_some_and(|(merged, announced)| merged <= announced) {
             Self::Known(tree)
+        } else {
+            Self::Doubtful
         }
     }
 }

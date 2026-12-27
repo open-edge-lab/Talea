@@ -32,8 +32,9 @@ lo scrivono.
 ## Fix
 
 - **Quando git si ferma, scrive prima `AUTO_MERGE` e poi il file che annuncia la pausa** (`MERGE_HEAD`,
-  `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `REBASE_HEAD`). Provato con la 2.37.2 e la 2.56.1. Se il primo è più recente, qualcuno
-  ha unito altro: `LastMerged::Rewritten`.
+  `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `REBASE_HEAD`). Provato con la 2.37.2 e la 2.56.1. Ci si fida solo se si leggono tutte e
+  due le date, e sono in quest'ordine: altrimenti `LastMerged::Doubtful`. Fra un commit e l'altro di un rebase, per esempio
+  dopo un `--exec` non riuscito, il secondo file non c'è, e il primo può averlo scritto solo qualcun altro.
 - In quel caso è dell'operazione solo ciò che si ritrova nel commit che applicava. Il resto è dell'utente.
 - Rimediando a un comando fallito si guarda anche il numero degli stash: se è cambiato, `AUTO_MERGE` non vale.
 - Un file che era già modificato prima di cominciare non è mai dell'operazione.

@@ -80,7 +80,7 @@ async fn brought_among(
     match applied {
         // Uno in cui si uniscono due versioni può contenere anche il lavoro che l'utente ha appena ripreso: resta con le
         // sue modifiche.
-        Some(commit) if last == LastMerged::Rewritten => {
+        Some(commit) if last == LastMerged::Doubtful => {
             Ok(staged_as_in(git, layout, &commit.to_string(), &named).await?)
         }
         _ => Ok(named.into_iter().collect()),
