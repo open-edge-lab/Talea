@@ -22,6 +22,12 @@ impl Parked {
     /// L'operazione è riuscita: le modifiche tornano sopra al suo risultato. Se non ci stanno restano nello
     /// stash, e la cartella rimane com'è.
     pub async fn restore(self, turn: &ChangeTurn) -> Result<Restored, OperationError> {
+        if self.is_taken_back(turn).await? {
+            return Ok(Restored {
+                actions: Vec::new(),
+                is_work_stashed: false,
+            });
+        }
         let status = read_status(turn.git().reader(), turn.layout()).await?;
         if let Some(applied) = self.apply(turn, &status).await? {
             let actions = match &self.work {
@@ -40,12 +46,6 @@ impl Parked {
             });
         }
         let mut actions = Vec::new();
-        if self.is_taken_back(turn).await {
-            return Ok(Restored {
-                actions,
-                is_work_stashed: false,
-            });
-        }
         // Se durante la pausa l'utente ha modificato gli stessi file, tornando indietro li perderebbe: allora
         // si annulla solo l'operazione.
         if let Some(work) = &self.work

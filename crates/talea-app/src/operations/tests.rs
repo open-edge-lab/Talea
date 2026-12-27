@@ -37,6 +37,7 @@ mod merges_halfway;
 mod merges_interfered;
 mod merges_unusual;
 mod own_changes;
+mod parked_and_touched;
 mod parking;
 mod parking_twice;
 mod partial_discards;

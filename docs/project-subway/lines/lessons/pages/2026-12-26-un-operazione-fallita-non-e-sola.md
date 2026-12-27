@@ -42,3 +42,5 @@ ne avesse registrato le cartelle: ma le registra anche un commit dell'utente che
   cambiato l'utente. Ma non sempre è ancora il suo:
   [lo riscrive anche `git stash pop`](2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge.md).
 - Data e dimensione (`talea-git/src/stamps.rs`) si ricontrollano un attimo prima di sostituire ogni file.
+- L'utente può toccare anche lo stash di Talea: `git stash drop` toglie il più recente, e lui non sa che è quello. Se
+  non c'è più, e le modifiche non sono nella cartella identiche, torna fra gli altri (`Parked::is_taken_back`).
