@@ -19,6 +19,9 @@ use crate::work_file::{WorkFile, is_readable, is_work_file};
 /// Con più nomi di così non starebbero nella riga di comando: si legge tutto.
 const MOST_NAMES: usize = 100;
 
+/// Per ognuno serve un comando: oltre, si rinuncia a sapere chi li ha scritti.
+const MOST_COMPARED: usize = 20;
+
 /// Fra i file indicati, quelli che contengono proprio ciò che un commit registra per loro. Il commit si può
 /// indicare anche con il nome completo di un riferimento.
 pub async fn written_from(
@@ -77,10 +80,7 @@ fn last_part(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
 }
 
-/// Fra i file indicati, quelli il cui contenuto è fra gli oggetti di git.
-///
-/// Se un filtro dà ogni volta un risultato diverso non lo si può sapere. Quando non parte nessun hook git ha appena
-/// scritto i file, e si crede a lui; altrimenti possono essere passati dei minuti, e il dubbio resta.
+/// Fra i file indicati, quelli con un contenuto che può aver scritto git: è fra i suoi oggetti, o viene dallo stage.
 pub async fn known_contents(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -89,45 +89,40 @@ pub async fn known_contents(
     let contents = read_contents(git, repository, files).await?;
     let (mut known, unknown) = divide(git.reader(), repository, contents).await?;
     // Una copia rimessa da Talea git la conosce byte per byte, senza passare dai filtri. Un collegamento non ne ha.
-    let unknown = unknown.into_iter().map(|(path, _)| path);
-    let unknown = unknown.filter(|path| {
+    let is_file = |path: &RepositoryPath| {
         matches!(
             WorkFile::find(repository.root(), path),
             WorkFile::File { .. }
         )
-    });
-    let bytes = read_bytes(git.reader(), repository, unknown.collect()).await?;
+    };
+    let unknown = unknown.into_iter().filter(is_file).collect();
+    let bytes = read_bytes(git.reader(), repository, unknown).await?;
     let (copied, unknown) = divide(git.reader(), repository, bytes).await?;
     known.extend(copied);
-    if !git.may_run_hooks() {
-        known.extend(with_changing_results(git, repository, unknown).await?);
+    // Quasi mai, o solo per ciò che l'utente ha appena salvato.
+    for path in unknown.into_iter().take(MOST_COMPARED) {
+        if is_as_checked_out(git.reader(), repository, &path).await {
+            known.insert(path);
+        }
     }
     Ok(known)
 }
 
-/// Fra i file indicati, con i loro byte, quelli che un filtro registra ogni volta in modo diverso: per esempio perché li
-/// cifra. Il loro contenuto non dice chi li ha scritti.
-async fn with_changing_results(
-    git: &ChangingGit,
+/// Vero se un file è identico a ciò che git scrive partendo dallo stage. Con alcuni filtri dal file non si risale alla
+/// versione registrata: uno che cifra, per esempio, può dare ogni volta un risultato diverso.
+async fn is_as_checked_out(
+    git: &Git,
     repository: &RepositoryLayout,
-    files: Vec<(RepositoryPath, ObjectId)>,
-) -> Result<BTreeSet<RepositoryPath>, GitError> {
-    if files.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    let paths: Vec<_> = files.iter().map(|(path, _)| path.clone()).collect();
-    let mut results = Vec::new();
-    for _ in 0..2 {
-        let contents = read_contents(git, repository, paths.clone()).await?;
-        results.push(contents.into_iter().collect::<HashMap<_, _>>());
-    }
-    // Se intanto sono cambiati i byte, il file lo ha appena salvato l'utente.
-    let now = read_bytes(git.reader(), repository, paths).await?;
-    let is_same = |file: &(RepositoryPath, ObjectId)| files.contains(file);
-    let same = now.into_iter().filter(is_same).map(|(path, _)| path);
-    Ok(same
-        .filter(|path| results[0].get(path) != results[1].get(path))
-        .collect())
+    path: &RepositoryPath,
+) -> bool {
+    let version = format!(":0:{path}");
+    let reading = git.reading(repository, "cat-file", ["--filters", &version]);
+    // Se fallisce non è in stage, o è troppo grande: allora non si sa.
+    let Ok(written) = reading.of_work_files().output().await else {
+        return false;
+    };
+    let content = tokio::fs::read(repository.root().join(path.as_str())).await;
+    content.is_ok_and(|content| content == written)
 }
 
 /// Contenuto dei file byte per byte, come lo registrerebbe git senza filtri.
@@ -146,7 +141,7 @@ async fn divide(
     git: &Git,
     repository: &RepositoryLayout,
     contents: Vec<(RepositoryPath, ObjectId)>,
-) -> Result<(BTreeSet<RepositoryPath>, Vec<(RepositoryPath, ObjectId)>), GitError> {
+) -> Result<(BTreeSet<RepositoryPath>, Vec<RepositoryPath>), GitError> {
     const COMMAND: &str = "cat-file";
     if contents.is_empty() {
         return Ok((BTreeSet::new(), Vec::new()));
@@ -166,11 +161,11 @@ async fn divide(
         });
     }
     let (mut known, mut unknown) = (BTreeSet::new(), Vec::new());
-    for ((path, object), answer) in contents.into_iter().zip(answers) {
+    for ((path, _), answer) in contents.into_iter().zip(answers) {
         if answer == "blob" {
             known.insert(path);
         } else {
-            unknown.push((path, object));
+            unknown.push(path);
         }
     }
     Ok((known, unknown))

@@ -84,14 +84,12 @@ async fn what_a_filter_hides_is_not_covered() {
     assert_eq!(bench.text("work.nb").as_deref(), Some(content));
 }
 
-/// `team.key` passa da un filtro che lo cifra, ogni volta in modo diverso, e ha delle modifiche.
-fn with_a_filter_that_never_repeats() -> TestRepository {
+/// `team.key` passa da un filtro che lo cifra con `salt`, e ha delle modifiche.
+fn with_a_locked_file(salt: &str) -> TestRepository {
     let test = TestRepository::with_commit();
     let folder = test.parent().join("filters");
-    write_script(
-        &folder.join("lock.sh"),
-        "echo \"salt $RANDOM$RANDOM\"; base64",
-    );
+    let lock = format!("echo \"{salt}\"; base64");
+    write_script(&folder.join("lock.sh"), &lock);
     write_script(&folder.join("unlock.sh"), "sed 1d | base64 -d");
     test.write(".gitattributes", "*.key filter=lock\n");
     // Già cifrato: il filtro ancora non c'è.
@@ -109,22 +107,27 @@ fn with_a_filter_that_never_repeats() -> TestRepository {
     test
 }
 
-/// Dal contenuto non si può sapere chi ha scritto il file, ma uno scarto si annulla lo stesso.
+/// Ogni volta diverso.
+const RANDOM: &str = "salt $(od -An -N8 -tx1 /dev/urandom)";
+
+/// Cifrando di nuovo il file non si ritrova la versione registrata, ma uno scarto si annulla lo stesso.
 #[tokio::test]
 async fn a_filter_that_never_repeats_does_not_stop_undo() {
-    let bench = Bench::new(with_a_filter_that_never_repeats()).await;
-    bench.trust().await;
-    let files = json!({ "files": ["team.key"] });
-    bench.call("discard.files", files).await;
-    assert_eq!(bench.text("team.key").as_deref(), Some("team\n"));
-    bench.call("undo.last", json!({})).await;
-    assert_eq!(bench.text("team.key").as_deref(), Some("a new key\n"));
+    for salt in [RANDOM, "salt 2"] {
+        let bench = Bench::new(with_a_locked_file(salt)).await;
+        bench.trust().await;
+        let files = json!({ "files": ["team.key"] });
+        bench.call("discard.files", files).await;
+        assert_eq!(bench.text("team.key").as_deref(), Some("team\n"));
+        bench.call("undo.last", json!({})).await;
+        assert_eq!(bench.text("team.key").as_deref(), Some("a new key\n"));
+    }
 }
 
-/// Mentre un hook lavora l'utente può averlo riscritto: nel dubbio non si torna indietro.
+/// Mentre un hook lavora l'utente lo riscrive: annullando lo scarto non deve sparire.
 #[tokio::test]
-async fn with_a_slow_hook_the_doubt_remains() {
-    let bench = Bench::new(with_a_filter_that_never_repeats()).await;
+async fn what_is_saved_behind_that_filter_is_not_covered() {
+    let bench = Bench::new(with_a_locked_file(RANDOM)).await;
     bench.user_hook("post-checkout", WAIT);
     bench.trust().await;
     let files = json!({ "files": ["team.key"] });
