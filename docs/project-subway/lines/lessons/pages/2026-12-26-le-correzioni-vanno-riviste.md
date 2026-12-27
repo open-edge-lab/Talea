@@ -14,7 +14,8 @@ links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-u
 La revisione della Fase 2 trova quindici modi di perdere lavoro. Si correggono tutti, ognuno con la sua prova, e oltre
 500 prove passano con due versioni di `git`. La revisione delle correzioni ne trova altri ventinove: sette funzionavano
 prima di correggere. Corretti anche quelli, un terzo giro ne trova diciassette, dieci dei quali nuovi; un quarto ne
-trova quattro, e il più grave nasce da una comodità aggiunta per un difetto minore.
+trova quattro, e il più grave nasce da una comodità aggiunta per un difetto minore. Il quinto ne trova cinque, uno solo
+dei quali nuovo: un limite di venti file messo per prudenza.
 
 ## Root cause
 
@@ -36,5 +37,7 @@ che permette di togliere, sovrascrivere o dimenticare qualcosa.
 - Un criterio vive in un posto solo, con un nome, e lì si discute.
 - I casi della revisione diventano prove permanenti con l'esito esatto, e non un generico "non si perde nulla".
 - Per una regola generosa si elenca prima che cosa la fonte non dice. Se il dubbio resta, si rifiuta.
+- Un comando fallito si ripara nell'ordine inverso a quello in cui si è lavorato, e mai con un secondo tentativo sopra a
+  un primo rimasto a metà.
 - Un difetto minore non vale una regola che può far perdere qualcosa: si scrive fra i limiti.
 - Si ripete il giro finché la revisione non trova più nulla di grave, e ogni volta solo su ciò che è cambiato.

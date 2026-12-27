@@ -66,7 +66,8 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
 - Se dal terminale si torna indietro di più passi in una volta, Annulla aspetta: riprende quando il branch è di nuovo
   dov'era.
 - Un filtro può dare ogni volta un risultato diverso, come una cifratura con un sale casuale: per `git` il file è sempre
-  modificato. Chi lo ha scritto lo dice allora il confronto con ciò che `git` scriverebbe partendo dallo stage.
+  modificato. Chi lo ha scritto lo dice allora il confronto con ciò che `git` scriverebbe partendo dallo stage. Se il
+  filtro cambia risultato anche in quel verso non si può sapere, e Annulla si rifiuta.
   Un'unione rifiutata può però lasciare nella cartella i file di quel tipo che portava.
 - Un nome solo annunciato (`git add -N`) torna come file nuovo: `git` non sa conservarlo.
 - Su macOS i file finiti nel cestino si recuperano a mano, se Talea è stata chiusa.

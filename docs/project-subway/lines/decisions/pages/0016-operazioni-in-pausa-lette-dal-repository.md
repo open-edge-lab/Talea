@@ -37,6 +37,9 @@ essere d'intralcio.
   file che l'operazione aveva unito da sé, dove restano allora anche le righe arrivate dall'altro branch. Che cosa ha
   messo in stage l'operazione, submodule compresi, lo dice il confronto con il risultato di `git` (`AUTO_MERGE`); i nomi
   dei file servono solo con le strategie che non lo registrano.
+- **Se `git` non ci riesce**, per esempio perché un altro programma tiene aperto un file, si ferma dopo averne già
+  riscritti altri. Tutto torna com'era: i file in conflitto da una copia fatta un attimo prima, perché non sono altrove;
+  ciò che aveva portato l'operazione dallo stage. Solo dopo si rimettono le modifiche che aspettavano da parte.
 - I file annunciati (`git add -N`) e i submodule fermi su un altro commit non impediscono di abbandonare o di andare
   avanti: `git` si fermerebbe davanti ai primi senza dire perché.
 - Se qualcosa è finito in uno stash, o dei commit sono rimasti senza branch, lo si dice. Se un ritorno coprirebbe un

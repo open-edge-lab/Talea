@@ -39,6 +39,7 @@ Rende Talea utilizzabile ogni giorno sui repository locali.
   mostrati: parcheggio, Annulla, pause e fiducia sono stati riscritti prima di chiudere la fase.
 - La seconda revisione ha riprodotto altri quindici modi gravi di perdere lavoro o di restare a metà, quasi tutti con un
   hook lento, una pausa o uno stash di mezzo; la terza, sulle correzioni, ventinove più rari; la quarta diciassette, e
-  la quinta quattro. Sono diventati prove permanenti: quelle delle operazioni sono passate da 180 a oltre 350.
+  la quinta quattro, la sesta cinque. Sono diventati prove permanenti: quelle delle operazioni sono passate da 180 a
+  oltre 350.
 - Nel grafo un'unione in pausa non ha ancora la linea verso il branch che si sta unendo.
 - Nei cloni parziali gli oggetti mancanti non si scaricano fino alla Fase 3.
