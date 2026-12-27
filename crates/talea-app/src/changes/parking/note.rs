@@ -180,6 +180,8 @@ fn read_all(layout: &RepositoryLayout) -> Vec<Note> {
 /// Sostituisce il file tutto in una volta, senza scriverci dentro: potrebbe essere un collegamento a un file
 /// che non c'entra.
 fn write_all(layout: &RepositoryLayout, notes: &[Note]) -> io::Result<()> {
+    #[cfg(test)]
+    talea_git::faults::before_writing()?;
     let mut file = NamedTempFile::new_in(layout.git_dir())?;
     for Note { stash, reason } in notes {
         writeln!(file, "{stash} {}", reason.describe())?;

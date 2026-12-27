@@ -66,6 +66,8 @@ pub fn write_returning(
         branch,
     } = returning;
     let place = place(repository);
+    #[cfg(feature = "faults")]
+    crate::faults::before_writing().map_err(|error| GitError::file(&place, error))?;
     let written = NamedTempFile::new_in(repository.git_dir()).and_then(|mut file| {
         writeln!(file, "{stash} {onto} {branch}")?;
         // Sostituisce il file, senza scriverci dentro: potrebbe essere un collegamento.

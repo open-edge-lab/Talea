@@ -15,6 +15,8 @@ mod discard;
 mod discover;
 mod editor;
 mod error;
+#[cfg(feature = "faults")]
+pub mod faults;
 mod fetch;
 mod filters;
 mod following;

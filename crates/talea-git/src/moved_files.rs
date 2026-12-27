@@ -63,6 +63,8 @@ impl MovedFiles {
     }
 
     fn move_away(&mut self, repository: &RepositoryLayout, place: &Path) -> io::Result<PathBuf> {
+        #[cfg(feature = "faults")]
+        crate::faults::before_writing()?;
         let name = self.files.len().to_string();
         let mut moved = Err(ErrorKind::CrossesDevices.into());
         for (index, candidate) in [repository.git_dir(), repository.root()]

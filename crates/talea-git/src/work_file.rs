@@ -121,6 +121,8 @@ pub fn folded(name: &str) -> String {
 
 /// Toglie un file o un collegamento, se c'è.
 pub fn remove(path: &Path) -> io::Result<()> {
+    #[cfg(feature = "faults")]
+    crate::faults::before_writing()?;
     let removed = match std::fs::remove_file(path) {
         // Su Windows un collegamento a una cartella si toglie come una cartella.
         Err(_) if is_link(path) => std::fs::remove_dir(path),
@@ -172,6 +174,8 @@ pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
 
 /// Come `NamedTempFile::persist`, che però su Windows non accetta i percorsi oltre i 260 caratteri.
 pub fn replace_with(file: NamedTempFile<File>, place: &Path) -> io::Result<()> {
+    #[cfg(feature = "faults")]
+    crate::faults::before_writing()?;
     let (file, path) = file.into_parts();
     // Su Windows un file aperto non cambia nome.
     drop(file);

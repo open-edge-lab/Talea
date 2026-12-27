@@ -172,6 +172,9 @@ impl Git {
             directory, command, ..
         } = invocation;
         let started = Instant::now();
+        #[cfg(feature = "faults")]
+        crate::faults::before_command(crate::faults::Step::Reading, command)
+            .map_err(GitError::Start)?;
         let running = self.log.start(Starting {
             folder: directory,
             command,

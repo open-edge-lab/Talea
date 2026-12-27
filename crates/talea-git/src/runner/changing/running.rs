@@ -7,6 +7,8 @@ use super::Change;
 use crate::error::GitError;
 use crate::filters::disable_filters;
 use crate::nested::ignore_nested;
+#[cfg(feature = "faults")]
+use crate::process::ProcessError;
 use crate::process::{Bond, Companion, Console, ProcessLimits, ProcessRequest, run_change};
 use crate::runner::Starting;
 use crate::runner::answer::Answer;
@@ -54,6 +56,9 @@ impl<'a> Change<'a> {
         let runs_hooks = self.runs_hooks && git.runs_hooks();
         let overrides = self.overrides(runs_hooks).await?;
         let interruption = self.interruption.clone();
+        #[cfg(feature = "faults")]
+        let is_answer_lost = crate::faults::before_command(crate::faults::Step::Changing, command)
+            .map_err(GitError::Start)?;
         let running = git.log.start(Starting {
             folder: repository.root(),
             command,
@@ -65,6 +70,11 @@ impl<'a> Change<'a> {
         let progress = network.map(Network::progress);
         // In un'allocazione a sé: è grande, come per le letture.
         let finished = Box::pin(run_change(request, &interruption, progress)).await;
+        #[cfg(feature = "faults")]
+        let finished = finished.and_then(|output| {
+            let lost = || ProcessError::Communication(std::io::ErrorKind::BrokenPipe.into());
+            (!is_answer_lost).then_some(output).ok_or_else(lost)
+        });
         let output = match finished {
             Ok(output) => output,
             Err(error) => {

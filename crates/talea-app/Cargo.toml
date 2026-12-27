@@ -34,4 +34,5 @@ trash.workspace = true
 winapi-util.workspace = true
 
 [dev-dependencies]
+talea-git = { workspace = true, features = ["faults"] }
 talea-testkit.workspace = true

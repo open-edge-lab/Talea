@@ -101,6 +101,19 @@ pub fn link_folder(target: &Path, link: &Path) {
     assert!(made.status.success(), "{} was not created", link.display());
 }
 
+fn copy_folder(from: &Path, to: &Path) {
+    for entry in fs::read_dir(from).expect("readable folder") {
+        let entry = entry.expect("entry of the folder");
+        let (place, kind) = (to.join(entry.file_name()), entry.file_type().expect("kind"));
+        if kind.is_dir() {
+            fs::create_dir_all(&place).expect("copied folder");
+            copy_folder(&entry.path(), &place);
+        } else {
+            fs::copy(entry.path(), &place).expect("copied file");
+        }
+    }
+}
+
 /// Repository in una cartella temporanea, eliminata alla fine del test.
 #[derive(Debug)]
 pub struct TestRepository {
@@ -146,6 +159,16 @@ impl TestRepository {
         repository.write("README.md", "first\n");
         repository.commit("First commit");
         repository
+    }
+
+    /// Copia di tutta la cartella temporanea, con ciò che sta accanto al repository. Costa molto meno che rifarlo.
+    #[must_use]
+    pub fn duplicate(&self) -> Self {
+        let folder = tempfile::tempdir().expect("temporary folder");
+        copy_folder(self.folder.path(), folder.path());
+        let name = self.work_tree.file_name().expect("name of the work tree");
+        let work_tree = folder.path().join(name);
+        Self { folder, work_tree }
     }
 
     pub fn work_tree(&self) -> &Path {
