@@ -27,12 +27,19 @@ pub enum Rewrite {
     },
 }
 
-/// Come comincia l'elenco dei file d'intralcio, qualunque sia il comando. L'ultima frase riguarda una
-/// cartella che dovrebbe lasciare il posto a un file, e contiene file che git non conosce.
+/// Come comincia l'elenco dei file d'intralcio, qualunque sia il comando. `git read-tree` scrive solo il primo, sulla
+/// stessa riga. Le ultime frasi riguardano una cartella che dovrebbe lasciare il posto a un file, e contiene file che git
+/// non conosce.
 const IN_THE_WAY: &[&str] = &[
     "would be overwritten by",
+    "would be removed by",
+    "not uptodate. Cannot merge",
     "would lose untracked files in them",
+    "would lose untracked files in it",
 ];
+
+/// Ciò che precede il nome di un file, fra apici, quando è sulla stessa riga.
+const BEFORE_A_NAME: &[&str] = &["Untracked working tree file '", "Entry '", "Updating '"];
 
 /// Un rebase non parte se ci sono modifiche, neppure ai file che non toccherebbe, e non dice quali.
 const NOT_CLEAN: &str = "cannot rebase: ";
@@ -114,12 +121,15 @@ fn files_in_the_way(stderr: &str) -> Vec<String> {
     for line in stderr.lines() {
         if let Some(name) = line.strip_prefix('\t').filter(|_| is_list) {
             files.push(name.to_owned());
-        } else if let Some((_, name)) = line.split_once("Untracked working tree file '") {
-            // Di un file nuovo `git reset` scrive solo il primo, tra apici.
-            let name = name.split_once("' ").map_or(name, |(name, _)| name);
-            files.push(name.to_owned());
         } else {
             is_list = is_about_the_way(line);
+            let mut after = BEFORE_A_NAME
+                .iter()
+                .filter_map(|before| line.split_once(before));
+            if let Some((_, name)) = after.next().filter(|_| is_list) {
+                let name = name.rsplit_once("' ").map_or(name, |(name, _)| name);
+                files.push(name.to_owned());
+            }
         }
     }
     files
@@ -136,6 +146,14 @@ mod tests {
         assert_eq!(files_in_the_way(both), ["a b.txt", "però", "new"]);
         let reset = "error: Untracked working tree file 'a b' would be overwritten by merge.\nfatal: Could not reset index file to revision 'x'.";
         assert_eq!(files_in_the_way(reset), ["a b"]);
+        for reason in [
+            "Entry 'it's here' not uptodate. Cannot merge.",
+            "Entry 'it's here' would be overwritten by merge. Cannot merge.",
+            "Updating 'it's here' would lose untracked files in it",
+            "Untracked working tree file 'it's here' would be removed by merge.",
+        ] {
+            assert_eq!(files_in_the_way(&format!("error: {reason}")), ["it's here"]);
+        }
         // Con delle modifiche in stage alcune versioni scrivono i nomi di seguito, e non si distinguono.
         let staged =
             "Your local changes to the following files would be overwritten by merge:\n  a b c\n";

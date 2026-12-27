@@ -3,8 +3,8 @@
 use talea_core::{AnyBranch, CommitMessage, PausedOperation, ReferenceName, RepositoryPath};
 use talea_git::{
     Destination, Pick, Rewrite, StagedFiles, StashContent, Step, apply_stash, clear_files,
-    create_commit, create_stash, merge, pick, read_head, read_status, rebase, reset_branch,
-    restore_from_stage, resume, stage_files, switch, unstage_files,
+    create_commit, create_stash, foresee_merge, merge, pick, read_head, read_status, rebase,
+    reset_branch, restore_from_stage, resume, stage_files, switch, unstage_files,
 };
 use talea_testkit::TestRepository;
 use tokio_util::sync::CancellationToken;
@@ -95,7 +95,10 @@ async fn programs_of_a_nested_repository_are_not_started() {
         .await
         .unwrap();
     let branch = AnyBranch::Local { name: name.clone() };
-    merge(git, layout, &branch, topic, "Merge").await.unwrap();
+    let foreseen = foresee_merge(git, layout, &branch, topic).await.unwrap();
+    harmless("foresee");
+    let merging = merge(git, layout, &branch, topic, "Merge", foreseen.as_ref());
+    assert_eq!(merging.await.unwrap(), Rewrite::Done);
     harmless("merge");
     switch(git, layout, back).await.unwrap();
     rebase(git, layout, topic).await.unwrap();
@@ -152,7 +155,9 @@ async fn a_staged_nested_repository_does_not_enter_a_merge() {
     let name = ReferenceName::parse("topic").unwrap();
     let branch = AnyBranch::Local { name };
     let topic = commit(test, "topic");
-    let outcome = merge(&git, &layout, &branch, topic, "Merge").await.unwrap();
+    let foreseen = foresee_merge(&git, &layout, &branch, topic).await.unwrap();
+    let merging = merge(&git, &layout, &branch, topic, "Merge", foreseen.as_ref());
+    let outcome = merging.await.unwrap();
     assert!(matches!(outcome, Rewrite::Blocked { .. }), "{outcome:?}");
     assert!(!trap.marker.exists());
     assert_eq!(test.git(&["log", "-1", "--format=%s"]), "Main");
@@ -177,7 +182,9 @@ async fn modules_known_only_to_the_last_commit_are_ignored_too() {
     let name = ReferenceName::parse("topic").unwrap();
     let branch = AnyBranch::Local { name };
     let topic = commit(test, "topic");
-    let outcome = merge(&git, &layout, &branch, topic, "Merge").await.unwrap();
+    let foreseen = foresee_merge(&git, &layout, &branch, topic).await.unwrap();
+    let merging = merge(&git, &layout, &branch, topic, "Merge", foreseen.as_ref());
+    let outcome = merging.await.unwrap();
     assert!(matches!(outcome, Rewrite::Blocked { .. }), "{outcome:?}");
     assert!(!trap.marker.exists(), "a merge started a program");
 }

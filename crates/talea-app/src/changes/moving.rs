@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
+use talea_core::{ErrorCode, Head, OperationError, RepositoryLayout, WorkTreeStatus};
 use talea_git::{
     Arrival, GitError, Rewrite, can_follow_folders, find_overwritten, find_overwritten_by_first,
     read_head, read_status,
@@ -64,6 +64,8 @@ pub struct Relocation {
     pub local_changes: LocalChanges,
     /// Come si riconoscerà l'operazione, se si ferma.
     pub reason: Reason,
+    /// Per un'unione, i file che cambierà.
+    pub merge: Option<MergeReach>,
 }
 
 /// Esegue `work` e prepara il ritorno, che `back` ricava da dove si è arrivati e da dove si era. Ciò che
@@ -82,53 +84,53 @@ pub async fn relocate<P>(
         arrivals,
         local_changes,
         reason,
+        merge,
     } = relocation;
     let (git, layout) = (turn.git(), turn.layout());
-    let (before, in_the_way, can_follow, merge, prepared) = tokio::join!(
+    let refuse_hidden_ones = async {
+        match &merge {
+            Some(merge) => merge.refuse_hidden(turn).await,
+            None => Ok(()),
+        }
+    };
+    let (before, in_the_way, can_follow, hidden, prepared) = tokio::join!(
         read_status(git.reader(), layout),
         find_overwritten(git.reader(), layout, &arrivals),
         can_follow_folders(git.reader(), layout, &arrivals),
-        Box::pin(MergeReach::of(turn, &arrivals)),
+        Box::pin(refuse_hidden_ones),
         prepare,
     );
-    let mut before = before?;
+    let before = before?;
     refuse_if_paused(&before)?;
-    let merge = merge?;
     // Se non si riesce a saperlo i file nuovi restano nella loro cartella, ed è la scelta più prudente.
     if matches!(can_follow, Ok(true)) {
         git.follow_folders();
     }
     let is_reversible = before.head.commit().is_some();
-    let mut in_the_way = if is_reversible {
+    let in_the_way = if is_reversible {
         in_the_way?
     } else {
         find_overwritten_by_first(git.reader(), layout, &arrivals).await?
     };
     refuse_ignored(&in_the_way, &before)?;
-    if let Some(merge) = &merge {
-        merge.refuse_hidden()?;
-    }
+    hidden?;
     let prepared = prepared?;
-    let parked = match local_changes {
-        LocalChanges::Keep => None,
-        LocalChanges::PutAside => Parked::put_everything_aside(turn, &before, reason).await?,
+    let found = Ground {
+        before,
+        parked: None,
+        in_the_way,
     };
-    if parked.is_some() {
-        before = read_status(git.reader(), layout).await?;
-        // Ciò che è ignorato non si mette da parte, e può trovarsi accanto a ciò che lo è stato.
-        in_the_way = find_overwritten(git.reader(), layout, &arrivals).await?;
+    let Ground {
+        before,
+        parked,
+        in_the_way,
+    } = match local_changes {
+        LocalChanges::Keep => found,
+        LocalChanges::PutAside => found.cleared(turn, &arrivals, reason).await?,
     }
-    if let Some(merge) = &merge {
-        in_the_way.extend(merge.obstacles(layout, &before));
-        in_the_way.sort();
-        in_the_way.dedup();
-    }
+    .with_obstacles_to(layout, merge.as_ref());
     let outcome = if in_the_way.is_empty() {
-        let work = Box::pin(attempt(turn, &before, &arrivals, None, work(prepared)));
-        match &merge {
-            Some(merge) => merge.protect(turn, &before, work).await,
-            None => work.await,
-        }
+        attempt(turn, &before, &arrivals, None, work(prepared)).await
     } else {
         Ok(Rewrite::Blocked { files: in_the_way })
     };
@@ -170,6 +172,57 @@ pub async fn relocate<P>(
         return Ok(ChangeOutcome::DONE);
     }
     complete(turn, label, actions, parked).await
+}
+
+/// La cartella un attimo prima di cominciare.
+struct Ground {
+    before: WorkTreeStatus,
+    parked: Option<Parked>,
+    /// File per cui non si può cominciare.
+    in_the_way: Vec<String>,
+}
+
+impl Ground {
+    /// Mette da parte tutte le modifiche, e guarda di nuovo.
+    async fn cleared(
+        self,
+        turn: &ChangeTurn,
+        arrivals: &[Arrival],
+        reason: Reason,
+    ) -> Result<Self, OperationError> {
+        let parked = Parked::put_everything_aside(turn, &self.before, reason).await?;
+        let Some(parked) = parked else {
+            return Ok(self);
+        };
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        let looked = tokio::try_join!(
+            read_status(git, layout),
+            // Ciò che è ignorato non si mette da parte, e può trovarsi accanto a ciò che lo è stato.
+            find_overwritten(git, layout, arrivals),
+        );
+        match looked {
+            Ok((before, in_the_way)) => Ok(Self {
+                before,
+                parked: Some(parked),
+                in_the_way,
+            }),
+            Err(error) => {
+                parked.give_back(turn).await?;
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Un'unione vuole anche lo stage pulito, e senza modifiche i file che cambierà.
+    fn with_obstacles_to(mut self, layout: &RepositoryLayout, merge: Option<&MergeReach>) -> Self {
+        if let Some(merge) = merge {
+            self.in_the_way
+                .extend(merge.obstacles(layout, &self.before));
+            self.in_the_way.sort();
+            self.in_the_way.dedup();
+        }
+        self
+    }
 }
 
 /// Rimette a posto le modifiche messe da parte e rende annullabile l'operazione.

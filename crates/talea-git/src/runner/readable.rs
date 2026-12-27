@@ -15,6 +15,9 @@ const CUT: &str = "…";
 /// Opzioni con cui git riceve un elenco di file, invece che negli argomenti.
 const FILES_APART: [&str; 2] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
 
+/// La strategia con cui Talea applica un'unione già calcolata: dal terminale quel nome non vorrebbe dire nulla.
+const OWN_STRATEGY: &str = "--strategy=talea";
+
 /// File ricevuti a parte.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct FileNames {
@@ -30,7 +33,8 @@ pub fn file_names(arguments: &[OsString], input: &[u8]) -> (Vec<String>, FileNam
     let has_files = options.clone().any(|option| option == FILES_APART[0]);
     let names = arguments.iter().map(|argument| argument.to_string_lossy());
     let names = names.skip(options.clone().count());
-    let options = options.filter(|option| !FILES_APART.contains(&option.as_ref()));
+    let is_internal = |option: &str| FILES_APART.contains(&option) || option == OWN_STRATEGY;
+    let options = options.filter(|option| !is_internal(option));
     let texts = options.chain(names).map(|text| without_passwords(&text));
     let all = texts.clone().count();
     let mut shown = short_list(texts);

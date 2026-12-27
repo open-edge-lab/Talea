@@ -1,8 +1,5 @@
-//! Modifiche locali che impediscono un'unione.
-//!
-//! Vanno trovate prima di provare. Quando non riesce, dalla versione 2.38 `git merge` torna indietro con `reset --hard`
-//! e riprende le modifiche da uno stash: ciò che lo stash non contiene sparisce. Sono i file nascosti a git, e quelli
-//! in una cartella che ha preso il posto di un file.
+//! Modifiche locali che impediscono un'unione. Git si rifiuterebbe comunque: saperlo prima permette di metterle da parte, o
+//! di dire all'utente quali sono.
 
 use std::collections::BTreeSet;
 
@@ -10,68 +7,58 @@ use talea_core::{
     ChangeKind, CommitId, OperationError, RepositoryLayout, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    Arrival, Rewrite, Touched, find_obstructed, is_repository, read_merge_base, read_touched,
-    written_from,
+    ForeseenMerge, find_obstructed, is_repository, is_work_file, read_hidden,
+    read_touched_by_merge, written_from,
 };
 
 use super::ChangeTurn;
-use super::hidden::{read_present, refuse_if_any};
-use super::local_work::{LocalWork, Scope, announced_files, choose};
+use super::hidden::refuse_if_any;
+use super::local_work::{announced_files, parse_all};
 
-/// Ciò che un'unione cambierà, e i file nascosti di cui tenere conto.
-#[derive(Debug)]
-pub struct MergeReach {
-    touched: Touched,
-    /// Quelli che sul disco non sono come nell'ultimo commit.
-    hidden: Vec<RepositoryPath>,
-}
+/// File che un'unione cambierà.
+#[derive(Debug, Clone)]
+pub struct MergeReach(BTreeSet<String>);
 
 impl MergeReach {
-    /// Niente per le altre operazioni: se git le rifiuta non tocca nulla. Niente anche se il branch contiene già tutto:
-    /// git risponde senza cominciare.
-    pub async fn of(
+    /// Se il risultato non si conosce ancora, quelli che potrebbe cambiare. `bases` sono i commit in comune.
+    pub async fn read(
         turn: &ChangeTurn,
-        arrivals: &[Arrival],
-    ) -> Result<Option<Self>, OperationError> {
-        let merged = arrivals.iter().find_map(|arrival| match arrival {
-            Arrival::Merge { commit } => Some(*commit),
-            _ => None,
-        });
-        match merged {
-            Some(commit) => Self::read(turn, commit).await,
-            None => Ok(None),
+        commit: CommitId,
+        bases: &[CommitId],
+        foreseen: Option<&ForeseenMerge>,
+    ) -> Result<Self, OperationError> {
+        if let Some(foreseen) = foreseen {
+            return Ok(Self(foreseen.names()));
         }
-    }
-
-    async fn read(turn: &ChangeTurn, commit: CommitId) -> Result<Option<Self>, OperationError> {
         let (git, layout) = (turn.git().reader(), turn.layout());
-        let base = read_merge_base(git, layout, commit).await?;
-        if base == Some(commit) {
-            return Ok(None);
+        let touched = read_touched_by_merge(git, layout, bases, commit).await?;
+        Ok(Self(&touched.brought | &touched.removed))
+    }
+
+    /// Rifiuta l'unione se cambierebbe un file nascosto a git, e modificato: nemmeno Talea può metterlo da parte.
+    pub async fn refuse_hidden(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        let layout = turn.layout();
+        let hidden = read_hidden(turn.git().reader(), layout).await?;
+        let hidden = hidden.iter().map(String::as_str);
+        let touched = parse_all(hidden.filter(|name| self.0.contains(*name)))?;
+        // Quasi sempre.
+        if touched.is_empty() {
+            return Ok(());
         }
-        let touched = async {
-            let touched = read_touched(git, layout, base, commit).await;
-            touched.map_err(OperationError::from)
-        };
-        let hidden = async {
-            let present = read_present(turn).await?;
-            let same = written_from(turn.git(), layout, "HEAD", present.clone()).await?;
-            let changed = present.into_iter().filter(|path| !same.contains(path));
-            Ok(changed.collect())
-        };
-        let (touched, hidden) = tokio::try_join!(touched, hidden)?;
-        Ok(Some(Self { touched, hidden }))
+        let (present, others): (Vec<_>, Vec<_>) = touched
+            .into_iter()
+            .partition(|path| is_work_file(layout, path));
+        let same = written_from(turn.git(), layout, "HEAD", present.clone()).await?;
+        let changed = present.iter().filter(|path| !same.contains(*path));
+        // Al suo posto può esserci altro, come una cartella: per riscriverlo git la toglierebbe.
+        let replaced = others
+            .iter()
+            .filter(|path| find_obstructed(layout, [*path]).is_some());
+        refuse_if_any(changed.chain(replaced).map(RepositoryPath::as_str))
     }
 
-    /// Rifiuta l'unione se cambierebbe un file nascosto a git, e modificato.
-    pub fn refuse_hidden(&self) -> Result<(), OperationError> {
-        let hidden = self.hidden.iter().map(RepositoryPath::as_str);
-        refuse_if_any(hidden.filter(|name| self.touched.contains(name)))
-    }
-
-    /// Modifiche per cui git si rifiuterebbe, o che perderebbe tornando indietro.
     pub fn obstacles(&self, layout: &RepositoryLayout, status: &WorkTreeStatus) -> Vec<String> {
-        // Con qualcosa in stage, o con un file solo annunciato, si rifiuta sempre: anche se l'unione non li riguarda.
+        // Con qualcosa in stage, o con un file solo annunciato, non si comincia mai: anche se l'unione non li riguarda.
         let mut found = BTreeSet::new();
         for file in &status.staged {
             if let ChangeKind::Renamed { from } = &file.change {
@@ -80,41 +67,17 @@ impl MergeReach {
             found.insert(&file.path);
         }
         found.extend(announced_files(&status.unstaged));
+        // Un submodule fermo su un altro commit non lo impedisce, e nemmeno uno che manca.
+        let is_submodule = |file: &str| {
+            let path = RepositoryPath::parse(file);
+            path.is_some_and(|path| is_repository(layout.root(), &path))
+        };
         for file in &status.unstaged {
-            let Some(path) = RepositoryPath::parse(file.path.as_str()) else {
-                continue;
-            };
-            let is_deleted = file.change == ChangeKind::Deleted;
-            let is_replaced = is_deleted && find_obstructed(layout, [&path]).is_some();
-            // Un submodule fermo su un altro commit non lo impedisce.
-            let is_submodule = !is_deleted && is_repository(layout.root(), &path);
-            if is_replaced || (self.touched.contains(&file.path) && !is_submodule) {
+            let is_unchanged = file.change == ChangeKind::Modified && is_submodule(&file.path);
+            if self.0.contains(&file.path) && !is_unchanged {
                 found.insert(&file.path);
             }
         }
         found.into_iter().map(str::to_owned).collect()
-    }
-
-    /// Esegue l'unione tenendo una copia delle modifiche che restano nella cartella. Se git si ferma a metà le riscrive:
-    /// da uno stash possono tornare con fine riga diversi, o non tornare affatto.
-    pub async fn protect(
-        &self,
-        turn: &ChangeTurn,
-        status: &WorkTreeStatus,
-        work: impl Future<Output = Result<Rewrite, OperationError>>,
-    ) -> Result<Rewrite, OperationError> {
-        let changed = status.unstaged.iter().map(|file| file.path.as_str());
-        let hidden = self.hidden.iter().map(RepositoryPath::as_str);
-        let copies = match choose(changed.chain(hidden).collect::<BTreeSet<_>>())? {
-            Some(files) => Some(LocalWork::keep(turn, files, Scope::Files).await?),
-            None => None,
-        };
-        let outcome = work.await;
-        if matches!(outcome, Ok(Rewrite::Blocked { .. }) | Err(_))
-            && let Some(copies) = &copies
-        {
-            copies.try_to_put_back(turn).await;
-        }
-        outcome
     }
 }

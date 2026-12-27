@@ -28,8 +28,8 @@ pub async fn can_follow_folders(
     let mut names = BTreeSet::new();
     for arrival in arrivals {
         let other = match arrival {
-            // Si va a un commit così com'è, senza unire nulla.
-            Arrival::Whole { .. } | Arrival::Files { .. } => continue,
+            // Si va a un commit così com'è, senza unire nulla, o lo si è già fatto.
+            Arrival::Whole { .. } | Arrival::Merged { .. } | Arrival::Files { .. } => continue,
             Arrival::Merge { commit } => commit.to_string(),
             Arrival::Change { to, .. } => to.clone(),
             Arrival::Replay { onto } => {

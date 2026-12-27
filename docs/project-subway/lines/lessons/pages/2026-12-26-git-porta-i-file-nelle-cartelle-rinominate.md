@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, perdita-di-dati]
 status: active
-links: { related: [decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-sovrascrive-i-file-ignorati] }
+links: { related: [decisions/0017-unioni-calcolate-prima, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-sovrascrive-i-file-ignorati] }
 ---
 
 # Seguendo una cartella rinominata git copre un file ignorato

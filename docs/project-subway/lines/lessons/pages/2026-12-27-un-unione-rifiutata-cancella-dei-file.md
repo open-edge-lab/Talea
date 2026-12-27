@@ -4,25 +4,26 @@ date: 2026-12-27
 categories: [software]
 tags: [git, perdita-di-dati]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-git-sovrascrive-i-file-ignorati] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-git-sovrascrive-i-file-ignorati] }
 ---
 
 # Con Git recente un'unione che non parte può cancellare dei file
 
 ## Symptom
 
-`git merge` si rifiuta ("Your local changes would be overwritten") e il branch resta dov'era, ma del lavoro è sparito:
+`git merge` si rifiuta ("Your local changes would be overwritten"), o si ferma per un file in uso, e il branch resta
+dov'era. Ma del lavoro è sparito:
 
-- i file nuovi in una cartella che ha preso il posto di un file registrato;
-- le modifiche a un file nascosto con `git update-index --assume-unchanged`.
+- i file nuovi in una cartella che ha preso il posto di un file registrato, o un altro repository nello stesso posto;
+- le modifiche a un file nascosto con `git update-index --assume-unchanged`, o ciò che lo ha sostituito;
+- ciò che si è salvato mentre `git` scriveva.
 
 Provato con la 2.56.1. Con la 2.37.2 non succede.
 
 ## Root cause
 
 Le versioni recenti salvano le modifiche con `git stash create` prima di provare, e se l'unione non riesce tornano
-indietro con `reset --hard` e riprendono lo stash. Ciò che uno stash non contiene non torna. Lo stesso succede quando
-l'unione si ferma a metà, per esempio per un file aperto in un altro programma.
+indietro con `read-tree --reset -u` e riprendono lo stash. Ciò che uno stash non contiene non torna.
 
 `git merge --ff-only`, `rebase`, `cherry-pick`, `revert`, `switch` e `reset --keep` si rifiutano senza toccare nulla.
 
@@ -33,11 +34,14 @@ risponde 128, oppure 1.
 
 ## Fix
 
-`talea-app/src/changes/merge_obstacles.rs`:
+Il primo tentativo cercava prima gli ostacoli e teneva una copia di ciò che `git` avrebbe perso. Le sue dieci prove
+passavano, ma una revisione indipendente ha trovato altri sette casi: due branch già uniti fra loro, un altro repository
+al posto di un file, una cartella collegata, un file salvato durante la firma. Uno lo aveva introdotto la correzione
+stessa. **Inseguire uno a uno i casi in cui un programma distrugge qualcosa non basta: bisogna non metterlo in
+condizione di farlo.**
 
-- Talea cerca da sé le modifiche per cui `git` si rifiuterebbe, e in quel caso non lo avvia nemmeno;
-- quando lo avvia tiene una copia delle modifiche che restano nella cartella, comprese quelle nascoste: se l'unione non
-  riesce le riscrive.
+Ora l'unione si calcola a parte e si applica con una strategia che non chiede mai a `git` di tornare indietro
+([decisione 0017](../../decisions/pages/0017-unioni-calcolate-prima.md)). Ogni caso trovato è una prova:
+`operations/tests/refused_merges.rs`, `merge_losses.rs` e `merge_stops.rs`.
 
 Un file nascosto a `git` non si può mettere da parte: se un'operazione dovrebbe cambiarlo, Talea lo nomina e si ferma.
-Le prove stanno in `operations/tests/refused_merges.rs`.

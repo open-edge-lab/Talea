@@ -15,8 +15,15 @@ use crate::stash::stash_files;
 pub enum Arrival {
     /// Tutti quelli di un commit.
     Whole { commit: String },
-    /// Quelli che un altro branch ha cambiato da quando si è separato da quello corrente.
+    /// Quelli che un altro branch ha cambiato da quando si è separato da quello corrente. Come si uniranno lo si vedrà
+    /// solo facendolo.
     Merge { commit: CommitId },
+    /// Quelli di un'unione già calcolata.
+    Merged {
+        tree: String,
+        /// Quelli di cui bisognerà scegliere una versione.
+        conflicted: BTreeSet<String>,
+    },
     /// Solo quelli cambiati fra due commit.
     Change { from: String, to: String },
     /// Quelli cambiati, uno alla volta, dai commit del branch corrente che si riapplicano su un altro. Per
@@ -37,11 +44,12 @@ pub enum Arrival {
 }
 
 impl Arrival {
-    /// Commit da cui arrivano, se è uno solo.
+    /// Commit da cui arrivano, se è uno solo. Di un'unione già calcolata è il risultato.
     pub fn commit(&self) -> Option<String> {
         match self {
             Self::Whole { commit } | Self::Change { to: commit, .. } => Some(commit.clone()),
             Self::Merge { commit } => Some(commit.to_string()),
+            Self::Merged { tree, .. } => Some(tree.clone()),
             Self::Steps { commits, .. } => match commits.as_slice() {
                 [commit] => Some(commit.to_string()),
                 _ => None,
@@ -58,6 +66,8 @@ impl Arrival {
                 true
             }
             Self::Merge { .. } => !sources.are_merges_delegated,
+            // I conflitti si registrano con un altro comando, quando i file ci sono già.
+            Self::Merged { conflicted, .. } => conflicted.is_empty(),
             Self::Steps { are_plain, .. } => *are_plain,
             Self::Stash { .. } | Self::Unknown => false,
         };
@@ -124,6 +134,11 @@ async fn names_of(
     let names = match arrival {
         Arrival::Whole { commit } => from_here(commit).await?.into_names(),
         Arrival::Merge { commit } => from_here(&commit.to_string()).await?.into_names(),
+        Arrival::Merged { tree, conflicted } => {
+            let mut names = from_here(tree).await?.into_names();
+            names.extend(conflicted.iter().cloned());
+            names
+        }
         Arrival::Change { from, to } => {
             let mut names = compare(git, repository, from, to).await?.into_names();
             let Comparison { added, removed, .. } = from_here(to).await?;

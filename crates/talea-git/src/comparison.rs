@@ -8,9 +8,7 @@ use crate::commit::COMPARE;
 use crate::error::GitError;
 use crate::head::read_head;
 use crate::runner::Git;
-
-/// Modo con cui un commit registra un submodule, che è già una cartella a sé.
-const SUBMODULE: &str = "160000";
+use crate::staged_file::SUBMODULE;
 
 /// Differenze fra due commit, divise per ciò che comportano sul disco.
 #[derive(Debug, Default)]

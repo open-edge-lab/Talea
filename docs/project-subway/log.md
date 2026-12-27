@@ -83,3 +83,5 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-27] features/ingest | Log dei comandi Git
 ## [2026-12-27] lessons/add | Con Git recente un'unione che non parte può cancellare dei file
 ## [2026-12-27] decisions/update | 0015 e 0016: un'unione non si avvia se git si rifiuterebbe; file nascosti a git
+## [2026-12-27] decisions/capture | 0017: un'unione si calcola prima, e si applica in un passo solo
+## [2026-12-27] lessons/update | Con Git recente un'unione che non parte può cancellare dei file: la prima correzione non bastava

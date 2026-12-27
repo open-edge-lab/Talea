@@ -19,8 +19,8 @@ Talea now changes local repositories. Cloning, fetching and pushing come next.
 - Local changes that are in the way are put aside and brought back at the end. If Talea closes halfway, it
   offers to take them back the next time. Files ignored by git, such as `.env`, are never overwritten, and neither
   are changes hidden from it (`skip-worktree`, `assume-unchanged`).
-- Since version 2.38, a `git merge` that is refused can delete files a stash does not contain. Talea finds out first
-  whether Git would refuse, and does not start it.
+- Since version 2.38, a `git merge` that fails goes back by itself, and deletes what a stash does not contain. Talea
+  works the merge out before touching anything, and writes it in one step that never goes back that way.
 - What you write while a hook runs, or while a merge is paused, stays: if something goes wrong Talea puts back
   only what git wrote. When you abandon a merge you give up your choices on the conflicts, and nothing else.
 - A rebase that stops between two commits, for example after a failed check, can go on after you commit a fix.

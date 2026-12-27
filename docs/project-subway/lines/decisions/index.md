@@ -23,6 +23,7 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0014 — Le modifiche si comportano come dal terminale, dopo la fiducia](pages/0014-modifiche-come-dal-terminale-dopo-la-fiducia.md) — accepted — hook, filtri e firme attivi, solo dopo aver mostrato i programmi del repository
 - [0015 — Annulla torna a copie esatte, o si rifiuta](pages/0015-annulla-con-copie-esatte.md) — accepted — byte dei file fra gli oggetti di `git`, mai sopra a lavoro nuovo
 - [0016 — Un'operazione in pausa si legge dal repository](pages/0016-operazioni-in-pausa-lette-dal-repository.md) — accepted — vale anche per ciò che è iniziato dal terminale; le modifiche d'intralcio le mette da parte Talea
+- [0017 — Un'unione si calcola prima, e si applica in un passo solo](pages/0017-unioni-calcolate-prima.md) — accepted — `git merge` non torna più indietro da sé, cancellando ciò che uno stash non contiene
 
 ## Proposed
 

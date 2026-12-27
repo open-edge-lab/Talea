@@ -36,6 +36,7 @@ pub async fn rebase_onto(
         ],
         local_changes,
         reason: Reason::rebasing(onto),
+        merge: None,
     };
     let work = async |()| rebase(git, layout, onto).await;
     let outcome = relocate(turn, relocation, ready(Ok(())), work, async |from, to| {
@@ -115,6 +116,7 @@ pub async fn pick_commit(
             Pick::Copy => Reason::copying(commit),
             Pick::Opposite => Reason::reverting(commit),
         },
+        merge: None,
     };
     let is_merge = details.parents.len() > 1;
     let work = async |()| pick(git, layout, commit, is_merge, kind).await;

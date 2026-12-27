@@ -4,30 +4,54 @@
 use std::collections::{BTreeSet, HashMap};
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath};
-use talea_git::{is_work_file, read_hidden};
+use talea_git::{find_obstructed, is_missing, is_work_file, read_hidden};
 
 use super::ChangeTurn;
 use super::local_work::{LocalWork, Scope, parse_all};
 
-/// Quelli che si trovano sul disco. Con uno sparse checkout sono nascosti anche tutti gli altri.
-pub async fn read_present(turn: &ChangeTurn) -> Result<Vec<RepositoryPath>, OperationError> {
-    let layout = turn.layout();
-    let hidden = read_hidden(turn.git().reader(), layout).await?;
-    // Allora possono essere centinaia di migliaia: dove manca la cartella non si cercano uno per uno.
-    let mut folders = HashMap::new();
-    let mut is_in_a_folder = |name: &str| {
-        let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let is_there = || layout.root().join(folder).is_dir();
-        *folders.entry(folder.to_owned()).or_insert_with(is_there)
-    };
-    let hidden = hidden.iter().map(String::as_str);
-    let present = parse_all(hidden.filter(|name| is_in_a_folder(name)))?.into_iter();
-    Ok(present.filter(|path| is_work_file(layout, path)).collect())
+/// File nascosti a git. Con uno sparse checkout sono anche tutti quelli che non ci sono, e non contano.
+#[derive(Debug, Default)]
+struct Hidden {
+    present: Vec<RepositoryPath>,
+    /// Quelli al cui posto c'è altro: una cartella, un altro repository, o un file al posto della loro cartella.
+    replaced: Vec<RepositoryPath>,
 }
 
-/// Copia di quelli sul disco: tornando indietro git li riscrive senza avvisare.
+impl Hidden {
+    async fn read(turn: &ChangeTurn) -> Result<Self, OperationError> {
+        let layout = turn.layout();
+        let names = read_hidden(turn.git().reader(), layout).await?;
+        // Possono essere centinaia di migliaia: dove manca la cartella non si cercano uno per uno.
+        let mut folders = HashMap::new();
+        let mut may_be_there = |name: &str| {
+            let Some((folder, _)) = name.rsplit_once('/') else {
+                return true;
+            };
+            let is_there = || {
+                let path = RepositoryPath::parse(folder);
+                path.is_none_or(|path| !is_missing(layout, &path))
+            };
+            *folders.entry(folder.to_owned()).or_insert_with(is_there)
+        };
+        let names = names.iter().map(String::as_str);
+        let mut hidden = Self::default();
+        for path in parse_all(names.filter(|name| may_be_there(name)))? {
+            if is_work_file(layout, &path) {
+                hidden.present.push(path);
+            } else if find_obstructed(layout, [&path]).is_some() {
+                hidden.replaced.push(path);
+            }
+        }
+        Ok(hidden)
+    }
+}
+
+/// Copia di quelli sul disco: tornando indietro git li riscrive senza avvisare. Si rifiuta se al posto di uno c'è altro,
+/// che git cancellerebbe.
 pub async fn keep_hidden(turn: &ChangeTurn) -> Result<Option<LocalWork>, OperationError> {
-    match ChosenFiles::try_from(read_present(turn).await?) {
+    let Hidden { present, replaced } = Hidden::read(turn).await?;
+    refuse_if_any(replaced.iter().map(RepositoryPath::as_str))?;
+    match ChosenFiles::try_from(present) {
         Ok(files) => Ok(Some(LocalWork::keep(turn, files, Scope::Files).await?)),
         Err(_) => Ok(None),
     }
@@ -35,8 +59,9 @@ pub async fn keep_hidden(turn: &ChangeTurn) -> Result<Option<LocalWork>, Operati
 
 /// Rifiuto, se fra i file d'intralcio ce n'è di nascosti: nemmeno Talea può metterli da parte.
 pub async fn refuse_hidden(turn: &ChangeTurn, in_the_way: &[String]) -> Result<(), OperationError> {
-    let hidden = read_present(turn).await?;
-    let hidden: BTreeSet<_> = hidden.iter().map(RepositoryPath::as_str).collect();
+    let Hidden { present, replaced } = Hidden::read(turn).await?;
+    let hidden = present.iter().chain(&replaced);
+    let hidden: BTreeSet<_> = hidden.map(RepositoryPath::as_str).collect();
     let names = in_the_way.iter().map(String::as_str);
     refuse_if_any(names.filter(|name| hidden.contains(name)))
 }

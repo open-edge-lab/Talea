@@ -18,6 +18,9 @@ pub const SETTLED: u8 = 0;
 pub const OURS: u8 = 2;
 pub const THEIRS: u8 = 3;
 
+/// Modo con cui git registra un submodule, che è già una cartella a sé.
+pub const SUBMODULE: &str = "160000";
+
 /// Voce dello stage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -170,6 +173,12 @@ impl StagedFiles {
         self.0.get(path).is_some_and(|entries| !entries.is_empty())
     }
 
+    /// Vero se lo stage lo conosce come un altro repository, fermo su un commit.
+    pub(crate) fn is_submodule(&self, path: &RepositoryPath) -> bool {
+        let mut entries = self.0.get(path).into_iter().flatten();
+        entries.any(|entry| entry.mode == SUBMODULE)
+    }
+
     /// Vero se di un file contengono la stessa cosa.
     pub fn is_same_for(&self, path: &RepositoryPath, other: &Self) -> bool {
         self.0.get(path) == other.0.get(path)
@@ -236,23 +245,6 @@ fn request_for<'a>(
         let paths = one_per_field(files.map(|(path, _)| path));
         (vec!["--force-remove", "-z", "--stdin"], paths)
     }
-}
-
-/// File di cui si è chiesto a git di non guardare le modifiche, con `git update-index --assume-unchanged` o
-/// `--skip-worktree`. Con uno sparse checkout sono anche quelli che non ci sono.
-pub async fn read_hidden(
-    git: &Git,
-    repository: &RepositoryLayout,
-) -> Result<Vec<String>, GitError> {
-    let output = git.reading(repository, LIST, ["-v", "-z"]).output().await?;
-    let output = String::from_utf8_lossy(&output);
-    // Per ogni file una lettera, minuscola per i primi e `S` per i secondi, uno spazio e il nome.
-    let hidden = output.split_terminator('\0').filter_map(|line| {
-        let (tag, path) = line.split_once(' ')?;
-        let is_hidden = tag == "S" || tag.starts_with(|tag: char| tag.is_ascii_lowercase());
-        is_hidden.then(|| path.to_owned())
-    });
-    Ok(hidden.collect())
 }
 
 /// Voci di un elenco dello stage, per file. Senza nomi, o se sono molti, quelle di tutti i file.

@@ -7,8 +7,8 @@ use talea_core::{
     ChangeKind, ChosenFiles, OperationError, PausedOperation, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    StagedFiles, Touched, folded, is_work_file, read_commit, read_current, read_merge_base,
-    read_patched, read_touched, staged_as_in, unstage_files,
+    StagedFiles, Touched, folded, is_work_file, read_commit, read_current, read_merge_bases,
+    read_patched, read_touched, read_touched_by_merge, staged_as_in, unstage_files,
 };
 
 use crate::changes::ChangeTurn;
@@ -156,8 +156,8 @@ async fn touched_by(
     let (git, layout) = (turn.git().reader(), turn.layout());
     let commit = match paused {
         PausedOperation::Merge { commit, .. } => {
-            let base = read_merge_base(git, layout, *commit).await?;
-            return Ok(read_touched(git, layout, base, *commit).await?);
+            let bases = read_merge_bases(git, layout, *commit).await?;
+            return Ok(read_touched_by_merge(git, layout, &bases, *commit).await?);
         }
         PausedOperation::ApplyPatches { .. } => {
             return Ok(read_patched(git, layout).await.unwrap_or_default());

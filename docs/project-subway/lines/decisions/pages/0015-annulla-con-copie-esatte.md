@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [git, annulla]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [decisions/0017-unioni-calcolate-prima, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0015 — Annulla torna a copie esatte, o si rifiuta
@@ -42,7 +42,7 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
 - Annullare l'apertura di una cartella collegata la elimina, ma non se contiene file che nessun commit registra.
 - Talea non usa mai `reset --hard`. Anche per scartare tutto toglie solo i file che ha appena copiato: uno
   comparso nel frattempo, o che `git` ha l'ordine di non guardare, resta dov'è. Lo usa però `git merge`, dalla versione
-  2.38, quando non riesce: Talea non lo avvia se sa che si rifiuterebbe, e tiene una copia di ciò che perderebbe.
+  2.38, quando non riesce: per questo le unioni si calcolano prima (decisione 0017).
 - Ciò che si trova dietro una giunzione di Windows, o dentro un altro repository, non è del repository: non
   si copia e non si tocca.
 - I file nuovi scartati finiscono anche nel cestino del sistema.

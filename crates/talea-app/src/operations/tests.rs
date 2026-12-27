@@ -4,6 +4,7 @@ mod abandoning;
 #[cfg(windows)]
 mod abandoning_failed;
 mod abandoning_renames;
+mod abandoning_replaced;
 mod abandoning_shapes;
 mod abandoning_work;
 mod already_undone;
@@ -27,7 +28,10 @@ mod meanwhile;
 mod meanwhile_refused;
 mod meanwhile_returning;
 mod meanwhile_undone;
+mod merge_losses;
+mod merge_stops;
 mod merges;
+mod merges_halfway;
 mod own_changes;
 mod parking;
 mod parking_twice;

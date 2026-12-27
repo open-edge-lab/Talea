@@ -61,6 +61,11 @@ impl WorkFile {
     }
 }
 
+/// Vero se nel percorso non c'è nulla.
+pub fn is_missing(repository: &RepositoryLayout, path: &RepositoryPath) -> bool {
+    WorkFile::find(repository.root(), path) == WorkFile::Missing
+}
+
 /// Vero se nel percorso c'è un file o un collegamento, che si raggiunge senza seguirne altri: allora
 /// appartiene al repository, e si può copiare o togliere.
 pub fn is_work_file(repository: &RepositoryLayout, path: &RepositoryPath) -> bool {

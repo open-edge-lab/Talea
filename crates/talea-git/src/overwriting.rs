@@ -12,7 +12,7 @@ use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 use crate::arrivals::Arrival;
 use crate::comparison::{Comparison, compare, read_all, read_replayed, read_written};
 use crate::error::GitError;
-use crate::merge::read_merge_base;
+use crate::merge::read_merge_bases;
 use crate::runner::Git;
 use crate::stash::stash_files;
 use crate::work_file::{WorkFile, folded};
@@ -26,7 +26,9 @@ pub async fn find_overwritten(
     let mut found = BTreeSet::new();
     for arrival in arrivals {
         found.extend(match arrival {
-            Arrival::Whole { commit } => in_the_way_of(git, repository, commit).await?,
+            Arrival::Whole { commit } | Arrival::Merged { tree: commit, .. } => {
+                in_the_way_of(git, repository, commit).await?
+            }
             Arrival::Merge { commit } => in_the_way_of_merge(git, repository, *commit).await?,
             Arrival::Change { from, to } => in_the_way_of_change(git, repository, from, to).await?,
             Arrival::Replay { onto } => {
@@ -75,10 +77,24 @@ async fn in_the_way_of(
     repository: &RepositoryLayout,
     commit: &str,
 ) -> Result<Vec<String>, GitError> {
-    let Comparison { added, removed, .. } = compare(git, repository, "HEAD", commit).await?;
+    let Comparison {
+        added,
+        removed,
+        submodules,
+        ..
+    } = compare(git, repository, "HEAD", commit).await?;
     let removed = Removed(&removed);
-    let is_in_the_way = |name: &String| removed.leaves_no_room_for(repository.root(), name);
-    Ok(added.into_iter().filter(is_in_the_way).collect())
+    let root = repository.root();
+    let is_in_the_way = |name: &String| removed.leaves_no_room_for(root, name);
+    let files = added.into_iter().filter(is_in_the_way);
+    // Al posto di un submodule va bene una cartella, che può essere la sua. Un file verrebbe tolto.
+    let is_file = |name: &String| {
+        let found = RepositoryPath::parse(name.as_str()).map(|path| WorkFile::find(root, &path));
+        matches!(found, Some(WorkFile::File { .. } | WorkFile::Link { .. }))
+    };
+    let submodules: BTreeSet<_> = submodules.into_iter().filter(is_file).collect();
+    let submodules = without_tracked(git, repository, submodules).await?;
+    Ok(files.chain(submodules).collect())
 }
 
 async fn in_the_way_of_merge(
@@ -91,10 +107,16 @@ async fn in_the_way_of_merge(
     if in_the_way_of(git, repository, &to).await?.is_empty() {
         return Ok(Vec::new());
     }
-    match read_merge_base(git, repository, commit).await? {
-        Some(base) => in_the_way_of_change(git, repository, &base.to_string(), &to).await,
-        None => in_the_way_of(git, repository, &to).await,
+    let bases = read_merge_bases(git, repository, commit).await?;
+    if bases.is_empty() {
+        return in_the_way_of(git, repository, &to).await;
     }
+    // Se i due branch si sono già uniti fra loro possono essere più di uno, e git tiene conto di tutti.
+    let mut found = BTreeSet::new();
+    for base in bases {
+        found.extend(in_the_way_of_change(git, repository, &base.to_string(), &to).await?);
+    }
+    Ok(found.into_iter().collect())
 }
 
 async fn in_the_way_of_change(
@@ -105,8 +127,10 @@ async fn in_the_way_of_change(
 ) -> Result<Vec<String>, GitError> {
     let mut found = in_the_way_of(git, repository, to).await?;
     if !found.is_empty() {
-        let Comparison { added, changed, .. } = compare(git, repository, from, to).await?;
-        found.retain(|name| added.contains(name) || changed.contains(name));
+        let change = compare(git, repository, from, to).await?;
+        let mut written = change.added.iter().chain(&change.changed);
+        let written: BTreeSet<_> = written.by_ref().chain(&change.submodules).collect();
+        found.retain(|name| written.contains(name));
     }
     Ok(found)
 }

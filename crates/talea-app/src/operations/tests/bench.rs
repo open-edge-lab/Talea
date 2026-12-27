@@ -272,6 +272,14 @@ impl Bench {
         options.open(self.test.work_tree().join(name)).unwrap()
     }
 
+    /// Quante volte Talea ha avviato un comando, come lo mostra il log.
+    pub async fn started(&self, command: &str) -> usize {
+        let log = self.call("commands.read", json!({ "after": 0 })).await;
+        let commands = log["commands"].as_array().unwrap().iter();
+        let same = commands.filter(|known| known["arguments"][0] == command);
+        same.count()
+    }
+
     pub async fn next_undo(&self) -> Value {
         self.call("undo.next", json!({})).await["change"]["kind"].clone()
     }

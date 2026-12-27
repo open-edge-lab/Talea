@@ -14,8 +14,10 @@ mod discover;
 mod editor;
 mod error;
 mod filters;
+mod foreseen_merge;
 mod hashing;
 mod head;
+mod hidden_files;
 mod history;
 mod identity;
 mod leftovers;
@@ -77,14 +79,16 @@ pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
 pub use filters::uses_filters;
+pub use foreseen_merge::{ForeseenMerge, foresee_merge};
 pub use hashing::Purpose;
 pub use head::{move_head, read_head};
+pub use hidden_files::read_hidden;
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
 pub use leftovers::{Replayed, count_own_commits, read_current, read_incoming};
 pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use locate::{GitInstallation, SearchEnvironment};
-pub use merge::{fast_forward, merge, propose_merge_message, read_merge_base};
+pub use merge::{fast_forward, merge, propose_merge_message, read_merge_bases};
 pub use moved_folders::can_follow_folders;
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
@@ -102,7 +106,7 @@ pub use runner::{
 };
 pub use saved_files::SavedFiles;
 pub use stage::{announce_again, stage_files, unstage_files};
-pub use staged_file::{StagedFile, StagedFiles, read_hidden};
+pub use staged_file::{StagedFile, StagedFiles};
 pub use stamps::Stamps;
 pub use stash::{
     Reapplied, StashContent, apply_stash, create_stash, drop_stash, list_stashes, stash_files,
@@ -111,6 +115,6 @@ pub use stash::{
 pub use status::read_status;
 pub use steps::read_remaining;
 pub use switching::{Destination, point_head, reset_branch, switch};
-pub use touched::{Touched, read_patched, read_touched};
+pub use touched::{Touched, read_patched, read_touched, read_touched_by_merge};
 pub use version::GitVersion;
-pub use work_file::{folded, is_repository, is_work_file, remove_empty_folders};
+pub use work_file::{folded, is_missing, is_repository, is_work_file, remove_empty_folders};

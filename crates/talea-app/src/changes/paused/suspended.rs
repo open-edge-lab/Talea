@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use talea_core::{
-    ErrorCode, FileChange, Head, OperationError, PausedOperation, RepositoryPath, WorkTreeStatus,
+    ChangeKind, ErrorCode, FileChange, Head, OperationError, PausedOperation, RepositoryPath,
+    WorkTreeStatus,
 };
 use talea_git::{is_repository, read_start, read_status};
 
@@ -56,12 +57,13 @@ impl Suspended {
     }
 }
 
-/// Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso.
+/// Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso. Un repository al posto di un
+/// file invece lo cancellerebbe.
 pub fn without_submodules(turn: &ChangeTurn, mut status: WorkTreeStatus) -> WorkTreeStatus {
     let root = turn.layout().root();
     let is_file = |file: &FileChange| {
         let path = RepositoryPath::parse(file.path.as_str());
-        path.is_none_or(|path| !is_repository(root, &path))
+        file.change != ChangeKind::Modified || path.is_none_or(|path| !is_repository(root, &path))
     };
     status.unstaged.retain(is_file);
     status

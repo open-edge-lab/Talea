@@ -10,7 +10,7 @@ use crate::stage::unstage_files;
 use crate::staged_file::StagedFiles;
 use crate::stamps::Stamps;
 use crate::status::read_status;
-use crate::work_file::{self, WorkFile, is_repository};
+use crate::work_file::{self, WorkFile};
 
 /// Contenuto dello stage in un certo momento, conservato fra gli oggetti di git.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,8 +144,9 @@ pub async fn clear_files(
     }
     let (known, unknown): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
     remove_files(repository, unknown)?;
-    // Di un altro repository lo stage ricorda solo il commit: i suoi file non riguardano questo.
-    let is_file = |path: &&RepositoryPath| !is_repository(repository.root(), path);
+    // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un file
+    // invece occupa il suo posto.
+    let is_file = |path: &&RepositoryPath| !staged.is_submodule(path);
     let known: Vec<_> = known.into_iter().filter(is_file).cloned().collect();
     if let Some(path) = find_obstructed(repository, &known) {
         let file = path.to_string();

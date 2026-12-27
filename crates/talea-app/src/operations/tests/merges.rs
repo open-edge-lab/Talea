@@ -31,10 +31,10 @@ async fn a_branch_is_merged_with_the_message_of_git() {
         git(&["log", "-1", "--format=%s"]),
         "Merge remote-tracking branch 'origin/far'"
     );
-    assert_eq!(
-        git(&["log", "-1", "--format=%gs", "-g"]),
-        "merge origin/far: Merge made by the 'ort' strategy."
-    );
+    // Come si chiama la strategia dipende dalla versione di git.
+    let moved = git(&["log", "-1", "--format=%gs", "-g"]);
+    let expected = "merge origin/far: Merge made by the '";
+    assert!(moved.starts_with(expected), "{moved}");
     assert_eq!(bench.test.read("README.md").unwrap(), b"mine\n");
     // Ora contiene già tutto.
     assert_eq!(

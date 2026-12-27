@@ -120,6 +120,7 @@ async fn go(
         }],
         local_changes,
         reason: Reason::moving(),
+        merge: None,
     };
     let work = async |()| switch(git, layout, destination).await;
     let mut without_branch = None;

@@ -9,7 +9,7 @@ use crate::comparison::{Comparison, compare};
 use crate::error::GitError;
 use crate::runner::Git;
 
-/// File che può aver cambiato un'operazione in pausa.
+/// File che può aver cambiato un'operazione in pausa, o che cambierà un'unione.
 #[derive(Debug, Default)]
 pub struct Touched {
     /// Aggiunti o modificati, submodule compresi.
@@ -21,6 +21,16 @@ impl Touched {
     pub fn contains(&self, name: &str) -> bool {
         self.brought.contains(name) || self.removed.contains(name)
     }
+
+    fn extend(&mut self, other: Self) {
+        self.brought.extend(other.brought);
+        self.removed.extend(other.removed);
+    }
+
+    fn retain(&mut self, is_wanted: impl Fn(&str) -> bool) {
+        self.brought.retain(|name| is_wanted(name));
+        self.removed.retain(|name| is_wanted(name));
+    }
 }
 
 impl From<Comparison> for Touched {
@@ -31,6 +41,28 @@ impl From<Comparison> for Touched {
             removed: change.removed,
         }
     }
+}
+
+/// File che può cambiare l'unione di un commit in quello corrente. Con più di un commit in comune git tiene conto di tutti.
+/// `bases` sono quelli di [`crate::read_merge_bases`].
+pub async fn read_touched_by_merge(
+    git: &Git,
+    repository: &RepositoryLayout,
+    bases: &[CommitId],
+    commit: CommitId,
+) -> Result<Touched, GitError> {
+    let mut touched = Touched::default();
+    if bases.is_empty() {
+        touched = read_touched(git, repository, None, commit).await?;
+    }
+    for base in bases {
+        touched.extend(read_touched(git, repository, Some(*base), commit).await?);
+    }
+    // Dove i due branch hanno già lo stesso contenuto non cambia nulla: per esempio se la stessa correzione è in entrambi.
+    let different = compare(git, repository, "HEAD", &commit.to_string()).await?;
+    let different = Touched::from(different);
+    touched.retain(|name| different.contains(name));
+    Ok(touched)
 }
 
 /// File che può aver cambiato un'operazione che applica al commit corrente ciò che è cambiato fra `from` e

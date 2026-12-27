@@ -15,6 +15,7 @@ use super::protections::{Protections, REPOSITORY_VARIABLES};
 use super::{ChangingGit, Git, Starting};
 use crate::error::GitError;
 use crate::filters::disable_filters;
+use crate::foreseen_merge::Strategy;
 use crate::nested::ignore_nested;
 use crate::process::{Bond, Console, ProcessLimits, ProcessRequest, run_change};
 
@@ -109,6 +110,18 @@ impl Change<'_> {
     /// Per le unioni: possono seguire le cartelle rinominate, se è stato controllato.
     pub(crate) fn following_folders(mut self) -> Self {
         self.follows_folders = true;
+        self
+    }
+
+    /// Fa trovare a git il programma che applica un'unione già calcolata.
+    pub(crate) fn with_strategy(mut self, strategy: &Strategy) -> Self {
+        let mut folders = self.git.installation.path().to_owned();
+        folders.push(if cfg!(windows) { ";" } else { ":" });
+        folders.push(strategy.folder());
+        self.variables.push(("PATH".into(), folders));
+        let variables = strategy.variables().into_iter();
+        self.variables
+            .extend(variables.map(|(name, value)| (name.into(), value)));
         self
     }
 

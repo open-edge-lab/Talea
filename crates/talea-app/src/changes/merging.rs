@@ -4,10 +4,12 @@ use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, ErrorCode, OperationError};
 use talea_git::{
-    Arrival, GitError, NamedReference, fast_forward, merge, propose_merge_message, read_merge_base,
+    Arrival, ForeseenMerge, GitError, NamedReference, fast_forward, foresee_merge, merge,
+    propose_merge_message, read_merge_bases,
 };
 
 use super::ChangeTurn;
+use super::merge_obstacles::MergeReach;
 use super::moving::{ChangeOutcome, Relocation, relocate};
 use super::parking::{LocalChanges, Reason};
 use crate::undo::{Inverse, UndoLabel};
@@ -20,16 +22,24 @@ pub async fn merge_branch(
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let commit = find(turn, branch).await?;
+    let bases = read_merge_bases(git.reader(), layout, commit).await?;
+    if bases.contains(&commit) {
+        return Ok(ChangeOutcome::Unchanged);
+    }
+    let foreseen = foresee_merge(git, layout, branch, commit).await?;
+    let foreseen = foreseen.as_ref();
+    let reach = MergeReach::read(turn, commit, &bases, foreseen).await?;
     let relocation = Relocation {
         label: UndoLabel::Merged {
             from: branch.to_string(),
         },
-        arrivals: vec![Arrival::Merge { commit }],
+        arrivals: vec![foreseen.map_or(Arrival::Merge { commit }, ForeseenMerge::arrival)],
         local_changes,
         reason: Reason::merging(commit),
+        merge: Some(reach),
     };
     let message = propose_merge_message(git.reader(), layout, branch, commit);
-    let work = async |message: String| merge(git, layout, branch, commit, &message).await;
+    let work = async |message: String| merge(git, layout, branch, commit, &message, foreseen).await;
     relocate(turn, relocation, message, work, async |from, to| {
         Ok(vec![Inverse::GoBack { from, to }])
     })
@@ -44,12 +54,12 @@ pub async fn fast_forward_to(
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let commit = find(turn, branch).await?;
-    let base = read_merge_base(git.reader(), layout, commit).await?;
-    if base == Some(commit) {
+    let bases = read_merge_bases(git.reader(), layout, commit).await?;
+    if bases.contains(&commit) {
         return Ok(ChangeOutcome::Unchanged);
     }
     let head = NamedReference::read(git.reader(), layout, "HEAD".to_owned()).await?;
-    if base != head.commit() {
+    if bases.first().copied() != head.commit() {
         return Err(OperationError::new(
             ErrorCode::CannotFastForward,
             format!("the current branch contains commits that {branch} does not"),
@@ -64,6 +74,7 @@ pub async fn fast_forward_to(
         }],
         local_changes,
         reason: Reason::moving(),
+        merge: None,
     };
     let work = async |()| fast_forward(git, layout, branch, commit).await;
     relocate(turn, relocation, ready(Ok(())), work, async |from, to| {

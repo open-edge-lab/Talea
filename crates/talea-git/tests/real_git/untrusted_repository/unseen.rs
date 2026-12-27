@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout, RepositoryPath};
 use talea_git::{
-    ChangingGit, Consent, GitError, Pick, Reach, apply_stash, discover_repository, is_stage_of_git,
-    known_contents, merge, moved_from, pick, read_programs, read_status, restore_from_stage,
-    save_stage, stage_files, written_from,
+    ChangingGit, Consent, GitError, Pick, Reach, apply_stash, discover_repository, foresee_merge,
+    is_stage_of_git, known_contents, merge, moved_from, pick, read_programs, read_status,
+    restore_from_stage, save_stage, stage_files, written_from,
 };
 
 use super::super::isolated_git;
@@ -168,7 +168,9 @@ async fn commands_that_may_start_other_programs_are_refused() {
     let branch = AnyBranch::Local {
         name: ReferenceName::parse("topic").unwrap(),
     };
-    let merged = merge(&git, &layout, &branch, topic, "Merge").await;
+    let foreseen = foresee_merge(&git, &layout, &branch, topic).await;
+    assert!(!matches!(foreseen, Ok(Some(_))));
+    let merged = merge(&git, &layout, &branch, topic, "Merge", None).await;
     assert!(matches!(merged, Err(GitError::SettingsWouldChange)));
     let applied = apply_stash(&git, &layout, stash).await;
     assert!(matches!(applied, Err(GitError::SettingsWouldChange)));

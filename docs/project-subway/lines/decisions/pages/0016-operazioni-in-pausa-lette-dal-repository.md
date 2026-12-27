@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [git, conflitti]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, roadmap/2026-12-25-fase-4-conflitti, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-git-sovrascrive-i-file-ignorati, lessons/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate, lessons/2026-12-26-una-serie-di-commit-salta-quello-bloccato, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [decisions/0017-unioni-calcolate-prima, roadmap/2026-12-25-fase-2-modifiche-locali, roadmap/2026-12-25-fase-4-conflitti, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-git-sovrascrive-i-file-ignorati, lessons/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate, lessons/2026-12-26-una-serie-di-commit-salta-quello-bloccato, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0016 — Un'operazione in pausa si legge dal repository
@@ -72,4 +72,4 @@ essere d'intralcio.
   volta, ma non interrompere: fermandola resterebbe a metà. Se comprende un'unione, che git non sa copiare, va
   avanti solo saltandola.
 - Un rebase con `rebase.updateRefs` sposta anche altri branch: Annulla riporta indietro anche quelli.
-- Un'unione costa due letture in più, circa 70 ms, fatte insieme alle altre.
+- Un'unione si calcola prima di cominciarla: vedi la decisione 0017.

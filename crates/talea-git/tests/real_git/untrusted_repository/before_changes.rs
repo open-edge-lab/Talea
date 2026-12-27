@@ -5,8 +5,9 @@ use talea_git::{
     Arrival, Replayed, StagedFile, can_follow_folders, count_only_in_branch, count_own_commits,
     count_published, count_unreachable, discover_repository, find_overwritten,
     find_overwritten_by_first, list_stashes, propose_merge_message, read_branch_settings,
-    read_difference, read_editor, read_hidden, read_merge_base, read_patched, read_status,
-    read_touched, read_unregistered, registered_names, staged_as_in, stash_files,
+    read_difference, read_editor, read_hidden, read_merge_bases, read_patched, read_status,
+    read_touched, read_touched_by_merge, read_unregistered, registered_names, staged_as_in,
+    stash_files,
 };
 
 use super::super::installed_git;
@@ -140,14 +141,16 @@ async fn nothing_is_started_while_preparing_a_change() {
     read_branch_settings(&git, &repository, &name)
         .await
         .unwrap();
-    let base = read_merge_base(&git, &repository, topic).await.unwrap();
+    let bases = read_merge_bases(&git, &repository, topic).await.unwrap();
+    let touched = read_touched_by_merge(&git, &repository, &bases, topic).await;
+    assert!(touched.unwrap().contains("added.md"));
     let commit = |id: CommitId| id.to_string();
     let arrivals = [
         Arrival::Whole {
             commit: commit(topic),
         },
         Arrival::Change {
-            from: commit(base.unwrap()),
+            from: commit(bases[0]),
             to: commit(topic),
         },
         Arrival::Replay {

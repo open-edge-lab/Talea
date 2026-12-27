@@ -26,14 +26,6 @@ fn with_hidden_change(option: &str) -> TestRepository {
     test
 }
 
-/// Unioni avviate da Talea, come le mostra il log dei comandi.
-async fn started_merges(bench: &Bench) -> usize {
-    let commands = bench.call("commands.read", json!({ "after": 0 })).await;
-    let commands = commands["commands"].as_array().unwrap().iter();
-    let merges = commands.filter(|command| command["arguments"][0] == "merge");
-    merges.count()
-}
-
 const HIDING: [&str; 2] = ["--assume-unchanged", "--skip-worktree"];
 
 #[tokio::test]
@@ -44,7 +36,7 @@ async fn a_folder_in_place_of_a_file_is_not_deleted() {
     let outcome = bench.call("merge.start", merge("keep")).await;
     assert_eq!(outcome, blocked(&["shared.txt"]));
     assert_eq!(bench.picture(), before);
-    assert_eq!(started_merges(&bench).await, 0);
+    assert_eq!(bench.started("merge").await, 0);
 
     let outcome = bench.call("merge.start", merge("put_aside")).await;
     assert_eq!(outcome, done(true), "both changed that file");
@@ -76,7 +68,7 @@ async fn what_cannot_be_put_aside_is_not_deleted() {
         assert_eq!(refused, ErrorCode::FileObstructed, "{inside}");
         assert_eq!(bench.picture(), before, "{inside}");
         assert_eq!(bench.text(inside).unwrap(), "an hour of work\n");
-        assert_eq!(started_merges(&bench).await, 0, "{inside}");
+        assert_eq!(bench.started("merge").await, 0, "{inside}");
     }
 }
 
@@ -115,7 +107,7 @@ async fn hidden_changes_are_not_overwritten() {
                 assert_eq!(after, before, "{operation} {option} {local_changes}");
             }
         }
-        assert_eq!(started_merges(&bench).await, 0);
+        assert_eq!(bench.started("merge").await, 0);
     }
 }
 
@@ -181,7 +173,7 @@ async fn git_is_not_started_to_be_refused() {
         let outcome = bench.call("merge.start", merge("keep")).await;
         assert_eq!(outcome, blocked(&[name]));
         assert_eq!(bench.picture(), before, "{name}");
-        assert_eq!(started_merges(&bench).await, 0, "{name}");
+        assert_eq!(bench.started("merge").await, 0, "{name}");
         let outcome = bench.call("merge.start", merge("put_aside")).await;
         assert_eq!(outcome, done(false), "{name}");
         assert!(bench.text(name).unwrap().contains("mine"), "{name}");

@@ -7,6 +7,7 @@ mod authorship;
 mod commits;
 mod differences;
 mod discovery;
+mod foreseen_merge;
 mod history;
 mod inherited_environment;
 mod installation;
