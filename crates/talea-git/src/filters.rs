@@ -54,6 +54,6 @@ fn disabled(filter: &str) -> impl Iterator<Item = ConfigOverride> {
     let settings = programs.into_iter().chain([("required", "false")]);
     settings.map(move |(key, value)| ConfigOverride {
         key: format!("filter.{filter}.{key}"),
-        value,
+        value: value.into(),
     })
 }

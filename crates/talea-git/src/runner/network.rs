@@ -8,7 +8,7 @@ use talea_core::Transfer;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use super::invocation::Variable;
+use super::invocation::{ConfigOverride, Variable};
 use crate::process::ProcessLimits;
 
 /// Un repository enorme su una rete lenta può impiegare ore, e chi aspetta può fermarlo.
@@ -42,20 +42,52 @@ pub struct Network {
     questions: Questions,
 }
 
-/// Chi risponde quando git, o ssh, chiede un nome, una password o una conferma. Prima cerca da sé: nel portachiavi,
-/// o nell'agente di ssh.
+/// Chi risponde quando git, o ssh, chiede un nome, una password o una conferma. Prima cercano da sé: nel portachiavi, o
+/// nell'agente di ssh.
 #[derive(Debug, Clone)]
 pub enum Questions {
     /// Nessuno: chi non viene riconosciuto non insiste, e non apre finestre. Vale per ciò che parte da solo.
     Unanswered {
         /// Comando con cui ssh lo sa, da [`crate::read_silent_ssh`].
         ssh: Option<OsString>,
+        /// Può conoscere già l'account che serve a git.
+        assistant: Option<Assistant>,
     },
-    /// Un programma, che riceve la domanda e scrive la risposta. Le variabili gli dicono a chi chiederla.
-    AskedBy {
-        program: PathBuf,
-        variables: Vec<(&'static str, OsString)>,
-    },
+    AskedBy(Assistant),
+}
+
+/// Programma a cui git e ssh si rivolgono. Le variabili gli dicono a chi portare la domanda.
+///
+/// A git risponde come un portachiavi: riceve protocollo, server e nome già separati, senza doverli ricavare da una frase.
+/// Di ssh conosce solo la frase, che può averla scritta l'altro computer.
+#[derive(Debug, Clone)]
+pub struct Assistant {
+    pub program: PathBuf,
+    pub variables: Vec<(&'static str, OsString)>,
+}
+
+impl Assistant {
+    /// Primo argomento con cui lo avvia git. Il secondo è `get`, `store` o `erase`.
+    pub const FOR_GIT: &str = "git-credential";
+
+    /// L'ultimo dei portachiavi: git lo interroga solo se gli altri non sanno rispondere.
+    fn as_keychain(&self) -> Option<ConfigOverride> {
+        // Per avviarlo git passa da una shell, dove un percorso può contenere spazi.
+        let Some(program) = self.program.to_str() else {
+            tracing::warn!("git cannot start a program with such a path");
+            return None;
+        };
+        let program = if cfg!(windows) {
+            program.replace('\\', "/")
+        } else {
+            program.to_owned()
+        };
+        let program = program.replace('\'', r"'\''");
+        Some(ConfigOverride {
+            key: "credential.helper".to_owned(),
+            value: format!("!'{program}' {}", Self::FOR_GIT).into(),
+        })
+    }
 }
 
 impl Network {
@@ -79,36 +111,68 @@ impl Network {
         &self.progress
     }
 
+    fn assistant(&self) -> Option<&Assistant> {
+        match &self.questions {
+            Questions::Unanswered { assistant, .. } => assistant.as_ref(),
+            Questions::AskedBy(assistant) => Some(assistant),
+        }
+    }
+
+    /// Impostazione con cui git chiede gli account all'assistente.
+    pub(super) fn accounts(&self) -> Option<ConfigOverride> {
+        self.assistant().and_then(Assistant::as_keychain)
+    }
+
     pub(super) fn variables(&self) -> Vec<Variable> {
-        // Con questa ssh non cerca un terminale, dove nessuno potrebbe rispondere.
-        let no_terminal = ("SSH_ASKPASS_REQUIRE".into(), "force".into());
+        let given = self.assistant().into_iter();
+        let given = given.flat_map(|assistant| assistant.variables.clone());
+        let mut variables: Vec<Variable> = given
+            .map(|(name, value)| (name.into(), value))
+            .chain([
+                // Vuota, e non assente: git non deve usare il programma che risponde a ssh, né uno scelto dal repository.
+                ("GIT_ASKPASS".into(), OsString::new()),
+                // Con questa ssh non cerca un terminale, dove nessuno potrebbe rispondere.
+                ("SSH_ASKPASS_REQUIRE".into(), "force".into()),
+            ])
+            .collect();
         // Le versioni che non la conoscono vogliono sapere almeno che c'è uno schermo.
-        let has_screen = std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty());
-        let screen = (!has_screen).then(|| ("DISPLAY".into(), "talea".into()));
-        let answers: Vec<Variable> = match &self.questions {
-            Questions::Unanswered { ssh } => {
-                let silent = [
-                    ("GCM_INTERACTIVE".into(), "never".into()),
-                    ("GIT_ASKPASS".into(), OsString::new()),
-                    ("SSH_ASKPASS".into(), OsString::new()),
-                ];
-                let ssh = ssh
-                    .iter()
-                    .map(|ssh| ("GIT_SSH_COMMAND".into(), ssh.clone()));
-                silent.into_iter().chain(ssh).collect()
+        if std::env::var_os("DISPLAY").is_none_or(|display| display.is_empty()) {
+            variables.push(("DISPLAY".into(), "talea".into()));
+        }
+        match &self.questions {
+            Questions::Unanswered { ssh, .. } => {
+                variables.push(("GCM_INTERACTIVE".into(), "never".into()));
+                variables.push(("SSH_ASKPASS".into(), OsString::new()));
+                let ssh = ssh.iter();
+                variables.extend(ssh.map(|ssh| ("GIT_SSH_COMMAND".into(), ssh.clone())));
             }
-            Questions::AskedBy { program, variables } => {
-                let asked = ["GIT_ASKPASS", "SSH_ASKPASS"];
-                let asked = asked.map(|name| (name.into(), program.clone().into_os_string()));
-                let variables = variables.iter();
-                let variables = variables.map(|(name, value)| ((*name).into(), value.clone()));
-                asked.into_iter().chain(variables).collect()
+            Questions::AskedBy(assistant) => {
+                let program = assistant.program.clone().into_os_string();
+                variables.push(("SSH_ASKPASS".into(), program));
             }
+        }
+        variables
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Assistant;
+
+    #[test]
+    fn the_shell_reads_the_path_as_one_word() {
+        let command = |program: &str| {
+            let assistant = Assistant {
+                program: program.into(),
+                variables: Vec::new(),
+            };
+            assistant.as_keychain().unwrap().value.into_owned()
         };
-        answers
-            .into_iter()
-            .chain([no_terminal])
-            .chain(screen)
-            .collect()
+        let expected = "!'/opt/it'\\''s here/talea' git-credential";
+        assert_eq!(command("/opt/it's here/talea"), expected);
+        if cfg!(windows) {
+            let expected = "!'C:/Program Files/Talea/talea.exe' git-credential";
+            assert_eq!(command("C:\\Program Files\\Talea\\talea.exe"), expected);
+        }
     }
 }

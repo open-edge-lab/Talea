@@ -77,7 +77,7 @@ pub use comparison::read_difference;
 pub use conflicts::{
     choose_side, has_conflict_markers, mark_resolved, read_resolved, reopen_conflict,
 };
-pub use credentials::{forget_account, has_keychain, read_silent_ssh};
+pub use credentials::{AccountPlace, Keychains, forget_account, read_silent_ssh};
 pub use difference::{
     ComparedFile, LineChoice, LineDiscard, read_commit_difference, read_conflicted_difference,
     read_line_discard, read_staged_difference, read_unstaged_difference, read_untracked_file,
@@ -120,7 +120,7 @@ pub use replay::{Pick, pick, rebase};
 pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use rewrite::Rewrite;
 pub use runner::{
-    ChangingGit, CommandLog, Consent, Git, Network, Origin, Questions, Reach, Reading,
+    Assistant, ChangingGit, CommandLog, Consent, Git, Network, Origin, Questions, Reach, Reading,
     RecentCommands, on_behalf_of, wait_for_stage,
 };
 pub use saved_files::SavedFiles;

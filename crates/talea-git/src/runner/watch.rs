@@ -120,7 +120,7 @@ impl Git {
         let names = self.watch.as_ref().map(|watch| watch.configured_hooks());
         let disabled = |name: String| ConfigOverride {
             key: format!("hook.{name}.enabled"),
-            value: "false",
+            value: "false".into(),
         };
         names.into_iter().flatten().map(disabled).collect()
     }

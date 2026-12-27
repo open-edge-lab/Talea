@@ -46,7 +46,7 @@ pub(crate) async fn ignore_nested(
 fn ignore(key: String) -> ConfigOverride {
     ConfigOverride {
         key,
-        value: "dirty",
+        value: "dirty".into(),
     }
 }
 

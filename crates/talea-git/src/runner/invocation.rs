@@ -27,7 +27,7 @@ pub type Variable = (Cow<'static, str>, OsString);
 #[derive(Debug, Clone)]
 pub struct ConfigOverride {
     pub key: String,
-    pub value: &'static str,
+    pub value: Cow<'static, str>,
 }
 
 /// Altri programmi che git può avviare durante un comando.
@@ -89,7 +89,7 @@ impl<'a> Invocation<'a> {
         self.variables.retain(|(name, _)| name != WORK_TREE);
         let is_bare = ConfigOverride {
             key: "core.bare".to_owned(),
-            value: "true",
+            value: "true".into(),
         };
         self.variables.extend(override_variables(&[is_bare]));
         self.variables.extend([
@@ -163,7 +163,7 @@ pub fn override_variables(overrides: &[ConfigOverride]) -> impl Iterator<Item = 
             ),
             (
                 format!("GIT_CONFIG_VALUE_{index}").into(),
-                OsString::from(setting.value),
+                OsString::from(&*setting.value),
             ),
         ]
     });

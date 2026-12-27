@@ -1059,7 +1059,7 @@ export interface ProgramUse {
  * I testi li decide chi fa la domanda: anche un server, o il repository.
  */
 export type QuestionAbout =
-  | { readonly canBeKept: boolean; readonly kind: 'account'; readonly server: string; readonly user: string | null }
+  | { readonly canBeKept: boolean; readonly isExposed: boolean; readonly kind: 'account'; readonly server: string; readonly user: string | null }
   | { readonly key: string; readonly kind: 'passphrase' }
   | { readonly fingerprint: string; readonly kind: 'unknown_server'; readonly server: string }
   | { readonly kind: 'other'; readonly text: string };
@@ -2208,6 +2208,7 @@ export function isProgramUse(value: unknown): value is ProgramUse {
 export function isQuestionAbout(value: unknown): value is QuestionAbout {
   return ((isRecord(value) &&
     typeof value.canBeKept === 'boolean' &&
+    typeof value.isExposed === 'boolean' &&
     value.kind === 'account' &&
     typeof value.server === 'string' &&
     ((typeof value.user === 'string') ||

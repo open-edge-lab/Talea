@@ -38,7 +38,7 @@ function written(form: FormData, name: string): string {
 
 function AccountQuestion({ about, confirm, close }: Asked<'account'>) {
   const { account } = useMessages().remotes.questions;
-  const { server, user, canBeKept } = about;
+  const { server, user, canBeKept, isExposed } = about;
   return (
     <QuestionForm
       title={account.title(server)}
@@ -82,6 +82,7 @@ function AccountQuestion({ about, confirm, close }: Asked<'account'>) {
         <input type="checkbox" name="keep" defaultChecked />
         {canBeKept === true ? account.keep : account.keepUntilClosed}
       </label>
+      {isExposed === true && <p className="text-removed">{account.exposed}</p>}
       <p className="text-muted">{account.hint}</p>
     </QuestionForm>
   );
@@ -137,11 +138,14 @@ function OtherQuestion({ about, confirm, close }: Asked<'other'>) {
       onConfirm={(form) => confirm({ kind: 'text', text: written(form, 'text') })}
       onClose={close}
     >
-      <p className="whitespace-pre-wrap wrap-anywhere">{about.text}</p>
+      <code className="rounded-[5px] bg-panel px-2.5 py-1.5 whitespace-pre-wrap wrap-anywhere">
+        {about.text}
+      </code>
       <label className="grid gap-1">
         {other.label}
         <input name="text" type="password" required autoComplete="off" className="field" />
       </label>
+      <p className="text-muted">{other.hint}</p>
     </QuestionForm>
   );
 }

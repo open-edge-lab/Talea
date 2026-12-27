@@ -148,7 +148,7 @@ mod tests {
     #[tokio::test]
     async fn the_user_does_not_wait_for_what_started_by_itself() {
         let slot = Arc::new(NetworkSlot::default());
-        let desk = || Arc::new(QuestionDesk::new(Arc::default(), false));
+        let desk = || Arc::new(QuestionDesk::default());
         let occupy = |operation, is_automatic| {
             Arc::clone(&slot).occupy(task(operation, is_automatic), desk())
         };

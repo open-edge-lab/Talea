@@ -2,10 +2,15 @@
 
 use talea_core::{Transfer, TransferPhase};
 
+/// Una riga più lunga non parla di avanzamento. Può scriverla l'altro computer, senza mai andare a capo.
+const LONGEST_LINE: usize = 4096;
+
 /// Separa l'avanzamento da ciò che chi legge vuole sapere.
 #[derive(Debug, Default)]
 pub struct ProgressSieve {
     line: Vec<u8>,
+    /// L'inizio di questa riga è già stato consegnato: era troppo lunga.
+    is_long: bool,
     /// L'ultima riga è finita tornando all'inizio: se ora comincia altro, lo copre.
     is_covered: bool,
 }
@@ -18,7 +23,13 @@ impl ProgressSieve {
             if self.is_covered && byte != b'\n' {
                 self.line.clear();
             }
-            self.is_covered = byte == b'\r';
+            self.is_covered = byte == b'\r' && !self.is_long;
+            if self.is_long || self.line.len() == LONGEST_LINE {
+                self.is_long = byte != b'\n';
+                keep(&std::mem::take(&mut self.line));
+                keep(&[byte]);
+                continue;
+            }
             match byte {
                 b'\r' => latest = transfer_in(&self.line).or(latest),
                 b'\n' => {
@@ -128,6 +139,26 @@ mod tests {
                 bytes: Some(1_258_291),
             };
             assert_eq!(latest, Some(expected), "{size}");
+        }
+    }
+
+    /// Quanto conservarne lo decide chi riceve le parti, che qui non devono accumularsi.
+    #[test]
+    fn a_line_without_an_end_is_not_kept_here() {
+        let mut sieve = ProgressSieve::default();
+        let mut received = 0;
+        for _ in 0..100 {
+            let part = [b'x'; 10_000];
+            assert_eq!(sieve.sift(&part, |line| received += line.len()), None);
+            assert!(sieve.line.len() <= super::LONGEST_LINE);
+        }
+        assert_eq!(received, 1_000_000);
+        let long = "y".repeat(super::LONGEST_LINE + 1);
+        let text = format!("{long}\rz\nReceiving objects:  50% (1/2)\rfatal: no\n");
+        for size in [1, 7, 5000] {
+            let (kept, latest) = sifted(&text, size);
+            assert_eq!(kept, format!("{long}\rz\nfatal: no\n"), "{size}");
+            assert!(latest.is_some());
         }
     }
 

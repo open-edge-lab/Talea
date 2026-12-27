@@ -6,6 +6,7 @@ mod accounts;
 mod askpass;
 mod chosen_remote;
 mod desk;
+mod keychain;
 mod prompt;
 mod slot;
 
@@ -14,7 +15,7 @@ use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, RepositoryLayout};
 use talea_git::{
-    ChangingGit, GitError, Network, Questions, fetch, forget_account, has_keychain,
+    Assistant, ChangingGit, GitError, Keychains, Network, Questions, fetch, forget_account,
     read_silent_ssh, tidy_up,
 };
 
@@ -22,7 +23,7 @@ pub use self::accounts::KnownAccounts;
 use self::askpass::QuestionChannel;
 pub use self::askpass::ask_for_git;
 pub use self::chosen_remote::ChosenRemote;
-use self::desk::{QuestionDesk, UsedAccount};
+use self::desk::QuestionDesk;
 use self::slot::Occupied;
 pub use self::slot::{NetworkActivity, NetworkSlot, NetworkTask};
 use crate::open_repositories::OpenRepository;
@@ -34,7 +35,6 @@ pub struct NetworkTurn {
     git: ChangingGit,
     network: Network,
     desk: Arc<QuestionDesk>,
-    known: Arc<KnownAccounts>,
     /// Si chiude prima di cedere il posto.
     _channel: Option<QuestionChannel>,
     _occupied: Occupied,
@@ -52,23 +52,28 @@ impl NetworkTurn {
     ) -> Result<Option<Self>, OperationError> {
         let layout = repository.layout();
         let is_automatic = task.is_automatic;
-        let has_keychain = has_keychain(git.reader(), layout).await?;
-        let desk = Arc::new(QuestionDesk::new(Arc::clone(&known), has_keychain));
+        let keychains = Keychains::read(git.reader(), layout).await?;
+        let desk = Arc::new(QuestionDesk::new(known, keychains, is_automatic));
         let slot = Arc::clone(repository.network());
         let Some(occupied) = slot.occupy(task, Arc::clone(&desk)).await else {
             return Ok(None);
         };
-        let (channel, questions) = if let Some(program) = askpass.filter(|_| !is_automatic) {
-            let channel = QuestionChannel::open(Arc::clone(&desk))
-                .map_err(|error| OperationError::new(ErrorCode::Internal, error.to_string()))?;
-            let questions = Questions::AskedBy {
+        let channel = askpass.map(|_| QuestionChannel::open(Arc::clone(&desk)));
+        let channel = channel
+            .transpose()
+            .map_err(|error| OperationError::new(ErrorCode::Internal, error.to_string()))?;
+        let assistant = askpass
+            .zip(channel.as_ref())
+            .map(|(program, channel)| Assistant {
                 program: program.to_owned(),
                 variables: channel.variables(),
-            };
-            (Some(channel), questions)
-        } else {
-            let ssh = read_silent_ssh(git.reader(), layout).await?;
-            (None, Questions::Unanswered { ssh })
+            });
+        let questions = match assistant {
+            Some(assistant) if !is_automatic => Questions::AskedBy(assistant),
+            assistant => Questions::Unanswered {
+                ssh: read_silent_ssh(git.reader(), layout).await?,
+                assistant,
+            },
         };
         let network = Network::new(
             occupied.interruption.clone(),
@@ -80,7 +85,6 @@ impl NetworkTurn {
             git,
             network,
             desk,
-            known,
             _channel: channel,
             _occupied: occupied,
         }))
@@ -108,42 +112,24 @@ impl NetworkTurn {
         });
     }
 
-    /// Esegue un comando in rete. Se è riuscito ricorda con quale account, o lo dimentica se l'utente lo ha chiesto.
+    /// Esegue un comando in rete. Alla fine toglie dal portachiavi gli account che l'utente non vuole conservare: anche se
+    /// non è riuscito, perché può essersi fermato dopo che git ce li aveva messi. Chi ha chiesto l'operazione può
+    /// andarsene, ma questa arriva comunque in fondo.
     async fn run<T>(
         &self,
         work: impl Future<Output = Result<T, GitError>>,
     ) -> Result<T, OperationError> {
         let outcome = work.await;
-        for given in self.desk.used() {
-            match &outcome {
-                Ok(_) => self.settle(given).await,
-                Err(GitError::AccessDenied { .. }) => self.known.forget(&given.place),
-                Err(_) => {}
+        for (place, account) in self.desk.unwanted() {
+            let (user, password) = (&account.user, &account.password);
+            let forgotten = forget_account(&self.git, self.layout(), &place, user, password);
+            if let Err(error) = forgotten.await {
+                tracing::warn!(%error, "the keychain may still know an account");
             }
+        }
+        if matches!(outcome, Err(GitError::AccessDenied { .. })) {
+            self.desk.forget_all();
         }
         Ok(outcome?)
-    }
-
-    async fn settle(&self, given: UsedAccount) {
-        let UsedAccount {
-            place,
-            account,
-            is_kept,
-            is_new,
-        } = given;
-        let address = place.address().filter(|_| self.desk.has_keychain());
-        match address {
-            _ if !is_new => {}
-            // Git lo ha già messo nel portachiavi da sé.
-            Some(address) if !is_kept => {
-                let (user, password) = (&account.user, &account.password);
-                let forgotten = forget_account(&self.git, self.layout(), address, user, password);
-                if let Err(error) = forgotten.await {
-                    tracing::warn!(%error, "the keychain may still know an account");
-                }
-            }
-            None if is_kept => self.known.remember(place, account),
-            _ => {}
-        }
     }
 }

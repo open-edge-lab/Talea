@@ -98,7 +98,9 @@ describe('Questions of a server', () => {
       server: 'gitlab.example.com',
       user: null,
       canBeKept: true,
+      isExposed: true,
     });
+    within(dialog).getByText(/La connessione non è cifrata/);
     within(dialog).getByRole('heading', {
       name: 'gitlab.example.com ti chiede di farti riconoscere',
     });

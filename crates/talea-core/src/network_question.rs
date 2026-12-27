@@ -27,12 +27,14 @@ pub enum QuestionAbout {
         user: Option<String>,
         /// Vero se git la può conservare nel portachiavi di questo computer.
         can_be_kept: bool,
+        /// Vero se passerebbe in chiaro dalla rete: la potrebbe leggere chiunque.
+        is_exposed: bool,
     },
     /// La chiave con cui ci si fa riconoscere è protetta.
     Passphrase { key: String },
     /// Un server di ssh mai visto prima, da confrontare con l'impronta che pubblica.
     UnknownServer { server: String, fingerprint: String },
-    /// Un'altra domanda, come l'ha scritta chi la fa.
+    /// Un'altra domanda di ssh, com'è scritta: l'autore può essere il server.
     Other { text: String },
 }
 

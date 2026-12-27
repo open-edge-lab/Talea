@@ -73,13 +73,17 @@ impl Team {
     }
 }
 
+/// Nessuno risponde.
+fn nobody() -> Questions {
+    Questions::Unanswered {
+        ssh: None,
+        assistant: None,
+    }
+}
+
 fn quiet_network() -> Network {
     let (progress, _) = watch::channel(None);
-    Network::new(
-        CancellationToken::new(),
-        progress,
-        Questions::Unanswered { ssh: None },
-    )
+    Network::new(CancellationToken::new(), progress, nobody())
 }
 
 #[tokio::test]
@@ -156,11 +160,7 @@ async fn a_slow_fetch_is_followed_and_can_be_stopped() {
     });
     let interruption = CancellationToken::new();
     let (progress, mut seen) = watch::channel(None);
-    let network = Network::new(
-        interruption.clone(),
-        progress,
-        Questions::Unanswered { ssh: None },
-    );
+    let network = Network::new(interruption.clone(), progress, nobody());
     let fetching = fetch(&team.git, &team.layout, "origin", &network);
     let stopping = async {
         let is_moving = |transfer: &Option<Transfer>| {
@@ -189,11 +189,7 @@ async fn a_server_that_never_answers_can_be_left() {
     team.server.misbehave(Mischief::Hangs);
     let interruption = CancellationToken::new();
     let (progress, _) = watch::channel(None);
-    let network = Network::new(
-        interruption.clone(),
-        progress,
-        Questions::Unanswered { ssh: None },
-    );
+    let network = Network::new(interruption.clone(), progress, nobody());
     let stopping = async {
         while !team
             .server

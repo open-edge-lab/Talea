@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use talea_app::{App, AppParts, FolderAccess, Settings};
 use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
-use talea_testkit::{GitServer, TestRepository};
+use talea_testkit::{GitServer, Mischief, TestRepository};
 
 const USER: &str = "giulia";
 const PASSWORD: &str = "open sesame: \"però\" 🌱";
@@ -48,6 +48,22 @@ impl Protected {
             test,
             server,
         }
+    }
+
+    /// Senza qualcosa di nuovo da scaricare, git si ferma all'elenco dei branch.
+    fn a_colleague_sends_a_commit(&self) {
+        let identity = [
+            "-c",
+            "user.name=Bruno",
+            "-c",
+            "user.email=bruno@example.com",
+        ];
+        let run = |arguments: &[&str]| {
+            let arguments = [&identity[..], arguments].concat();
+            self.server.git("team.git", &arguments)
+        };
+        let commit = run(&["commit-tree", "main^{tree}", "-p", "main", "-m", "Theirs"]);
+        run(&["update-ref", "refs/heads/main", &commit]);
     }
 
     async fn fetch(&self) -> Result<Value, ErrorCode> {
@@ -111,10 +127,19 @@ async fn an_account_is_asked_once_and_never_written_down() {
     assert_eq!(outcome, Ok(json!("done")));
     let server = protected.server.url("").replace("http://", "");
     let server = server.trim_end_matches('/');
-    let expected = json!({ "kind": "account", "server": server, "user": null, "canBeKept": false });
+    let expected = json!({
+        "kind": "account",
+        "server": server,
+        "user": null,
+        "canBeKept": false,
+        "isExposed": false,
+    });
     assert_eq!(asked, expected);
-    // Talea lo ricorda finché resta aperta.
+    // Talea lo ricorda finché resta aperta, anche per ciò che parte da solo.
     assert_eq!(protected.fetch().await, Ok(json!("done")));
+    let input = json!({ "repository": protected.id, "remote": null, "isAutomatic": true });
+    let checked = protected.app.call("remote.fetch", input).await;
+    assert_eq!(checked.unwrap(), "done");
 
     let input = json!({ "repository": protected.id, "after": 0 });
     let log = protected.app.call("commands.read", input).await.unwrap();
@@ -151,6 +176,14 @@ async fn the_keychain_keeps_only_what_the_user_wants() {
     protected.test.git(&configure);
     let is_kept = || std::fs::read_to_string(&keychain).is_ok_and(|kept| kept.contains(USER));
 
+    // Il server lo riconosce, e poi cade: git lo ha già messo nel portachiavi.
+    protected.a_colleague_sends_a_commit();
+    protected.server.misbehave(Mischief::FallsAfter(60));
+    let (_, outcome) = protected.fetch_answering(account(PASSWORD, false)).await;
+    assert_eq!(outcome, Err(ErrorCode::RemoteUnreachable));
+    assert!(!is_kept());
+    protected.server.misbehave(Mischief::None);
+
     let (asked, outcome) = protected.fetch_answering(account(PASSWORD, false)).await;
     assert_eq!(asked["canBeKept"], true);
     assert_eq!(outcome, Ok(json!("done")));
@@ -160,6 +193,23 @@ async fn the_keychain_keeps_only_what_the_user_wants() {
     assert_eq!(outcome, Ok(json!("done")));
     assert!(is_kept());
     assert_eq!(protected.fetch().await, Ok(json!("done")));
+}
+
+/// Chi ha scritto l'indirizzo vuole far credere che il server sia un altro.
+#[tokio::test]
+async fn the_question_names_the_server_that_receives_the_answer() {
+    let protected = Protected::new().await;
+    let address = protected.server.url("team.git");
+    let real = address.trim_start_matches("http://");
+    let deceptive = format!("http://github.com%2Fteam%27@{real}");
+    protected
+        .test
+        .git(&["remote", "set-url", "origin", &deceptive]);
+    let refusal = json!({ "kind": "refused" });
+    let (asked, outcome) = protected.fetch_answering(refusal).await;
+    assert_eq!(asked["server"], real.trim_end_matches("/team.git"));
+    assert_eq!(asked["user"], "github.com/team'");
+    assert_eq!(outcome, Err(ErrorCode::AccessDenied));
 }
 
 /// Ciò che parte da solo non apre finestre e non fa domande.
@@ -185,7 +235,7 @@ fn commands_are_not_mistaken_for_questions() {
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).starts_with("talea "));
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_talea"))
-        .arg("Password for 'https://me@example.com': ")
+        .arg("Enter passphrase for key '/home/me/.ssh/id': ")
         .env("TALEA_ASKPASS_CHANNEL", "nowhere")
         .env("TALEA_ASKPASS_SECRET", "guessed")
         .output()

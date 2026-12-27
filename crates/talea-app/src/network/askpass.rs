@@ -3,6 +3,8 @@
 //! Loro sanno solo avviare un programma e leggere ciò che scrive. Quel programma è Talea stessa: trova il canale nelle
 //! variabili, consegna la domanda a chi l'ha avviato e ne riporta la risposta. Così una password non passa mai da
 //! argomenti, indirizzi, file o log.
+//!
+//! Git si rivolge a lei come a un portachiavi, ssh con una frase. Non vanno mai confusi: vedi [`super::keychain`].
 
 mod channel;
 
@@ -15,12 +17,13 @@ use std::time::Duration;
 
 use data_encoding::HEXLOWER;
 use serde::{Deserialize, Serialize};
-use talea_core::SecretText;
+use talea_git::Assistant;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::task::AbortOnDropHandle;
 
 use self::channel::{Address, Listener};
 use super::desk::QuestionDesk;
+use super::keychain::{KeychainRequest, Step, describe};
 
 const CHANNEL: &str = "TALEA_ASKPASS_CHANNEL";
 const SECRET: &str = "TALEA_ASKPASS_SECRET";
@@ -34,8 +37,18 @@ const PATIENCE: Duration = Duration::from_secs(10);
 struct Asked {
     /// Dimostra che chi chiede è stato avviato dal comando in corso.
     secret: String,
-    text: String,
+    question: Question,
 }
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Question {
+    Git(KeychainRequest),
+    Ssh(String),
+}
+
+/// Righe da scrivere a chi ha chiesto. Mancano se nessuno ha voluto rispondere.
+type Reply = Option<Vec<String>>;
 
 /// Aperto finché dura un comando.
 #[derive(Debug)]
@@ -101,13 +114,12 @@ async fn serve(stream: impl AsyncRead + AsyncWrite, desk: &QuestionDesk, secret:
         return;
     };
     let mut nothing = [0];
-    let answer = tokio::select! {
-        answer = desk.ask(&asked.text) => answer,
+    let reply = tokio::select! {
+        reply = reply_to(asked.question, desk) => reply,
         // Chi l'ha fatta è stato chiuso, per esempio perché l'utente ha toccato la chiave di sicurezza.
         _ = reader.read(&mut nothing) => return,
     };
-    let answer = answer.as_ref().map(SecretText::reveal);
-    let delivered = match serde_json::to_vec(&answer) {
+    let delivered = match serde_json::to_vec(&reply) {
         Ok(mut answer) => {
             answer.push(b'\n');
             writer.write_all(&answer).await
@@ -121,28 +133,70 @@ async fn serve(stream: impl AsyncRead + AsyncWrite, desk: &QuestionDesk, secret:
     let _ = tokio::time::timeout(PATIENCE, reader.read(&mut nothing)).await;
 }
 
+async fn reply_to(question: Question, desk: &QuestionDesk) -> Reply {
+    let lines = match question {
+        Question::Ssh(text) => vec![desk.text(&text).await?.reveal().to_owned()],
+        Question::Git(request) => {
+            let (step, user) = (request.step, request.user.clone());
+            let Some(place) = request.place() else {
+                tracing::warn!(?request, "git asked for an account of an unusual place");
+                return None;
+            };
+            match step {
+                Step::Get => describe(&desk.account(place, user).await?).into(),
+                Step::Store => {
+                    desk.accepted(&place, user.as_deref());
+                    Vec::new()
+                }
+                Step::Erase => {
+                    desk.refused(&place, user.as_deref());
+                    Vec::new()
+                }
+            }
+        }
+    };
+    // Chi riceve leggerebbe una riga in più.
+    let is_one_line = |line: &String| !line.contains(['\n', '\r', '\0']);
+    lines.iter().all(is_one_line).then_some(lines)
+}
+
 /// Se è stato git, o ssh, ad avviare Talea per fare una domanda, la fa e restituisce il codice con cui uscire. Da
 /// chiamare prima di ogni altra cosa.
 pub fn ask_for_git() -> Option<ExitCode> {
     let channel = env::var_os(CHANNEL)?;
     let secret = env::var(SECRET).ok()?;
-    let mut arguments = env::args_os().skip(1);
-    let (Some(text), None) = (arguments.next(), arguments.next()) else {
-        return None;
+    let question = question_in(env::args_os().skip(1))?;
+    let reply = ask(&Address::from(channel), &Asked { secret, question });
+    let written = match reply {
+        Ok(Some(lines)) => lines
+            .iter()
+            .try_for_each(|line| writeln!(io::stdout(), "{line}")),
+        Ok(None) => Err(io::Error::other("nobody answered")),
+        Err(error) => Err(error),
     };
-    let text = text.to_string_lossy().into_owned();
-    // Le stesse variabili arrivano agli hook, che possono avviare Talea per altro: ma i suoi comandi sono una parola.
-    if !text.trim().contains(' ') {
-        return None;
-    }
-    let answer = ask(&Address::from(channel), &Asked { secret, text });
-    Some(match answer {
-        Ok(Some(answer)) if writeln!(io::stdout(), "{answer}").is_ok() => ExitCode::SUCCESS,
-        _ => ExitCode::FAILURE,
+    Some(match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
     })
 }
 
-fn ask(address: &Address, asked: &Asked) -> io::Result<Option<String>> {
+/// Domanda contenuta negli argomenti. Le stesse variabili arrivano agli hook, che possono avviare Talea per altro: allora
+/// non ce n'è nessuna.
+fn question_in(arguments: impl Iterator<Item = OsString>) -> Option<Question> {
+    let arguments: Vec<_> = arguments
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    match arguments.as_slice() {
+        [name, step] if name == Assistant::FOR_GIT => {
+            KeychainRequest::read(step, io::stdin().lock()).map(Question::Git)
+        }
+        // I comandi di Talea sono una parola sola.
+        [text] if text.trim().contains(' ') => Some(Question::Ssh(text.clone())),
+        _ => None,
+    }
+}
+
+fn ask(address: &Address, asked: &Asked) -> io::Result<Reply> {
     let mut stream = address.connect()?;
     let mut question = serde_json::to_vec(asked)?;
     question.push(b'\n');

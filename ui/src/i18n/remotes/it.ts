@@ -28,6 +28,8 @@ export const remotesIt: RemoteMessages = {
       keep: 'Ricorda nel portachiavi del PC',
       keepUntilClosed: 'Ricorda finché Talea resta aperta',
       hint: 'Talea la passa a Git: non finisce mai nel log, in un indirizzo o in un file.',
+      exposed:
+        'La connessione non è cifrata: chiunque sia sulla stessa rete potrebbe leggere la password.',
       yes: 'Accedi',
       no: 'Non ora',
     },
@@ -48,7 +50,8 @@ export const remotesIt: RemoteMessages = {
       no: 'Non collegarti',
     },
     other: {
-      title: 'Il server chiede ancora qualcosa',
+      title: 'SSH chiede qualcosa',
+      hint: 'Queste parole può averle scritte il server a cui ti colleghi: rispondi solo se te le aspettavi.',
       label: 'Risposta',
       yes: 'Rispondi',
       no: 'Non ora',

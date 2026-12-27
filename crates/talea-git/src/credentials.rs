@@ -10,35 +10,143 @@ use crate::error::GitError;
 use crate::runner::{ChangingGit, Git};
 use crate::settings::{Setting, read_settings, split};
 
-/// Vero se git ha un portachiavi, dove conserva gli account che hanno funzionato.
-pub async fn has_keychain(git: &Git, repository: &RepositoryLayout) -> Result<bool, GitError> {
-    Ok(has_helper(&read_settings(git, repository).await?))
+/// Dove vale un account, con le parole di git.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AccountPlace {
+    /// `https`, o `http`.
+    protocol: String,
+    /// Server ed eventuale porta.
+    host: String,
+    /// Di solito manca: git lo aggiunge solo a chi vuole un account per ogni repository (`credential.useHttpPath`).
+    path: Option<String>,
 }
 
-fn has_helper(settings: &[Setting]) -> bool {
-    let last = settings.iter().rfind(|setting| {
-        let (section, _, name) = split(&setting.key);
-        (section, name) == ("credential", "helper")
-    });
-    // Uno vuoto cancella quelli scritti prima.
-    last.is_some_and(|last| !last.value.is_empty())
+impl AccountPlace {
+    /// Niente se non è un posto a cui ci si possa collegare: l'indirizzo può averlo scritto chi vuole far credere di
+    /// essere un altro.
+    pub fn new(protocol: &str, host: &str, path: Option<&str>) -> Option<Self> {
+        let is_plain = |character: char| {
+            !character.is_control()
+                && !character.is_whitespace()
+                && !r#"/\@?#'"<>%"#.contains(character)
+        };
+        let is_known = ["http", "https"].contains(&protocol);
+        let is_valid = is_known && !host.is_empty() && host.chars().all(is_plain);
+        let path = path.filter(|path| !path.is_empty());
+        let is_readable = path.is_none_or(|path| !path.contains(char::is_control));
+        (is_valid && is_readable).then(|| Self {
+            protocol: protocol.to_owned(),
+            host: host.to_owned(),
+            path: path.map(str::to_owned),
+        })
+    }
+
+    /// Come lo riconosce l'utente.
+    pub fn server(&self) -> String {
+        match &self.path {
+            Some(path) => format!("{}/{path}", self.host),
+            None => self.host.clone(),
+        }
+    }
+
+    /// Vero se la password passerebbe in chiaro da una rete.
+    pub fn is_exposed(&self) -> bool {
+        let name = match self.host.rsplit_once(':') {
+            Some((name, port)) if port.bytes().all(|byte| byte.is_ascii_digit()) => name,
+            _ => &self.host,
+        };
+        let name = name.trim_start_matches('[').trim_end_matches(']');
+        let address = name.parse::<std::net::IpAddr>();
+        let is_here = name == "localhost" || address.is_ok_and(|address| address.is_loopback());
+        self.protocol != "https" && !is_here
+    }
 }
 
-/// Toglie dal portachiavi un account che l'utente non vuole conservare: git lo ha appena aggiunto.
+/// Portachiavi in cui git conserva gli account che hanno funzionato. Possono essere diversi da un server all'altro.
+#[derive(Debug, Clone, Default)]
+pub struct Keychains(Vec<Keychain>);
+
+#[derive(Debug, Clone)]
+struct Keychain {
+    /// Manca se vale per tutti gli indirizzi.
+    address: Option<String>,
+    /// Uno vuoto cancella quelli scritti prima.
+    helper: String,
+}
+
+impl Keychains {
+    pub async fn read(git: &Git, repository: &RepositoryLayout) -> Result<Self, GitError> {
+        Ok(Self::among(&read_settings(git, repository).await?))
+    }
+
+    fn among(settings: &[Setting]) -> Self {
+        let known = settings.iter().filter_map(|setting| {
+            let ("credential", address, "helper") = split(&setting.key) else {
+                return None;
+            };
+            Some(Keychain {
+                address: address.map(str::to_owned),
+                helper: setting.value.clone(),
+            })
+        });
+        Self(known.collect())
+    }
+
+    /// Vero se ce n'è uno per questo posto.
+    pub fn include(&self, place: &AccountPlace) -> bool {
+        let known = self.0.iter();
+        let mut known = known.filter(|known| {
+            let address = known.address.as_deref();
+            address.is_none_or(|address| is_about(address, place))
+        });
+        known
+            .next_back()
+            .is_some_and(|last| !last.helper.is_empty())
+    }
+}
+
+/// Vero se un'impostazione scritta per un indirizzo, come `https://*.example.com`, vale per questo posto. Il percorso non
+/// si guarda: git ne tiene conto, ma qui serve solo a dire all'utente dove finirà la password.
+fn is_about(address: &str, place: &AccountPlace) -> bool {
+    let (protocol, rest) = match address.split_once("://") {
+        Some((protocol, rest)) => (Some(protocol), rest),
+        None => (None, address),
+    };
+    let host = rest.split('/').next().unwrap_or(rest);
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    let is_same_name =
+        |(wanted, name): (&str, &str)| wanted == "*" || wanted.eq_ignore_ascii_case(name);
+    let is_same_host = host.split('.').count() == place.host.split('.').count()
+        && host.split('.').zip(place.host.split('.')).all(is_same_name);
+    protocol.is_none_or(|protocol| protocol.eq_ignore_ascii_case(&place.protocol))
+        && (host.is_empty() || is_same_host)
+}
+
+/// Toglie dai portachiavi un account che l'utente non vuole conservare: git ce lo mette appena funziona.
 pub async fn forget_account(
     git: &ChangingGit,
     repository: &RepositoryLayout,
-    address: &str,
+    place: &AccountPlace,
     user: &str,
     password: &SecretText,
 ) -> Result<(), GitError> {
     let password = password.reveal();
-    let has_lines = |text: &str| text.contains(['\n', '\r', '\0']);
-    if [address, user, password].into_iter().any(has_lines) {
+    if [user, password]
+        .into_iter()
+        .any(|text| text.contains(['\n', '\r', '\0']))
+    {
         // Git leggerebbe altro: ma allora non lo ha nemmeno conservato.
         return Ok(());
     }
-    let input = format!("url={address}\nusername={user}\npassword={password}\n\n");
+    let AccountPlace {
+        protocol,
+        host,
+        path,
+    } = place;
+    let path = path.as_ref().map(|path| format!("path={path}\n"));
+    let path = path.unwrap_or_default();
+    let input =
+        format!("protocol={protocol}\nhost={host}\n{path}username={user}\npassword={password}\n\n");
     let change = git.change(repository, "credential", ["reject"]);
     change.about(input.into_bytes()).run().await.map(drop)
 }
@@ -84,25 +192,80 @@ fn is_openssh(command: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_helper, is_openssh};
+    use super::{AccountPlace, Keychains, is_openssh};
     use crate::settings::Setting;
 
+    fn place(host: &str) -> AccountPlace {
+        AccountPlace::new("https", host, None).unwrap()
+    }
+
     #[test]
-    fn an_empty_helper_forgets_the_others() {
-        let settings = |values: &[(&str, &str)]| -> Vec<_> {
+    fn a_deceptive_address_is_not_a_place() {
+        for host in [
+            "",
+            "github.com/x@evil.example",
+            "github.com\\x",
+            "github.com evil.example",
+            "github.com'",
+            "github.com\u{1b}[2K",
+            "github.com%2Fx",
+        ] {
+            assert_eq!(AccountPlace::new("https", host, None), None, "{host:?}");
+        }
+        assert_eq!(AccountPlace::new("ssh", "github.com", None), None);
+        assert_eq!(AccountPlace::new("https", "a.b", Some("x\ny")), None);
+        let one = AccountPlace::new("https", "a.b", Some("team/one.git")).unwrap();
+        assert_eq!(one.server(), "a.b/team/one.git");
+        assert_eq!(place("[::1]:8443").server(), "[::1]:8443");
+    }
+
+    #[test]
+    fn a_password_is_exposed_only_on_a_plain_network() {
+        let is_exposed = |protocol, host| {
+            let place = AccountPlace::new(protocol, host, None);
+            place.unwrap().is_exposed()
+        };
+        assert!(is_exposed("http", "example.com"));
+        assert!(is_exposed("http", "localhost.example.com:80"));
+        for (protocol, host) in [
+            ("https", "example.com"),
+            ("http", "localhost:3000"),
+            ("http", "127.0.0.1:3000"),
+            ("http", "[::1]:3000"),
+        ] {
+            assert!(!is_exposed(protocol, host), "{protocol}://{host}");
+        }
+    }
+
+    #[test]
+    fn every_server_can_have_its_own_keychain() {
+        let keychains = |values: &[(&str, &str)]| {
             let settings = values.iter().map(|(key, value)| Setting {
                 key: (*key).to_owned(),
                 value: (*value).to_owned(),
                 is_from_repository: false,
             });
-            settings.collect()
+            Keychains::among(&settings.collect::<Vec<_>>())
         };
-        assert!(!has_helper(&[]));
-        assert!(has_helper(&settings(&[("credential.helper", "manager")])));
+        assert!(!keychains(&[]).include(&place("a.b")));
+        assert!(keychains(&[("credential.helper", "manager")]).include(&place("a.b")));
         let removed = [("credential.helper", "manager"), ("credential.helper", "")];
-        assert!(!has_helper(&settings(&removed)));
-        let special = [("credential.https://a.b.helper", "store")];
-        assert!(has_helper(&settings(&special)));
+        assert!(!keychains(&removed).include(&place("a.b")));
+
+        // Tolto per un server solo.
+        let without = [
+            ("credential.helper", "manager"),
+            ("credential.https://a.b.helper", ""),
+        ];
+        assert!(!keychains(&without).include(&place("a.b")));
+        assert!(keychains(&without).include(&place("c.d")));
+
+        let special = [("credential.https://*.b.helper", "store")];
+        assert!(keychains(&special).include(&place("a.b")));
+        assert!(!keychains(&special).include(&place("a.b.c")));
+        assert!(!keychains(&special).include(&place("a.c")));
+        let plain = AccountPlace::new("http", "a.b", None).unwrap();
+        assert!(!keychains(&special).include(&plain));
     }
 
     #[test]

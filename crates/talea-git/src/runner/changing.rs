@@ -255,7 +255,7 @@ impl<'a> Change<'a> {
             overrides.extend(disable_filters(git, repository).await?);
             overrides.push(ConfigOverride {
                 key: "core.fsmonitor".to_owned(),
-                value: "false",
+                value: "false".into(),
             });
         }
         if !self.looks_into_nested {
@@ -264,9 +264,10 @@ impl<'a> Change<'a> {
         if !(self.follows_folders && git.follows_folders()) {
             overrides.push(ConfigOverride {
                 key: "merge.directoryRenames".to_owned(),
-                value: "false",
+                value: "false".into(),
             });
         }
+        overrides.extend(self.network.and_then(Network::accounts));
         Ok(overrides)
     }
 

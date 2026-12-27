@@ -26,6 +26,8 @@ export interface RemoteMessages {
       readonly keep: string;
       readonly keepUntilClosed: string;
       readonly hint: string;
+      /** La connessione non è cifrata. */
+      readonly exposed: string;
       readonly yes: string;
       readonly no: string;
     };
@@ -46,6 +48,7 @@ export interface RemoteMessages {
     };
     readonly other: {
       readonly title: string;
+      readonly hint: string;
       readonly label: string;
       readonly yes: string;
       readonly no: string;

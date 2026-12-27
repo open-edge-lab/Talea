@@ -28,6 +28,8 @@ export const remotesEn: RemoteMessages = {
       keep: 'Remember in the keychain of this computer',
       keepUntilClosed: 'Remember until Talea is closed',
       hint: 'Talea hands it to Git: it never ends up in the log, in an address or in a file.',
+      exposed:
+        'The connection is not encrypted: anyone on the same network could read the password.',
       yes: 'Sign in',
       no: 'Not now',
     },
@@ -47,7 +49,8 @@ export const remotesEn: RemoteMessages = {
       no: 'Do not connect',
     },
     other: {
-      title: 'The server asks for something else',
+      title: 'SSH asks for something',
+      hint: 'The server you are connecting to may have written these words: answer only if you expected them.',
       label: 'Answer',
       yes: 'Answer',
       no: 'Not now',
