@@ -249,7 +249,7 @@ export const en: Messages = {
     conflict_markers_left:
       'The file still contains the marks Git uses to show both versions (<<<<<<< and >>>>>>>). Remove them and try again.',
     merge_not_started:
-      'This merge never started: completing it would lose the changes of the other branch. Abandon it and try again.',
+      'This merge contains nothing from the other branch: completing it would discard its changes. Abandon it and try again or, if that is what you want, complete it in the terminal.',
     cannot_fast_forward:
       'The two branches have moved on separately: a merge or a rebase is needed.',
     no_commits: 'The current branch has no commits yet.',

@@ -1,5 +1,5 @@
-//! Che cosa ha fatto un comando, visto dai commit che ha lasciato. Serve quando git non ricorda chi ha spostato la testa:
-//! l'utente gli ha chiesto di non farlo (`core.logAllRefUpdates`), o quella memoria è scaduta.
+//! Che cosa ha fatto un comando, visto dai commit che ha lasciato. Serve quando git non ricorda chi ha spostato la
+//! testa: l'utente gli ha chiesto di non farlo (`core.logAllRefUpdates`), o quella memoria è scaduta.
 
 use talea_core::{CommitId, Head, PausedOperation};
 use talea_git::{
@@ -8,8 +8,8 @@ use talea_git::{
 
 use super::ChangeTurn;
 
-/// Come devono essere i commit se ha lavorato solo il comando. Se nel frattempo ne ha creato uno qualcun altro sono diversi, e
-/// tornando indietro il suo resterebbe senza branch.
+/// Come devono essere i commit se ha lavorato solo il comando. Se nel frattempo ne ha creato uno qualcun altro sono
+/// diversi, e tornando indietro il suo resterebbe senza branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
     /// Un'unione fra il punto di partenza e un altro commit.
@@ -41,14 +41,15 @@ impl Shape {
         }
     }
 
+    /// Ciò che lascia un'operazione in pausa, quando finisce. Di un commit solo non si può dire: subito dopo averlo
+    /// creato l'utente può averlo corretto (`--amend`), e avrebbe gli stessi genitori.
     pub fn left_by_paused(paused: &PausedOperation) -> Option<Self> {
         match paused {
-            PausedOperation::Merge { .. } => Some(Self::Merge),
-            PausedOperation::CherryPick { .. } | PausedOperation::Revert { .. } => {
-                Some(Self::OneMore)
-            }
             PausedOperation::Rebase { onto, .. } => Some(Self::Replayed { onto: *onto }),
-            PausedOperation::ApplyPatches { .. } => None,
+            PausedOperation::Merge { .. }
+            | PausedOperation::CherryPick { .. }
+            | PausedOperation::Revert { .. }
+            | PausedOperation::ApplyPatches { .. } => None,
         }
     }
 

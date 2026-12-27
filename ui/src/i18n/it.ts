@@ -250,7 +250,7 @@ export const it: Messages = {
     conflict_markers_left:
       'Nel file ci sono ancora i segni con cui Git mostra le due versioni (<<<<<<< e >>>>>>>). Toglili e riprova.',
     merge_not_started:
-      'Questa unione non è mai cominciata: concludendola perderesti le modifiche dell’altro branch. Abbandonala e riprova.',
+      'Questa unione non contiene nulla dell’altro branch: concludendola ne scarteresti le modifiche. Abbandonala e riprova o, se è proprio ciò che vuoi, concludila dal terminale.',
     cannot_fast_forward:
       'I due branch sono andati avanti ognuno per conto suo: serve un’unione o un rebase.',
     no_commits: 'Il branch corrente non ha ancora commit.',

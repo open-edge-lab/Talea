@@ -1,5 +1,5 @@
-//! Git non ricorda gli spostamenti della testa: glielo ha chiesto l'utente, o `git gc` li ha dimenticati perché da mesi non
-//! succedeva nulla. Chi ha creato un commit lo dicono allora solo i commit.
+//! Git non ricorda gli spostamenti della testa: glielo ha chiesto l'utente, o `git gc` li ha dimenticati perché da mesi
+//! non succedeva nulla. Chi ha creato un commit lo dicono allora solo i commit.
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
@@ -118,29 +118,30 @@ fn commit_a_fix(bench: &Bench) {
     bench.terminal(&[WITHOUT_HOOKS, &commit].concat());
 }
 
-/// Lo stesso, per un'unione che si è fermata sui conflitti.
+/// Un'unione che si era fermata finisce con un commit solo, che subito dopo l'utente può aver corretto: i genitori sono
+/// gli stessi, e non si capirebbe.
 #[tokio::test]
-async fn a_merge_that_was_paused_is_judged_by_its_commits() {
+async fn a_merge_that_was_paused_cannot_be_undone() {
     for memory in [Memory::Off, Memory::Expired] {
-        for is_alone in [true, false] {
+        for commit in ["Fix", "--amend"] {
             let bench = Bench::new(with_conflict()).await;
             forget(&bench.test, memory);
-            let before = bench.picture();
             assert_eq!(bench.call("merge.start", merge("keep")).await, conflicts());
             bench.call("conflict.choose", side("theirs")).await;
-            if is_alone {
-                bench.call("paused.continue", json!({})).await;
-                bench.call("undo.last", json!({})).await;
-                assert_eq!(bench.picture(), before, "{memory:?}");
-                continue;
-            }
             bench.user_hook("post-commit", WAIT);
             let outcome = call_and_act(&bench, "paused.continue", json!({}), || {
-                commit_a_fix(&bench);
+                if commit == "Fix" {
+                    return commit_a_fix(&bench);
+                }
+                bench.test.write("fix.txt", WRITTEN);
+                bench.terminal(&["add", "fix.txt"]);
+                let amend = ["commit", "--quiet", "--amend", "--no-edit"];
+                bench.terminal(&[WITHOUT_HOOKS, &amend].concat());
             });
             assert_eq!(outcome.await, Ok(done(false)));
-            assert!(bench.subjects().starts_with("Fix, "), "{memory:?}");
-            assert_eq!(bench.next_undo().await, Value::Null, "{memory:?}");
+            let fixed = bench.test.git(&["show", "HEAD:fix.txt"]) + "\n";
+            assert_eq!(fixed, WRITTEN, "{memory:?}, {commit}");
+            assert_eq!(bench.next_undo().await, Value::Null, "{memory:?}, {commit}");
         }
     }
 }
