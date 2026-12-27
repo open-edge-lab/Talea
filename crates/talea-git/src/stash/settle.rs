@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use talea_core::{ChosenFiles, CommitId, RepositoryLayout, RepositoryPath};
 
 use super::content::{Content, TwoVersions};
+use crate::authorship::written_from;
 use crate::conflicts::show_both;
 use crate::error::GitError;
 use crate::registered::read_registered;
@@ -96,7 +97,8 @@ impl Content {
         change.on_files(files.names()).run().await.map(drop)
     }
 
-    /// Un file nuovo può averne trovato un altro con lo stesso nome: sono le due versioni di un conflitto.
+    /// Un file nuovo può averne trovato un altro con lo stesso nome: sono le due versioni di un conflitto. Fallisce se di uno
+    /// non si può scegliere, perché al suo posto c'è altro: allora non è tornato, e non deve sembrarlo.
     async fn open_clashes(
         &self,
         git: &ChangingGit,
@@ -107,19 +109,23 @@ impl Content {
             return Ok(());
         }
         let arrived = read_registered(git.reader(), repository, "HEAD", &names).await?;
+        let paths = names.iter().filter_map(|name| RepositoryPath::parse(*name));
+        let source = format!("{}^3", self.stash);
+        let back = written_from(git, repository, &source, paths.collect()).await?;
         for (name, mine) in &self.new {
-            let (Some(theirs), Some(path)) =
-                (arrived.get(name), RepositoryPath::parse(name.as_str()))
-            else {
+            let Some(path) = RepositoryPath::parse(name.as_str()) else {
                 continue;
             };
-            if theirs.object == mine.object && theirs.mode == mine.mode {
+            if back.contains(&path) {
                 continue;
             }
-            if !is_work_file(repository, &path) {
+            let Some(theirs) = arrived
+                .get(name)
+                .filter(|_| is_work_file(repository, &path))
+            else {
                 let file = path.to_string();
                 return Err(GitError::Obstructed { file });
-            }
+            };
             let versions = [(OURS, theirs), (THEIRS, mine)];
             let conflict = StagedFile::in_conflict(path, versions);
             conflict.restore(git, repository).await?;

@@ -46,6 +46,7 @@ pub struct Faults(Arc<Mutex<State>>);
 struct State {
     reached: Vec<(Step, &'static str)>,
     planned: Option<Planned>,
+    is_closed: bool,
 }
 
 struct Planned {
@@ -62,8 +63,8 @@ impl Faults {
     pub fn at(step: Step, after: usize, fault: Fault) -> Self {
         let planned = Some(Planned { step, after, fault });
         Self(Arc::new(Mutex::new(State {
-            reached: Vec::new(),
             planned,
+            ..State::default()
         })))
     }
 
@@ -73,7 +74,8 @@ impl Faults {
         poll_fn(|context| {
             let polled = catch_unwind(AssertUnwindSafe(|| work.as_mut().poll(context)));
             match polled {
-                Ok(polled) => polled.map(Some),
+                // Se il lavoro era in un altro task, chi lo aspettava ha saputo solo che si è interrotto.
+                Ok(polled) => polled.map(|done| (!self.lock().is_closed).then_some(done)),
                 Err(end) if end.is::<Closed>() => Poll::Ready(None),
                 Err(panic) => resume_unwind(panic),
             }
@@ -105,8 +107,16 @@ impl Faults {
             planned.after = left;
             return None;
         }
-        state.planned.take().map(|planned| planned.fault)
+        let fault = state.planned.take()?.fault;
+        state.is_closed = matches!(fault, Fault::Close);
+        Some(fault)
     }
+}
+
+/// Lo stesso lavoro, da eseguire in un altro task: ciò che deve andare storto lo segue.
+pub fn carried<T>(work: impl Future<Output = T>) -> impl Future<Output = T> {
+    let faults = FAULTS.try_with(Clone::clone).unwrap_or_default();
+    FAULTS.scope(faults, work)
 }
 
 /// Da chiamare prima di avviare un comando. Vero se poi non se ne saprà nulla.

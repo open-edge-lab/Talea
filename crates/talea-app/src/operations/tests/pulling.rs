@@ -2,7 +2,15 @@
 
 mod abandoning;
 mod choosing;
+mod combinations;
+mod encounter;
+mod interruptions;
+mod many;
 mod refusals;
+mod shapes;
+mod state;
+mod trial;
+mod troubles;
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;

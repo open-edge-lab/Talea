@@ -74,6 +74,8 @@ impl App {
         };
         let work = (operation.run)(Arc::clone(&self.state), input);
         let work = on_behalf_of(origin, work).instrument(span.clone());
+        #[cfg(test)]
+        let work = talea_git::faults::carried(work);
         let result = operation.start(work, &self.changes).await;
         let elapsed_ms = started.elapsed().as_millis();
         span.in_scope(|| match &result {
