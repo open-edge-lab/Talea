@@ -41,7 +41,8 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
   viene rifiutata, invece di annullare anche la modifica precedente.
 - Annullare l'apertura di una cartella collegata la elimina, ma non se contiene file che nessun commit registra.
 - Talea non usa mai `reset --hard`. Anche per scartare tutto toglie solo i file che ha appena copiato: uno
-  comparso nel frattempo, o che `git` ha l'ordine di non guardare, resta dov'è.
+  comparso nel frattempo, o che `git` ha l'ordine di non guardare, resta dov'è. Lo usa però `git merge`, dalla versione
+  2.38, quando non riesce: Talea non lo avvia se sa che si rifiuterebbe, e tiene una copia di ciò che perderebbe.
 - Ciò che si trova dietro una giunzione di Windows, o dentro un altro repository, non è del repository: non
   si copia e non si tocca.
 - I file nuovi scartati finiscono anche nel cestino del sistema.

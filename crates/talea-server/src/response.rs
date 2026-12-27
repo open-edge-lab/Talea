@@ -59,6 +59,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::NameTaken
         | ErrorCode::BranchInUse
         | ErrorCode::FilesInTheWay
+        | ErrorCode::HiddenChangesInTheWay
         | ErrorCode::LocalChangesStashed
         | ErrorCode::FolderNotEmpty
         | ErrorCode::WorkTreeHasChanges

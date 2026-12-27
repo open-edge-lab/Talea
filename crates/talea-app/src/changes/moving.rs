@@ -12,7 +12,9 @@ use talea_git::{
 
 use super::ChangeTurn;
 use super::attempt::{attempt, refuse_if_paused};
+use super::hidden::refuse_hidden;
 use super::local_work::ChangedFiles;
+use super::merge_obstacles::MergeReach;
 use super::parking::{LocalChanges, Parked, Reason};
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
@@ -82,14 +84,16 @@ pub async fn relocate<P>(
         reason,
     } = relocation;
     let (git, layout) = (turn.git(), turn.layout());
-    let (before, in_the_way, can_follow, prepared) = tokio::join!(
+    let (before, in_the_way, can_follow, merge, prepared) = tokio::join!(
         read_status(git.reader(), layout),
         find_overwritten(git.reader(), layout, &arrivals),
         can_follow_folders(git.reader(), layout, &arrivals),
+        Box::pin(MergeReach::of(turn, &arrivals)),
         prepare,
     );
     let mut before = before?;
     refuse_if_paused(&before)?;
+    let merge = merge?;
     // Se non si riesce a saperlo i file nuovi restano nella loro cartella, ed è la scelta più prudente.
     if matches!(can_follow, Ok(true)) {
         git.follow_folders();
@@ -101,6 +105,9 @@ pub async fn relocate<P>(
         find_overwritten_by_first(git.reader(), layout, &arrivals).await?
     };
     refuse_ignored(&in_the_way, &before)?;
+    if let Some(merge) = &merge {
+        merge.refuse_hidden()?;
+    }
     let prepared = prepared?;
     let parked = match local_changes {
         LocalChanges::Keep => None,
@@ -111,8 +118,17 @@ pub async fn relocate<P>(
         // Ciò che è ignorato non si mette da parte, e può trovarsi accanto a ciò che lo è stato.
         in_the_way = find_overwritten(git.reader(), layout, &arrivals).await?;
     }
+    if let Some(merge) = &merge {
+        in_the_way.extend(merge.obstacles(layout, &before));
+        in_the_way.sort();
+        in_the_way.dedup();
+    }
     let outcome = if in_the_way.is_empty() {
-        attempt(turn, &before, &arrivals, None, work(prepared)).await
+        let work = Box::pin(attempt(turn, &before, &arrivals, None, work(prepared)));
+        match &merge {
+            Some(merge) => merge.protect(turn, &before, work).await,
+            None => work.await,
+        }
     } else {
         Ok(Rewrite::Blocked { files: in_the_way })
     };
@@ -136,10 +152,15 @@ pub async fn relocate<P>(
             return Err(error);
         }
         return match outcome? {
-            Rewrite::Blocked { files } if was_put_aside => Err(still_in_the_way(&files)),
-            Rewrite::Blocked { files } => Ok(ChangeOutcome::Blocked {
-                files: or_every_change(files, &before),
-            }),
+            Rewrite::Blocked { files } => {
+                refuse_hidden(turn, &files).await?;
+                if was_put_aside {
+                    return Err(still_in_the_way(&files));
+                }
+                Ok(ChangeOutcome::Blocked {
+                    files: or_every_change(files, &before),
+                })
+            }
             Rewrite::Refused { output } => Ok(ChangeOutcome::Refused { output }),
             _ => Ok(ChangeOutcome::Unchanged),
         };

@@ -32,6 +32,9 @@ If some local changes are in the way, Talea offers to put them aside and brings 
 clash with what arrived, they stay among the stashes. If Talea closes halfway, it offers to take them back the
 next time.
 
+It cannot put aside ignored files, nor files whose changes you hid from Git (`skip-worktree` or `assume-unchanged`).
+If an operation were to overwrite them it does not start, and tells you which ones they are.
+
 If you create commits while you are on no branch and then switch away, the graph no longer shows them: Talea
 tells you, and Undo takes you back there.
 

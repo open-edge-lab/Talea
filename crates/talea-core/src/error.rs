@@ -38,6 +38,7 @@ pub enum ErrorCode {
     NameTaken,
     BranchInUse,
     FilesInTheWay,
+    HiddenChangesInTheWay,
     LocalChangesStashed,
     FolderNotEmpty,
     WorkTreeHasChanges,

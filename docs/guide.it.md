@@ -32,6 +32,9 @@ Se delle modifiche locali sono d'intralcio, Talea propone di metterle da parte e
 alla fine. Se si scontrano con quelle arrivate, restano fra gli stash. Se Talea si chiude a metà, alla
 prossima apertura propone di riprenderle.
 
+Non può mettere da parte i file ignorati, né quelli di cui hai nascosto le modifiche a Git (`skip-worktree` o
+`assume-unchanged`). Se un'operazione dovesse sovrascriverli non parte, e ti dice quali sono.
+
 Se crei dei commit senza essere su un branch e poi passi altrove, nel grafo non si vedono più: Talea te lo dice,
 e Annulla ti riporta lì.
 

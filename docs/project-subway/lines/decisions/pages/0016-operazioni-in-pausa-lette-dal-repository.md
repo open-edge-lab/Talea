@@ -46,7 +46,8 @@ essere d'intralcio.
   file dell'utente, Talea lo nomina e aspetta.
 - **I file ignorati** che verrebbero sovrascritti si cercano prima di partire, e l'operazione si rifiuta. Se
   uno si trova dove `git` potrebbe portare un file nuovo seguendo una cartella rinominata, quel file resta
-  nella sua cartella.
+  nella sua cartella. Lo stesso vale per i file di cui l'utente ha nascosto le modifiche a `git` (`skip-worktree`,
+  `assume-unchanged`): uno stash non li contiene.
 - **Le due versioni** portano il nome dei branch, mai "nostro" e "loro", che in un rebase sono scambiati.
 - **Fra un commit e l'altro di un rebase**, per esempio dopo un controllo (`--exec`) non riuscito, si può creare un
   commit: è l'unico modo di correggere qualcosa e andare avanti.

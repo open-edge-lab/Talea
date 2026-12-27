@@ -23,13 +23,12 @@ use tokio_util::sync::CancellationToken;
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::announced::without_announced;
 use self::label::label_of;
-use self::own_changes::{
-    OwnChanges, changed_twice, keep_hidden, left_out_of_commit, recreated, take_out,
-};
+use self::own_changes::{OwnChanges, changed_twice, left_out_of_commit, recreated, take_out};
 use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
 use self::suspended::{Suspended, without_submodules};
 use super::ChangeTurn;
+use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
 use super::moving::{ChangeOutcome, complete, or_every_change, refuse_ignored};

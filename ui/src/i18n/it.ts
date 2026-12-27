@@ -235,6 +235,8 @@ export const it: Messages = {
     branch_in_use: 'Questo branch è aperto in una cartella di lavoro.',
     files_in_the_way:
       'Alcuni file ignorati da Git verrebbero sovrascritti, quindi non ho cambiato nulla. Spostali e riprova.',
+    hidden_changes_in_the_way:
+      'Verrebbero sovrascritti dei file di cui hai nascosto le modifiche a Git (skip-worktree o assume-unchanged), quindi non ho cambiato nulla. Copiali altrove o mostrali di nuovo a Git, poi riprova.',
     local_changes_stashed:
       'L’operazione non è riuscita, e le modifiche locali che aveva messo da parte non potevano tornare al loro posto: le trovi in Stash, intere.',
     folder_not_empty: 'La cartella esiste già e non è vuota.',

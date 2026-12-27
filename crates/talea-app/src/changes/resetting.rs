@@ -9,6 +9,7 @@ use talea_git::{
 use super::ChangeTurn;
 use super::attempt::{attempt, refuse_if_paused};
 use super::discard::Discard;
+use super::hidden::refuse_hidden;
 use super::moving::{complete, still_in_the_way};
 use crate::undo::{Inverse, UndoLabel, UndoStep, short};
 
@@ -76,7 +77,10 @@ pub async fn reset_to_and_discard(
     let moved = attempt(turn, &clean, &arrivals, None, moving).await;
     let refusal = match moved {
         Ok(Rewrite::Done) => None,
-        Ok(Rewrite::Blocked { files }) => Some(still_in_the_way(&files)),
+        Ok(Rewrite::Blocked { files }) => {
+            let hidden = refuse_hidden(turn, &files).await.err();
+            Some(hidden.unwrap_or_else(|| still_in_the_way(&files)))
+        }
         Ok(_) => Some(still_in_the_way(&[])),
         Err(error) => Some(error),
     };

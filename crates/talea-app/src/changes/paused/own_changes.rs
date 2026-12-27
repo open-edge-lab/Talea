@@ -7,12 +7,12 @@ use talea_core::{
     ChangeKind, ChosenFiles, OperationError, PausedOperation, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    StagedFiles, Touched, folded, is_work_file, read_commit, read_current, read_hidden,
-    read_merge_base, read_patched, read_touched, staged_as_in, unstage_files,
+    StagedFiles, Touched, folded, is_work_file, read_commit, read_current, read_merge_base,
+    read_patched, read_touched, staged_as_in, unstage_files,
 };
 
 use crate::changes::ChangeTurn;
-use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, parse_all};
+use crate::changes::local_work::{ChangedFiles, parse_all};
 
 /// Ciò che l'utente ha messo in stage o modificato durante una pausa, fra i file che hanno qualcosa in stage. Le
 /// scelte sui conflitti non contano: a quelle rinuncia insieme all'operazione.
@@ -145,18 +145,6 @@ pub fn changed_twice(status: &WorkTreeStatus) -> BTreeSet<String> {
     let changed = status.unstaged.iter().map(|file| &file.path);
     let changed = changed.filter(|name| staged.contains(name));
     changed.cloned().collect()
-}
-
-/// Copia dei file di cui git non mostra le modifiche: un rebase abbandonato, o un commit saltato, li
-/// riscrive senza avvisare.
-pub async fn keep_hidden(turn: &ChangeTurn) -> Result<Option<LocalWork>, OperationError> {
-    let hidden = read_hidden(turn.git().reader(), turn.layout()).await?;
-    let hidden = parse_all(hidden.iter().map(String::as_str))?.into_iter();
-    let present = hidden.filter(|path| is_work_file(turn.layout(), path));
-    match ChosenFiles::try_from(present.collect::<Vec<_>>()) {
-        Ok(files) => Ok(Some(LocalWork::keep(turn, files, Scope::Files).await?)),
-        Err(_) => Ok(None),
-    }
 }
 
 /// File che l'operazione può aver cambiato nel punto in cui si è fermata. Nessuno, se non stava applicando

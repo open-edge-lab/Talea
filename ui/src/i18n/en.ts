@@ -234,6 +234,8 @@ export const en: Messages = {
     branch_in_use: 'This branch is checked out in a work tree.',
     files_in_the_way:
       'Some files ignored by Git would be overwritten, so nothing was changed. Move them and try again.',
+    hidden_changes_in_the_way:
+      'Some files whose changes you hid from Git (skip-worktree or assume-unchanged) would be overwritten, so nothing was changed. Copy them elsewhere or show them to Git again, then try again.',
     local_changes_stashed:
       'The operation did not succeed, and the local changes it had set aside could not be put back: you will find them in Stashes, complete.',
     folder_not_empty: 'The folder already exists and is not empty.',

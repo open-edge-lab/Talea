@@ -9,12 +9,11 @@ use talea_git::{
 };
 
 use super::announced::without_announced;
-use super::own_changes::{
-    OwnChanges, changed_twice, keep_hidden, only_staged, recreated, take_out,
-};
+use super::own_changes::{OwnChanges, changed_twice, only_staged, recreated, take_out};
 use super::retreat::Retreat;
 use super::suspended::Suspended;
 use crate::changes::ChangeTurn;
+use crate::changes::hidden::keep_hidden;
 use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason};
 use crate::undo::{Inverse, UndoLabel, UndoStep};

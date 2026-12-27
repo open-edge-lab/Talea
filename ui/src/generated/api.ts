@@ -509,6 +509,7 @@ export type ErrorCode =
   | 'name_taken'
   | 'branch_in_use'
   | 'files_in_the_way'
+  | 'hidden_changes_in_the_way'
   | 'local_changes_stashed'
   | 'folder_not_empty'
   | 'work_tree_has_changes'
@@ -1768,6 +1769,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'name_taken') ||
     (value === 'branch_in_use') ||
     (value === 'files_in_the_way') ||
+    (value === 'hidden_changes_in_the_way') ||
     (value === 'local_changes_stashed') ||
     (value === 'folder_not_empty') ||
     (value === 'work_tree_has_changes') ||
