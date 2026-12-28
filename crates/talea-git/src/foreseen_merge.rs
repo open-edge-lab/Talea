@@ -25,7 +25,7 @@ use crate::comparison::compare;
 use crate::error::GitError;
 use crate::merge_options::chooses_strategy;
 use crate::overwriting::find_overwritten;
-use crate::runner::ChangingGit;
+use crate::runner::{ChangingGit, Git};
 use crate::settings::read_settings;
 use crate::version::GitVersion;
 
@@ -75,6 +75,11 @@ pub struct ForeseenMerge {
     place: PathBuf,
 }
 
+/// Vero se questa versione di git sa calcolare un'unione senza cominciarla.
+pub fn can_foresee(git: &Git) -> bool {
+    git.version() >= FIRST_FORESEEING
+}
+
 /// Calcola l'unione di un commit in quello corrente, che è `head`. `branch` è il nome con cui l'utente conosce l'altro,
 /// e che ritroverà nei file in conflitto.
 pub async fn foresee_merge(
@@ -85,7 +90,7 @@ pub async fn foresee_merge(
     commit: CommitId,
 ) -> Result<Foresight, GitError> {
     let settings = read_settings(git.reader(), repository);
-    let is_able = git.reader().version() >= FIRST_FORESEEING;
+    let is_able = can_foresee(git.reader());
     let Some(current) = head.commit().filter(|_| is_able) else {
         return Ok(Foresight::LeftToGit {
             is_strategy_chosen: chooses_strategy(&settings.await?, head),
@@ -127,7 +132,7 @@ pub async fn would_change(
     head: CommitId,
     commit: CommitId,
 ) -> Result<Option<bool>, GitError> {
-    if git.reader().version() < FIRST_FORESEEING {
+    if !can_foresee(git.reader()) {
         return Ok(None);
     }
     let (ours, theirs) = (head.to_string(), commit.to_string());
@@ -136,11 +141,9 @@ pub async fn would_change(
     Ok(Some(!merged.is_clean || !changed.is_empty()))
 }
 
-/// Cartella con il risultato di un'operazione già cominciata, rifatto da parte: dice che cosa ci ha messo lei,
-/// qualunque cosa sia successa dopo. Riporta sul commit corrente, che è `head`, ciò che è cambiato fra `from` e `to`;
-/// senza `from` ci unisce `to`. Dove ci sono conflitti contiene i loro segni.
-///
-/// Niente se questa versione di git non lo sa fare.
+/// Cartella con il risultato di un'operazione già cominciata, rifatto da parte: dice che cosa ci ha messo lei, qualunque
+/// cosa sia successa dopo. Riporta sul commit corrente, che è `head`, ciò che è cambiato fra `from` e `to`; senza `from`
+/// ci unisce `to`. Dove ci sono conflitti contiene i loro segni. Niente se questa versione di git non lo sa fare.
 pub async fn remake(
     git: &ChangingGit,
     repository: &RepositoryLayout,

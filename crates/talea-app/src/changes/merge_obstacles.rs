@@ -7,8 +7,8 @@ use talea_core::{
     ChangeKind, CommitId, OperationError, RepositoryLayout, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    Foresight, find_obstructed, is_repository, is_work_file, read_hidden, read_touched_by_merge,
-    written_from,
+    ForeseenMerge, Foresight, GitError, Touched, can_foresee, find_obstructed, is_repository,
+    is_work_file, read_hidden, read_touched_by_merge, written_from,
 };
 
 use super::ChangeTurn;
@@ -24,24 +24,32 @@ pub struct MergeReach {
 }
 
 impl MergeReach {
-    /// Se il risultato non si conosce ancora, quelli che potrebbe cambiare. `bases` sono i commit in comune.
+    /// Quando il risultato non si conosce ancora sono quelli che l'unione potrebbe cambiare. `bases` sono i commit in
+    /// comune.
     pub async fn read(
         turn: &ChangeTurn,
         commit: CommitId,
         bases: &[CommitId],
-        foresight: &Foresight,
-    ) -> Result<Self, OperationError> {
-        let names = if let Some(foreseen) = foresight.known() {
-            foreseen.names()
+        foreseeing: impl Future<Output = Result<Foresight, GitError>>,
+    ) -> Result<(Foresight, Self), OperationError> {
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        let touched = read_touched_by_merge(git, layout, bases, commit);
+        let (foresight, touched) = if can_foresee(git) {
+            let foresight = foreseeing.await?;
+            let touched = match foresight.known() {
+                Some(_) => Touched::default(),
+                None => touched.await?,
+            };
+            (foresight, touched)
         } else {
-            let (git, layout) = (turn.git().reader(), turn.layout());
-            let touched = read_touched_by_merge(git, layout, bases, commit).await?;
-            &touched.brought | &touched.removed
+            tokio::try_join!(foreseeing, touched)?
         };
-        Ok(Self {
-            names,
+        let touched = || &touched.brought | &touched.removed;
+        let reach = Self {
+            names: foresight.known().map_or_else(touched, ForeseenMerge::names),
             is_everything: foresight.goes_back(),
-        })
+        };
+        Ok((foresight, reach))
     }
 
     fn includes(&self, name: &str) -> bool {

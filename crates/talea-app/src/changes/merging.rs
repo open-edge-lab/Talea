@@ -29,9 +29,9 @@ pub async fn merge_branch(
     if bases.contains(&commit) {
         return Ok(ChangeOutcome::Unchanged);
     }
-    let foresight = foresee_merge(git, layout, &head, branch, commit).await?;
+    let foreseeing = foresee_merge(git, layout, &head, branch, commit);
+    let (foresight, reach) = MergeReach::read(turn, commit, &bases, foreseeing).await?;
     let foreseen = foresight.known();
-    let reach = MergeReach::read(turn, commit, &bases, &foresight).await?;
     let relocation = Relocation {
         label: UndoLabel::Merged {
             from: branch.to_string(),
