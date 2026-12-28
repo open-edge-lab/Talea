@@ -13,6 +13,7 @@ use super::locks::index_lock;
 use super::network::Network;
 use super::{ChangingGit, Git};
 use crate::foreseen_merge::Strategy;
+use crate::process::USUAL_OUTPUT_BYTES;
 
 impl ChangingGit {
     pub(crate) fn change<'a, I>(
@@ -40,6 +41,7 @@ impl ChangingGit {
             awaited: Some(index_lock(repository)),
             strategy: None,
             network: None,
+            output_bytes: USUAL_OUTPUT_BYTES,
         }
     }
 }
@@ -64,6 +66,8 @@ pub(crate) struct Change<'a> {
     strategy: Option<&'a Strategy>,
     /// Manca per i comandi che restano su questo computer.
     network: Option<&'a Network>,
+    /// Quanto si conserva di ciò che scrive.
+    output_bytes: u64,
 }
 
 impl<'a> Change<'a> {
@@ -78,6 +82,12 @@ impl<'a> Change<'a> {
     /// Per l'unico comando in rete che scrive anche lo stage e i file, quando nessun altro li sta ancora usando.
     pub(crate) fn writing_files(mut self) -> Self {
         self.awaited = Some(index_lock(self.repository));
+        self
+    }
+
+    /// Per un elenco, che serve intero.
+    pub(crate) fn keeping_output(mut self) -> Self {
+        self.output_bytes = 64 * 1024 * 1024;
         self
     }
 

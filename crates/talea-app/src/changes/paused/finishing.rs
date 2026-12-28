@@ -54,7 +54,7 @@ pub async fn finish(
     if let Err(error) = rewrite {
         tracing::warn!(%error, "the operation was completed, but git complained");
     }
-    let has_more = is_concluded && has_taken_more(turn, &status, after).await;
+    let has_more = is_concluded && has_taken_more(turn, &paused, &status, after).await;
     let start = match start.filter(|start| start.commit().is_some()) {
         Some(start) if !has_more && has_gone_alone(turn, &paused, &start).await => start,
         // Git non ricorda da dove era partita, non c'era nessun commit, o c'è anche il lavoro di qualcun altro: non si
@@ -86,13 +86,18 @@ pub async fn finish(
 
 /// Vero se nel commit che ha concluso l'operazione c'è anche un file che poco prima non era in stage. Può avercelo
 /// messo l'utente proprio in quell'istante: tornando indietro sparirebbe, e non saprebbe nemmeno che era finito lì.
-async fn has_taken_more(turn: &ChangeTurn, before: &WorkTreeStatus, after: &Head) -> bool {
+async fn has_taken_more(
+    turn: &ChangeTurn,
+    paused: &PausedOperation,
+    before: &WorkTreeStatus,
+    after: &Head,
+) -> bool {
     let staged = only_staged(before);
     let staged = ChangedFiles::of(&staged).tracked;
     let (Some(head), Some(after)) = (before.head.commit(), after.commit()) else {
         return false;
     };
-    if staged.is_empty() {
+    if staged.is_empty() && !matches!(paused, PausedOperation::Merge { .. }) {
         // Il primo commit che segue è uno di quelli che mancavano.
         return false;
     }

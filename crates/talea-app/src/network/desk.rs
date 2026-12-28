@@ -78,6 +78,10 @@ impl QuestionDesk {
 
     /// Account per git. Niente se l'utente non vuole darlo.
     pub async fn account(&self, place: AccountPlace, user: Option<String>) -> Option<Account> {
+        if self.is_silent && place.is_exposed() {
+            // Da sola Talea non manda una password in chiaro: ci si può essere arrivati anche da un altro indirizzo.
+            return None;
+        }
         let _turn = self.turn.lock().await;
         // Durante un comando può chiederlo più di un programma.
         let is_same =

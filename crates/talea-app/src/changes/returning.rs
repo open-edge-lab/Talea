@@ -15,8 +15,9 @@ use talea_core::{
 };
 use talea_git::{
     ChosenVersions, ReturningStash, drop_stash, find_absent, find_hand_written,
-    forget_chosen_versions, forget_returning, is_work_file, known_contents, read_head,
-    read_returning, read_status, settle_choices, stash_files, write_returning,
+    forget_chosen_versions, forget_returning, has_conflict_markers, is_work_file, known_contents,
+    read_head, read_registered, read_returning, read_status, settle_choices, stash_files,
+    write_returning,
 };
 
 pub use self::abandon::abandon_return;
@@ -204,11 +205,25 @@ async fn is_all_there(
 ) -> Result<bool, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let names = stash_files(git.reader(), layout, stash).await?;
-    let changed = ChangedFiles::of(status).all();
-    let chosen = ChosenVersions::read(layout);
     let names = names.iter().map(String::as_str);
-    // Di un file si può aver scelto proprio la versione arrivata.
-    let gone = names.filter(|name| !changed.contains(name) && !chosen.contains(name));
+    for path in parse_all(names.clone())? {
+        // Abbandonando il pull i conflitti si chiudono prima di togliere i loro segni: se Talea si è chiusa lì, sembrano
+        // risolti.
+        if has_conflict_markers(layout, &path)? {
+            return Ok(false);
+        }
+    }
+    let mut gone: Vec<_> = names.collect();
+    // Se i conflitti sono spariti senza che nessuno li risolvesse, l'utente ha ricominciato da capo: ciò che è cambiato
+    // può averlo scritto dopo.
+    if !status.resolved.is_empty() {
+        let changed = ChangedFiles::of(status).all();
+        gone.retain(|name| !changed.contains(name));
+        // Di un file si può aver scelto proprio la versione arrivata, e allora è quella registrata.
+        let registered = read_registered(git.reader(), layout, "HEAD", &gone).await?;
+        let chosen = ChosenVersions::read(layout);
+        gone.retain(|name| !chosen.is_still(name, registered.get(*name)));
+    }
     let mut gone = parse_all(gone)?;
     if gone.is_empty() {
         return Ok(true);

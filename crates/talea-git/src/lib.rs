@@ -25,12 +25,14 @@ mod filters;
 mod first_commit;
 mod following;
 mod foreseen_merge;
+mod half_abandoned;
 mod hand_written;
 mod hashing;
 mod head;
 mod hidden_files;
 mod history;
 mod identity;
+mod kept_apart;
 mod known_contents;
 mod leaving;
 mod leftovers;
@@ -125,12 +127,14 @@ pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
     Changes, ForeseenMerge, Foresight, can_foresee, foresee_changes, foresee_merge, remake,
 };
+pub use half_abandoned::{begin_abandoning, end_abandoning, is_half_abandoned};
 pub use hand_written::find_hand_written;
 pub use hashing::Purpose;
 pub use head::{move_head, read_head};
 pub use hidden_files::read_hidden;
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
+pub use kept_apart::check_kept_apart;
 pub use known_contents::KnownContents;
 pub use leaving::leave_rebase;
 pub use leftovers::{Replayed, count_own_commits, is_already_applied, read_current, read_incoming};
@@ -154,7 +158,7 @@ pub use push::{
 };
 pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
-pub use registered::registered_names;
+pub use registered::{Registered, read_registered, registered_names};
 pub use remade_files::{Remade, staged_as_remade};
 pub use remotes::{
     RemoteBranches, Remotes, add_remote, change_remote_url, follow_branch, read_remote_branches,

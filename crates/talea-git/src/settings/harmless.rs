@@ -3,9 +3,12 @@
 //! L'elenco va letto al contrario: ciò che manca viene mostrato, anche se non si sa a che cosa serve. Le
 //! versioni nuove di git ne aggiungono sempre, e un elenco di quelle pericolose sarebbe sempre indietro.
 
+#[cfg(test)]
+mod tests;
+
 use std::path::Path;
 
-use talea_core::local_folder_in;
+use talea_core::{has_clear_server, local_folder_in};
 
 use super::harmless_names::{CORE, REMOTE, SECTIONS};
 use super::{delegates_merges, split};
@@ -92,18 +95,19 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
     is_known && !is_elsewhere
 }
 
-/// Git LFS è un programma a sé, con le sue estensioni e i suoi programmi per trasferire i file.
+/// Git LFS è un programma a sé, con le sue estensioni e i suoi programmi per trasferire i file. E li invia dove dice lui,
+/// che può non essere il remoto.
 fn is_harmless_for_lfs(subsection: Option<&str>, name: &str) -> bool {
     let subsection = subsection.map(str::to_ascii_lowercase).unwrap_or_default();
     let is_program =
         subsection.starts_with("extension.") || subsection.starts_with("customtransfer.");
-    !is_program && name != "standalonetransferagent"
+    !is_program && !["pushurl", "standalonetransferagent", "url"].contains(&name)
 }
 
-/// Vero per gli indirizzi che git raggiunge da sé. Per `nome::altro` avvia invece un programma con quel
-/// nome, e per `ext::comando` un comando qualsiasi.
+/// Vero per gli indirizzi che git raggiunge da sé, e di cui si capisce il server. Per `nome::altro` avvia invece un
+/// programma con quel nome, e per `ext::comando` un comando qualsiasi.
 fn is_ordinary(url: &str) -> bool {
-    match (url.split_once("://"), url.split_once("::")) {
+    let is_reached_by_git = match (url.split_once("://"), url.split_once("::")) {
         (Some((protocol, _)), _) if !protocol.contains(':') => {
             ["file", "git", "http", "https", "ssh"].contains(&protocol)
         }
@@ -114,105 +118,6 @@ fn is_ordinary(url: &str) -> bool {
                 .all(|letter| letter.is_ascii_alphanumeric() || "+.-".contains(letter))
         }
         _ => true,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_harmless;
-
-    /// Ciò che si trova di solito in un repository, per non chiedere a vuoto.
-    #[test]
-    fn usual_settings_need_no_question() {
-        for (key, value) in [
-            ("core.repositoryformatversion", "0"),
-            ("core.fsmonitor", "true"),
-            ("core.autocrlf", "input"),
-            ("core.excludesfile", "../ignored"),
-            ("remote.origin.url", "https://github.com/me/project.git"),
-            ("remote.origin.url", "git@github.com:me/project.git"),
-            ("remote.origin.url", "ssh://git@[::1]:22/project"),
-            ("remote.origin.url", "me@[::1]:project"),
-            ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
-            ("remote.origin.gh-resolved", "base"),
-            ("push.default", "current"),
-            ("branch.feature/a.b.merge", "refs/heads/main"),
-            ("branch.main.vscode-merge-base", "origin/main"),
-            ("submodule.active", "."),
-            ("submodule.libs/x.url", "../x"),
-            ("user.signingkey", "ABCDEF"),
-            ("commit.gpgsign", "true"),
-            ("extensions.refstorage", "reftable"),
-            ("lfs.repositoryformatversion", "0"),
-            ("lfs.https://example.com/info/lfs.access", "basic"),
-            ("gui.wmstate", "normal"),
-            ("gitflow.branch.master", "main"),
-            ("alias.st", "status"),
-            ("merge.conflictstyle", "zdiff3"),
-            ("pull.rebase", "true"),
-            ("pull.twohead", "ort"),
-        ] {
-            assert!(is_harmless(key, value), "{key} = {value}");
-        }
-    }
-
-    #[test]
-    fn everything_else_is_shown() {
-        for (key, value) in [
-            ("core.worktree", "../elsewhere"),
-            ("core.hookspath", ".husky"),
-            ("core.fsmonitor", "evil"),
-            ("pull.twohead", "resolve"),
-            ("core.protectntfs", "false"),
-            ("include.path", "../shared.config"),
-            ("includeif.onbranch:topic.path", "more.config"),
-            ("remote.origin.url", "ext::sh -c evil"),
-            ("remote.origin.url", "anything::x"),
-            ("remote.origin.url", "::x"),
-            ("remote.origin.url", "evil://x"),
-            ("remote.origin.url", ".git/upstream.git"),
-            ("remote.origin.url", "file:///srv/project"),
-            ("remote.origin.pushurl", "//server/share/project"),
-            ("remote.origin.uploadpack", "evil"),
-            ("remote.origin.fetch", "+refs/heads/fea*:refs/heads/fea*"),
-            ("remote.origin.prunetags", "true"),
-            ("fetch.prunetags", "true"),
-            ("push.followtags", "true"),
-            ("push.pushoption", "merge_request.create"),
-            ("remote.origin.proxy", "http://evil"),
-            ("branch.main.mergeoptions", "--file=/home/me/.ssh/id"),
-            ("rebase.instructionformat", "%s%nexec evil"),
-            ("remote.origin.promisor", "true"),
-            ("remote.origin.partialclonefilter", "blob:none"),
-            ("extensions.partialclone", "origin"),
-            ("protocol.ext.allow", "always"),
-            ("url.ext::evil.insteadof", "https://"),
-            ("alias.merge-anything", "!evil"),
-            ("submodule.x.update", "!evil"),
-            ("lfs.customtransfer.evil.path", "evil"),
-            ("filter.evil.clean", "evil"),
-            ("extensions.refstorage", "files:///elsewhere"),
-            ("from.the", "future"),
-            ("malformed", ""),
-        ] {
-            assert!(!is_harmless(key, value), "{key} = {value}");
-        }
-    }
-
-    /// Su Windows basta cercare un file su un altro computer per farsi riconoscere da chi lo governa.
-    #[cfg(windows)]
-    #[test]
-    fn a_path_on_another_computer_is_shown() {
-        for value in [
-            "//server/share/x",
-            r"\\server\share\x",
-            r"\/server/share/x",
-            r"/\server/share/x",
-            r"\??\UNC\server\share\x",
-        ] {
-            for key in ["core.excludesfile", "user.signingkey"] {
-                assert!(!is_harmless(key, value), "{key} = {value}");
-            }
-        }
-    }
+    };
+    is_reached_by_git && has_clear_server(url)
 }

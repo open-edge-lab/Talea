@@ -3,7 +3,9 @@
 use std::collections::BTreeSet;
 
 use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
-use talea_git::{foresee_changes, is_already_applied, is_to_be_retried, read_last_movement};
+use talea_git::{
+    foresee_changes, is_already_applied, is_half_abandoned, is_to_be_retried, read_last_movement,
+};
 
 use super::step::Step;
 use super::suspended::Suspended;
@@ -14,8 +16,8 @@ use crate::changes::local_work::parse_all;
 /// mentre Talea viene chiusa: git annuncia l'unione senza aver unito niente. Con il suo commit l'altro branch
 /// risulterebbe già dentro, e le sue modifiche non arriverebbero più.
 ///
-/// O se si chiude mentre la si abbandona, un attimo prima di dimenticarla: i conflitti sembrano risolti, e il resto non
-/// c'è.
+/// Lo stesso vale se si chiude mentre abbandona un'operazione, un attimo prima di dimenticarla: i conflitti sembrano
+/// risolti, e il resto non c'è.
 ///
 /// Anche `git merge --strategy=ours --no-commit` lascia tutto così, ma di proposito: chi lo vuole lo conclude dal
 /// terminale.
@@ -24,6 +26,13 @@ pub async fn refuse_never_started(
     suspended: &Suspended,
 ) -> Result<(), OperationError> {
     let Suspended { paused, status, .. } = suspended;
+    if is_half_abandoned(turn.layout(), paused) {
+        let detail = "the operation was being abandoned: some of its files are already gone";
+        return Err(OperationError::new(
+            ErrorCode::OperationHalfAbandoned,
+            detail,
+        ));
+    }
     let (PausedOperation::Merge { commit, .. }, Some(head)) = (paused, status.head.commit()) else {
         return Ok(());
     };

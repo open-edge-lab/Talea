@@ -13,6 +13,9 @@ impl GitVersion {
     /// Prima versione con tutte le opzioni usate da Talea.
     pub const MINIMUM: Self = Self::new(2, 37, 0);
 
+    /// Prima versione in cui un indirizzo vuoto cancella quelli scritti prima per lo stesso remoto.
+    pub(crate) const CLEARING_ADDRESSES: Self = Self::new(2, 46, 0);
+
     /// Prima versione senza CVE-2022-23521 in ogni ramo corretto, dal più recente.
     const FIRST_SAFE_READING: [Self; 3] = [
         Self::new(2, 39, 1),

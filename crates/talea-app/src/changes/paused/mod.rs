@@ -16,6 +16,7 @@ mod retreat;
 mod stale_files;
 mod step;
 mod suspended;
+mod unborn;
 mod way;
 
 use std::iter;
@@ -36,6 +37,7 @@ use self::own_changes::{OwnChanges, changed_twice, left_out_of_commit, recreated
 use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
 use self::suspended::{Suspended, in_the_way, without_submodules};
+use self::unborn::at_risk_without_commits;
 use super::ChangeTurn;
 use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
@@ -105,6 +107,7 @@ async fn skip(
     let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
     let own = OwnChanges::read(turn, &suspended.paused, &suspended.status).await?;
     let mut files = changed_twice(&suspended.status);
+    files.extend(at_risk_without_commits(turn, &suspended).await?);
     files.extend(recreated(turn, &suspended.status, &own));
     if is_rebase {
         // Un rebase butterebbe via anche queste.

@@ -74,15 +74,18 @@ fn leads_to(work_tree: &Path, git_dir: &Path) -> bool {
 /// Anche la cartella `.git` di un repository normale è senza cartella di lavoro, ma non è un
 /// repository a sé.
 async fn discover_bare(git: &Git, directory: &Path) -> Result<RepositoryLayout, GitError> {
-    let output = rev_parse(git, directory, &["--is-bare-repository", "--git-dir"]).await?;
-    let [is_bare, git_dir] = output.as_slice() else {
+    let questions = ["--is-bare-repository", "--git-dir", "--git-common-dir"];
+    let output = rev_parse(git, directory, &questions).await?;
+    let [is_bare, git_dir, common_dir] = output.as_slice() else {
         return Err(unexpected(&output));
     };
+    // Un file `commondir` può portare a un altro repository, che nessuno ha scelto di aprire.
+    let is_whole = native_path(git_dir) == native_path(common_dir);
     match is_bare.as_str() {
-        "true" => Ok(RepositoryLayout::Bare {
+        "true" if is_whole => Ok(RepositoryLayout::Bare {
             git_dir: native_path(git_dir),
         }),
-        "false" => Err(GitError::WithoutWorkTree {
+        "true" | "false" => Err(GitError::WithoutWorkTree {
             directory: directory.to_owned(),
         }),
         _ => Err(unexpected(&output)),

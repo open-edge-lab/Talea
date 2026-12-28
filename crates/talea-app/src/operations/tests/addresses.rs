@@ -62,6 +62,58 @@ async fn hooks_of_a_folder_wait_for_the_user() {
     assert_eq!(refused, Err(ErrorCode::ProgramsNotTrusted));
 }
 
+/// Una cartella ammessa può portare altrove, e anche questo può arrivare con un clone.
+#[tokio::test]
+async fn a_folder_that_leads_elsewhere_is_not_a_remote() {
+    let test = TestRepository::with_commit();
+    let outside = TestRepository::with_commit();
+    let secret = outside.work_tree().join(".git");
+    let secret = secret.to_str().unwrap();
+    let place = |name: &str, content: &str| {
+        let file = test.parent().join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content).unwrap();
+    };
+    place("bridge/.git", &format!("gitdir: {secret}\n"));
+    place("plain/HEAD", "ref: refs/heads/main\n");
+    place("plain/commondir", secret);
+    place("beside.git", &format!("gitdir: {secret}\n"));
+    place("beside/notes.txt", "");
+    test.git(&["init", "--quiet", "--bare", "../borrowed.git"]);
+    place(
+        "borrowed.git/objects/info/alternates",
+        &format!("{secret}/objects\n"),
+    );
+    std::fs::create_dir_all(test.work_tree().join("~/private")).unwrap();
+    test.git(&["init", "--quiet", "--bare", "../upstream.git"]);
+
+    let settings = Settings::forgetful();
+    let allowed = FolderAccess::within(vec![test.parent().to_owned()]).await;
+    let app = super::app(allowed.unwrap(), &settings);
+    let id = super::open(&app, &test).await;
+    let add = async |address: &str| {
+        let input = json!({ "repository": id, "name": "x", "address": address });
+        let answer = app.call("remote.add", input).await;
+        answer.map_err(|error| error.code)
+    };
+    for address in [
+        "../bridge",
+        "../plain",
+        "../beside",
+        "../borrowed.git",
+        "~/private",
+    ] {
+        let refused = add(address).await;
+        assert_eq!(
+            refused,
+            Err(ErrorCode::RepositoryOutsideAllowedRoots),
+            "{address}"
+        );
+    }
+    assert_eq!(add("../nothing").await, Err(ErrorCode::PathNotFound));
+    assert_eq!(add("../upstream").await, Ok(Value::Null));
+}
+
 /// Attraverso un remoto si leggerebbero, e si scriverebbero, anche le cartelle che non sono ammesse.
 #[tokio::test]
 async fn a_remote_does_not_lead_out_of_the_allowed_folders() {

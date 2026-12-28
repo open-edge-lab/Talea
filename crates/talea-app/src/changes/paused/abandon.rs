@@ -3,14 +3,15 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{Head, OperationError, PausedOperation};
-use talea_git::{Arrival, find_overwritten, read_autostashes, read_paused};
+use talea_git::{Arrival, find_overwritten, read_autostashes, read_paused, registered_names};
 
 use super::announced::without_announced;
 use super::choices::{forget_choices, keep_choices};
 use super::going_back::{forget_rebase, go_back};
 use super::never_started::has_left;
-use super::own_changes::{OwnChanges, changed_twice, recreated};
+use super::own_changes::{OwnChanges, recreated};
 use super::suspended::Suspended;
+use super::unborn::at_risk_without_commits;
 use super::way::{Way, is_in_place};
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::ChangedFiles;
@@ -66,12 +67,13 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
     // Prima di spostare qualcosa: se non si può tornare indietro, non deve cambiare nulla.
     beware_of_going_back(turn, &suspended).await?;
     let own = OwnChanges::read(turn, &suspended.paused, &suspended.status).await?;
-    let mut files = recreated(turn, &suspended.status, &own);
-    if matches!(suspended.status.head, Head::Unborn { .. }) {
-        // Senza un commit non si sa che cosa fosse dell'operazione: ciò che è cambiato dopo si perderebbe.
-        files.extend(changed_twice(&suspended.status));
+    let at_risk = at_risk_without_commits(turn, &suspended).await?;
+    if !at_risk.is_empty() {
+        let files = at_risk.into_iter().collect();
+        return Ok(Abandonment::Blocked { files });
     }
-    if !files.is_empty() && !can_stay(turn, &suspended).await? {
+    let files = recreated(turn, &suspended.status, &own);
+    if !files.is_empty() && !can_stay(turn, &suspended, &files).await? {
         return Ok(Abandonment::Blocked { files });
     }
     let way = Way::find(turn, &suspended, !files.is_empty()).await?;
@@ -97,14 +99,22 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
 }
 
 /// Vero se i file che l'utente ha riscritto, dopo che l'operazione li aveva eliminati, possono restare dove sono. Git
-/// li lascia lì solo abbandonando un rebase, e riporta il branch da dove era partito: nel frattempo non deve averlo
-/// spostato nessuno.
-async fn can_stay(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool, OperationError> {
+/// li lascia lì solo abbandonando un rebase, se dove si torna non ci sono, e riporta il branch da dove era partito: nel
+/// frattempo non deve averlo spostato nessuno.
+async fn can_stay(
+    turn: &ChangeTurn,
+    suspended: &Suspended,
+    files: &[String],
+) -> Result<bool, OperationError> {
     let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
-    match suspended.start.as_ref().filter(|_| is_rebase) {
-        Some(start) => is_in_place(turn, start).await,
-        None => Ok(is_rebase),
-    }
+    let start = suspended.start.as_ref().filter(|_| is_rebase);
+    let Some((start, commit)) = start.and_then(|start| Some((start, start.commit()?))) else {
+        return Ok(false);
+    };
+    let names: Vec<_> = files.iter().map(String::as_str).collect();
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let registered = registered_names(git, layout, commit, &names).await?;
+    Ok(registered.is_empty() && is_in_place(turn, start).await?)
 }
 
 /// Tornano i file di prima dell'operazione. Può averla cominciata chi ha preparato il repository, e allora non

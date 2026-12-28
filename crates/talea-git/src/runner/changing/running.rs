@@ -9,7 +9,9 @@ use crate::filters::disable_filters;
 use crate::nested::ignore_nested;
 #[cfg(feature = "faults")]
 use crate::process::ProcessError;
-use crate::process::{Bond, Companion, Console, ProcessLimits, ProcessRequest, run_change};
+use crate::process::{
+    Bond, Companion, Console, ProcessLimits, ProcessRequest, USUAL_OUTPUT_BYTES, run_change,
+};
 use crate::runner::Starting;
 use crate::runner::answer::Answer;
 use crate::runner::change_settings::{OPTIONS, VARIABLES, WITHOUT_MAINTENANCE, can_be_silenced};
@@ -23,7 +25,7 @@ use crate::runner::protections::{Protections, REPOSITORY_VARIABLES};
 /// Un hook può impiegare molto, e chi aspetta può fermarlo: il limite serve solo per quelli dimenticati.
 const LIMITS: ProcessLimits = ProcessLimits {
     time: Duration::from_hours(1),
-    stdout_bytes: u64::MAX,
+    stdout_bytes: USUAL_OUTPUT_BYTES,
 };
 
 impl<'a> Change<'a> {
@@ -165,7 +167,10 @@ impl<'a> Change<'a> {
                 .chain(override_variables(overrides))
                 .collect(),
             removed_variables: REPOSITORY_VARIABLES,
-            limits: network.map_or(LIMITS, |_| network::LIMITS),
+            limits: ProcessLimits {
+                stdout_bytes: self.output_bytes,
+                ..network.map_or(LIMITS, |_| network::LIMITS)
+            },
             console: Console::Hidden,
             bond: Bond::Loose,
             input: self.input,

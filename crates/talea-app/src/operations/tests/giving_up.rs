@@ -8,7 +8,7 @@ use talea_testkit::TestRepository;
 
 use super::abandoning::every_operation;
 use super::bench::{
-    Bench, abandoned, blocked, conflicts, merge_topic as merge, rebase_topic as rebase,
+    Bench, abandoned, blocked, conflicts, done, merge_topic as merge, rebase_topic as rebase, side,
     with_conflict,
 };
 
@@ -183,4 +183,43 @@ async fn a_branch_that_moved_meanwhile_stays_there() {
     assert_eq!(bench.call("paused.abort", json!({})).await, expected);
     assert_eq!(bench.test.git(&["rev-parse", "HEAD"]), newer);
     assert_eq!(bench.test.git(&["symbolic-ref", "--short", "HEAD"]), "main");
+}
+
+/// Talea si chiude mentre abbandona, un attimo prima di dimenticare l'operazione. In stage c'è anche qualcosa di mio, che
+/// abbandonando ci resta: non deve far sembrare intera l'unione.
+#[tokio::test]
+async fn my_staged_files_do_not_hide_a_half_given_up_merge() {
+    for name in ["notes.txt", "library.txt"] {
+        let paused = async || {
+            let bench = Bench::new(with_more_arrivals()).await;
+            bench.call("merge.start", merge("keep")).await;
+            let known = bench.text(name).unwrap_or_default();
+            bench.test.write(name, &format!("{known}mine\n"));
+            bench.terminal(&["add", name]);
+            bench
+        };
+        let count = Faults::default();
+        let bench = paused().await;
+        let whole = count.during(bench.try_call("paused.abort", json!({})));
+        assert_eq!(whole.await, Some(Ok(abandoned(false))), "{name}");
+        let steps = count.reached(Step::Changing);
+        let forgetting = steps.iter().rposition(|step| *step == "merge").unwrap();
+
+        let bench = paused().await;
+        let closing = Faults::at(Step::Changing, forgetting, Fault::Close);
+        let closed = closing.during(bench.try_call("paused.abort", json!({})));
+        assert_eq!(closed.await, None);
+        let bench = bench.restarted().await;
+        let refused = bench.try_call("paused.continue", json!({})).await;
+        assert_eq!(refused, Err(ErrorCode::OperationHalfAbandoned), "{name}");
+        bench.call("paused.abort", json!({})).await;
+        assert!(bench.text(name).unwrap().contains("mine"), "{name}");
+
+        // Ricominciandola è un'altra, e si può concludere.
+        bench.terminal(&["stash", "push", "--quiet", "--include-untracked"]);
+        bench.call("merge.start", merge("keep")).await;
+        bench.call("conflict.choose", side("ours")).await;
+        let concluded = bench.call("paused.continue", json!({})).await;
+        assert_eq!(concluded, done(false), "{name}");
+    }
 }

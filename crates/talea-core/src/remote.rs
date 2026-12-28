@@ -12,13 +12,10 @@ pub struct Remote {
     pub url: String,
     /// Dove si invia. Di solito è lo stesso indirizzo, ma può essere un altro, o più di uno: git invia a tutti.
     pub sends_to: Vec<String>,
-    /// Vero per una copia speculare: scaricando cambiano anche i branch locali.
+    /// Vero se ciò che si invia non va soltanto da dove si riceve. Lo dicono gli indirizzi veri: senza la password due
+    /// diversi possono sembrare uguali.
+    #[serde(skip)]
+    pub sends_elsewhere: bool,
+    /// Vero per una copia speculare: scaricando cambiano anche i branch o i tag dell'utente.
     pub updates_branches: bool,
-}
-
-impl Remote {
-    /// Vero se ciò che si invia va da dove si riceve, e da nessun'altra parte.
-    pub fn sends_where_it_receives(&self) -> bool {
-        self.sends_to == [self.url.as_str()]
-    }
 }

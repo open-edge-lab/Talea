@@ -48,7 +48,8 @@ pub use reference_name::{AnyBranch, InvalidReferenceName, ReferenceName};
 pub use references::{LinkedWorkTree, LocalBranch, References, RemoteBranch, Stash, Tag};
 pub use remote::Remote;
 pub use remote_address::{
-    InvalidRemoteAddress, RemoteAddress, WrittenAccount, end_of_account, local_folder_in,
+    InvalidRemoteAddress, LONGEST_ADDRESS, RemoteAddress, WrittenAccount, end_of_account,
+    has_clear_server, is_decoded_by_git, local_folder_in,
 };
 pub use repository::{Head, Repository, RepositoryId, RepositoryLayout};
 pub use repository_path::{ChosenFiles, NoFileChosen, PathOutsideRepository, RepositoryPath};

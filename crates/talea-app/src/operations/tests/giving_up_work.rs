@@ -4,7 +4,9 @@ use serde_json::json;
 use talea_testkit::TestRepository;
 
 use super::abandoning::every_operation;
-use super::bench::{Bench, abandoned, abandoned_with_choices, merge_topic as merge, with_conflict};
+use super::bench::{
+    Bench, abandoned, abandoned_with_choices, conflicts, merge_topic as merge, with_conflict,
+};
 use super::giving_up::with_more_arrivals;
 
 /// Un conflitto in una cartella che nel mio commit è un file, corretto a mano: si deve poter abbandonare, e ritrovarlo.
@@ -147,4 +149,66 @@ async fn what_git_leaves_in_a_stash_is_told() {
     let outcome = bench.call("paused.abort", json!({})).await;
     assert_eq!(outcome, abandoned(true));
     assert_eq!(bench.taken_from_stash("README.md"), "mine");
+}
+
+/// Una parte rinomina un file e lo cambia, l'altra lo elimina. Tenendolo, in stage c'è proprio la versione in arrivo: ciò
+/// che ci si scrive dopo è solo nella cartella.
+#[tokio::test]
+async fn work_on_a_file_renamed_by_one_side_is_kept() {
+    for index in 0..3 {
+        // In un rebase la versione in arrivo è quella del mio commit.
+        let (renaming, deleting) = if index == 1 {
+            ("main", "topic")
+        } else {
+            ("topic", "main")
+        };
+        let test = TestRepository::with_commit();
+        test.write("old.txt", "1\n2\n3\n4\n5\n6\n7\n8\n");
+        test.commit("Second");
+        test.git(&["branch", "topic"]);
+        test.git(&["switch", "--quiet", renaming]);
+        test.git(&["mv", "old.txt", "renamed.txt"]);
+        test.write("renamed.txt", "1\n2\n3\n4\n5\n6\n7\nCHANGED\n");
+        test.commit("Rename");
+        test.git(&["switch", "--quiet", deleting]);
+        test.git(&["rm", "--quiet", "old.txt"]);
+        test.commit("Delete");
+        test.git(&["switch", "--quiet", "main"]);
+        let (operation, input) = every_operation(&test)[index].clone();
+        let bench = Bench::new(test).await;
+        let start = bench.picture();
+        let paused = bench.call(operation, input).await;
+        assert_eq!(paused, conflicts(), "{operation}");
+        let kept = json!({ "path": "renamed.txt", "side": "theirs" });
+        bench.call("conflict.choose", kept).await;
+        let content = bench.text("renamed.txt").unwrap();
+        bench
+            .test
+            .write("renamed.txt", &format!("{content}{HOUR}\n"));
+        let outcome = bench.call("paused.abort", json!({})).await;
+        assert_eq!(outcome, abandoned_with_choices(false), "{operation}");
+        let kept = bench.taken_from_stash("renamed.txt");
+        assert!(kept.contains(HOUR), "{operation}");
+        assert_eq!(bench.picture(), start, "{operation}");
+    }
+}
+
+/// Con certe strategie git elenca fra i conflitti risolti anche i file che ha unito da sé.
+#[tokio::test]
+async fn unstaged_work_in_a_file_joined_by_git_stays() {
+    for (index, key, value) in [
+        (1, "rebase.backend", "apply"),
+        (2, "pull.twohead", "recursive"),
+    ] {
+        let test = with_more_arrivals();
+        test.git(&["config", key, value]);
+        let (operation, input) = every_operation(&test)[index].clone();
+        let bench = Bench::new(test).await;
+        bench.call(operation, input).await;
+        let library = bench.text("library.txt").unwrap();
+        let library = library.replace("4\n", &format!("{HOUR}\n"));
+        bench.test.write("library.txt", &library);
+        bench.call("paused.abort", json!({})).await;
+        assert!(has_the_hour(&bench), "{operation}, {key}={value}");
+    }
 }

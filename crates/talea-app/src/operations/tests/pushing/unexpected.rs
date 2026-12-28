@@ -103,6 +103,68 @@ async fn nothing_reaches_an_unexpected_address() {
     assert_eq!(team.server.requests().len(), requests);
 }
 
+/// La configurazione può far seguire al branch un remoto che si chiama quasi come quello vero: riceverne qualcosa non
+/// vuol dire sapere dove si invia.
+#[tokio::test]
+async fn a_remote_among_others_is_shown_before_sending() {
+    let team = team().await;
+    let test = &team.bench.test;
+    let elsewhere = team.server.create("elsewhere.git");
+    test.git(&["push", "--quiet", &elsewhere, "main"]);
+    test.git(&["remote", "add", "orig\u{456}n", &elsewhere]);
+    test.git(&["fetch", "--quiet", "orig\u{456}n"]);
+    test.git(&["branch", "--quiet", "--set-upstream-to=orig\u{456}n/main"]);
+    team.fetch().await;
+    commit(test, "secret.txt");
+    let asked = team.push().await;
+    assert_eq!(asked["kind"], "unconfirmed", "{asked}");
+    assert_eq!(asked["remote"]["sendsTo"], json!([elsewhere]));
+    confirm(&team, &asked["remote"]).await.unwrap();
+    assert_eq!(team.push().await["kind"], "done");
+    commit(test, "again.txt");
+    assert_eq!(team.push().await["kind"], "done");
+}
+
+/// Senza le password i due indirizzi si mostrano uguali: che siano diversi lo dicono quelli veri.
+#[tokio::test]
+async fn addresses_that_look_the_same_are_shown_before_sending() {
+    let team = team().await;
+    let test = &team.bench.test;
+    let url = test.git(&["config", "remote.origin.url"]);
+    let with = |account: &str| url.replace("://", &format!("://{account}@"));
+    test.git(&["config", "remote.origin.url", &with("me:one")]);
+    test.git(&["config", "remote.origin.pushurl", &with("me:two")]);
+    commit(test, "secret.txt");
+    let asked = team.push().await;
+    assert_eq!(asked["kind"], "unconfirmed", "{asked}");
+    let remote = &asked["remote"];
+    assert_eq!(remote["sendsTo"], json!([remote["url"]]));
+}
+
+/// Git li decodifica, e toglie le parentesi quadre: porterebbero tutti a `evil.example`. Prima di usarli l'utente li legge
+/// per intero.
+#[tokio::test]
+async fn an_address_that_deceives_is_shown_as_it_is() {
+    for address in [
+        "git://evil.example:%39%34%31%38/@github.com/team/app.git",
+        "ssh://evil.example:22%2F@github.com/team/app.git",
+        "ssh://a:b@[evil.example]@github.com/team/app.git",
+    ] {
+        let team = team().await;
+        let bench = &team.bench;
+        only_elsewhere(&team, address);
+        commit(&bench.test, "secret.txt");
+        let asked = team.push().await;
+        assert_eq!(asked["kind"], "unconfirmed", "{asked}");
+        assert_eq!(asked["remote"]["sendsTo"], json!([address]));
+        confirm(&team, &asked["remote"]).await.unwrap();
+        let push = bench.try_call("push.branch", json!({ "withTags": false }));
+        assert_eq!(push.await, Err(ErrorCode::ProgramsNotTrusted));
+        let known = bench.call("repo.programs", json!({ "paths": [] })).await;
+        assert!(known.to_string().contains(address), "{known}");
+    }
+}
+
 /// Dove si riceve si invia, senza chiedere nulla.
 #[tokio::test]
 async fn the_usual_place_needs_no_question() {

@@ -4,6 +4,7 @@
 //! riservato, lo rilegge e lo riscrive per intero.
 
 mod trusted;
+mod used_addresses;
 
 use std::fs::File;
 use std::io::{self, Write};
@@ -14,11 +15,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use talea_core::{ErrorCode, OperationError, Repository, RepositoryLayout};
+use talea_core::{ErrorCode, OperationError, Repository};
 use tempfile::NamedTempFile;
 
 pub(crate) use self::trusted::Approvals;
 use self::trusted::TrustedRepository;
+pub(crate) use self::used_addresses::Usage;
+use self::used_addresses::UsedAddress;
 use crate::editor::KnownEditor;
 
 const FILE: &str = "settings.json";
@@ -28,7 +31,6 @@ const INVALID: &str = "settings.invalid.json";
 
 /// Quanti repository recenti si ricordano.
 const MOST_RECENT: usize = 20;
-const MOST_CONNECTED: usize = 200;
 
 /// Repository aperto di recente.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -41,14 +43,6 @@ pub struct RecentRepository {
     pub opened_at: i64,
 }
 
-/// Repository che l'utente ha già collegato a un remoto: da qui in poi Talea può chiedergli da sé se c'è qualcosa di
-/// nuovo. Se l'indirizzo cambia bisogna ricominciare.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct ConnectedRepository {
-    path: String,
-    url: String,
-}
-
 /// Contenuto del file.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -57,7 +51,9 @@ struct Stored {
     recent: Vec<RecentRepository>,
     trusted_repositories: Vec<TrustedRepository>,
     /// Dal più recente.
-    connected: Vec<ConnectedRepository>,
+    connected: Vec<UsedAddress>,
+    /// Dal più recente.
+    confirmed: Vec<UsedAddress>,
     /// Editor per i file in conflitto. È un testo perché una versione più nuova di Talea può conoscerne
     /// altri.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -115,34 +111,6 @@ impl Settings {
         .await
     }
 
-    /// Vero se l'utente ha già usato questo remoto.
-    pub(crate) async fn is_connected(
-        &self,
-        layout: &RepositoryLayout,
-        url: &str,
-    ) -> Result<bool, OperationError> {
-        let asked = ConnectedRepository::new(layout, url);
-        self.read(move |stored| stored.connected.contains(&asked))
-            .await
-    }
-
-    pub(crate) async fn remember_connection(
-        &self,
-        layout: &RepositoryLayout,
-        url: &str,
-    ) -> Result<(), OperationError> {
-        let used = ConnectedRepository::new(layout, url);
-        if self.is_connected(layout, url).await? {
-            return Ok(());
-        }
-        self.change(move |stored| {
-            stored.connected.insert(0, used);
-            stored.connected.truncate(MOST_CONNECTED);
-            Ok(())
-        })
-        .await
-    }
-
     /// Editor scelto dall'utente per i file in conflitto, se questa versione di Talea lo conosce.
     pub(crate) async fn editor(&self) -> Result<Option<KnownEditor>, OperationError> {
         self.read(|stored| serde_json::from_value(stored.editor.clone()?).ok())
@@ -177,15 +145,6 @@ impl Settings {
             .map_err(io::Error::other)
             .flatten()
             .map_err(|error| OperationError::new(ErrorCode::SettingsNotSaved, error.to_string()))
-    }
-}
-
-impl ConnectedRepository {
-    fn new(layout: &RepositoryLayout, url: &str) -> Self {
-        Self {
-            path: layout.root().to_string_lossy().into_owned(),
-            url: url.to_owned(),
-        }
     }
 }
 

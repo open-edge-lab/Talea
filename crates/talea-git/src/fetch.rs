@@ -53,10 +53,8 @@ async fn fetch_with(
         change.over(network).answer().await
     };
     let mut answer = run().await?;
-    if answer.exit_code != Some(0)
-        && answer.git_says("git remote prune")
-        && forget_replaced(git, repository, remote, network).await?
-    {
+    // Così finisce se ha ricevuto i commit ma non ha potuto aggiornare tutti i branch. Il perché non sempre lo scrive.
+    if answer.exit_code == Some(1) && forget_replaced(git, repository, remote, network).await? {
         answer = run().await?;
     }
     if answer.exit_code == Some(0) {
@@ -80,8 +78,8 @@ async fn forget_replaced(
         return Ok(false);
     };
     let arguments = ["--heads", "--end-of-options", remote.as_str()];
-    let answer = git.change(repository, COMMAND, arguments);
-    let answer = answer.over(network).answer().await?;
+    let listing = git.change(repository, COMMAND, arguments);
+    let answer = listing.over(network).keeping_output().answer().await?;
     if answer.exit_code != Some(0) {
         return Err(network_failure(answer, COMMAND));
     }

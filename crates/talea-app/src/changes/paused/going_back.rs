@@ -2,8 +2,8 @@
 
 use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
 use talea_git::{
-    Arrival, Rewrite, StagedFiles, Stamps, forget_paused, list_stashes, read_autostashes,
-    read_head, read_paused, read_status,
+    Arrival, Rewrite, StagedFiles, Stamps, end_abandoning, forget_paused, list_stashes,
+    read_autostashes, read_head, read_paused, read_status,
 };
 
 use super::abandon::Abandonment;
@@ -135,6 +135,7 @@ async fn conclude(
     own_commits: Option<OwnCommits>,
 ) -> Result<Abandonment, OperationError> {
     forget_conflicts(turn);
+    end_abandoning(turn.layout());
     let is_branch_back = match &suspended.start {
         Some(start) => read_head(turn.git().reader(), turn.layout()).await? == *start,
         None => true,

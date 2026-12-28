@@ -71,6 +71,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::ConflictsLeft
         | ErrorCode::ConflictMarkersLeft
         | ErrorCode::MergeNotStarted
+        | ErrorCode::OperationHalfAbandoned
         | ErrorCode::CannotFastForward
         | ErrorCode::NotOnBranch
         | ErrorCode::NoUpstream
@@ -84,6 +85,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::RepositoryNotTrusted
         | ErrorCode::RepositoryNotWatchable
         | ErrorCode::RepositoryWithoutWorkTree
+        | ErrorCode::RemoteBranchesElsewhere
         | ErrorCode::WorkTreeElsewhere => StatusCode::CONFLICT,
         // Un accesso negato non è 401 né 403: lo nega un altro server, e quello a Talea vale ancora.
         ErrorCode::AccessDenied

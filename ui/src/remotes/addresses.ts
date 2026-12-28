@@ -2,6 +2,9 @@ import type { Remote } from '../generated/api';
 
 export type AddressProblem = 'empty' | 'invalid';
 
+/** Oltre, il motore non lo accetta. */
+const LONGEST = 2048;
+
 /** Per git `programma::indirizzo` è un comando da avviare. */
 const PROGRAM = /^[\w.+-]*::/;
 
@@ -11,7 +14,11 @@ export function addressProblem(text: string): AddressProblem | null {
   if (address === '') {
     return 'empty';
   }
-  const isInvalid = address.startsWith('-') || /\p{Cc}/u.test(address) || PROGRAM.test(address);
+  const isInvalid =
+    address.length > LONGEST ||
+    address.startsWith('-') ||
+    /\p{Cc}/u.test(address) ||
+    PROGRAM.test(address);
   return isInvalid === true ? 'invalid' : null;
 }
 

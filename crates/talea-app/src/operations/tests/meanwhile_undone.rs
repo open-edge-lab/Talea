@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::{Bench, done, merge_topic as merge, with_two_stories};
+use super::bench::{Bench, done, merge_topic as merge, side, with_two_stories};
 use super::meanwhile::{WAIT, WRITTEN, call_and_act};
 use super::waiting::stashed;
 
@@ -58,4 +58,28 @@ async fn undoing_a_discard_does_not_cover_newer_work() {
 async fn undoing_a_hard_reset_does_not_cover_newer_work() {
     let input = |test: &TestRepository| json!({ "commit": test.git(&["rev-parse", "HEAD~1"]) });
     work_after_a_discard("branch.reset_hard", input).await;
+}
+
+/// Tenute tutte le mie versioni, nell'unione non resta nulla in stage. Ciò che ci finisce mentre l'hook lavora è mio.
+#[tokio::test]
+async fn an_empty_merge_that_took_a_file_of_mine_cannot_be_undone() {
+    let test = TestRepository::with_commit();
+    test.write("shared.txt", "a\nb\n");
+    test.commit("Second");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.write("shared.txt", "TOPIC\nb\n");
+    test.commit("Topic");
+    test.git(&["switch", "--quiet", "main"]);
+    test.write("shared.txt", "MAIN\nb\n");
+    test.commit("Main");
+    let bench = Bench::new(test).await;
+    bench.call("merge.start", merge("keep")).await;
+    bench.call("conflict.choose", side("ours")).await;
+    bench.user_hook("pre-commit", WAIT);
+    let concluded = call_and_act(&bench, "paused.continue", json!({}), || {
+        bench.test.write("mine.txt", WRITTEN);
+        bench.terminal(&["add", "mine.txt"]);
+    });
+    assert_eq!(concluded.await, Ok(done(false)));
+    assert_eq!(bench.next_undo().await, Value::Null);
 }

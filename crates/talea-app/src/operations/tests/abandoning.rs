@@ -163,6 +163,27 @@ async fn a_copy_on_a_branch_without_commits_can_be_abandoned_or_concluded() {
     assert_eq!(bench.next_undo().await, Value::Null);
 }
 
+/// Senza un commit da cui partire non si può creare uno stash: ci si ferma, e si dice che cosa andrebbe perso.
+#[tokio::test]
+async fn work_on_a_branch_without_commits_is_not_lost() {
+    for end in ["paused.abort", "paused.skip"] {
+        let test = with_topic();
+        let topic = test.git(&["rev-parse", "topic"]);
+        test.git(&["switch", "--quiet", "--orphan", "fresh"]);
+        let bench = Bench::new(test).await;
+        let input = json!({ "commit": topic, "localChanges": "keep" });
+        assert_eq!(bench.call("commit.cherry_pick", input).await, conflicts());
+        bench.test.write("shared.txt", "an hour of work\n");
+        bench.test.write("notes.txt", "mine\n");
+        bench.terminal(&["add", "notes.txt"]);
+        let outcome = bench.call(end, json!({})).await;
+        assert_eq!(outcome, blocked(&["notes.txt", "shared.txt"]), "{end}");
+        let shared = bench.text("shared.txt");
+        assert_eq!(shared.as_deref(), Some("an hour of work\n"));
+        assert_eq!(bench.text("notes.txt").as_deref(), Some("mine\n"));
+    }
+}
+
 /// La richiesta vale per ciò che l'utente ha davanti: con due clic non si saltano due commit.
 #[tokio::test]
 async fn a_request_about_another_pause_is_refused() {

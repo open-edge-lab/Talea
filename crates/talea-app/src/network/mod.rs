@@ -18,8 +18,9 @@ use talea_core::{
     CommitId, ErrorCode, OperationError, ReferenceName, RepositoryLayout, Transfer, TransferPhase,
 };
 use talea_git::{
-    Assistant, ChangingGit, GitError, Keychains, Network, Push, PushAnswer, Questions, fetch,
-    fetch_branch, forget_account, is_in_remote, push, read_silent_ssh, tidy_up,
+    Assistant, ChangingGit, GitError, Keychains, Network, Push, PushAnswer, Questions,
+    check_kept_apart, fetch, fetch_branch, forget_account, is_in_remote, push, read_silent_ssh,
+    tidy_up,
 };
 
 pub use self::accounts::{Account, KnownAccounts};
@@ -54,6 +55,7 @@ impl NetworkTurn {
         askpass: Option<&Path>,
     ) -> Result<Option<Self>, OperationError> {
         let layout = repository.layout();
+        check_kept_apart(git.reader(), layout).await?;
         let is_automatic = task.is_automatic;
         let keychains = Keychains::read(git.reader(), layout).await?;
         let desk = Arc::new(QuestionDesk::new(known, keychains, is_automatic));

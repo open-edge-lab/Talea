@@ -37,7 +37,7 @@ fn is_soon(expiry: &str) -> bool {
         Some("second" | "minute" | "hour") => true,
         Some("day") => is_less_than(USUAL_DAYS),
         Some("week") => is_less_than(USUAL_DAYS / 7),
-        _ => matches!(first, "now" | "all" | "today" | "yesterday"),
+        _ => ["0", "now", "all", "today", "yesterday"].contains(&first),
     }
 }
 
@@ -48,6 +48,7 @@ mod tests {
     #[test]
     fn a_short_time_is_recognised() {
         for expiry in [
+            "0",
             "now",
             "all",
             "yesterday",

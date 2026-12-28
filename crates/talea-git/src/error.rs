@@ -88,6 +88,9 @@ pub enum GitError {
     RemoteNotFound { reason: String },
     #[error("the remote refused access: {reason}")]
     AccessDenied { reason: String },
+    /// Vedi [`crate::check_kept_apart`].
+    #[error("what is known of the remote branches leads to {place}")]
+    RemoteBranchesElsewhere { place: String },
     /// Il certificato, o la chiave di ssh, non è quello atteso.
     #[error("the identity of the server is not known: {reason}")]
     ServerNotTrusted { reason: String },
@@ -151,6 +154,7 @@ impl GitError {
             Self::RemoteNotFound { .. } => ErrorCode::RemoteNotFound,
             Self::AccessDenied { .. } => ErrorCode::AccessDenied,
             Self::ServerNotTrusted { .. } => ErrorCode::ServerNotTrusted,
+            Self::RemoteBranchesElsewhere { .. } => ErrorCode::RemoteBranchesElsewhere,
             Self::NotARepository { .. } => ErrorCode::RepositoryNotFound,
             Self::NotTrusted { .. } => ErrorCode::RepositoryNotTrusted,
             Self::WithoutWorkTree { .. } => ErrorCode::RepositoryWithoutWorkTree,

@@ -11,6 +11,7 @@ use talea_core::{RepositoryLayout, Resolution};
 use tempfile::NamedTempFile;
 
 use crate::object_id::ObjectId;
+use crate::registered::Registered;
 use crate::staged_file::{Entry, OURS, THEIRS};
 
 const NAME: &str = "talea-chosen-versions";
@@ -58,9 +59,11 @@ impl ChosenVersions {
         is_same.then_some(known.resolution)
     }
 
-    /// Vero se del file è stata scelta una versione, o se è stato segnato come risolto.
-    pub fn contains(&self, path: &str) -> bool {
-        self.0.contains_key(path)
+    /// Vero se in un file c'è ancora ciò che ne è venuto fuori scegliendo una versione, o segnandolo come risolto.
+    /// `registered` è il suo contenuto di adesso.
+    pub fn is_still(&self, path: &str, registered: Option<&Registered>) -> bool {
+        let choice = self.0.get(path);
+        choice.is_some_and(|choice| choice.result == registered.map(|it| it.object))
     }
 
     /// Ciò che è venuto fuori scegliendo una delle due versioni.

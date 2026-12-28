@@ -1,12 +1,20 @@
 //! Indirizzi in cui si trova un repository.
 
+mod server;
+#[cfg(test)]
+mod tests;
+
 use std::fmt;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
 use thiserror::Error;
 
+pub use self::server::{end_of_account, has_clear_server, is_decoded_by_git};
 use crate::network_question::SecretText;
+
+/// In un indirizzo vero ci stanno anche i token più lunghi.
+pub const LONGEST_ADDRESS: usize = 2048;
 
 /// Indirizzo di un repository, come `https://github.com/team/app.git`, `git@github.com:team/app.git` o una cartella.
 ///
@@ -25,6 +33,7 @@ impl RemoteAddress {
         // Incollandolo restano spesso degli spazi.
         let text = text.trim();
         let is_valid = !text.is_empty()
+            && text.len() <= LONGEST_ADDRESS
             && !text.starts_with('-')
             && !text.contains(char::is_control)
             && !names_a_program(text);
@@ -42,7 +51,7 @@ impl RemoteAddress {
         let Some((protocol, rest)) = self.0.split_once("://") else {
             return (self, None);
         };
-        let Some(end) = end_of_account(rest) else {
+        let Some(end) = end_of_account(protocol, rest) else {
             return (self, None);
         };
         let (account, server) = (&rest[..end], &rest[end + 1..]);
@@ -71,29 +80,6 @@ pub struct WrittenAccount {
     pub host: String,
     pub user: String,
     pub password: SecretText,
-}
-
-/// Dove finisce l'account in ciò che segue `://`, cioè la posizione della sua chiocciola. Niente se non c'è.
-///
-/// Una password incollata così com'è può contenere una barra, e allora il server sembrerebbe finire lì.
-pub fn end_of_account(rest: &str) -> Option<usize> {
-    let server = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    if let Some(end) = server.rfind('@') {
-        return Some(end);
-    }
-    let (_, port) = server.split_once(':')?;
-    let is_port = port.bytes().all(|byte| byte.is_ascii_digit());
-    if is_port || server.starts_with('[') {
-        return None;
-    }
-    let mut ends = rest.match_indices('@').map(|(end, _)| end);
-    ends.find(|end| starts_with_a_server(&rest[end + 1..]))
-}
-
-fn starts_with_a_server(text: &str) -> bool {
-    let name = text.split('/').next().unwrap_or(text);
-    let is_part = |letter: char| letter.is_ascii_alphanumeric() || ".-:[]".contains(letter);
-    !name.is_empty() && name.chars().all(is_part)
 }
 
 /// Cartella di questo PC a cui porta un indirizzo. Niente se per arrivarci ci si collega a un server. La regola è
@@ -167,132 +153,5 @@ impl TryFrom<String> for RemoteAddress {
 impl fmt::Debug for RemoteAddress {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("RemoteAddress(…)")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{RemoteAddress, WrittenAccount, local_folder_in};
-    use crate::SecretText;
-
-    #[test]
-    fn an_address_is_never_an_option_or_a_program() {
-        for address in [
-            "https://github.com/team/app.git",
-            "git@github.com:team/app.git",
-            "ssh://git@[::1]:2222/app.git",
-            "[::1]:app.git",
-            "file:///srv/app.git",
-            r"C:\Projects\app.git",
-            "../app",
-            " https://example.com/a.git\t",
-        ] {
-            let parsed = RemoteAddress::parse(address);
-            assert_eq!(parsed.unwrap().as_str(), address.trim());
-        }
-        for address in [
-            "",
-            "  ",
-            "-upload-pack=touch marker",
-            " --exec=x",
-            "ext::sh -c touch% marker",
-            "fd::7",
-            "::x",
-            "git-remote-x::y",
-            "https://example.com/a\nurl = b",
-        ] {
-            assert!(RemoteAddress::parse(address).is_none(), "{address}");
-        }
-    }
-
-    #[test]
-    fn a_password_is_never_written() {
-        let address = RemoteAddress::parse("https://me:secret@example.com").unwrap();
-        assert!(!format!("{address:?}").contains("secret"));
-    }
-
-    #[test]
-    fn a_password_in_an_address_is_kept_apart() {
-        let account = |host: &str, user: &str, password: &str| {
-            Some(WrittenAccount {
-                protocol: "https".to_owned(),
-                host: host.to_owned(),
-                user: user.to_owned(),
-                password: SecretText::new(password),
-            })
-        };
-        for (written, left, expected) in [
-            (
-                "https://me:se%40cret%3a@example.com:8443/a.git",
-                "https://me@example.com:8443/a.git",
-                account("example.com:8443", "me", "se@cret:"),
-            ),
-            (
-                "https://me:se/cret@example.com/@team/a.git",
-                "https://me@example.com/@team/a.git",
-                account("example.com", "me", "se/cret"),
-            ),
-            (
-                "https://:token@example.com/a.git",
-                "https://example.com/a.git",
-                None,
-            ),
-            (
-                "ssh://git:x@example.com/a.git",
-                "ssh://git@example.com/a.git",
-                None,
-            ),
-            (
-                "https://token@example.com/a",
-                "https://token@example.com/a",
-                None,
-            ),
-            (
-                "https://example.com:80/a@b",
-                "https://example.com:80/a@b",
-                None,
-            ),
-            ("https://[::1]:80/a@b.c", "https://[::1]:80/a@b.c", None),
-            ("git@example.com:a:b@c", "git@example.com:a:b@c", None),
-            ("../a:b@c", "../a:b@c", None),
-        ] {
-            let (address, account) = RemoteAddress::parse(written).unwrap().without_password();
-            assert_eq!(address.as_str(), left);
-            assert_eq!(account, expected, "{written}");
-        }
-    }
-
-    #[test]
-    fn a_folder_of_this_computer_is_told_from_a_server() {
-        for (address, folder) in [
-            ("/srv/app.git", Some("/srv/app.git")),
-            ("../app", Some("../app")),
-            ("./a:b", Some("./a:b")),
-            ("app", Some("app")),
-            ("file:///srv/my%20app", Some("/srv/my app")),
-            ("file://server/app", Some("//server/app")),
-            ("//server/app", Some("//server/app")),
-            ("https://example.com/a", None),
-            ("ssh://localhost/srv/app", None),
-            ("me@example.com:srv/app", None),
-            ("example:app", None),
-            ("[::1]:app", None),
-        ] {
-            assert_eq!(local_folder_in(address).as_deref(), folder, "{address}");
-        }
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn a_drive_is_not_a_server() {
-        for (address, folder) in [
-            (r"C:\app", r"C:\app"),
-            ("c:/app", "c:/app"),
-            ("file:///C:/app", "C:/app"),
-            ("file://C:/app", "C:/app"),
-            (r"\\server\app", r"\\server\app"),
-        ] {
-            assert_eq!(local_folder_in(address).as_deref(), Some(folder));
-        }
     }
 }

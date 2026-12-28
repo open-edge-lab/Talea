@@ -216,6 +216,8 @@ export const en: Messages = {
     repository_without_work_tree: 'This repository has no working folder.',
     work_tree_elsewhere:
       'This repository says that its files are in another folder (core.worktree). Talea does not open it, because it could change files that have nothing to do with it.',
+    remote_branches_elsewhere:
+      'In this repository something among the remote branches leads to other references, so connecting would change your own branches too. Nothing was done. If you received it from somebody, clone it again.',
     repository_not_watchable:
       'Changes in this folder cannot be noticed automatically: use Refresh.',
     repository_busy:
@@ -257,6 +259,8 @@ export const en: Messages = {
       'The file still contains the marks Git uses to show both versions (<<<<<<< and >>>>>>>). Remove them and try again.',
     merge_not_started:
       'This merge contains nothing from the other branch: completing it would discard its changes. Abandon it and try again or, if that is what you want, complete it in the terminal.',
+    operation_half_abandoned:
+      'Talea was closed while you were abandoning this operation, and some of its files are already gone: completing it would lose them. Abandon it again. What you wrote stays.',
     cannot_fast_forward:
       'The two branches have moved on separately: a merge or a rebase is needed.',
     no_commits: 'The current branch has no commits yet.',

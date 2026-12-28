@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 use talea_core::{AnyBranch, ReferenceName, RemoteAddress, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::kept_apart::check_kept_apart;
 use crate::object_id::ObjectId;
 use crate::runner::{Answer, ChangingGit, Git};
+use crate::settings::read_settings;
+use crate::text::{HIDDEN, without_passwords};
 
 const COMMAND: &str = "remote";
 
@@ -29,21 +32,49 @@ pub async fn rename_remote(
     name: &ReferenceName,
     new_name: &ReferenceName,
 ) -> Result<(), GitError> {
+    check_kept_apart(git.reader(), repository).await?;
     let arguments = ["rename", name.as_str(), new_name.as_str()];
     let answer = git.change(repository, COMMAND, arguments).answer().await?;
     explain(answer, new_name)
 }
 
-/// Cambia il posto da cui si riceve, e in cui si invia se non ce n'è un altro apposta.
+/// Cambia il posto da cui si riceve, e in cui si invia se non ce n'è un altro apposta. Se ne sono scritti altri restano:
+/// git ci invia soltanto.
 pub async fn change_remote_url(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     name: &ReferenceName,
     address: &RemoteAddress,
 ) -> Result<(), GitError> {
-    let arguments = ["set-url", name.as_str(), address.as_str()];
-    let answer = git.change(repository, COMMAND, arguments).answer().await?;
+    let key = format!("remote.{name}.url");
+    let settings = read_settings(git.reader(), repository).await?;
+    let mut known = settings.iter().filter(|setting| {
+        // Quelli delle impostazioni dell'utente non si toccano.
+        setting.is_from_repository && setting.key == key
+    });
+    let answer = if let (Some(first), Some(_)) = (known.next(), known.next()) {
+        let first = pattern_of(&first.value);
+        let arguments = ["--replace-all", &key, address.as_str(), &first];
+        git.change(repository, "config", arguments).answer().await?
+    } else {
+        let arguments = ["set-url", name.as_str(), address.as_str()];
+        git.change(repository, COMMAND, arguments).answer().await?
+    };
     explain(answer, name)
+}
+
+/// Espressione che riconosce un indirizzo senza scriverne la password fra gli argomenti.
+fn pattern_of(address: &str) -> String {
+    let mut pattern = String::from("^");
+    for letter in without_passwords(address).replace(HIDDEN, "\0").chars() {
+        match letter {
+            '\0' => pattern.push_str(".*"),
+            letter if r".[]{}()*+?^$|\".contains(letter) => pattern.extend(['\\', letter]),
+            letter => pattern.push(letter),
+        }
+    }
+    pattern.push('$');
+    pattern
 }
 
 /// Toglie un remoto, i branch che qui ricordano dove si trovavano i suoi, e le impostazioni di chi lo seguiva.
@@ -52,6 +83,7 @@ pub async fn remove_remote(
     repository: &RepositoryLayout,
     name: &ReferenceName,
 ) -> Result<(), GitError> {
+    check_kept_apart(git.reader(), repository).await?;
     let arguments = ["remove", name.as_str()];
     let answer = git.change(repository, COMMAND, arguments).answer().await?;
     explain(answer, name)

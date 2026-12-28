@@ -552,6 +552,7 @@ export type ErrorCode =
   | 'conflicts_left'
   | 'conflict_markers_left'
   | 'merge_not_started'
+  | 'operation_half_abandoned'
   | 'cannot_fast_forward'
   | 'no_commits'
   | 'editor_unknown'
@@ -568,6 +569,7 @@ export type ErrorCode =
   | 'remote_not_found'
   | 'access_denied'
   | 'server_not_trusted'
+  | 'remote_branches_elsewhere'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -1327,7 +1329,7 @@ export interface Remote {
    */
   readonly sendsTo: ReadonlyArray<string>;
   /**
-   * Vero per una copia speculare: scaricando cambiano anche i branch locali.
+   * Vero per una copia speculare: scaricando cambiano anche i branch o i tag dell'utente.
    */
   readonly updatesBranches: boolean;
   /**
@@ -1345,8 +1347,8 @@ export interface RemoteAddInput {
 /**
  * Indirizzo di un repository, come `https://github.com/team/app.git`, `git@github.com:team/app.git` o una cartella.
  *
- * Non può sembrare un'opzione, e non può essere un comando: git ne avvierebbe uno per `ext::sh -c …`. Può contenere una
- * password, quindi non si mostra e non finisce nei log.
+ * Non può sembrare un'opzione, e non può essere un comando: git ne avvierebbe uno per `ext::sh -c …`. Può contenere
+ * una password, quindi non si mostra e non finisce nei log.
  */
 export type RemoteAddress = string;
 
@@ -1830,7 +1832,8 @@ export interface WaitingReadInput {
  */
 export interface WaitingStashes {
   /**
-   * Non le rimetterà a posto nessuno: l'operazione che aspettavano non è più in pausa. Si riprendono con `stash.pop`.
+   * Non le rimetterà a posto nessuno: l'operazione che aspettavano non è più in pausa. Si riprendono con
+   * `stash.pop`.
    */
   readonly leftBehind: CommitId | null;
   /**
@@ -2318,6 +2321,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'conflicts_left') ||
     (value === 'conflict_markers_left') ||
     (value === 'merge_not_started') ||
+    (value === 'operation_half_abandoned') ||
     (value === 'cannot_fast_forward') ||
     (value === 'no_commits') ||
     (value === 'editor_unknown') ||
@@ -2334,6 +2338,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'remote_not_found') ||
     (value === 'access_denied') ||
     (value === 'server_not_trusted') ||
+    (value === 'remote_branches_elsewhere') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||

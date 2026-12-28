@@ -123,3 +123,61 @@ async fn a_choice_of_an_earlier_merge_does_not_count() {
     assert_eq!(bench.call("paused.continue", json!({})).await, done(true));
     assert!(bench.taken_from_stash("shared.txt").contains("MINE"));
 }
+
+/// Avevo già scelto, poi dal terminale ho ricominciato da capo: non c'è più nemmeno la scelta.
+#[tokio::test]
+async fn a_choice_that_was_thrown_away_does_not_count() {
+    let ways: [&[&str]; 3] = [
+        &["reset", "--quiet", "--hard"],
+        &["checkout", "--quiet", "HEAD", "--", "."],
+        &["checkout", "--quiet", "--force", "-B", "elsewhere"],
+    ];
+    for (index, way) in ways.into_iter().enumerate() {
+        let mut team = clash().await;
+        team.pull("merge").await;
+        let mine = choice("shared.txt", "theirs");
+        team.bench.call("conflict.choose", mine).await;
+        if index != 1 {
+            team.bench = team.bench.restarted().await;
+        }
+        let bench = &team.bench;
+        bench.terminal(way);
+        let outcome = bench.call("paused.continue", json!({})).await;
+        assert_eq!(outcome, done(true), "{way:?}");
+        let kept = bench.taken_from_stash("shared.txt");
+        assert!(kept.contains("MINE ALONE"), "{way:?}");
+    }
+}
+
+/// Ho ricominciato da capo e ho già riscritto qualcosa: il file è cambiato, ma il lavoro di prima è solo nello stash.
+#[tokio::test]
+async fn new_work_does_not_stand_for_the_old_one() {
+    for is_restarted in [false, true] {
+        let mut team = clash().await;
+        team.pull("merge").await;
+        if is_restarted {
+            team.bench = team.bench.restarted().await;
+        }
+        let bench = &team.bench;
+        bench.terminal(&["reset", "--quiet", "--hard"]);
+        let arrived = bench.text("shared.txt").unwrap();
+        bench.test.write("shared.txt", &format!("{arrived}again\n"));
+        let outcome = bench.call("paused.continue", json!({})).await;
+        assert_eq!(outcome, done(true));
+        let kept = bench.taken_from_stash("shared.txt");
+        assert!(kept.contains("MINE ALONE"));
+    }
+}
+
+/// Talea si è chiusa mentre annullavo il pull: i conflitti sembrano risolti, ma nel file ci sono ancora i loro segni.
+#[tokio::test]
+async fn a_file_that_still_shows_both_versions_is_not_finished() {
+    let team = clash().await;
+    team.pull("merge").await;
+    let bench = team.bench.restarted().await;
+    bench.terminal(&["add", "shared.txt"]);
+    assert!(bench.text("shared.txt").unwrap().contains("<<<<<<<"));
+    let outcome = bench.call("paused.continue", json!({})).await;
+    assert_eq!(outcome, done(true));
+    assert!(bench.taken_from_stash("shared.txt").contains("MINE ALONE"));
+}

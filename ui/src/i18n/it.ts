@@ -217,6 +217,8 @@ export const it: Messages = {
     repository_without_work_tree: 'Questo repository non ha una cartella di lavoro.',
     work_tree_elsewhere:
       'Questo repository dichiara che i suoi file sono in un’altra cartella (core.worktree). Talea non lo apre, perché potrebbe modificare file che non c’entrano.',
+    remote_branches_elsewhere:
+      'In questo repository qualcosa fra i branch remoti porta ad altri riferimenti, e collegandosi cambierebbero anche i tuoi branch. Non ho fatto nulla. Se lo hai ricevuto da qualcuno, clonalo di nuovo.',
     repository_not_watchable:
       'Non è possibile accorgersi da soli delle novità in questa cartella: usa Aggiorna.',
     repository_busy:
@@ -258,6 +260,8 @@ export const it: Messages = {
       'Nel file ci sono ancora i segni con cui Git mostra le due versioni (<<<<<<< e >>>>>>>). Toglili e riprova.',
     merge_not_started:
       'Questa unione non contiene nulla dell’altro branch: concludendola ne scarteresti le modifiche. Abbandonala e riprova o, se è proprio ciò che vuoi, concludila dal terminale.',
+    operation_half_abandoned:
+      'Talea si è chiusa mentre abbandonavi questa operazione, e una parte dei suoi file non c’è già più: concludendola andrebbero persi. Abbandonala di nuovo. Ciò che hai scritto resta.',
     cannot_fast_forward:
       'I due branch sono andati avanti ognuno per conto suo: serve un’unione o un rebase.',
     no_commits: 'Il branch corrente non ha ancora commit.',

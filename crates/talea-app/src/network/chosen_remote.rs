@@ -6,6 +6,7 @@ use talea_core::{ErrorCode, OperationError, Remote, RepositoryId};
 use talea_git::{GitError, read_remotes, would_expose_account};
 
 use crate::open_repositories::OpenRepository;
+use crate::settings::Usage;
 use crate::state::AppState;
 
 /// Uno di quelli del repository.
@@ -13,8 +14,8 @@ use crate::state::AppState;
 pub struct ChosenRemote {
     repository: Arc<OpenRepository>,
     remote: Remote,
-    /// Vero se è quello da cui riceve il branch corrente.
-    is_current: bool,
+    /// Vero se il repository non ne ha altri.
+    is_only: bool,
 }
 
 /// Chi ha detto a quale remoto inviare.
@@ -47,29 +48,28 @@ impl ChosenRemote {
                 .check_address(address, repository.layout().root())
                 .await?;
         }
-        let is_current = known.current().is_some_and(|it| it.name == remote.name);
         Ok(Self {
             repository,
             remote,
-            is_current,
+            is_only: known.all.len() == 1,
         })
     }
 
     /// Il remoto, se l'utente deve prima vedere dove andrà ciò che invia: a più indirizzi, a uno diverso da quello da
-    /// cui riceve, o a un remoto che ha scelto solo la configurazione. Un repository ricevuto da altri potrebbe mandare
-    /// il suo lavoro anche a loro, e il nome del remoto non lo direbbe. Dopo la prima volta lo sa.
+    /// cui riceve, o a un remoto che fra tanti ha scelto la configurazione. Un repository ricevuto da altri potrebbe
+    /// mandare il suo lavoro anche a loro, e il nome del remoto non lo direbbe. Dopo la prima volta lo sa.
     pub async fn unconfirmed(
         &self,
         state: &AppState,
         named_by: NamedBy,
     ) -> Result<Option<Remote>, OperationError> {
-        let is_named = named_by == NamedBy::User || self.is_current;
-        if is_named && self.remote.sends_where_it_receives() {
+        let is_expected = named_by == NamedBy::User || self.is_only;
+        if is_expected && !self.remote.sends_elsewhere {
             return Ok(None);
         }
         let (settings, layout) = (state.settings(), self.repository.layout());
         for address in &self.remote.sends_to {
-            if !settings.is_connected(layout, address).await? {
+            if !settings.has_used(layout, address, Usage::Sending).await? {
                 return Ok(Some(self.remote.clone()));
             }
         }
@@ -84,7 +84,9 @@ impl ChosenRemote {
         }
         let (settings, layout) = (state.settings(), self.repository.layout());
         for address in seen {
-            settings.remember_connection(layout, address).await?;
+            settings
+                .remember_use(layout, address, Usage::Sending)
+                .await?;
         }
         Ok(())
     }
@@ -120,24 +122,29 @@ impl ChosenRemote {
         if self.remote.updates_branches || would_expose_account(&self.remote.url) {
             return Ok(false);
         }
-        let settings = state.settings();
-        let is_used = settings.is_connected(self.repository.layout(), &self.remote.url);
+        let (settings, layout) = (state.settings(), self.repository.layout());
+        let is_used = settings.has_used(layout, &self.remote.url, Usage::Receiving);
         is_used.await
     }
 
     /// L'utente ci ha inviato qualcosa. Se si riceve da un altro indirizzo, quello non l'ha usato.
     pub async fn remember_sending(&self, state: &AppState) {
-        if self.remote.sends_where_it_receives() {
+        if !self.remote.sends_elsewhere {
+            self.remember_use(state, Usage::Sending).await;
             self.remember(state).await;
         }
     }
 
-    /// L'utente lo sta usando.
+    /// L'utente ha ricevuto da lì.
     pub async fn remember(&self, state: &AppState) {
-        let settings = state.settings();
-        let remembered = settings.remember_connection(self.repository.layout(), &self.remote.url);
+        self.remember_use(state, Usage::Receiving).await;
+    }
+
+    async fn remember_use(&self, state: &AppState, usage: Usage) {
+        let (settings, layout) = (state.settings(), self.repository.layout());
+        let remembered = settings.remember_use(layout, &self.remote.url, usage);
         if let Err(error) = remembered.await {
-            // Si perdono solo i controlli automatici.
+            // Al più Talea chiederà una volta di troppo, o non controllerà da sé.
             tracing::warn!(%error, "the use of a remote was not remembered");
         }
     }

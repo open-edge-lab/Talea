@@ -29,10 +29,15 @@ pub async fn keep_choices(
         open.any(|file| file.path == path.as_str())
     };
     let step = Step::read(turn, &suspended.paused).await?;
-    // Con certe strategie sembrano conflitti risolti anche dei file che git ha unito da sé.
+    // Con certe strategie sembrano conflitti risolti anche dei file che git ha unito da sé. Ma ciò che l'utente ci ha
+    // scritto dopo non è in stage.
     let settled: Vec<_> = files.iter().filter(|it| !is_open(it)).cloned().collect();
     let left = step.left_among(turn, head, &settled).await?;
-    files.retain(|path| !left.contains(path));
+    let is_changed = |path: &RepositoryPath| {
+        let mut changed = status.unstaged.iter();
+        changed.any(|file| file.path == path.as_str())
+    };
+    files.retain(|path| !left.contains(path) || is_changed(path));
     let mut versions = vec![head.to_string()];
     versions.extend(step.versions().iter().map(CommitId::to_string));
     let written = find_hand_written(git, layout, &files, &versions).await?;
@@ -57,7 +62,7 @@ pub async fn keep_choices(
 }
 
 /// File che possono contenere qualcosa che non c'è altrove.
-fn maybe_hand_written(status: &WorkTreeStatus) -> impl Iterator<Item = &str> {
+pub fn maybe_hand_written(status: &WorkTreeStatus) -> impl Iterator<Item = &str> {
     let is_changed = |path: &String| status.unstaged.iter().any(|file| file.path == *path);
     let resolved = status.resolved.iter();
     let resolved = resolved

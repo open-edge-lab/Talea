@@ -15,7 +15,7 @@ use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::ChildStdin;
 
-pub(crate) use self::change::run_change;
+pub(crate) use self::change::{USUAL_OUTPUT_BYTES, run_change};
 pub use self::starting::stop_starting_programs;
 use crate::text::without_passwords;
 

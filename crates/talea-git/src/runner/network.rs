@@ -9,12 +9,12 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::invocation::{ConfigOverride, Variable};
-use crate::process::ProcessLimits;
+use crate::process::{ProcessLimits, USUAL_OUTPUT_BYTES};
 
 /// Un repository enorme su una rete lenta può impiegare ore, e chi aspetta può fermarlo.
 pub const LIMITS: ProcessLimits = ProcessLimits {
     time: Duration::from_hours(24),
-    stdout_bytes: u64::MAX,
+    stdout_bytes: USUAL_OUTPUT_BYTES,
 };
 
 /// Impostazioni di ogni comando in rete.

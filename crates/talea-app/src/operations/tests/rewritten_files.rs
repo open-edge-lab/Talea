@@ -204,3 +204,31 @@ async fn a_linked_folder_with_hidden_changes_is_not_removed() {
     let readme = std::fs::read_to_string(folder.join("README.md")).unwrap();
     assert_eq!(readme, MINE);
 }
+
+/// Il commit in corso smette di registrare `config.env`, uno successivo ricomincia: dove si torna c'è, e lo coprirebbe.
+#[tokio::test]
+async fn abandoning_a_rebase_does_not_cover_a_file_that_comes_back() {
+    let test = TestRepository::with_commit();
+    test.write(".gitignore", "*.env\n");
+    test.write("shared.txt", "a\nb\n");
+    test.write("config.env", "password=\n");
+    test.git(&["add", "--force", "config.env"]);
+    test.commit("Second");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.write("shared.txt", "TOPIC\nb\n");
+    test.commit("Topic");
+    test.git(&["switch", "--quiet", "main"]);
+    test.write("shared.txt", "MAIN\nb\n");
+    test.git(&["rm", "--quiet", "--cached", "config.env"]);
+    test.commit("Stop tracking the settings");
+    test.git(&["add", "--force", "config.env"]);
+    test.commit("Track them again");
+    let bench = Bench::new(test).await;
+    let paused = bench.call("rebase.start", rebase("keep")).await;
+    assert_eq!(paused, conflicts());
+    assert_eq!(bench.text("config.env"), None);
+    bench.test.write("config.env", MINE);
+    let outcome = bench.call("paused.abort", json!({})).await;
+    assert_eq!(outcome, blocked(&["config.env"]));
+    assert_eq!(bench.text("config.env").as_deref(), Some(MINE));
+}

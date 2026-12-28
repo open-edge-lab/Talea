@@ -10,8 +10,9 @@ use talea_core::{
     ChosenFiles, CommitId, ErrorCode, Head, OperationError, PausedOperation, WorkTreeStatus,
 };
 use talea_git::{
-    Rewrite, StagedFiles, Stamps, Step, forget_leftovers, forget_paused, leave_rebase, read_head,
-    read_status, remove_files, restore_from_stage, resume, take_back, written_from,
+    Rewrite, StagedFiles, Stamps, Step, begin_abandoning, end_abandoning, forget_leftovers,
+    forget_paused, leave_rebase, read_head, read_status, remove_files, restore_from_stage, resume,
+    take_back, written_from,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -115,19 +116,26 @@ impl Retreat {
             }
             return abort(step).await;
         }
+        begin_abandoning(layout, &suspended.paused)?;
         self.take_away(turn).await?;
-        match way {
+        let is_behind = match way {
             Way::Leave(start) => {
                 let left = leave_rebase(git, layout, &start).await?;
-                if left != Rewrite::Done {
+                let is_there = is_same_place(&read_head(git.reader(), layout).await?, &start);
+                if left != Rewrite::Done && !is_there {
                     return Ok(left);
                 }
+                left != Rewrite::Done
             }
-            Way::Forget => {}
+            Way::Forget => false,
             Way::Abort | Way::Alone(_) => return abort(Step::Abort).await,
-        }
+        };
         forget_paused(git, layout, &suspended.paused).await?;
         forget_leftovers(git, layout).await?;
+        if is_behind {
+            // Un file aperto in un altro programma è rimasto com'era nel rebase, ma git al branch ci è arrivato.
+            self.replace_written(turn, self.head.commit()).await?;
+        }
         Ok(Rewrite::Done)
     }
 
@@ -166,8 +174,11 @@ impl Retreat {
     /// Non è riuscito, e l'operazione è ancora lì: rimette i file com'erano, tranne quelli che intanto ha salvato
     /// l'utente. A lui interessa perché non è riuscito: ciò che non va qui finisce nei log.
     pub async fn make_up(&self, turn: &ChangeTurn) {
-        if let Err(error) = self.replace_half_written(turn).await {
-            tracing::error!(%error, "a failed step back was not repaired completely");
+        match self.replace_half_written(turn).await {
+            Ok(()) => end_abandoning(turn.layout()),
+            Err(error) => {
+                tracing::error!(%error, "a failed step back was not repaired completely");
+            }
         }
         if let Some(choices) = &self.choices {
             choices.try_to_put_back(turn).await;
@@ -181,15 +192,26 @@ impl Retreat {
             // Se qualcun altro lo sta usando è ancora quello giusto, e i file si possono riscrivere da lì.
             tracing::warn!(%error, "the stage was not put back");
         }
+        self.replace_written(turn, self.target).await
+    }
+
+    /// Rimette com'erano i file che ha scritto git, e che lo stage non contiene così. `source` è il commit da cui possono
+    /// venire quelli nuovi.
+    async fn replace_written(
+        &self,
+        turn: &ChangeTurn,
+        source: Option<CommitId>,
+    ) -> Result<(), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
         let now = without_submodules(turn, read_status(git.reader(), layout).await?);
         let is_unknown = |name: &&str| !self.known.contains(*name);
-        if let Some(target) = self.target {
+        if let Some(source) = source {
             // Prima quelli che l'operazione aveva tolto, e che ci sono di nuovo: possono essere al posto di una
             // cartella. Una cartella nuova invece è un altro repository.
             let new = now.untracked.iter().map(String::as_str);
             let new = parse_all(new.filter(|name| !name.ends_with('/')).filter(is_unknown))?;
             let seen = Stamps::of(layout, &new);
-            let written = written_from(git, layout, &target.to_string(), new).await?;
+            let written = written_from(git, layout, &source.to_string(), new).await?;
             remove_files(layout, &written, &seen)?;
         }
         let changed = now.unstaged.iter().map(|file| file.path.as_str());
@@ -197,6 +219,14 @@ impl Retreat {
         let versions = [self.head.commit(), self.target].into_iter().flatten();
         let versions: Vec<_> = versions.map(|commit| commit.to_string()).collect();
         put_back_written(turn, changed, &versions).await
+    }
+}
+
+/// Lo stesso branch, anche se intanto è andato avanti, o lo stesso commit senza branch.
+fn is_same_place(one: &Head, other: &Head) -> bool {
+    match (one, other) {
+        (Head::Branch { name, .. }, Head::Branch { name: other, .. }) => name == other,
+        _ => one == other,
     }
 }
 

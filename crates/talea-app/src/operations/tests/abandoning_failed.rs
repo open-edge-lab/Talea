@@ -44,6 +44,28 @@ async fn fails_without_a_trace(bench: &Bench, operation: &str) {
     assert_eq!(bench.stashes(), 0, "{operation}");
 }
 
+/// Il file aperto altrove non è in conflitto: `git checkout` si lamenta, ma al branch ci arriva. I conflitti del rebase non
+/// devono restarci sopra.
+#[tokio::test]
+async fn a_file_in_use_does_not_leave_conflicts_on_the_branch() {
+    let bench = Bench::new(with_two_conflicts()).await;
+    let start = bench.picture();
+    let paused = bench.call("rebase.start", rebase("keep")).await;
+    assert_eq!(paused, conflicts());
+    let held = bench.hold("merged.txt");
+    let _outcome = bench.try_call("paused.abort", json!({})).await;
+    drop(held);
+    let status = bench.status().await;
+    if !status["paused"].is_null() {
+        bench.call("paused.abort", json!({})).await;
+    }
+    let status = bench.status().await;
+    assert_eq!(status["conflicted"], json!([]));
+    assert_eq!(status["staged"], json!([]));
+    bench.terminal(&["restore", "merged.txt"]);
+    assert_eq!(bench.picture(), start);
+}
+
 /// Il lavoro su un conflitto non è in nessun commit, e nemmeno in stage. Chiuso l'altro programma, si torna indietro.
 #[tokio::test]
 async fn the_other_conflicts_stay() {

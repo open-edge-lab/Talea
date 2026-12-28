@@ -31,8 +31,8 @@ const LAST_MOMENTS: Duration = Duration::from_millis(200);
 #[cfg(unix)]
 const ORDERLY_STOP: Duration = Duration::from_secs(2);
 
-/// Quanto si conserva di ciò che scrive: conta la fine, dove di solito c'è il motivo di un rifiuto.
-const LARGEST_OUTPUT_BYTES: usize = 64 * 1024;
+/// Quanto si conserva di ciò che scrive, se non serve altro: conta la fine, dove di solito c'è il motivo di un rifiuto.
+pub(crate) const USUAL_OUTPUT_BYTES: u64 = 64 * 1024;
 
 /// Come [`super::run`], per un processo che può avviarne altri destinati a sopravvivergli. Con `progress`,
 /// l'avanzamento che scrive fra gli errori finisce lì.
@@ -44,7 +44,8 @@ pub(crate) async fn run_change(
     let mut process = RunningProcess::start(&request).map_err(ProcessError::Start)?;
     let stdin = process.child.stdin().take();
     let (stdout, stderr) = process.take_output().map_err(ProcessError::Communication)?;
-    let (mut output, mut errors) = (Tail::default(), Tail::default());
+    let mut output = Tail::of(request.limits.stdout_bytes);
+    let mut errors = Tail::of(USUAL_OUTPUT_BYTES);
     let ended = {
         let mut exchange = pin!(async {
             tokio::try_join!(
@@ -96,10 +97,20 @@ pub(crate) async fn run_change(
 }
 
 /// Fine di un testo, di cui l'inizio si può perdere.
-#[derive(Debug, Default)]
-struct Tail(Vec<u8>);
+#[derive(Debug)]
+struct Tail {
+    content: Vec<u8>,
+    largest_bytes: usize,
+}
 
 impl Tail {
+    fn of(largest_bytes: u64) -> Self {
+        Self {
+            content: Vec::new(),
+            largest_bytes: usize::try_from(largest_bytes).unwrap_or(usize::MAX),
+        }
+    }
+
     async fn read(&mut self, reader: impl AsyncRead + Unpin) -> Result<(), ProcessError> {
         for_each_part(reader, |part| self.push(part)).await
     }
@@ -124,21 +135,21 @@ impl Tail {
     }
 
     fn push(&mut self, part: &[u8]) {
-        self.0.extend_from_slice(part);
+        self.content.extend_from_slice(part);
         // Non a ogni byte: ogni volta si sposta tutto il resto, e l'altro computer può scriverne quanti ne vuole.
-        if self.0.len() > 2 * LARGEST_OUTPUT_BYTES {
+        if self.content.len() / 2 > self.largest_bytes {
             self.shorten();
         }
     }
 
     fn shorten(&mut self) {
-        let excess = self.0.len().saturating_sub(LARGEST_OUTPUT_BYTES);
-        self.0.drain(..excess);
+        let excess = self.content.len().saturating_sub(self.largest_bytes);
+        self.content.drain(..excess);
     }
 
     fn into_bytes(mut self) -> Vec<u8> {
         self.shorten();
-        self.0
+        self.content
     }
 
     fn into_text(self) -> String {

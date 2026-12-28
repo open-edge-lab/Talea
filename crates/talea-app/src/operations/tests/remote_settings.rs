@@ -95,6 +95,31 @@ async fn undoing_an_addition_takes_its_branches_away() {
     assert_eq!(settings(&bench), before);
 }
 
+/// Con più di un indirizzo si riceve dal primo e si invia a tutti: cambia solo il primo, e la sua password non compare fra
+/// gli argomenti di git.
+#[tokio::test]
+async fn only_the_first_of_two_addresses_changes() {
+    let bench = with_team().await;
+    let first = "https://me:s[e]c.ret@example.com/a.git";
+    let second = "https://example.org/a.git";
+    bench.test.git(&["config", "remote.origin.url", first]);
+    bench
+        .test
+        .git(&["config", "--add", "remote.origin.url", second]);
+    let before = settings(&bench);
+    let input = origin(json!({ "address": "https://example.com/b.git" }));
+    bench.call("remote.change_url", input).await;
+    let urls = bench
+        .test
+        .git(&["config", "--get-all", "remote.origin.url"]);
+    let urls: Vec<_> = urls.lines().collect();
+    assert_eq!(urls, ["https://example.com/b.git", second]);
+    let log = bench.call("commands.read", json!({ "after": 0 })).await;
+    assert!(!log.to_string().contains("s[e]c"), "{log}");
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(settings(&bench), before);
+}
+
 /// Ciò che qualcun altro cambia nel frattempo non si perde.
 #[tokio::test]
 async fn an_address_changed_again_stays() {

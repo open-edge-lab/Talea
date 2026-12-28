@@ -28,6 +28,7 @@ mod discards;
 mod editors;
 #[cfg(windows)]
 mod files_in_use;
+mod foreign_references;
 mod giving_up;
 mod giving_up_work;
 mod late_hooks;

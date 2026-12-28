@@ -132,22 +132,42 @@ async fn a_failed_fetch_changes_nothing_and_says_why() {
 /// Un collega ha eliminato il branch `a`, e ne ha creato uno che si chiama `a/b`.
 #[tokio::test]
 async fn a_branch_can_take_the_place_of_a_deleted_one() {
-    let team = Team::new().await;
-    let names = ["main:a", "main:gone"];
-    team.colleague
-        .git(&[&["push", "--quiet", "origin"], &names[..]].concat());
-    team.fetch().await.unwrap();
-    team.colleague
-        .git(&["push", "--quiet", "origin", "--delete", "a", "gone"]);
-    team.colleague
-        .git(&["push", "--quiet", "origin", "main:a/b"]);
-    team.fetch().await.unwrap();
-    // Dalla 2.48 git aggiunge da sé `origin/HEAD`, che è solo un altro nome del branch principale.
-    let references = read_references(team.git.reader(), &team.layout).await;
-    let known = references.unwrap().remote_branches.into_iter();
-    let known: Vec<_> = known.map(|branch| branch.name).collect();
-    // L'altro nel remoto non c'è più, ma non è d'intralcio: può essere l'ultima traccia dei suoi commit.
-    assert_eq!(known, ["a/b", "gone", "main"]);
+    for is_packed in [false, true] {
+        let team = Team::new().await;
+        let names = ["main:a", "main:gone"];
+        team.colleague
+            .git(&[&["push", "--quiet", "origin"], &names[..]].concat());
+        team.fetch().await.unwrap();
+        if is_packed {
+            // Come dopo un clone. Allora git non dice più perché non è riuscito.
+            team.test.git(&["pack-refs", "--all"]);
+        }
+        team.colleague
+            .git(&["push", "--quiet", "origin", "--delete", "a", "gone"]);
+        team.colleague
+            .git(&["push", "--quiet", "origin", "main:a/b"]);
+        if is_packed {
+            have_many_branches(&team);
+        }
+        team.fetch().await.unwrap();
+        // Dalla 2.48 git aggiunge da sé `origin/HEAD`, che è solo un altro nome del branch principale.
+        let references = read_references(team.git.reader(), &team.layout).await;
+        let known = references.unwrap().remote_branches.into_iter();
+        let known = known.map(|branch| branch.name);
+        let known: Vec<_> = known.filter(|name| !name.starts_with("many/")).collect();
+        // L'altro nel remoto non c'è più, ma non è d'intralcio: può essere l'ultima traccia dei suoi commit.
+        assert_eq!(known, ["a/b", "gone", "main"], "packed: {is_packed}");
+    }
+}
+
+/// Tanti che il loro elenco non sta nei 64 KiB che di solito si conservano. Nell'elenco `a/b` viene prima.
+fn have_many_branches(team: &Team) {
+    let commit = team.colleague.git(&["rev-parse", "HEAD"]);
+    let file = team.server.repository("team.git").join("packed-refs");
+    let header = "# pack-refs with: peeled fully-peeled sorted \n".to_owned();
+    let names = (0..1500).map(|number| format!("{commit} refs/heads/many/{number:04}\n"));
+    let content: String = [header].into_iter().chain(names).collect();
+    std::fs::write(file, content).unwrap();
 }
 
 #[tokio::test]

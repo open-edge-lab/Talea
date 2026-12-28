@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
-use super::{LARGEST_OUTPUT_BYTES, run_change};
+use super::{USUAL_OUTPUT_BYTES, run_change};
 use crate::locate::{GitInstallation, SearchEnvironment};
 use crate::process::{Bond, Console, ProcessError, ProcessLimits, ProcessOutput, ProcessRequest};
 
@@ -114,5 +114,5 @@ async fn end_of_a_long_output_is_kept() {
 
     assert_eq!(output.status.code(), Some(3));
     assert!(output.stderr.ends_with("xxreason"));
-    assert_eq!(output.stderr.len(), LARGEST_OUTPUT_BYTES - 1);
+    assert_eq!(output.stderr.len() as u64, USUAL_OUTPUT_BYTES - 1);
 }

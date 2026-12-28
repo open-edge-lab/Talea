@@ -1,5 +1,8 @@
 //! Remoti di un repository.
 
+#[cfg(test)]
+mod tests;
+
 mod changing;
 
 use std::collections::BTreeMap;
@@ -15,6 +18,7 @@ use crate::head::read_head;
 use crate::runner::Git;
 use crate::settings::{Setting, read_settings, split};
 use crate::text::without_passwords;
+use crate::version::GitVersion;
 
 /// Remoti di un repository, e quale usa il branch corrente.
 #[derive(Debug, Clone, Default)]
@@ -58,7 +62,7 @@ pub async fn read_remotes(git: &Git, repository: &RepositoryLayout) -> Result<Re
     };
     let own = |name: &str| last(&format!("branch.{}.{name}", branch?));
     Ok(Remotes {
-        all: remotes_in(&settings),
+        all: remotes_in(&settings, git.version() >= GitVersion::CLEARING_ADDRESSES),
         current: own("remote"),
         sending: own("pushremote").or_else(|| last("remote.pushdefault")),
     })
@@ -72,7 +76,9 @@ struct Written<'a> {
     updates_branches: bool,
 }
 
-fn remotes_in(settings: &[Setting]) -> Vec<Remote> {
+/// Con `can_clear` un indirizzo vuoto cancella quelli scritti prima, per esempio per tutti i repository: prima della 2.46
+/// git li usava lo stesso.
+fn remotes_in(settings: &[Setting], can_clear: bool) -> Vec<Remote> {
     let mut remotes: BTreeMap<&str, Written<'_>> = BTreeMap::new();
     for setting in settings {
         let ("remote", Some(name), key) = split(&setting.key) else {
@@ -88,9 +94,9 @@ fn remotes_in(settings: &[Setting]) -> Vec<Remote> {
             }
             _ => continue,
         };
-        // Uno vuoto cancella quelli scritti prima, per esempio per tutti i repository.
         match setting.value.as_str() {
-            "" => places.clear(),
+            "" if can_clear => places.clear(),
+            "" => {}
             url => places.push(url),
         }
     }
@@ -110,89 +116,16 @@ fn remotes_in(settings: &[Setting]) -> Vec<Remote> {
             name: name.to_owned(),
             url: without_passwords(urls.first()?),
             sends_to: sends_to.iter().map(|url| without_passwords(url)).collect(),
+            sends_elsewhere: *sends_to != urls[..1],
             updates_branches,
         })
     });
     known.collect()
 }
 
-/// Vero per una regola come `+refs/*:refs/*`, che non tiene da parte ciò che arriva.
+/// Vero per una regola come `+refs/*:refs/*`, che non tiene da parte ciò che arriva. Con i tag si perderebbero quelli
+/// dell'utente: se nel remoto non ci sono, `fetch.prune` li elimina.
 pub(crate) fn writes_branches(rule: &str) -> bool {
     let place = rule.split_once(':').map(|(_, place)| place);
-    let is_apart = |place: &str| {
-        let apart = ["refs/remotes/", "refs/tags/"];
-        place.is_empty() || apart.iter().any(|apart| place.starts_with(apart))
-    };
-    place.is_some_and(|place| !is_apart(place))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Remotes, remotes_in};
-    use crate::settings::Setting;
-
-    fn written(settings: &[(&str, &str)]) -> Vec<Setting> {
-        let settings = settings.iter().map(|(key, value)| Setting {
-            key: (*key).to_owned(),
-            value: (*value).to_owned(),
-            is_from_repository: true,
-        });
-        settings.collect()
-    }
-
-    #[test]
-    fn remotes_are_read_without_their_passwords() {
-        let settings = written(&[
-            ("remote.origin.url", "https://me:secret@example.com/a.git"),
-            ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
-            ("remote.origin.url", "https://second.example.com/a.git"),
-            ("remote.a.b/c.url", "git@example.com:a.git"),
-            ("remote.a.b/c.pushurl", "/srv/a.git"),
-            ("remote.a.b/c.fetch", "+refs/*:refs/*"),
-            ("remote.only-rules.fetch", "+refs/heads/*:refs/x/*"),
-            ("remote.gone.url", "https://gone.example.com"),
-            ("remote.gone.url", ""),
-            ("remote.pushdefault", "origin"),
-        ]);
-        let remotes = remotes_in(&settings).into_iter().map(|remote| {
-            let sends_to = remote.sends_to.join(" ");
-            format!(
-                "{} {} [{sends_to}] {}",
-                remote.name, remote.url, remote.updates_branches
-            )
-        });
-        assert_eq!(
-            remotes.collect::<Vec<_>>(),
-            [
-                "a.b/c git@example.com:a.git [/srv/a.git] true",
-                "origin https://***@example.com/a.git [https://***@example.com/a.git https://second.example.com/a.git] false",
-            ]
-        );
-    }
-
-    #[test]
-    fn the_current_remote_is_the_one_git_would_use() {
-        let known = |names: &[&str], current: Option<&str>| {
-            let keys = names.iter().map(|name| format!("remote.{name}.url"));
-            let keys: Vec<_> = keys.collect();
-            let settings: Vec<_> = keys.iter().map(|key| (key.as_str(), "a.git")).collect();
-            let remotes = Remotes {
-                all: remotes_in(&written(&settings)),
-                current: current.map(str::to_owned),
-                sending: Some("fork".to_owned()),
-            };
-            let name = |remote: &talea_core::Remote| remote.name.clone();
-            if names.contains(&"fork") {
-                assert_eq!(remotes.for_sending().map(name).unwrap(), "fork");
-            } else {
-                assert_eq!(remotes.for_sending(), remotes.current());
-            }
-            remotes.current().map(name)
-        };
-        assert_eq!(known(&["origin", "fork"], Some("fork")).unwrap(), "fork");
-        assert_eq!(known(&["origin", "fork"], Some(".")).unwrap(), "origin");
-        assert_eq!(known(&["fork"], None).unwrap(), "fork");
-        assert_eq!(known(&["a", "b"], None), None);
-        assert_eq!(known(&[], Some("origin")), None);
-    }
+    place.is_some_and(|place| !place.is_empty() && !place.starts_with("refs/remotes/"))
 }
