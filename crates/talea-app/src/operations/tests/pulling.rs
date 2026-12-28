@@ -12,8 +12,10 @@ mod many;
 mod refusals;
 mod shapes;
 mod state;
+mod tools;
 mod trial;
 mod troubles;
+mod unreliable;
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
