@@ -36,6 +36,16 @@ impl Bench {
     }
 
     async fn with_settings(test: TestRepository, settings: Settings) -> Self {
+        let (app, id) = Self::open(&test, &settings).await;
+        Self {
+            app,
+            id,
+            test,
+            settings,
+        }
+    }
+
+    async fn open(test: &TestRepository, settings: &Settings) -> (App, Value) {
         let trash = test.parent().join("trash");
         std::fs::create_dir_all(&trash).unwrap();
         let programs = test.parent().join("programs");
@@ -56,12 +66,7 @@ impl Bench {
         });
         let input = json!({ "path": test.work_tree() });
         let id = app.call("repo.open", input).await.unwrap()["id"].clone();
-        Self {
-            app,
-            id,
-            test,
-            settings,
-        }
+        (app, id)
     }
 
     pub async fn try_call(&self, operation: &str, mut input: Value) -> Result<Value, ErrorCode> {
@@ -208,8 +213,13 @@ impl Bench {
     }
 
     /// Come se Talea fosse stata chiusa e riaperta.
-    pub async fn restarted(self) -> Self {
-        Self::with_settings(self.test, self.settings).await
+    pub async fn restarted(mut self) -> Self {
+        self.restart().await;
+        self
+    }
+
+    pub async fn restart(&mut self) {
+        (self.app, self.id) = Self::open(&self.test, &self.settings).await;
     }
 
     /// Comando dato dal terminale, che può anche non riuscire.

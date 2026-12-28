@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::process::Command;
 
-use super::person::{FILES, Person};
+use super::person::{Person, every_name};
 
 /// Compaiono in ogni riga che scrivono.
 pub const PEOPLE: [&str; 2] = ["ANNA", "BRUNO"];
@@ -35,7 +35,7 @@ impl Person {
 
     /// Ciò che non va, quando nulla è in pausa.
     pub fn look(&self) -> Vec<String> {
-        let texts = FILES.iter().filter_map(|name| self.bench.text(name));
+        let texts = every_name().filter_map(|name| self.bench.text(name));
         let folder = words(&texts.collect::<Vec<_>>().join("\n"));
         let mut problems = Vec::new();
         let mut lost = &self.written - &folder;
@@ -44,6 +44,9 @@ impl Person {
                 for parent in ["", "^2", "^3"] {
                     lost = &lost - &self.registered(&format!("stash@{{{number}}}{parent}"));
                 }
+            }
+            for branch in self.unmerged() {
+                lost = &lost - &self.registered(&branch);
             }
         }
         if !lost.is_empty() {

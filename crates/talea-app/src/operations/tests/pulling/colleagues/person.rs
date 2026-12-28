@@ -7,7 +7,7 @@ use talea_testkit::TestRepository;
 
 use super::checks::words;
 use crate::operations::tests::bench::Bench;
-use crate::operations::tests::pulling::chance::{Dice, both_versions, one_version};
+use crate::operations::tests::pulling::chance::Dice;
 
 /// I primi ci sono dall'inizio. Gli altri li può creare chiunque, anche tutti e due insieme.
 pub const FILES: [&str; 7] = [
@@ -21,12 +21,29 @@ pub const FILES: [&str; 7] = [
 ];
 pub const FIRST_FILES: usize = 4;
 
+/// File che si possono spostare, avanti e indietro.
+pub const MOVED: [(&str, &str); 2] = [("a.txt", "moved/a.txt"), ("docs/c.txt", "docs/moved.txt")];
+
+/// Tutti i nomi che un file può avere.
+pub fn every_name() -> impl Iterator<Item = &'static str> {
+    FILES.into_iter().chain(MOVED.map(|(_, moved)| moved))
+}
+
+/// Vero se sono lo stesso file, o i due nomi di uno che si è spostato: metterne in stage uno solo vorrebbe dire
+/// eliminarlo.
+fn go_together(one: &str, other: &str) -> bool {
+    let is_pair = |(from, to)| (one == from && other == to) || (one == to && other == from);
+    one == other || MOVED.into_iter().any(is_pair)
+}
+
 pub struct Person {
     pub name: &'static str,
     pub bench: Bench,
     /// Le righe che ha scritto.
     pub written: BTreeSet<String>,
-    commits: usize,
+    /// Se c'è, Talea può anche chiudersi mentre risolve dei conflitti.
+    pub surprises: Option<Dice>,
+    pub commits: usize,
 }
 
 /// Che cosa ha fatto, o che cosa non va.
@@ -40,6 +57,7 @@ impl Person {
             name,
             bench: Bench::trusting(test).await,
             written: BTreeSet::new(),
+            surprises: None,
             commits: 0,
         }
     }
@@ -57,10 +75,10 @@ impl Person {
 
     fn files(&self) -> Vec<&'static str> {
         let is_there = |name: &&str| self.bench.text(name).is_some();
-        FILES.into_iter().filter(is_there).collect()
+        every_name().filter(is_there).collect()
     }
 
-    fn write(&mut self, dice: &mut Dice) -> String {
+    pub fn write(&mut self, dice: &mut Dice) -> String {
         let name = dice.pick(&self.files()).unwrap();
         let text = self.bench.text(name).unwrap();
         let mut lines: Vec<_> = text.lines().map(str::to_owned).collect();
@@ -107,7 +125,9 @@ impl Person {
         let Some(name) = dice.pick(&names) else {
             return Ok("has nothing to stage".to_owned());
         };
-        self.call("stage.files", json!({ "files": [name] })).await?;
+        let whole = names.iter().filter(|other| go_together(name, other));
+        let files = json!({ "files": whole.collect::<Vec<_>>() });
+        self.call("stage.files", files).await?;
         Ok(format!("stages {name}"))
     }
 
@@ -117,8 +137,9 @@ impl Person {
         let Some(name) = dice.pick(&names) else {
             return Ok("has nothing in stage".to_owned());
         };
-        self.call("unstage.files", json!({ "files": [name] }))
-            .await?;
+        let whole = names.iter().filter(|other| go_together(name, other));
+        let files = json!({ "files": whole.collect::<Vec<_>>() });
+        self.call("unstage.files", files).await?;
         Ok(format!("unstages {name}"))
     }
 
@@ -141,123 +162,6 @@ impl Person {
         )
         .await?;
         Ok(format!("commits {files:?}, staged: {is_ready}"))
-    }
-
-    pub async fn pull(&mut self, dice: &mut Dice) -> Outcome {
-        let mut way = dice.pick(&["pull.merge", "pull.rebase"]).unwrap();
-        // Ciò che si sa del remoto resta anche tornando indietro.
-        let fetch = json!({ "remote": null, "isAutomatic": false });
-        self.call("remote.fetch", fetch).await?;
-        let before = self.bench.picture();
-        let mut outcome = self.call(way, json!({})).await?;
-        if outcome["kind"] == "rewritten" {
-            // L'altro ha sostituito dei commit che aveva già inviato: come propone l'interfaccia, si riapplicano solo i
-            // propri.
-            way = "pull.rebase";
-            outcome = self.call(way, json!({})).await?;
-        }
-        let kind = outcome["kind"].as_str().unwrap().to_owned();
-        match kind.as_str() {
-            "up_to_date" => return Ok(format!("{way}: up to date")),
-            "done" if !dice.is_lucky(20) => return Ok(format!("{way}: {outcome}")),
-            "done" => {
-                self.call("undo.last", json!({})).await?;
-            }
-            "conflicts" | "paused" if dice.is_lucky(25) => {
-                self.call("paused.abort", json!({})).await?;
-            }
-            "conflicts" | "paused" => {
-                self.settle().await?;
-                return Ok(format!("{way}: {kind}, settled"));
-            }
-            _ => return Err(format!("{way} answers {outcome}")),
-        }
-        let after = self.bench.picture();
-        if after != before {
-            let only = |one: &[String], other: &[String]| {
-                let lines = one.iter().flat_map(|part| part.lines());
-                let other: BTreeSet<_> = other.iter().flat_map(|part| part.lines()).collect();
-                lines
-                    .filter(|line| !other.contains(line))
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>()
-            };
-            let (gone, extra) = (only(&before, &after), only(&after, &before));
-            return Err(format!(
-                "{way}: {kind}, then back: gone {gone:?}, extra {extra:?}"
-            ));
-        }
-        Ok(format!("{way}: {kind}, then back"))
-    }
-
-    /// In un file in conflitto sceglie una versione, e poi ci ripensa. Ciò che non si scontrava con nulla deve esserci
-    /// lo stesso.
-    async fn change_mind(&self, name: &str, shown: &str) -> Result<(), String> {
-        if !shown.contains("<<<<<<<") {
-            return Ok(());
-        }
-        let is_ours = shown.len().is_multiple_of(2);
-        let side = if is_ours { "ours" } else { "theirs" };
-        let choice = json!({ "path": name, "side": side });
-        self.call("conflict.choose", choice).await?;
-        let chosen = self.bench.text(name).unwrap_or_default();
-        let missing = &words(&one_version(shown, is_ours)) - &words(&chosen);
-        self.call("conflict.reopen", json!({ "path": name }))
-            .await?;
-        if missing.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("choosing {side} in {name} LOSES {missing:?}"))
-        }
-    }
-
-    /// Risolve tutti i conflitti tenendo entrambe le versioni, finché non resta nulla in pausa.
-    pub async fn settle(&self) -> Result<(), String> {
-        for _ in 0..40 {
-            for name in self.names(&["conflicted"]).await {
-                let text = self.bench.text(&name).unwrap_or_default();
-                self.change_mind(&name, &text).await?;
-                self.bench.test.write(&name, &both_versions(&text));
-                self.call("conflict.resolve", json!({ "path": name }))
-                    .await?;
-            }
-            if self.bench.status().await["paused"].is_null() {
-                return Ok(());
-            }
-            self.call("paused.continue", json!({})).await?;
-        }
-        Err("the pause never ends".to_owned())
-    }
-
-    /// Invia. Se non si può fa ciò che propone l'interfaccia: prima riceve, o sostituisce le vecchie versioni dei suoi
-    /// commit.
-    pub async fn push(&mut self, dice: &mut Dice) -> Outcome {
-        let mut told = String::new();
-        for _ in 0..12 {
-            let input = json!({ "withTags": false });
-            let outcome = self.call("push.branch", input).await?;
-            let difference = &outcome["difference"];
-            match outcome["kind"].as_str().unwrap() {
-                "done" => return Ok(format!("{told}pushes {}", outcome["commits"])),
-                "up_to_date" => return Ok(format!("{told}has nothing to push")),
-                "behind" if difference["isOwnRewrite"] == true => {
-                    let input = json!({
-                        "branch": difference["branch"],
-                        "remote": difference["to"]["remote"],
-                        "name": difference["to"]["name"],
-                        "seen": difference["commit"],
-                    });
-                    let outcome = self.call("push.overwrite", input).await?;
-                    return match outcome["kind"].as_str() {
-                        Some("done") => Ok(format!("{told}overwrites {}", difference["missing"])),
-                        _ => Err(format!("overwriting answers {outcome}")),
-                    };
-                }
-                "behind" => told = format!("{told}{}, ", self.pull(dice).await?),
-                _ => return Err(format!("push answers {outcome}")),
-            }
-        }
-        Err(format!("{told}and still cannot push"))
     }
 
     /// Se nel frattempo ha scritto altro può non essere possibile: allora non cambia nulla.

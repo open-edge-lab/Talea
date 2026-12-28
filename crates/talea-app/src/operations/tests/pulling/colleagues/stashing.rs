@@ -3,17 +3,22 @@
 use serde_json::{Value, json};
 
 use super::person::{Outcome, Person};
+use crate::operations::tests::pulling::chance::Dice;
 
 impl Person {
+    async fn put_everything_aside(&self) -> Outcome {
+        let changed = self.names(&["staged", "unstaged", "untracked"]).await;
+        if changed.is_empty() {
+            return Ok("has nothing to put aside".to_owned());
+        }
+        self.call("stash.push", json!({ "message": null })).await?;
+        Ok("puts everything aside".to_owned())
+    }
+
     /// Mette da parte tutto, o riprende ciò che aveva messo da parte.
     pub async fn stash(&mut self) -> Outcome {
         if self.bench.stashes() == 0 {
-            let changed = self.names(&["staged", "unstaged", "untracked"]).await;
-            if changed.is_empty() {
-                return Ok("has nothing to put aside".to_owned());
-            }
-            self.call("stash.push", json!({ "message": null })).await?;
-            return Ok("puts everything aside".to_owned());
+            return self.put_everything_aside().await;
         }
         let stash = self.bench.test.git(&["rev-parse", "stash@{0}"]);
         let stash = json!({ "stash": stash });
@@ -31,8 +36,26 @@ impl Person {
         Ok(format!("takes back: {kind}"))
     }
 
+    /// Mette da parte anche se ha già messo da parte altro, o riprende tenendo per prudenza anche la copia.
+    pub async fn stash_and_keep(&mut self, dice: &mut Dice) -> Outcome {
+        let known = self.bench.stashes();
+        if known < 3 && dice.is_lucky(50) {
+            return self.put_everything_aside().await;
+        }
+        if known == 0 {
+            return Ok("has nothing to take back".to_owned());
+        }
+        let place = format!("stash@{{{}}}", dice.roll(known));
+        let stash = self.bench.test.git(&["rev-parse", &place]);
+        let outcome = self.call("stash.apply", json!({ "stash": stash })).await?;
+        if outcome["kind"] == "conflicts" {
+            self.settle().await?;
+        }
+        Ok(format!("takes back a copy of {place}: {}", outcome["kind"]))
+    }
+
     /// Dove si scontrano tiene tutte e due le versioni.
-    async fn take_back(&self, stash: &Value) -> Result<Value, String> {
+    async fn take_back(&mut self, stash: &Value) -> Result<Value, String> {
         let outcome = self.call("stash.pop", stash.clone()).await?;
         if outcome["kind"] == "conflicts" {
             self.settle().await?;
