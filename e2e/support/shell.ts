@@ -11,6 +11,8 @@ interface Shells {
    * configurazione. Così le stesse prove valgono per entrambe.
    */
   readonly openInterface: (repository: TestRepository) => Promise<Page>;
+  /** Un'altra copia di Talea, per un collega: sempre nel browser, perché la finestra è una sola. */
+  readonly openForColleague: (repository: TestRepository) => Promise<Page>;
 }
 
 export const test = base.extend<Shells>({
@@ -35,6 +37,24 @@ export const test = base.extend<Shells>({
         }
         const service = await TestService.start(repository.parent);
         cleanup.push(() => service.stop());
+        await page.goto(service.signInLink());
+        return page;
+      });
+    } finally {
+      for (const close of cleanup) {
+        await close();
+      }
+    }
+  },
+  openForColleague: async ({ browser }, use) => {
+    const cleanup: (() => Promise<void>)[] = [];
+    try {
+      await use(async (repository) => {
+        const service = await TestService.start(repository.parent);
+        cleanup.push(() => service.stop());
+        const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'it-IT' });
+        cleanup.unshift(() => context.close());
+        const page = await context.newPage();
         await page.goto(service.signInLink());
         return page;
       });

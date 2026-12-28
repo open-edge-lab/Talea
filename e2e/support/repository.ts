@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { removeFolder } from './temporary.ts';
@@ -16,10 +16,22 @@ export class TestRepository {
     this.git(['init', '--quiet', '--initial-branch=main', '--template=']);
   }
 
+  /** Un altro clone dello stesso remoto, per un collega. */
+  cloneFrom(remote: string): void {
+    this.git(['remote', 'add', 'origin', remote]);
+    this.git(['fetch', '--quiet', 'origin']);
+    this.git(['switch', '--quiet', 'main']);
+  }
+
   write(file: string, content: string): void {
     const path = join(this.path, file);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
+  }
+
+  /** Il contenuto di un file della cartella di lavoro. */
+  text(file: string): string {
+    return readFileSync(join(this.path, file), 'utf8');
   }
 
   commit(message: string): void {
