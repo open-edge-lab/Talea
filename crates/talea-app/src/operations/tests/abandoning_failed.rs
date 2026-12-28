@@ -44,8 +44,8 @@ async fn fails_without_a_trace(bench: &Bench, operation: &str) {
     assert_eq!(bench.stashes(), 0, "{operation}");
 }
 
-/// Il file aperto altrove non è in conflitto: `git checkout` si lamenta, ma al branch ci arriva. I conflitti del rebase non
-/// devono restarci sopra.
+/// Il file aperto altrove non è in conflitto: `git checkout` si lamenta, ma al branch ci arriva. I conflitti del rebase
+/// non devono restarci sopra.
 #[tokio::test]
 async fn a_file_in_use_does_not_leave_conflicts_on_the_branch() {
     let bench = Bench::new(with_two_conflicts()).await;
@@ -53,10 +53,12 @@ async fn a_file_in_use_does_not_leave_conflicts_on_the_branch() {
     let paused = bench.call("rebase.start", rebase("keep")).await;
     assert_eq!(paused, conflicts());
     let held = bench.hold("merged.txt");
-    let outcome = bench.try_call("paused.abort", json!({})).await;
+    let outcome = bench.call("paused.abort", json!({})).await;
     drop(held);
     // Il file è rimasto com'era nel rebase, e sembra una modifica: bisogna dirlo.
-    assert_eq!(outcome, Err(ErrorCode::FileNotWritable));
+    let mut expected = abandoned(false);
+    expected["filesLeftBehind"] = json!(["merged.txt"]);
+    assert_eq!(outcome, expected);
     let status = bench.status().await;
     assert_eq!(status["paused"], Value::Null);
     assert_eq!(status["conflicted"], json!([]));

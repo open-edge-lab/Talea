@@ -186,8 +186,8 @@ async fn a_branch_that_moved_meanwhile_stays_there() {
     assert_eq!(bench.test.git(&["symbolic-ref", "--short", "HEAD"]), "main");
 }
 
-/// Talea si chiude mentre abbandona, un attimo prima di dimenticare l'operazione. In stage c'è anche qualcosa di mio, che
-/// abbandonando ci resta: non deve far sembrare intera l'unione.
+/// Talea si chiude mentre abbandona, un attimo prima di dimenticare l'operazione. In stage c'è anche qualcosa di mio,
+/// che abbandonando ci resta: non deve far sembrare intera l'unione.
 #[tokio::test]
 async fn my_staged_files_do_not_hide_a_half_given_up_merge() {
     for name in ["notes.txt", "library.txt"] {

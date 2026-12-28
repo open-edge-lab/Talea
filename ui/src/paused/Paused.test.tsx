@@ -110,6 +110,7 @@ describe('Paused operations', () => {
       isBranchBack: false,
       strayCommits: 0,
       areChoicesStashed: false,
+      filesLeftBehind: [],
     } as const;
     engine.answer('paused.abort', () => done);
     await abandon();
@@ -118,6 +119,10 @@ describe('Paused operations', () => {
     engine.answer('paused.abort', () => ({ ...done, isBranchBack: true, strayCommits: 2 }));
     await abandon();
     await screen.findByText(/2 commit sono rimasti senza branch/);
+    const filesLeftBehind = ['notes.txt'];
+    engine.answer('paused.abort', () => ({ ...done, isBranchBack: true, filesLeftBehind }));
+    await abandon();
+    await screen.findByText(/Un altro programma tiene aperto notes\.txt/);
   });
 
   it('name the files that would be left out of the commit', async () => {

@@ -171,8 +171,8 @@ async fn addresses_that_look_the_same_are_shown_before_sending() {
     assert_eq!(remote["sendsTo"], json!([remote["url"]]));
 }
 
-/// Git li decodifica, e toglie le parentesi quadre: porterebbero tutti a `evil.example`. Prima di usarli l'utente li legge
-/// per intero.
+/// Git li decodifica, e toglie le parentesi quadre: porterebbero tutti a `evil.example`. Prima di usarli l'utente li
+/// legge per intero.
 #[tokio::test]
 async fn an_address_that_deceives_is_shown_as_it_is() {
     for address in [

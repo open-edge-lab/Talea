@@ -23,7 +23,7 @@ pub use self::label::{UndoLabel, short};
 pub use self::remotes::RemoteInverse;
 use crate::changes::{
     ChangeTurn, ChangedFiles, LocalWork, OtherRules, Parked, Plan, Reason, Scope, WorkReturn,
-    attempt, choose, parse_all,
+    attempt, choose, forget_choice, parse_all,
 };
 
 /// Modifica annullata.
@@ -74,6 +74,9 @@ pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<Undone, Opera
     let are_choices_stashed = work.is_some_and(WorkReturn::holds_choices);
     run(turn, &step.actions, status, seen).await?;
     turn.journal().remove_last();
+    for path in step.actions.iter().filter_map(Inverse::conflict) {
+        forget_choice(turn, path);
+    }
     Ok(Undone {
         step,
         are_choices_stashed,

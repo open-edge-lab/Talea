@@ -89,6 +89,21 @@ async fn a_branch_of_mine_that_is_another_name_of_a_remote_one() {
     team.fetch().await;
 }
 
+/// `repo`, con cui si scarica Android, tiene fra i remoti un altro nome della versione scelta, che può essere un tag.
+/// Lì git non scrive, a meno che una regola non lo dica.
+#[tokio::test]
+async fn a_name_that_no_remote_writes_is_left_alone() {
+    let team = with_an_unsent_commit().await;
+    let test = &team.bench.test;
+    test.git(&["tag", "v1"]);
+    test.git(&["symbolic-ref", "refs/remotes/m/v1", "refs/tags/v1"]);
+    team.fetch().await;
+    test.git(&["symbolic-ref", "refs/remotes/m/topic", "refs/heads/topic"]);
+    let rule = "+refs/heads/*:refs/remotes/m/*";
+    test.git(&["config", "--add", "remote.origin.fetch", rule]);
+    nothing_changes(&team).await;
+}
+
 #[tokio::test]
 async fn a_folder_of_my_branches_that_leads_to_remote_ones() {
     let team = with_an_unsent_commit().await;

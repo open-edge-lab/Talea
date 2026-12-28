@@ -152,7 +152,7 @@ impl Interruption {
 
     /// Ciò che farebbe l'utente leggendo l'interfaccia, finché non resta nulla in sospeso.
     async fn follow(&self, bench: &Bench, troubled: &Troubled) -> Result<(), String> {
-        let mut is_emptied = false;
+        let mut can_go_on = true;
         for _ in 0..8 {
             let status = bench.status().await;
             let has_conflicts = !status["conflicted"].as_array().unwrap().is_empty();
@@ -160,8 +160,8 @@ impl Interruption {
                 (true, _) if has_conflicts => &[Action::KeepMine],
                 (true, _) => &[],
                 (false, Reaction::GivesUp) => &[Action::GiveUp],
-                // Non resta nulla da registrare: si può solo saltarlo o abbandonare.
-                (false, Reaction::GoesOn) if is_emptied => &[Action::GiveUp],
+                // Non resta nulla da registrare, o è già a metà di un abbandono: lo dice, e si può solo rinunciare.
+                (false, Reaction::GoesOn) if !can_go_on => &[Action::GiveUp],
                 (false, Reaction::GoesOn) => &[Action::KeepMine, Action::GoOn],
             };
             for action in actions {
@@ -169,9 +169,13 @@ impl Interruption {
                     join_by_hand(bench).await;
                 }
                 let done = action.perform(bench, self.scene).await;
+                if done == Err(ErrorCode::OperationHalfAbandoned) {
+                    can_go_on = false;
+                    break;
+                }
                 let done = done.map_err(|code| format!("{action:?} is not possible: {code:?}"))?;
                 troubled.is_told_about_commits(&done);
-                is_emptied = done["kind"] == "unchanged";
+                can_go_on = done["kind"] != "unchanged";
                 if done["kind"] == "blocked" {
                     // L'interfaccia li elenca, e propone di metterli in stage.
                     bench

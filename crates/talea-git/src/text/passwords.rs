@@ -56,8 +56,8 @@ fn find_account(protocol: &str, after: &str) -> Option<usize> {
     (protocol != "ssh" || place[..end].contains(':')).then_some(end)
 }
 
-/// Come [`find_account`], per gli indirizzi che git affida a una libreria. In questi una password può contenere anche delle
-/// virgolette.
+/// Come [`find_account`], per gli indirizzi che git affida a una libreria. In questi una password può contenere anche
+/// delle virgolette.
 fn find_web_account(protocol: &str, after: &str) -> Option<usize> {
     let is_end = |letter: char| "/?#".contains(letter) || letter.is_whitespace();
     let place = after.split(is_end).next().unwrap_or(after);

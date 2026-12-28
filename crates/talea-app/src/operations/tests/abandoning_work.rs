@@ -195,6 +195,18 @@ async fn an_own_commit_is_mentioned_and_can_be_reached() {
     assert_eq!(notes.as_deref(), Some("an hour of work\n"));
 }
 
+/// Un file aperto altrove, rimasto com'era, non toglie nulla al resto della risposta.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_file_in_use_does_not_hide_an_own_commit() {
+    let bench = with_an_own_commit().await;
+    let held = bench.hold("shared.txt");
+    let outcome = bench.call("paused.abort", json!({})).await;
+    drop(held);
+    assert_eq!(outcome["strayCommits"], 1, "{outcome}");
+    assert_eq!(outcome["filesLeftBehind"], json!(["shared.txt"]));
+}
+
 /// Gli elenchi di un rebase può averli scritti chi ha preparato il repository: uno falso non fa sparire il commit in
 /// silenzio.
 #[tokio::test]

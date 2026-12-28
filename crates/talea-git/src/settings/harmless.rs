@@ -95,8 +95,8 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
     is_known && !is_elsewhere
 }
 
-/// Git LFS è un programma a sé, con le sue estensioni e i suoi programmi per trasferire i file. E li invia dove dice lui,
-/// che può non essere il remoto.
+/// Git LFS è un programma a sé, con le sue estensioni e i suoi programmi per trasferire i file. E li invia dove dice
+/// lui, che può non essere il remoto.
 fn is_harmless_for_lfs(subsection: Option<&str>, name: &str) -> bool {
     let subsection = subsection.map(str::to_ascii_lowercase).unwrap_or_default();
     let is_program =

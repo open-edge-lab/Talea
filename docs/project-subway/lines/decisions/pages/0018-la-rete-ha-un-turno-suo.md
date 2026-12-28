@@ -34,13 +34,18 @@ in un terminale, che un'interfaccia non ha.
 - **Un indirizzo è un indirizzo.** `ext::`, e ciò che comincia con `-`, si rifiutano prima di arrivare a `git`. Le
   impostazioni che possono avviare programmi verso un remoto si mostrano nella domanda sulla fiducia. Anche un remoto
   che è una cartella di questo computer: `git` ne avvia gli hook. Uno scritto in Talea lo ha già scelto l'utente.
-- **Di un indirizzo si deve capire il server.** Per `ssh` e `git` `git` decodifica tutto prima di cercarlo, e toglie le
-  parentesi quadre: `ssh://evil.example:22%2F@github.com/app` porta al primo, ma nascondendo ciò che sembra una password
-  si leggerebbe il secondo. E in altri alfabeti ci sono lettere uguali alle nostre. Se non è chiaro si mostra per
-  intero, nella domanda sulla fiducia (`has_clear_server`).
-- **Ciò che arriva resta da parte.** Prima di collegarsi si controlla che fra i riferimenti dei remoti nessuno, e
-  nessuna cartella, porti ai branch dell'utente: un repository preparato da altri può farli coincidere, e un fetch li
-  riscriverebbe. Per lo stesso motivo una regola che scrive fra i tag si mostra prima, e ferma il controllo automatico.
+- **Di un indirizzo si deve capire il server.** Per `ssh` e `git` `git` decodifica tutto prima di cercarlo, e cerca le
+  parentesi quadre ovunque, percorso compreso: `ssh://evil.example:22%2F@github.com/app` e
+  `ssh://git@github.com/team@[evil.example]/app` portano tutti e due a `evil.example`. E in altri alfabeti ci sono
+  lettere uguali alle nostre. Se non è chiaro si mostra per intero, nella domanda sulla fiducia (`has_clear_server`).
+- **Ciò che arriva resta da parte.** Prima di collegarsi si controlla che nessun riferimento, e nessuna cartella, porti
+  dai branch dei remoti a quelli dell'utente, o al contrario: un repository preparato da altri può farli coincidere, e
+  un fetch li riscriverebbe. Per lo stesso motivo una regola che scrive fra i tag si mostra prima, e ferma il controllo
+  automatico.
+- **Una cartella ammessa può portare altrove.** Se il servizio web è limitato ad alcune cartelle, un remoto che è una
+  cartella si segue fino in fondo come fa `git`: file `.git`, `commondir`, `alternates`, e ogni collegamento fra
+  riferimenti e contenuti. Le regole sono quelle di `git` alla lettera, spazi compresi; ciò che non si capisce si
+  rifiuta.
 - **Una password scritta in un indirizzo si toglie da lì** prima di registrarlo, e vale come una risposta data a `git`.
   Nella configurazione finirebbe in chiaro, e da lì nei log.
 - **Ciò che scrive un server è solo testo.** Non diventa mai un argomento di `git`, si mostra con i caratteri nascosti

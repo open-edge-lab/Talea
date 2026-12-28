@@ -68,6 +68,8 @@ export type Notice =
       readonly strayCommits: number;
       /** Vero se ciò che era stato scritto per risolvere i conflitti è in uno stash. */
       readonly areChoicesStashed: boolean;
+      /** File rimasti com'erano durante l'operazione, perché li tiene aperti un altro programma. */
+      readonly filesLeftBehind: readonly string[];
       /** Vero se si è rinunciato a un pull già riuscito, mentre tornavano le modifiche locali. */
       readonly isPull: boolean;
     }

@@ -55,6 +55,8 @@ export const changingEn: ChangingMessages = {
     stagedVersionStashed:
       'A file had a different version staged, which cannot be staged again: it is still in the stash.',
     choicesStashed: 'What you wrote to resolve the conflicts is in Stashes.',
+    filesLeftBehind: (files) =>
+      `Another program is using ${files.join(', ')}, which stayed as it was during the operation. Close that program, then discard the change you see.`,
     strayCommits: (count) =>
       count === 1
         ? 'One commit was left without a branch: press Undo to go back to it.'

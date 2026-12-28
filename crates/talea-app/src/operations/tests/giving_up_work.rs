@@ -151,8 +151,8 @@ async fn what_git_leaves_in_a_stash_is_told() {
     assert_eq!(bench.taken_from_stash("README.md"), "mine");
 }
 
-/// Una parte rinomina un file e lo cambia, l'altra lo elimina. Tenendolo, in stage c'è proprio la versione in arrivo: ciò
-/// che ci si scrive dopo è solo nella cartella.
+/// Una parte rinomina un file e lo cambia, l'altra lo elimina. Tenendolo, in stage c'è proprio la versione in arrivo:
+/// ciò che ci si scrive dopo è solo nella cartella.
 #[tokio::test]
 async fn work_on_a_file_renamed_by_one_side_is_kept() {
     for index in 0..3 {

@@ -86,6 +86,7 @@ fn abandoned(is_work_stashed: bool, is_branch_back: bool, has_choices: bool) -> 
         is_branch_back,
         stray_commits: 0,
         are_choices_stashed: has_choices,
+        files_left_behind: Vec::new(),
     }
 }
 

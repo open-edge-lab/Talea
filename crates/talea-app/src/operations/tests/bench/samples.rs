@@ -55,6 +55,7 @@ pub fn abandoned(is_work_stashed: bool) -> Value {
         "isBranchBack": true,
         "strayCommits": 0,
         "areChoicesStashed": false,
+        "filesLeftBehind": [],
     })
 }
 

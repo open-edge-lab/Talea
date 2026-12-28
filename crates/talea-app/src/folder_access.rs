@@ -78,13 +78,21 @@ impl FolderAccess {
         address: &str,
         from: &Path,
     ) -> Result<(), OperationError> {
-        let Some(folder) = local_folder_in(address) else {
-            return Ok(());
-        };
         if matches!(self, Self::Everywhere) {
             return Ok(());
         }
-        if folder.starts_with('~') || is_misread_by_git(address) {
+        let Some(folder) = local_folder_in(address) else {
+            // Se c'è un file che si chiama proprio così, git legge quello invece di collegarsi.
+            let file = from.join(address);
+            let found = tokio::task::spawn_blocking(move || dunce::canonicalize(file)).await;
+            return match found {
+                Ok(Ok(file)) => self.require(&file),
+                _ => Ok(()),
+            };
+        };
+        // Un percorso come `/c/app`: `git` lo passa a un altro programma, che lo legge come `C:/app`.
+        let is_converted = cfg!(windows) && folder.starts_with('/') && !folder.starts_with("//");
+        if folder.starts_with('~') || is_converted || is_misread_by_git(address) {
             // Git la cercherebbe nella cartella personale, o in un'altra ancora.
             return Err(Self::outside(Path::new(&folder)));
         }

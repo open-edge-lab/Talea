@@ -4,10 +4,11 @@ use serde_json::json;
 use talea_core::ErrorCode;
 use talea_git::faults::{Fault, Faults, Step};
 
-use super::bench::{Bench, abandoned, conflicts, merge_topic as merge, side};
+use super::bench::{Bench, abandoned, conflicts, side};
 use super::giving_up::with_more_arrivals;
 
-/// Si chiude un attimo prima di un comando: l'ultimo con quel nome fra quelli con cui si abbandona, o uno dei precedenti.
+/// Si chiude un attimo prima di un comando: l'ultimo con quel nome fra quelli con cui si abbandona, o uno dei
+/// precedenti.
 async fn closed_before(command: &str, earlier: usize, paused: impl AsyncFn() -> Bench) -> Bench {
     let count = Faults::default();
     let bench = paused().await;
@@ -23,8 +24,8 @@ async fn closed_before(command: &str, earlier: usize, paused: impl AsyncFn() -> 
     bench.restarted().await
 }
 
-/// Un attimo prima di tornare al branch. Tenendo di nuovo la mia versione del conflitto il commit non è più vuoto, ma gli
-/// manca il resto.
+/// Un attimo prima di tornare al branch. Tenendo di nuovo la mia versione del conflitto il commit non è più vuoto, ma
+/// gli manca il resto.
 #[tokio::test]
 async fn a_rebase_that_was_half_given_up_cannot_go_on() {
     let paused = async || {
@@ -44,14 +45,15 @@ async fn a_rebase_that_was_half_given_up_cannot_go_on() {
     assert_eq!(bench.text("feature.txt").as_deref(), Some("feature\n"));
 }
 
-/// I file sono già riscritti e lo stage no. Anche il secondo tentativo si ferma: ciò che manca non è tornato, e l'unione
-/// non si può ancora concludere.
+/// I file sono già riscritti e lo stage no. Anche il secondo tentativo si ferma: ciò che manca non è tornato, e
+/// l'unione non si può ancora concludere.
 #[cfg(windows)]
 #[tokio::test]
 async fn a_second_attempt_that_fails_does_not_make_the_merge_whole() {
     let paused = async || {
         let bench = Bench::new(with_more_arrivals()).await;
-        bench.call("merge.start", merge("keep")).await;
+        let merge = super::bench::merge_topic("keep");
+        bench.call("merge.start", merge).await;
         bench
     };
     // Il comando prima è quello con cui cambia lo stage.

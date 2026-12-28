@@ -58,7 +58,7 @@ pub use self::remotes::{
 };
 pub use self::replaying::{pick_commit, rebase_onto};
 pub use self::resetting::{reset_to, reset_to_and_discard};
-pub use self::returning::ReturningWork;
+pub use self::returning::{ReturningWork, forget_choice};
 pub use self::rules::OtherRules;
 pub use self::stash::{
     apply_kept_stash, drop_kept_stash, pop_kept_stash, stash_everything, stop_offering,

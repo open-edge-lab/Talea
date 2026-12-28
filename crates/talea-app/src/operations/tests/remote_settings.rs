@@ -95,8 +95,8 @@ async fn undoing_an_addition_takes_its_branches_away() {
     assert_eq!(settings(&bench), before);
 }
 
-/// Con più di un indirizzo si riceve dal primo e si invia a tutti: cambia solo il primo, e la sua password non compare fra
-/// gli argomenti di git.
+/// Con più di un indirizzo si riceve dal primo e si invia a tutti: cambia solo il primo, e la sua password non compare
+/// fra gli argomenti di git.
 #[tokio::test]
 async fn only_the_first_of_two_addresses_changes() {
     let bench = with_team().await;

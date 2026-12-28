@@ -149,6 +149,17 @@ pub async fn remember_choice(turn: &ChangeTurn, path: &RepositoryPath) {
     }
 }
 
+/// Da chiamare quando si annulla una scelta. Ciò che c'era prima nel file può averlo scritto l'utente: da qui in poi
+/// non si sa più.
+pub fn forget_choice(turn: &ChangeTurn, path: &RepositoryPath) {
+    if let Some(Returning {
+        left: Some(left), ..
+    }) = &mut *turn.repository().returning().lock()
+    {
+        left.remember_only(|known| known != path);
+    }
+}
+
 /// Commit da cui è partita un'operazione, e quello a cui è arrivata.
 fn movement_of((_, actions): &Reversible) -> Option<[CommitId; 2]> {
     actions.iter().find_map(|action| match action {

@@ -116,6 +116,7 @@ il piano.**
 | annulla, passo per tornare indietro, nome di ciò che si annulla | `undo`, `Inverse`, `UndoLabel` |
 | operazione in pausa: unione, rebase, copia, commit contrario, patch | `PausedOperation`: `merge`, `rebase`, `cherry_pick`, `revert`, `apply_patches` |
 | rinuncia a un'operazione in pausa, strada per tornare indietro, com'è andata | `Retreat`, `Way`, `Abandonment` |
+| rinuncia rimasta a metà, perché Talea si è chiusa | `is_half_abandoned` |
 | commit creati dall'utente durante una pausa | `OwnCommits` |
 | file che un'operazione porterà nella cartella | `Arrival` |
 | conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |

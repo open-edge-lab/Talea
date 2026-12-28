@@ -50,8 +50,8 @@ fn place(repository: &RepositoryLayout) -> PathBuf {
     repository.git_dir().join(NAME)
 }
 
-/// Il file con cui git ricorda l'operazione, e quando lo ha scritto: se poi se ne comincia una uguale è un altro. Per un
-/// rebase è quello in cui segna dove si è fermato, che riscrive ogni volta.
+/// Il file con cui git ricorda l'operazione, e quando lo ha scritto: se poi se ne comincia una uguale è un altro. Per
+/// un rebase è quello in cui segna dove si è fermato, che riscrive ogni volta.
 fn describe(repository: &RepositoryLayout, paused: &PausedOperation) -> Option<String> {
     let name = match paused {
         PausedOperation::Merge { .. } => "MERGE_HEAD",

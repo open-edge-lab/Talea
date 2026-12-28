@@ -4,7 +4,7 @@
 //! decodifica prima tutto l'indirizzo, e una barra scritta come `%2F` fa finire il server lì; poi cerca le parentesi
 //! quadre, ovunque siano. E in altri alfabeti ci sono lettere uguali alle nostre.
 
-use super::{LONGEST_ADDRESS, decoded, local_folder_in};
+use super::{LONGEST_ADDRESS, decoded, decoded_bytes, local_folder_in};
 
 /// Dove finisce l'account in ciò che segue `://`, cioè la posizione della sua chiocciola. Niente se non c'è, o se non è
 /// certo quale sia il server: nascondendo la parte sbagliata se ne mostrerebbe un altro.
@@ -44,12 +44,16 @@ fn starts_with_a_server(text: &str) -> bool {
     end > 0 && text[end..].chars().next().is_none_or(|next| next == '/')
 }
 
-/// Vero se git non andrà dove sembra. Cerca `@[` in tutto l'indirizzo, percorso compreso, e quando lo trova il server, o la
-/// cartella, è ciò che segue. È al suo posto solo fra chi si collega e un numero come `[::1]`.
+/// Vero se git non andrà dove sembra. Cerca `@[` in tutto l'indirizzo, percorso compreso, e quando lo trova il server,
+/// o la cartella, è ciò che segue. È al suo posto solo fra chi si collega e un numero come `[::1]`.
 pub fn is_misread_by_git(address: &str) -> bool {
     let (before_path, text) = match address.split_once("://") {
         Some((protocol, _)) if !is_decoded_by_git(protocol) => return false,
-        Some(("file", rest)) => return is_misread_folder(&decoded(rest)),
+        Some(("file", rest)) => {
+            // Un nome che non è un testo Talea lo leggerebbe in un altro modo.
+            let path = String::from_utf8(decoded_bytes(rest));
+            return path.is_err() || path.is_ok_and(|path| is_misread_folder(&path));
+        }
         Some((_, rest)) => ("/", decoded(rest)),
         None if local_folder_in(address).is_some() => return is_misread_folder(address),
         // In `me@server:cartella` il server finisce ai due punti.

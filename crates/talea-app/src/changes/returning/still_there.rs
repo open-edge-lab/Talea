@@ -20,8 +20,8 @@ pub async fn is_all_there(
     let names = names.iter().map(String::as_str);
     let resolved = status.resolved.iter().map(|it| it.path.as_str());
     for path in parse_all(names.clone().chain(resolved))? {
-        // Abbandonando il pull i conflitti si chiudono prima di togliere i loro segni: se Talea si è chiusa lì, sembrano
-        // risolti.
+        // Abbandonando il pull i conflitti si chiudono prima di togliere i loro segni: se Talea si è chiusa lì,
+        // sembrano risolti.
         if has_conflict_markers(layout, &path)? {
             return Ok(false);
         }

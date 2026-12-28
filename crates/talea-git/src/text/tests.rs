@@ -78,8 +78,8 @@ fn passwords_and_tokens_are_hidden() {
     }
 }
 
-/// Chi prepara un repository può scrivere un indirizzo in cui, togliendo ciò che sembra una password, resterebbe un server
-/// che non è quello vero.
+/// Chi prepara un repository può scrivere un indirizzo in cui, togliendo ciò che sembra una password, resterebbe un
+/// server che non è quello vero.
 #[test]
 fn the_real_server_is_never_hidden() {
     for address in [

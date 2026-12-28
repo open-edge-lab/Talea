@@ -149,6 +149,25 @@ async fn a_choice_that_was_thrown_away_does_not_count() {
     }
 }
 
+/// Ho scelto la versione arrivata e ci ho ripensato con Annulla, poi ho ricominciato da capo: la scelta non vale più.
+#[tokio::test]
+async fn a_choice_that_was_undone_does_not_count() {
+    let team = super::team().await;
+    team.colleague_sends("shared.txt", &lines(&[(2, "THEIRS")]));
+    team.fetch().await;
+    let bench = &team.bench;
+    let mine = lines(&[(2, "MINE ALONE")]);
+    bench.test.write("shared.txt", &mine);
+    assert_eq!(team.pull("merge").await, conflicts());
+    let arrived = choice("shared.txt", "ours");
+    bench.call("conflict.choose", arrived).await;
+    bench.call("undo.last", json!({})).await;
+    bench.terminal(&["reset", "--quiet", "--hard"]);
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(true));
+    let kept = bench.taken_from_stash("shared.txt");
+    assert!(kept.contains("MINE ALONE"));
+}
+
 /// Ho ricominciato da capo e ho già riscritto qualcosa: il file è cambiato, ma il lavoro di prima è solo nello stash.
 #[tokio::test]
 async fn new_work_does_not_stand_for_the_old_one() {

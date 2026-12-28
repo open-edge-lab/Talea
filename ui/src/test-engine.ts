@@ -160,6 +160,7 @@ const ANSWERS: Answers = {
     isBranchBack: true,
     strayCommits: 0,
     areChoicesStashed: false,
+    filesLeftBehind: [],
   }),
   'conflict.choose': () => null,
   'conflict.resolve': () => null,

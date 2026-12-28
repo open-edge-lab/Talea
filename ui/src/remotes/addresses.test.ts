@@ -11,7 +11,8 @@ describe('addresses', () => {
     ]) {
       expect(addressProblem(address)).toBeNull();
     }
-    for (const address of ['ext::sh -c x', '::x', '--upload-pack=x', 'a\nb']) {
+    const endless = `https://example.com/${'a'.repeat(2048)}`;
+    for (const address of ['ext::sh -c x', '::x', '--upload-pack=x', 'a\nb', endless]) {
       expect(addressProblem(address)).toBe('invalid');
     }
     expect(addressProblem('  ')).toBe('empty');

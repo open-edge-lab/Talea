@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
+use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName, RepositoryPath};
 use talea_git::{
     Arrival, BranchSettings, NamedReference, Rewrite, SavedStage, StagePicture, StagedFile,
     add_work_tree, delete_branch, drop_stash, is_stage, is_stage_empty, list_stashes, move_head,
@@ -98,6 +98,14 @@ impl Inverse {
     pub fn work(&self) -> Option<&WorkReturn> {
         match self {
             Self::RestoreWork(work) => Some(work),
+            _ => None,
+        }
+    }
+
+    /// File di cui torna aperto, o risolto, il conflitto.
+    pub fn conflict(&self) -> Option<&RepositoryPath> {
+        match self {
+            Self::RestoreStagedFile { before, .. } => Some(before.path()),
             _ => None,
         }
     }

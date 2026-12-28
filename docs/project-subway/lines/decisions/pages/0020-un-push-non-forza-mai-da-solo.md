@@ -27,7 +27,9 @@ sovrascrivere un branch remoto toglie il lavoro degli altri, non il proprio.
   Altrimenti si chiede, e si ricorda la risposta. Chi ha preparato il repository può aver aggiunto un secondo indirizzo
   (`url`, `pushurl`), o fatto seguire al branch un altro remoto, che magari si chiama quasi come quello vero. Quando gli
   indirizzi sono diversi, e la prima volta se i remoti sono più di uno, Talea li mostra tutti prima di collegarsi e
-  aspetta (`remote.confirm`). Averne ricevuto qualcosa non basta: non vuol dire sapere dove si invia. Che due indirizzi
+  aspetta (`remote.confirm`), anche se l'utente ha appena scelto dove pubblicare: lì si vedono solo dei nomi, e quello
+  proposto lo dice la configurazione. Averne ricevuto qualcosa, o averne eliminato un branch, non vuol dire sapere dove
+  si invia: conta un invio riuscito. Che due indirizzi
   siano uguali lo dicono quelli veri, non come si mostrano senza password.
 - **Com'è andata lo dicono i segni di `--porcelain`**, non il testo, che cambia con la lingua e può contenere ciò che
   scrive il server. Un hook che rifiuta qui e un server che rifiuta là sono due risposte diverse.

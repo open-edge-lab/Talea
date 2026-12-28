@@ -152,6 +152,7 @@ describe('Pull', () => {
       isBranchBack: true,
       strayCommits: 0,
       areChoicesStashed: true,
+      filesLeftBehind: [],
     }));
     await user.click(button('Annulla il pull'));
     const question = await screen.findByRole('dialog', { name: 'Annullare il pull?' });

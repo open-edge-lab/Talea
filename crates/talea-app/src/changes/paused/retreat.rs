@@ -139,9 +139,22 @@ impl Retreat {
     }
 
     /// Al branch git ci è arrivato, ma si è lamentato: un file aperto in un altro programma è rimasto com'era nel
-    /// rebase, e sembrerebbe una modifica dell'utente. Se è ancora aperto bisogna dirlo.
-    pub async fn replace_left_behind(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
-        self.replace_written(turn, self.head.commit()).await
+    /// rebase, e sembrerebbe una modifica dell'utente. Restituisce i nomi di quelli che non si riesce a rimettere.
+    pub async fn replace_left_behind(&self, turn: &ChangeTurn) -> Vec<String> {
+        let Err(error) = self.replace_written(turn, self.head.commit()).await else {
+            return Vec::new();
+        };
+        tracing::warn!(%error, "some files are still as the abandoned rebase left them");
+        let now = match read_status(turn.git().reader(), turn.layout()).await {
+            Ok(now) => without_submodules(turn, now),
+            Err(error) => {
+                tracing::warn!(%error, "their names are unknown");
+                return Vec::new();
+            }
+        };
+        let changed = now.unstaged.into_iter().map(|file| file.path);
+        let names = changed.chain(now.untracked);
+        names.filter(|name| !self.known.contains(name)).collect()
     }
 
     /// Lascia perdere il commit su cui l'operazione si è fermata, e passa al successivo.
@@ -213,8 +226,8 @@ impl Retreat {
         Ok(now == self.stage)
     }
 
-    /// Rimette com'erano i file che ha scritto git, e che lo stage non contiene così. `source` è il commit da cui possono
-    /// venire quelli nuovi.
+    /// Rimette com'erano i file che ha scritto git, e che lo stage non contiene così. `source` è il commit da cui
+    /// possono venire quelli nuovi.
     async fn replace_written(
         &self,
         turn: &ChangeTurn,

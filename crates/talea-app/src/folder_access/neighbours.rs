@@ -1,14 +1,15 @@
 //! Un repository di questo PC da cui ricevere, o a cui inviare: la cartella può essere ammessa, e portare altrove.
 
 use std::io::{self, Read};
+use std::mem::{self, Discriminant};
 use std::path::{Component, Path, PathBuf};
 
 use talea_core::{ErrorCode, OperationError};
 
 use super::{FolderAccess, path_not_found};
 
-/// Dove git cerca il repository, dato il percorso scritto nell'indirizzo: vedi `enter_repo` in `path.c`. Il terzo solo su
-/// Windows, se il percorso finisce con una barra rovesciata.
+/// Dove git cerca il repository, dato il percorso scritto nell'indirizzo: vedi `enter_repo` in `path.c`. Il terzo solo
+/// su Windows, se il percorso finisce con una barra rovesciata.
 const ENDINGS: [&str; 5] = ["", "/.git", "/.git/.git", ".git", ".git/.git"];
 
 /// Un repository vero ne ha molti di meno.
@@ -23,7 +24,7 @@ const LONGEST_FILE: u64 = 64 * 1024;
 /// Dove ci sono i commit, e i nomi che portano ai commit.
 const CONTENTS: [&str; 3] = ["objects", "refs", "reftable"];
 
-/// Un posto a cui si arriva da un altro.
+/// Un posto a cui si arriva da un altro. Lo stesso può esserlo in più modi, e in ognuno git ci guarda cose diverse.
 enum Place {
     /// Una cartella git, o un file che ne fa le veci. Senza `HEAD` git non la riconosce, e non si ferma lì.
     Repository(PathBuf),
@@ -37,7 +38,8 @@ enum Place {
 struct Visit<'a> {
     access: &'a FolderAccess,
     waiting: Vec<Place>,
-    seen: Vec<PathBuf>,
+    /// Posti già visti, e come che cosa.
+    seen: Vec<(Discriminant<Place>, PathBuf)>,
     entries: usize,
 }
 
@@ -56,8 +58,8 @@ impl FolderAccess {
             place.push(ending);
             PathBuf::from(place)
         });
-        // Prima di toccare il disco: un percorso di rete come `\\server\x` farebbe già partire una connessione. Gli altri
-        // sono accanto a questo, o dentro.
+        // Prima di toccare il disco: un percorso di rete come `\\server\x` farebbe già partire una connessione. Gli
+        // altri sono accanto a questo, o dentro.
         if !places
             .iter()
             .any(|place| self.allows(&without_steps_up(place)))
@@ -93,17 +95,20 @@ impl Visit<'_> {
             return Ok(());
         };
         self.access.require(&real)?;
-        if self.seen.contains(&real) {
+        let seen = (mem::discriminant(place), real.clone());
+        if self.seen.contains(&seen) {
             return Ok(());
         }
         if self.seen.len() == MOST_PLACES {
             return Err(FolderAccess::outside(&real));
         }
-        self.seen.push(real.clone());
+        self.seen.push(seen);
+        // Git fa partire i percorsi relativi da come ci è arrivato, e non da dove si trova davvero.
+        let reached = place.path();
         let found = match place {
-            _ if real.is_file() => self.look_into_file(&real),
+            _ if real.is_file() => self.look_into_file(reached),
             Place::Repository(_) if real.join("HEAD").symlink_metadata().is_err() => Ok(()),
-            Place::Repository(_) | Place::Common(_) => self.look_into_repository(&real),
+            Place::Repository(_) | Place::Common(_) => self.look_into_repository(reached),
             Place::Contents(_) => self.look_into_contents(&real),
         };
         // Se non si riesce a leggerlo non si sa dove porta.
@@ -143,7 +148,13 @@ impl Visit<'_> {
         }
         let mut folders = vec![folder.to_owned()];
         while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(folder)? {
+            let entries = match std::fs::read_dir(folder) {
+                Ok(entries) => entries,
+                // Un altro git può averla appena tolta.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error),
+            };
+            for entry in entries {
                 let entry = entry?;
                 self.entries += 1;
                 if self.entries > MOST_ENTRIES {

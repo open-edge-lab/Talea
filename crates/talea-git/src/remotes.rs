@@ -76,8 +76,8 @@ struct Written<'a> {
     updates_branches: bool,
 }
 
-/// Con `can_clear` un indirizzo vuoto cancella quelli scritti prima, per esempio per tutti i repository: prima della 2.46
-/// git li usava lo stesso.
+/// Con `can_clear` un indirizzo vuoto cancella quelli scritti prima, per esempio per tutti i repository: prima della
+/// 2.46 git li usava lo stesso.
 fn remotes_in(settings: &[Setting], can_clear: bool) -> Vec<Remote> {
     let mut remotes: BTreeMap<&str, Written<'_>> = BTreeMap::new();
     for setting in settings {

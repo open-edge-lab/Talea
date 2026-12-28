@@ -55,6 +55,7 @@ export interface ChangingMessages {
     readonly stagedVersionStashed: string;
     /** Si aggiunge se si è rinunciato a un'operazione, ma non a ciò che si era scritto per risolverne i conflitti. */
     readonly choicesStashed: string;
+    readonly filesLeftBehind: (files: readonly string[]) => string;
     /** Si aggiunge a ciò che è riuscito, se dei commit non sono più in nessun branch. */
     readonly strayCommits: (count: number) => string;
     readonly blocked: (files: readonly string[]) => string;

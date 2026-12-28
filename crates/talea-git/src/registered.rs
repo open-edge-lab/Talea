@@ -21,8 +21,8 @@ pub async fn registered_names(
     Ok(known.map(|name| (*name).to_owned()).collect())
 }
 
-/// Vero se un commit registra qualcosa al posto di uno dei file indicati: lui, una cartella con il suo nome, o un file con
-/// il nome di una sua cartella. Maiuscole e minuscole contano solo dove il sistema le distingue.
+/// Vero se un commit registra qualcosa al posto di uno dei file indicati: lui, una cartella con il suo nome, o un file
+/// con il nome di una sua cartella. Maiuscole e minuscole contano solo dove il sistema le distingue.
 pub async fn has_registered_there(
     git: &Git,
     repository: &RepositoryLayout,

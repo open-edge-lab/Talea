@@ -1,9 +1,9 @@
 //! Che cosa chiede ssh, ricavato dal testo che mostrerebbe in un terminale.
 //!
 //! Il testo può averlo scritto il server a cui ci si collega, o chi ha scelto l'indirizzo: ssh ci mette il nome utente.
-//! Per questo non apre mai un account che Talea conosce, e si riconosce solo se è identico, dall'inizio alla fine, a una
-//! frase di ssh. Tutto il resto si mostra com'è scritto. OpenSSH dalla 8.5 (marzo 2021) mette da chi viene davanti alle
-//! frasi del server: con quelli più vecchi si possono ancora scambiare per le sue.
+//! Per questo non apre mai un account che Talea conosce, e si riconosce solo se è identico, dall'inizio alla fine, a
+//! una frase di ssh. Tutto il resto si mostra com'è scritto. OpenSSH dalla 8.5 (marzo 2021) mette da chi viene davanti
+//! alle frasi del server: con quelli più vecchi si possono ancora scambiare per le sue.
 
 #[cfg(test)]
 mod tests;

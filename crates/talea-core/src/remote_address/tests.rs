@@ -96,6 +96,7 @@ fn a_folder_of_this_computer_is_told_from_a_server() {
         ("./a:b", Some("./a:b")),
         ("app", Some("app")),
         ("file:///srv/my%20app", Some("/srv/my app")),
+        ("file:///srv/%+5%00%2", Some("/srv/%+5%00%2")),
         (
             "file://server/srv/app",
             Some(if cfg!(windows) {
@@ -175,6 +176,7 @@ fn a_folder_that_git_would_look_for_elsewhere_is_recognised() {
         "/allowed/x@[y]/home/me/private",
         "file:///allowed@%5Bx]/home/me/private",
         "file://[x]/home/me/private",
+        "file:///srv/%FFx",
         "[x]/../../private",
     ] {
         assert!(is_misread_by_git(address), "{address}");

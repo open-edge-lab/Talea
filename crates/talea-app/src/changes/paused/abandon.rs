@@ -34,6 +34,8 @@ pub enum Abandonment {
         stray_commits: u64,
         /// Vero se ciò che l'utente ha scritto per risolvere i conflitti è ora in uno stash.
         are_choices_stashed: bool,
+        /// File rimasti com'erano durante l'operazione, perché li tiene aperti un altro programma: sembrano modificati.
+        files_left_behind: Vec<String>,
     },
     /// L'operazione è ancora in pausa: questi file andrebbero persi.
     Blocked { files: Vec<String> },

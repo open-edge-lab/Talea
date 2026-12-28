@@ -146,11 +146,13 @@ function textOf(
       return notices.conflicts;
     case 'abandoned': {
       const { isPull, isBranchBack, isWorkStashed, strayCommits, areChoicesStashed } = notice;
+      const { filesLeftBehind } = notice;
       const abandoned = isPull === true ? remotes.notices.pullAbandoned : notices.abandoned;
       return together(isBranchBack === true ? abandoned : notices.abandonedWithCommits, [
         isWorkStashed === true && notices.workStashed,
         areChoicesStashed === true && notices.choicesStashed,
         strayCommits > 0 && notices.strayCommits(strayCommits),
+        filesLeftBehind.length > 0 && notices.filesLeftBehind(filesLeftBehind),
       ]);
     }
     case 'drag_hint':

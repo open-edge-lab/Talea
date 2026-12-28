@@ -57,6 +57,8 @@ export const changingIt: ChangingMessages = {
     stagedVersionStashed:
       'Di un file era in stage una versione diversa, che non può tornarci: è ancora nello stash.',
     choicesStashed: 'Ciò che avevi scritto per risolvere i conflitti è in Stash.',
+    filesLeftBehind: (files) =>
+      `Un altro programma tiene aperto ${files.join(', ')}: è rimasto com’era durante l’operazione. Chiudi quel programma, poi scarta la modifica che vedi.`,
     strayCommits: (count) =>
       count === 1
         ? 'Un commit è rimasto senza branch: per tornarci premi Annulla.'

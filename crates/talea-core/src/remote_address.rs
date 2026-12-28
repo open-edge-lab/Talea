@@ -116,13 +116,20 @@ fn has_drive(path: &str) -> bool {
 
 /// Il testo con i caratteri scritti come `%40` al loro posto.
 fn decoded(text: &str) -> String {
+    String::from_utf8_lossy(&decoded_bytes(text)).into_owned()
+}
+
+/// Come fa git, che lascia com'è ciò che non capisce, e anche `%00`.
+fn decoded_bytes(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let mut plain = Vec::with_capacity(bytes.len());
     let mut position = 0;
     while let Some(&byte) = bytes.get(position) {
         let code = text.get(position + 1..position + 3);
         let code = code.filter(|_| byte == b'%');
-        if let Some(written) = code.and_then(|code| u8::from_str_radix(code, 16).ok()) {
+        let code = code.filter(|code| code.bytes().all(|digit| digit.is_ascii_hexdigit()));
+        let written = code.and_then(|code| u8::from_str_radix(code, 16).ok());
+        if let Some(written) = written.filter(|written| *written != 0) {
             plain.push(written);
             position += 3;
         } else {
@@ -130,7 +137,7 @@ fn decoded(text: &str) -> String {
             position += 1;
         }
     }
-    String::from_utf8_lossy(&plain).into_owned()
+    plain
 }
 
 /// Vero per `programma::indirizzo`. Un indirizzo IPv6 fra parentesi quadre ha altri caratteri, prima dei due punti.

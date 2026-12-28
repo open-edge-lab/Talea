@@ -45,7 +45,8 @@ impl ChosenRemote {
             name: name.unwrap_or_default().to_owned(),
         })?;
         let access = state.folder_access();
-        for address in [&remote.url].into_iter().chain(&remote.sends_to) {
+        let others = remote.sends_to.iter().filter(|it| **it != remote.url);
+        for address in [&remote.url].into_iter().chain(others) {
             access
                 .check_address(address, repository.layout().root())
                 .await?;

@@ -97,7 +97,7 @@ pub async fn go_back(
         (Some(retreat), Ok(rewrite)) if *rewrite != Rewrite::Done => {
             retreat.replace_left_behind(turn).await
         }
-        _ => Ok(()),
+        _ => Vec::new(),
     };
     if let Err(error) = outcome {
         // Non è più in pausa, ed è ciò che conta.
@@ -113,8 +113,13 @@ pub async fn go_back(
     let own_commits = OwnCommits::created_meanwhile(turn, suspended)
         .await
         .or(own_commits);
-    let abandonment = conclude(turn, suspended, is_work_stashed, own_commits).await?;
-    left_behind?;
+    let mut abandonment = conclude(turn, suspended, is_work_stashed, own_commits).await?;
+    if let Abandonment::Done {
+        files_left_behind, ..
+    } = &mut abandonment
+    {
+        *files_left_behind = left_behind;
+    }
     Ok(abandonment)
 }
 
@@ -156,6 +161,7 @@ async fn conclude(
             None => 0,
         },
         are_choices_stashed: false,
+        files_left_behind: Vec::new(),
     })
 }
 

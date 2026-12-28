@@ -38,8 +38,8 @@ pub async fn rename_remote(
     explain(answer, new_name)
 }
 
-/// Cambia il posto da cui si riceve, e in cui si invia se non ce n'è un altro apposta. Se ne sono scritti altri restano:
-/// git ci invia soltanto.
+/// Cambia il posto da cui si riceve, e in cui si invia se non ce n'è un altro apposta. Se ne sono scritti altri
+/// restano: git ci invia soltanto.
 pub async fn change_remote_url(
     git: &ChangingGit,
     repository: &RepositoryLayout,

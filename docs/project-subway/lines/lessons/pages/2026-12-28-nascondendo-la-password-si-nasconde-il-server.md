@@ -25,6 +25,9 @@ Lo stesso difetto si nascondeva in altri tre punti: un indirizzo vuoto, che canc
 una cartella ammessa che con un file `commondir` porta altrove; una domanda di `ssh`, che contiene il nome utente scelto
 da chi ha scritto l'indirizzo.
 
+La correzione stessa è stata aggirata due volte. Prima si guardava solo fino alla prima barra, e `git` cerca `@[` anche
+nel percorso. Poi restava una domanda, "dove pubblicare", che mostrava il nome del remoto e non il suo indirizzo.
+
 ## How to recognize it in the future
 
 Un controllo di sicurezza che interpreta un testo destinato a un altro programma: un indirizzo, un percorso, una frase.

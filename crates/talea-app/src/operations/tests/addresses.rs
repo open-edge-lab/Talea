@@ -110,6 +110,22 @@ async fn a_folder_that_leads_elsewhere_is_not_a_remote() {
     std::fs::remove_dir_all(&heads).unwrap();
     link_folder(&outside.work_tree().join(".git/refs/heads"), &heads);
     place("endless.git/commondir", &"x".repeat(100_000));
+    // La stessa cartella è una che git scarta, e poi quella a cui rimanda un'altra.
+    place("twice/notes.txt", "");
+    for name in ["objects", "refs"] {
+        let secret = outside.work_tree().join(".git").join(name);
+        link_folder(&secret, &test.parent().join("twice").join(name));
+    }
+    place("twice.git/HEAD", "ref: refs/heads/main\n");
+    place("twice.git/commondir", "../twice\n");
+    // Un file che si chiama come l'indirizzo di un server.
+    let known = format!("{secret}/HEAD").replace('\\', "/");
+    let file = if cfg!(windows) {
+        known.replacen(":/", "://", 1)
+    } else {
+        std::fs::create_dir(test.work_tree().join("x:")).unwrap();
+        format!("x:/{}{known}", "/..".repeat(40))
+    };
 
     let settings = Settings::forgetful();
     let allowed = FolderAccess::within(vec![test.parent().to_owned()]).await;
@@ -131,6 +147,8 @@ async fn a_folder_that_leads_elsewhere_is_not_a_remote() {
         "../nested.git",
         "../deep.git",
         "../endless.git",
+        "../twice",
+        file.as_str(),
         "../upstream@[x]/../../../../private",
     ] {
         let refused = add(address).await;

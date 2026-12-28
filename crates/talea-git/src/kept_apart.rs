@@ -1,5 +1,5 @@
-//! Ciò che si sa dei branch di un remoto sta in `refs/remotes`, e i branch dell'utente altrove. Un repository preparato da
-//! altri può però farli coincidere, in un verso o nell'altro: allora scaricando, inviando o togliendo un remoto
+//! Ciò che si sa dei branch di un remoto sta in `refs/remotes`, e i branch dell'utente altrove. Un repository preparato
+//! da altri può però farli coincidere, in un verso o nell'altro: allora scaricando, inviando o togliendo un remoto
 //! cambierebbero quelli dell'utente.
 
 use std::io::{self, Read};
@@ -9,6 +9,8 @@ use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
 use crate::runner::Git;
+use crate::settings::{Setting, read_settings};
+use crate::work_file::folded;
 
 const PLACE: &str = "refs/remotes/";
 
@@ -25,13 +27,25 @@ pub async fn check_kept_apart(git: &Git, repository: &RepositoryLayout) -> Resul
     let head = read_head_name(&repository.git_dir().join("HEAD"));
     let head = head.as_deref().map(|name| ("HEAD", name));
     let pairs = names.lines().filter_map(|line| line.split_once(' '));
-    let mut others = pairs.filter(|(_, other)| !other.is_empty()).chain(head);
-    let is_remote = |name: &str| name.starts_with(PLACE);
-    if let Some((name, other)) = others.find(|(name, other)| is_remote(name) != is_remote(other)) {
-        return Err(elsewhere(if is_remote(name) { other } else { name }));
+    let pairs = pairs.filter(|(_, other)| !other.is_empty()).chain(head);
+    // Il nome fra quelli dei remoti, e quello dell'utente.
+    let shared = pairs.filter_map(|(name, other)| {
+        match (name.starts_with(PLACE), other.starts_with(PLACE)) {
+            (true, false) => Some((name, other)),
+            (false, true) => Some((other, name)),
+            _ => None,
+        }
+    });
+    let shared: Vec<_> = shared.collect();
+    if !shared.is_empty() {
+        let written = read_written_places(git, repository).await?;
+        let is_written = |name: &str| written.iter().any(|it| folded(name).starts_with(it));
+        if let Some((_, own)) = shared.iter().find(|(remote, _)| is_written(remote)) {
+            return Err(elsewhere(own));
+        }
     }
     let folder = repository.common_dir().join("refs");
-    let link = tokio::task::spawn_blocking(move || find_linked_folder(&folder)).await;
+    let link = tokio::task::spawn_blocking(move || find_link(&folder)).await;
     match link.map_err(io::Error::other).flatten() {
         Ok(None) => Ok(()),
         Ok(Some(link)) => Err(elsewhere(&link.to_string_lossy())),
@@ -53,9 +67,32 @@ fn read_head_name(head: &Path) -> Option<String> {
     Some(name.trim().to_owned())
 }
 
-/// Una cartella che porta altrove, fra quelle che questa contiene. Un file che è un collegamento git invece lo
-/// sostituisce, senza seguirlo.
-fn find_linked_folder(folder: &Path) -> io::Result<Option<PathBuf>> {
+/// Dove git scrive ciò che riceve. Altri programmi possono tenere fra i remoti dei nomi loro: `repo`, con cui si
+/// scarica Android, ci mette quello della versione scelta, che può essere un tag.
+async fn read_written_places(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<Vec<String>, GitError> {
+    let mut places = Vec::new();
+    for Setting { key, value, .. } in read_settings(git, repository).await? {
+        let Some((name, field)) = key
+            .strip_prefix("remote.")
+            .and_then(|key| key.rsplit_once('.'))
+        else {
+            continue;
+        };
+        places.push(folded(&format!("{PLACE}{name}/")));
+        if let Some((_, place)) = value.split_once(':').filter(|_| field == "fetch") {
+            let start = place.split('*').next().unwrap_or(place);
+            places.push(folded(start));
+        }
+    }
+    Ok(places)
+}
+
+/// Un collegamento che porta altrove, fra le cartelle e i file che questa cartella contiene. Uno che comincia con
+/// `refs/` per git è solo il nome di un altro riferimento.
+fn find_link(folder: &Path) -> io::Result<Option<PathBuf>> {
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
         let entries = match std::fs::read_dir(folder) {
@@ -67,7 +104,7 @@ fn find_linked_folder(folder: &Path) -> io::Result<Option<PathBuf>> {
         for entry in entries {
             let entry = entry?;
             let (path, kind) = (entry.path(), entry.file_type()?);
-            if kind.is_symlink() && !path.is_file() {
+            if kind.is_symlink() && !std::fs::read_link(&path)?.starts_with("refs") {
                 return Ok(Some(path));
             }
             if kind.is_dir() {
