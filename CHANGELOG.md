@@ -16,7 +16,8 @@ Talea now works with remotes. Signing in to GitHub and GitLab, and pull requests
 - Push, publish a branch under the name you choose, send and delete tags, delete remote branches. If the remote has
   commits you do not have, Talea shows them and offers to pull first. It never forces a push by surprise: overwriting a
   remote branch is a separate step, shows the commits that would disappear, and stops if others have arrived.
-- If a repository is set to push somewhere you would not expect, Talea shows the addresses before sending anything.
+- If a repository is set to push somewhere you would not expect, Talea shows the addresses before sending anything. With
+  more than one remote it always does, the first time.
 - Fetch, by hand or every 5 minutes while you look at Talea, only for remotes you have already used.
 - Add, rename, move and remove remotes, and choose what a branch follows.
 - Passwords, tokens, SSH keys and unknown servers: Git keeps using its own credentials, and when they are missing Talea

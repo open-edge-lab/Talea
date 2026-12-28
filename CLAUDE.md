@@ -72,6 +72,8 @@ il piano.**
   in un'operazione distruttiva a parte (decisione 0020).
 - Ciò che risponde un server non è mai un argomento, né una parola di `git`: dall'output di un comando in rete escono
   solo tipi già controllati, e le righe `remote:` non contano (`Answer::git_says`).
+- Un indirizzo vale per il server che ci trova `git`, che prima decodifica `%2F` e toglie le parentesi quadre: se non è
+  chiaro si mostra per intero (`has_clear_server`), e due indirizzi si confrontano prima di nasconderne la password.
 - Un'impostazione è innocua solo se compare in `talea-git/src/settings/harmless.rs`: tutte le altre si
   mostrano nella domanda sulla fiducia. In un repository dentro il repository non si entra mai: un comando
   nuovo si aggiunge a `programs_of_a_nested_repository_are_not_started`.

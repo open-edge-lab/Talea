@@ -4,7 +4,7 @@ mod harmless;
 mod harmless_names;
 mod programs;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use talea_core::RepositoryLayout;
@@ -19,10 +19,13 @@ use crate::work_trees::is_on_another_computer;
 
 const COMMAND: &str = "config";
 
+/// Anche con decine di migliaia di branch ne bastano molti di meno.
+const LARGEST_BYTES: u64 = 16 * 1024 * 1024;
+
 /// File inclusi oltre i quali Talea rinuncia. Leggerne solo una parte nasconderebbe ciò che c'è negli altri.
 const MOST_INCLUDED: usize = 64;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Setting {
     pub key: String,
     pub value: String,
@@ -65,13 +68,11 @@ pub async fn read_possible_settings(
         }
         found.extend(read_file(git, repository, &file).await?);
     }
-    let mut settings: Vec<Setting> = Vec::new();
-    for FoundSetting { setting, .. } in found {
-        // Le impostazioni di un file già attivo si trovano due volte.
-        if !settings.contains(&setting) {
-            settings.push(setting);
-        }
-    }
+    // Le impostazioni di un file già attivo si trovano due volte.
+    let mut known = HashSet::new();
+    let settings = found.into_iter().map(|found| found.setting);
+    let settings = settings.filter(|setting| known.insert(setting.clone()));
+    let settings = settings.collect();
     Ok(PossibleSettings { settings, included })
 }
 
@@ -127,7 +128,8 @@ pub fn without_steps_back(path: &Path) -> PathBuf {
 
 async fn read(git: &Git, repository: &RepositoryLayout) -> Result<Vec<FoundSetting>, GitError> {
     let arguments = ["--list", "--show-scope", "--show-origin", "-z"];
-    let output = git.reading(repository, COMMAND, arguments).output().await?;
+    let reading = git.reading(repository, COMMAND, arguments);
+    let output = reading.up_to(LARGEST_BYTES).output().await?;
     parse(&output, repository.root()).ok_or_else(unreadable)
 }
 
@@ -141,7 +143,8 @@ async fn read_file(
     let arguments = arguments
         .into_iter()
         .chain(["--list", "-z"].map(Into::into));
-    let output = match git.reading(repository, COMMAND, arguments).output().await {
+    let reading = git.reading(repository, COMMAND, arguments);
+    let output = match reading.up_to(LARGEST_BYTES).output().await {
         Err(GitError::Failed { .. }) => return Ok(Vec::new()),
         output => output?,
     };

@@ -23,28 +23,29 @@ pub struct Sending {
 
 /// Collegamento con il remoto a cui si invia.
 #[derive(Debug)]
-pub struct Connection {
+pub struct Connection<'a> {
+    state: &'a AppState,
     network: NetworkTurn,
-    remote: String,
+    remote: ChosenRemote,
 }
 
 /// Un remoto a cui si vuole inviare.
 #[derive(Debug)]
-pub enum Destination {
-    Open(Box<Connection>),
+pub enum Destination<'a> {
+    Open(Box<Connection<'a>>),
     /// Prima l'utente deve vedere a quali indirizzi va ciò che invia.
     Unconfirmed(Remote),
 }
 
-impl Connection {
+impl<'a> Connection<'a> {
     /// `operation` è il nome di quella che l'utente ha chiesto.
     pub async fn open(
-        state: &AppState,
+        state: &'a AppState,
         id: &RepositoryId,
         remote: &str,
         named_by: NamedBy,
         operation: &'static str,
-    ) -> Result<Destination, OperationError> {
+    ) -> Result<Destination<'a>, OperationError> {
         let remote = ChosenRemote::find(state, id, Some(remote)).await?;
         if let Some(remote) = remote.unconfirmed(state, named_by).await? {
             return Ok(Destination::Unconfirmed(remote));
@@ -58,10 +59,10 @@ impl Connection {
             let detail = "another transfer is in progress";
             OperationError::new(ErrorCode::RepositoryBusy, detail)
         })?;
-        remote.remember_sending(state).await;
         Ok(Destination::Open(Box::new(Self {
+            state,
             network,
-            remote: remote.name().to_owned(),
+            remote,
         })))
     }
 
@@ -70,12 +71,32 @@ impl Connection {
     }
 
     pub async fn push(&self, push: &Push) -> Result<PushAnswer, OperationError> {
-        self.network.push(&self.remote, push).await
+        self.network.push(self.remote.name(), push).await
+    }
+
+    /// Da chiamare quando il remoto ha ricevuto qualcosa: la prossima volta l'utente sa già dove va.
+    pub async fn remember_use(&self) {
+        self.remote.remember_sending(self.state).await;
     }
 
     /// Invia un branch. Se il remoto non lo accetta guarda che cos'ha di nuovo: un collega può aver inviato proprio
     /// adesso.
     pub async fn send(&self, sending: Sending, push: Push) -> Result<PushOutcome, OperationError> {
+        let outcome = self.try_to_send(sending, push).await?;
+        if matches!(
+            outcome,
+            PushOutcome::Done { .. } | PushOutcome::UpToDate { .. }
+        ) {
+            self.remember_use().await;
+        }
+        Ok(outcome)
+    }
+
+    async fn try_to_send(
+        &self,
+        sending: Sending,
+        push: Push,
+    ) -> Result<PushOutcome, OperationError> {
         let answer = self.push(&push).await?;
         let output = match answer {
             PushAnswer::Rejected { output } => Some(output),
@@ -83,7 +104,7 @@ impl Connection {
             answer => return described(answer, sending.to),
         };
         let name = &sending.to.name;
-        let found = self.network.fetch_branch(&self.remote, name).await?;
+        let found = self.network.fetch_branch(self.remote.name(), name).await?;
         let Some(commit) = found else {
             if let Some(output) = output {
                 return Ok(PushOutcome::Rejected { output });
@@ -115,8 +136,9 @@ impl Connection {
             remember_destination(git, layout, branch, to).await?;
         }
         if read_followed(git.reader(), layout, branch).await?.is_none() {
-            track_remote_branch(git, layout, &self.remote, &to.name).await?;
-            self.network.fetch_branch(&self.remote, &to.name).await?;
+            let remote = self.remote.name();
+            track_remote_branch(git, layout, remote, &to.name).await?;
+            self.network.fetch_branch(remote, &to.name).await?;
         }
         Ok(())
     }

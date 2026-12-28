@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use thiserror::Error;
 
-pub use self::server::{end_of_account, has_clear_server, is_decoded_by_git};
+pub use self::server::{end_of_account, has_clear_server, is_decoded_by_git, is_misread_by_git};
 use crate::network_question::SecretText;
 
 /// In un indirizzo vero ci stanno anche i token più lunghi.
@@ -90,12 +90,14 @@ pub fn local_folder_in(address: &str) -> Option<String> {
             return None;
         }
         let path = decoded(rest);
-        // `file:///C:/app` e `file://C:/app` portano allo stesso posto, `file://server/app` su un altro computer.
+        // `file:///C:/app` e `file://C:/app` portano allo stesso posto.
         let without_slash = path.strip_prefix('/').filter(|path| has_drive(path));
         return Some(match without_slash {
             Some(path) => path.to_owned(),
             None if path.starts_with('/') || has_drive(&path) => path,
-            None => format!("//{path}"),
+            // `file://server/app` porta su un altro computer. Fuori da Windows invece git ignora il server.
+            None if cfg!(windows) => format!("//{path}"),
+            None => format!("/{}", path.split_once('/').map_or("", |(_, path)| path)),
         });
     }
     // In `server:cartella` i due punti vengono prima di ogni barra, in `C:/cartella` anche.

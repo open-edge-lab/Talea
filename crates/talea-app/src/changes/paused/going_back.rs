@@ -93,6 +93,12 @@ pub async fn go_back(
         };
     }
     staged?;
+    let left_behind = match (&retreat, &outcome) {
+        (Some(retreat), Ok(rewrite)) if *rewrite != Rewrite::Done => {
+            retreat.replace_left_behind(turn).await
+        }
+        _ => Ok(()),
+    };
     if let Err(error) = outcome {
         // Non è più in pausa, ed è ciò che conta.
         tracing::warn!(%error, "the operation was abandoned, but git complained");
@@ -107,7 +113,9 @@ pub async fn go_back(
     let own_commits = OwnCommits::created_meanwhile(turn, suspended)
         .await
         .or(own_commits);
-    conclude(turn, suspended, is_work_stashed, own_commits).await
+    let abandonment = conclude(turn, suspended, is_work_stashed, own_commits).await?;
+    left_behind?;
+    Ok(abandonment)
 }
 
 /// Da un rebase si è già usciti, tornando a un branch: dal terminale, o perché Talea si è chiusa mentre lo abbandonava.

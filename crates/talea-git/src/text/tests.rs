@@ -94,11 +94,38 @@ fn the_real_server_is_never_hidden() {
     }
 }
 
-/// Per ogni inizio di indirizzo si cercava una chiocciola fino in fondo, e per ognuna di nuovo il server.
+/// Un token può essere molto lungo. Se contiene anche una barra non si sa dove finisce.
+#[test]
+fn long_secrets_are_hidden() {
+    for length in [100, 2_100, 9_000] {
+        let secret = "a1".repeat(length / 2);
+        let text = format!("'https://me:{secret}@example.com/a' failed");
+        let safe = "'https://***@example.com/a' failed";
+        assert_eq!(without_passwords(&text), safe, "{length}");
+        let shown = without_passwords(&format!("https://me:x/{secret}@example.com/a failed"));
+        assert!(!shown.contains(&secret), "{length}");
+        assert!(shown.ends_with(" failed"), "{length}");
+    }
+}
+
+/// Ogni carattere si guarda poche volte: un testo così lungo, preparato apposta, non tiene Talea occupata.
 #[test]
 fn a_text_made_to_waste_time_is_read_at_once() {
-    let text = format!("{}/{}", "://:x".repeat(26_000), "@".repeat(130_000));
+    let far = format!("{}/{}", "://:x".repeat(26_000), "@".repeat(130_000));
     let start = std::time::Instant::now();
-    assert!(without_passwords(&text).len() <= text.len());
-    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    for text in [
+        far,
+        "://".repeat(700_000),
+        "a://b".repeat(400_000),
+        "x://a:b/".repeat(250_000),
+        "x://a:b/x://a:b/ ".repeat(120_000),
+        "https://a/?".repeat(180_000),
+        "ssh://a/?".repeat(220_000),
+        format!("https://{}", ":@".repeat(1_000_000)),
+        format!("https://a:b/{}", "@/".repeat(1_000_000)),
+    ] {
+        assert!(without_passwords(&text).len() <= text.len() + 3);
+    }
+    let limit = if cfg!(debug_assertions) { 20 } else { 2 };
+    assert!(start.elapsed() < std::time::Duration::from_secs(limit));
 }

@@ -5,9 +5,9 @@ mod neighbours;
 mod tests;
 
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
 
-use talea_core::{ErrorCode, OperationError, RepositoryLayout, local_folder_in};
+use talea_core::{ErrorCode, OperationError, RepositoryLayout, is_misread_by_git, local_folder_in};
 
 /// Limite scelto da chi avvia Talea.
 #[derive(Debug, Clone)]
@@ -84,9 +84,14 @@ impl FolderAccess {
         if matches!(self, Self::Everywhere) {
             return Ok(());
         }
-        if folder.starts_with('~') {
-            // Git la cercherebbe nella cartella personale.
+        if folder.starts_with('~') || is_misread_by_git(address) {
+            // Git la cercherebbe nella cartella personale, o in un'altra ancora.
             return Err(Self::outside(Path::new(&folder)));
+        }
+        // Le barre finali git le toglie. La radice del disco non è un repository.
+        let folder = folder.trim_end_matches(['/', MAIN_SEPARATOR]);
+        if folder.is_empty() {
+            return Err(Self::outside(Path::new("/")));
         }
         let (access, folder) = (self.clone(), from.join(folder));
         let checked = tokio::task::spawn_blocking(move || access.check_neighbour(&folder)).await;

@@ -71,3 +71,42 @@ async fn a_folder_of_remote_branches_that_leads_to_mine() {
     link_folder(&references.join("heads"), &place);
     nothing_changes(&team).await;
 }
+
+#[tokio::test]
+async fn a_branch_of_mine_that_is_another_name_of_a_remote_one() {
+    let team = with_an_unsent_commit().await;
+    let test = &team.bench.test;
+    let name = "refs/heads/topic";
+    test.git(&["update-ref", "-d", name]);
+    test.git(&["symbolic-ref", name, "refs/remotes/origin/topic"]);
+    test.git(&["switch", "--quiet", "topic"]);
+    test.write("mine.txt", "mine\n");
+    test.commit("Mine");
+    test.git(&["switch", "--quiet", "main"]);
+    nothing_changes(&team).await;
+    // Un altro nome di un mio branch invece va bene.
+    test.git(&["symbolic-ref", name, "refs/heads/main"]);
+    team.fetch().await;
+}
+
+#[tokio::test]
+async fn a_folder_of_my_branches_that_leads_to_remote_ones() {
+    let team = with_an_unsent_commit().await;
+    let references = team.bench.test.work_tree().join(".git/refs");
+    let place = references.join("heads");
+    std::fs::remove_dir_all(&place).unwrap();
+    link_folder(&references.join("remotes/origin"), &place);
+    nothing_changes(&team).await;
+}
+
+/// I commit creati così finirebbero fra quelli del remoto, e il primo fetch li toglierebbe.
+#[tokio::test]
+async fn a_current_branch_that_is_a_remote_one() {
+    let team = with_an_unsent_commit().await;
+    let bench = &team.bench;
+    let head = bench.test.work_tree().join(".git/HEAD");
+    std::fs::write(head, "ref: refs/remotes/origin/main\n").unwrap();
+    let input = json!({ "remote": "origin", "isAutomatic": false });
+    let refused = bench.try_call("remote.fetch", input).await;
+    assert_eq!(refused, Err(ErrorCode::RemoteBranchesElsewhere));
+}

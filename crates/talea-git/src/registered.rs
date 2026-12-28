@@ -1,12 +1,13 @@
 //! Come un commit registra i file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use talea_core::{CommitId, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::Git;
+use crate::work_file::folded;
 
 /// Fra i nomi indicati, quelli che un commit registra.
 pub async fn registered_names(
@@ -18,6 +19,29 @@ pub async fn registered_names(
     let registered = read_registered(git, repository, &commit.to_string(), names).await?;
     let known = names.iter().filter(|name| registered.contains_key(**name));
     Ok(known.map(|name| (*name).to_owned()).collect())
+}
+
+/// Vero se un commit registra qualcosa al posto di uno dei file indicati: lui, una cartella con il suo nome, o un file con
+/// il nome di una sua cartella. Maiuscole e minuscole contano solo dove il sistema le distingue.
+pub async fn has_registered_there(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: CommitId,
+    files: &[String],
+) -> Result<bool, GitError> {
+    let registered = read_registered(git, repository, &commit.to_string(), &[]).await?;
+    let registered: BTreeSet<_> = registered.keys().map(|name| folded(name)).collect();
+    let mut files = files.iter().map(|name| folded(name));
+    Ok(files.any(|file| {
+        let mut parents = file.match_indices('/').map(|(end, _)| &file[..end]);
+        let inside = format!("{file}/");
+        let mut following = registered.range(inside.clone()..);
+        registered.contains(&file)
+            || parents.any(|parent| registered.contains(parent))
+            || following
+                .next()
+                .is_some_and(|name| name.starts_with(&inside))
+    }))
 }
 
 /// Come un commit registra un file.

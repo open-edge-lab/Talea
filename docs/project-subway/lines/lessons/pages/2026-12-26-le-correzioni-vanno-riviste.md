@@ -17,6 +17,11 @@ prima di correggere. Corretti anche quelli, un terzo giro ne trova diciassette, 
 trova quattro, e il più grave nasce da una comodità aggiunta per un difetto minore. Il quinto ne trova cinque, uno solo
 dei quali nuovo: un limite di venti file messo per prudenza. Il sesto quattro, tutti minori.
 
+Il 28 dicembre 2026 è successo di nuovo. Chiusi i quattordici difetti di una revisione sulle operazioni in pausa, il
+giro dopo ne trova altri sette, cinque dei quali fanno perdere del lavoro: uno lo ha creato una riga aggiunta per un
+caso minore, e tre erano difetti chiusi a metà. Lo stesso per la rete: la correzione più importante, mostrare dove si
+invia, si poteva aggirare scrivendo l'indirizzo in un altro modo.
+
 ## Root cause
 
 1. Ogni correzione era stata provata sul caso da cui nasceva, non su ciò che dava per scontato. "È in stage, quindi lo

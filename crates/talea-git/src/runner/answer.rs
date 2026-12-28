@@ -1,7 +1,7 @@
 //! Risposta di un comando che modifica un repository.
 
 use crate::error::{GitError, is_about_a_file};
-use crate::process::ProcessOutput;
+use crate::process::{ProcessOutput, USUAL_OUTPUT_BYTES};
 use crate::text::without_passwords;
 
 /// Com'è andata, anche quando git ha rifiutato.
@@ -24,9 +24,11 @@ impl From<ProcessOutput> for Answer {
 
 impl Answer {
     /// Tutto ciò che hanno scritto git e i programmi che ha avviato, senza le password degli indirizzi: un hook conosce
-    /// quello a cui si sta inviando.
+    /// quello a cui si sta inviando. Di un elenco lungissimo solo la fine.
     pub(crate) fn everything_said(&self) -> String {
-        let stdout = String::from_utf8_lossy(&self.stdout);
+        let end = usize::try_from(USUAL_OUTPUT_BYTES).unwrap_or(usize::MAX);
+        let stdout = &self.stdout[self.stdout.len().saturating_sub(end)..];
+        let stdout = String::from_utf8_lossy(stdout);
         let parts = [stdout.trim_end(), &self.stderr];
         let parts = parts.into_iter().filter(|part| !part.is_empty());
         without_passwords(&parts.collect::<Vec<_>>().join("\n"))

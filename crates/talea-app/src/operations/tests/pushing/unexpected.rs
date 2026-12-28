@@ -125,6 +125,36 @@ async fn a_remote_among_others_is_shown_before_sending() {
     assert_eq!(team.push().await["kind"], "done");
 }
 
+/// Anche scegliendo dove pubblicare si vedono solo dei nomi, e quello proposto lo dice la configurazione. Averne
+/// eliminato un branch, o aver provato senza riuscirci, non vuol dire averne visto l'indirizzo.
+#[tokio::test]
+async fn a_place_to_publish_is_shown_before_sending() {
+    let team = team().await;
+    let bench = &team.bench;
+    let elsewhere = team.server.create("elsewhere.git");
+    let test = &bench.test;
+    test.git(&["push", "--quiet", &elsewhere, "main", "main:old"]);
+    test.git(&["remote", "add", "other", &elsewhere]);
+    test.git(&["fetch", "--quiet", "other"]);
+    test.git(&["config", "remote.pushDefault", "other"]);
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    commit(test, "secret.txt");
+    let place = |name: &str| json!({ "remote": "other", "name": name });
+    let asked = bench.call("push.publish", place("topic")).await;
+    assert_eq!(asked["kind"], "unconfirmed", "{asked}");
+    assert_eq!(asked["remote"]["sendsTo"], json!([elsewhere]));
+
+    let mut old = place("old");
+    old["seen"] = json!(test.git(&["rev-parse", "main"]));
+    let deleted = bench.call("push.delete_branch", old).await;
+    assert_eq!(deleted["kind"], "done", "{deleted}");
+    let asked = bench.call("push.publish", place("topic")).await;
+    assert_eq!(asked["kind"], "unconfirmed", "{asked}");
+    confirm(&team, &asked["remote"]).await.unwrap();
+    let sent = bench.call("push.publish", place("topic")).await;
+    assert_eq!(sent["kind"], "done", "{sent}");
+}
+
 /// Senza le password i due indirizzi si mostrano uguali: che siano diversi lo dicono quelli veri.
 #[tokio::test]
 async fn addresses_that_look_the_same_are_shown_before_sending() {
@@ -149,6 +179,7 @@ async fn an_address_that_deceives_is_shown_as_it_is() {
         "git://evil.example:%39%34%31%38/@github.com/team/app.git",
         "ssh://evil.example:22%2F@github.com/team/app.git",
         "ssh://a:b@[evil.example]@github.com/team/app.git",
+        "ssh://git@github.com/team@[evil.example]/app.git",
     ] {
         let team = team().await;
         let bench = &team.bench;

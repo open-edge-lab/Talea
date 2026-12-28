@@ -181,3 +181,47 @@ async fn a_file_that_still_shows_both_versions_is_not_finished() {
     assert_eq!(outcome, done(true));
     assert!(bench.taken_from_stash("shared.txt").contains("MINE ALONE"));
 }
+
+/// Il collega ha dato un altro nome al file che stavo cambiando: le mie righe sono tornate lì, e lo stash non lo dice.
+#[tokio::test]
+async fn a_renamed_file_does_not_hide_a_stash_that_is_still_needed() {
+    for (way, is_needed) in [("reset", true), ("ours", false), ("theirs", false)] {
+        let team = super::team().await;
+        team.colleague.git(&["mv", "shared.txt", "renamed.txt"]);
+        team.colleague_sends("renamed.txt", &lines(&[(2, "THEIRS")]));
+        team.fetch().await;
+        let bench = &team.bench;
+        let mine = lines(&[(2, "MINE"), (6, "MINE ALONE")]);
+        bench.test.write("shared.txt", &mine);
+        assert_eq!(team.pull("merge").await, conflicts());
+        if is_needed {
+            bench.terminal(&["reset", "--quiet", "--hard"]);
+        } else {
+            let chosen = choice("renamed.txt", way);
+            bench.call("conflict.choose", chosen).await;
+        }
+        let outcome = bench.call("paused.continue", json!({})).await;
+        assert_eq!(outcome, done(is_needed), "{way}");
+        if is_needed {
+            assert!(bench.taken_from_stash("shared.txt").contains("MINE ALONE"));
+        } else {
+            let whole = bench.text("renamed.txt").unwrap();
+            assert!(whole.contains("MINE ALONE"), "{way}");
+        }
+    }
+}
+
+/// Al posto di un mio file nuovo il collega ha messo una cartella: git dà al mio un altro nome.
+#[tokio::test]
+async fn a_file_moved_beside_a_folder_does_not_hide_a_stash_that_is_still_needed() {
+    let team = super::team().await;
+    team.colleague_sends("new.txt/inner.txt", "theirs\n");
+    team.fetch().await;
+    let bench = &team.bench;
+    bench.test.write("new.txt", "MINE ALONE\n");
+    bench.terminal(&["add", "new.txt"]);
+    assert_eq!(team.pull("merge").await, conflicts());
+    bench.terminal(&["reset", "--quiet", "--hard"]);
+    bench.terminal(&["clean", "--quiet", "--force"]);
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(true));
+}

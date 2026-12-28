@@ -50,7 +50,8 @@ async fn nothing_changes_while_the_stage_is_in_use() {
                 move || std::fs::write(lock, "DIRC").unwrap()
             };
             let faults = if is_half_way {
-                Faults::at(Step::Writing, 0, Fault::Meanwhile(Box::new(take)))
+                // La prima scrittura è l'appunto che si sta abbandonando.
+                Faults::at(Step::Writing, 1, Fault::Meanwhile(Box::new(take)))
             } else {
                 take();
                 Faults::default()
@@ -95,7 +96,7 @@ async fn a_merge_that_was_half_given_up_cannot_be_concluded() {
     assert_eq!(closed.await, None);
     let bench = bench.restarted().await;
     let refused = bench.try_call("paused.continue", json!({})).await;
-    assert_eq!(refused, Err(ErrorCode::MergeNotStarted));
+    assert_eq!(refused, Err(ErrorCode::OperationHalfAbandoned));
     assert_eq!(
         bench.call("paused.abort", json!({})).await,
         abandoned(false)

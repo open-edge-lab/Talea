@@ -50,14 +50,17 @@ fn place(repository: &RepositoryLayout) -> PathBuf {
     repository.git_dir().join(NAME)
 }
 
-/// Il file con cui git ricorda l'operazione, e quando lo ha scritto: se poi se ne comincia una uguale è un altro.
-/// Per un rebase non serve: ciò che è dell'utente aspetta in uno stash, e un commit rimasto vuoto si nota.
+/// Il file con cui git ricorda l'operazione, e quando lo ha scritto: se poi se ne comincia una uguale è un altro. Per un
+/// rebase è quello in cui segna dove si è fermato, che riscrive ogni volta.
 fn describe(repository: &RepositoryLayout, paused: &PausedOperation) -> Option<String> {
     let name = match paused {
         PausedOperation::Merge { .. } => "MERGE_HEAD",
         PausedOperation::CherryPick { .. } => "CHERRY_PICK_HEAD",
         PausedOperation::Revert { .. } => "REVERT_HEAD",
-        PausedOperation::Rebase { .. }
+        PausedOperation::Rebase {
+            commit: Some(_), ..
+        } => "rebase-merge/stopped-sha",
+        PausedOperation::Rebase { commit: None, .. }
         | PausedOperation::ApplyPatches { .. }
         | PausedOperation::WorkReturn { .. } => return None,
     };

@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, rete, credenziali, sicurezza]
 status: accepted
-links: { related: [decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, roadmap/2026-12-25-fase-3-remoti, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento], enables: [features/2026-12-28-remoti] }
+links: { related: [decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, roadmap/2026-12-25-fase-3-remoti, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, lessons/2026-12-28-nascondendo-la-password-si-nasconde-il-server], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0018 — La rete ha un turno suo, e le credenziali restano quelle di git
@@ -34,6 +34,13 @@ in un terminale, che un'interfaccia non ha.
 - **Un indirizzo è un indirizzo.** `ext::`, e ciò che comincia con `-`, si rifiutano prima di arrivare a `git`. Le
   impostazioni che possono avviare programmi verso un remoto si mostrano nella domanda sulla fiducia. Anche un remoto
   che è una cartella di questo computer: `git` ne avvia gli hook. Uno scritto in Talea lo ha già scelto l'utente.
+- **Di un indirizzo si deve capire il server.** Per `ssh` e `git` `git` decodifica tutto prima di cercarlo, e toglie le
+  parentesi quadre: `ssh://evil.example:22%2F@github.com/app` porta al primo, ma nascondendo ciò che sembra una password
+  si leggerebbe il secondo. E in altri alfabeti ci sono lettere uguali alle nostre. Se non è chiaro si mostra per
+  intero, nella domanda sulla fiducia (`has_clear_server`).
+- **Ciò che arriva resta da parte.** Prima di collegarsi si controlla che fra i riferimenti dei remoti nessuno, e
+  nessuna cartella, porti ai branch dell'utente: un repository preparato da altri può farli coincidere, e un fetch li
+  riscriverebbe. Per lo stesso motivo una regola che scrive fra i tag si mostra prima, e ferma il controllo automatico.
 - **Una password scritta in un indirizzo si toglie da lì** prima di registrarlo, e vale come una risposta data a `git`.
   Nella configurazione finirebbe in chiaro, e da lì nei log.
 - **Ciò che scrive un server è solo testo.** Non diventa mai un argomento di `git`, si mostra con i caratteri nascosti

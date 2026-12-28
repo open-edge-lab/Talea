@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{Head, OperationError, PausedOperation};
-use talea_git::{Arrival, find_overwritten, read_autostashes, read_paused, registered_names};
+use talea_git::{Arrival, find_overwritten, has_registered_there, read_autostashes, read_paused};
 
 use super::announced::without_announced;
 use super::choices::{forget_choices, keep_choices};
@@ -111,10 +111,8 @@ async fn can_stay(
     let Some((start, commit)) = start.and_then(|start| Some((start, start.commit()?))) else {
         return Ok(false);
     };
-    let names: Vec<_> = files.iter().map(String::as_str).collect();
-    let (git, layout) = (turn.git().reader(), turn.layout());
-    let registered = registered_names(git, layout, commit, &names).await?;
-    Ok(registered.is_empty() && is_in_place(turn, start).await?)
+    let is_there = has_registered_there(turn.git().reader(), turn.layout(), commit, files).await?;
+    Ok(!is_there && is_in_place(turn, start).await?)
 }
 
 /// Tornano i file di prima dell'operazione. Può averla cominciata chi ha preparato il repository, e allora non

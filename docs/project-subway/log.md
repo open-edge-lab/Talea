@@ -104,3 +104,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-28] lessons/ingest | L'eccezione scritta in una prova nascondeva proprio il difetto peggiore
 ## [2026-12-28] decisions/update | 0018 e 0020: chi risponde al posto di un server; dove si invia, detto prima di farlo
 ## [2026-12-28] roadmap/update | Fase 3 — Remoti: divisa in due parti, la prima è la versione 0.3.0
+## [2026-12-28] lessons/ingest | Nascondendo la password di un indirizzo si può mostrare un server che non è quello vero
+## [2026-12-28] lessons/update | Quindici correzioni provate una per una hanno creato sette problemi nuovi: è successo di nuovo
+## [2026-12-28] decisions/update | 0016, 0018, 0019 e 0020: abbandono a metà, server chiaro, stash ancora utile, prima volta con più remoti

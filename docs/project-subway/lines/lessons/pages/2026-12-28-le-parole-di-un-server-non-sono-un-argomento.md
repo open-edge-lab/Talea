@@ -4,7 +4,7 @@ date: 2026-12-28
 categories: [software]
 tags: [git, sicurezza, rete]
 status: active
-links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0018-la-rete-ha-un-turno-suo, decisions/0020-un-push-non-forza-mai-da-solo] }
+links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0018-la-rete-ha-un-turno-suo, decisions/0020-un-push-non-forza-mai-da-solo, lessons/2026-12-28-nascondendo-la-password-si-nasconde-il-server] }
 ---
 
 # Un valore vuoto non spegne sempre un programma, e le parole di un server non sono un argomento

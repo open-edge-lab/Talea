@@ -1,10 +1,10 @@
 //! Quale server c'è in un indirizzo, e chi ci si collega.
 //!
 //! Chi prepara un repository può scriverne uno che sembra portare a un server e porta a un altro. Per `ssh` e `git` git
-//! decodifica prima tutto l'indirizzo, e una barra scritta come `%2F` fa finire il server lì; poi toglie le parentesi
+//! decodifica prima tutto l'indirizzo, e una barra scritta come `%2F` fa finire il server lì; poi cerca le parentesi
 //! quadre, ovunque siano. E in altri alfabeti ci sono lettere uguali alle nostre.
 
-use super::{LONGEST_ADDRESS, local_folder_in};
+use super::{LONGEST_ADDRESS, decoded, local_folder_in};
 
 /// Dove finisce l'account in ciò che segue `://`, cioè la posizione della sua chiocciola. Niente se non c'è, o se non è
 /// certo quale sia il server: nascondendo la parte sbagliata se ne mostrerebbe un altro.
@@ -44,9 +44,28 @@ fn starts_with_a_server(text: &str) -> bool {
     end > 0 && text[end..].chars().next().is_none_or(|next| next == '/')
 }
 
+/// Vero se git non andrà dove sembra. Cerca `@[` in tutto l'indirizzo, percorso compreso, e quando lo trova il server, o la
+/// cartella, è ciò che segue. È al suo posto solo fra chi si collega e un numero come `[::1]`.
+pub fn is_misread_by_git(address: &str) -> bool {
+    let (before_path, text) = match address.split_once("://") {
+        Some((protocol, _)) if !is_decoded_by_git(protocol) => return false,
+        Some(("file", rest)) => return is_misread_folder(&decoded(rest)),
+        Some((_, rest)) => ("/", decoded(rest)),
+        None if local_folder_in(address).is_some() => return is_misread_folder(address),
+        // In `me@server:cartella` il server finisce ai due punti.
+        None => (":/", address.to_owned()),
+    };
+    let known = text.split_once("@[").map(|(known, _)| known);
+    known.is_some_and(|known| known.contains(|letter: char| before_path.contains(letter)))
+}
+
+fn is_misread_folder(path: &str) -> bool {
+    path.starts_with('[') || path.contains("@[")
+}
+
 /// Vero se si legge senza dubbi a quale server porta un indirizzo, o se porta a una cartella di questo PC.
 pub fn has_clear_server(address: &str) -> bool {
-    if address.len() > LONGEST_ADDRESS {
+    if address.len() > LONGEST_ADDRESS || is_misread_by_git(address) {
         return false;
     }
     if local_folder_in(address).is_some() {

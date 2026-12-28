@@ -25,6 +25,7 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [Riprendendo uno stash git riscrive AUTO_MERGE](pages/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge.md) — git, perdita-di-dati, concorrenza — un file di stato di git usato come prova di chi ha fatto qualcosa
 - [Abbandonando un rebase git riscrive ciò che si sta salvando](pages/2026-12-28-abbandonando-git-riscrive-cio-che-si-salva.md) — git, perdita-di-dati, concorrenza — `--abort`, `--skip` o `reset --hard` in una cartella in cui qualcuno lavora
 - [Un valore vuoto non spegne sempre un programma, e le parole di un server non sono un argomento](pages/2026-12-28-le-parole-di-un-server-non-sono-un-argomento.md) — git, sicurezza, rete — un pezzo dell'output di un comando in rete fra gli argomenti di un altro
+- [Nascondendo la password di un indirizzo si può mostrare un server che non è quello vero](pages/2026-12-28-nascondendo-la-password-si-nasconde-il-server.md) — git, sicurezza, rete — un testo destinato a un altro programma, interpretato con regole diverse dalle sue
 
 ## hardware
 

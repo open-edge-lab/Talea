@@ -232,3 +232,30 @@ async fn abandoning_a_rebase_does_not_cover_a_file_that_comes_back() {
     assert_eq!(outcome, blocked(&["config.env"]));
     assert_eq!(bench.text("config.env").as_deref(), Some(MINE));
 }
+
+/// Dove si torna, al posto della cartella del file c'è un file.
+#[tokio::test]
+async fn abandoning_a_rebase_does_not_replace_the_folder_of_a_recreated_file() {
+    let test = TestRepository::with_commit();
+    test.write(".gitignore", "*.env\n");
+    test.write("shared.txt", "a\nb\n");
+    test.write("place/config.env", "password=\n");
+    test.git(&["add", "--force", "place/config.env"]);
+    test.commit("Second");
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.write("shared.txt", "TOPIC\nb\n");
+    test.commit("Topic");
+    test.git(&["switch", "--quiet", "main"]);
+    test.write("shared.txt", "MAIN\nb\n");
+    test.git(&["rm", "--quiet", "-r", "place"]);
+    test.commit("Stop tracking the settings");
+    test.write("place", "now a file\n");
+    test.commit("A file in place of the folder");
+    let bench = Bench::new(test).await;
+    let paused = bench.call("rebase.start", rebase("keep")).await;
+    assert_eq!(paused, conflicts());
+    bench.test.write("place/config.env", MINE);
+    let outcome = bench.call("paused.abort", json!({})).await;
+    assert_eq!(outcome, blocked(&["place/config.env"]));
+    assert_eq!(bench.text("place/config.env").as_deref(), Some(MINE));
+}

@@ -6,25 +6,24 @@
 
 mod abandon;
 mod choices;
+mod still_there;
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use talea_core::{
-    ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath, WorkTreeStatus,
-};
+use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath};
 use talea_git::{
-    ChosenVersions, ReturningStash, drop_stash, find_absent, find_hand_written,
-    forget_chosen_versions, forget_returning, has_conflict_markers, is_work_file, known_contents,
-    read_head, read_registered, read_returning, read_status, settle_choices, stash_files,
-    write_returning,
+    ReturningStash, drop_stash, find_hand_written, forget_chosen_versions, forget_returning,
+    is_work_file, known_contents, read_head, read_returning, read_status, settle_choices,
+    stash_files, write_returning,
 };
 
 pub use self::abandon::abandon_return;
 use self::choices::has_writing;
+use self::still_there::is_all_there;
 use super::ChangeTurn;
 use super::conflicts::forget_conflicts;
-use super::local_work::{ChangedFiles, LocalWork, choose, parse_all};
+use super::local_work::{LocalWork, choose};
 use super::moving::{ChangeOutcome, record_step};
 use super::parking::{Returned, forget_left_behind};
 use super::work_return::WorkReturn;
@@ -193,47 +192,6 @@ pub async fn finish_return(
     }
     forget(turn);
     Ok(ChangeOutcome::done(!is_whole))
-}
-
-/// Vero se nella cartella c'è ancora tutto ciò che è tornato. Ricominciando da capo dal terminale, con
-/// `git reset --hard` o passando a un altro branch, le modifiche restano solo nello stash.
-async fn is_all_there(
-    turn: &ChangeTurn,
-    status: &WorkTreeStatus,
-    stash: CommitId,
-    known: Option<&Returning>,
-) -> Result<bool, OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
-    let names = stash_files(git.reader(), layout, stash).await?;
-    let names = names.iter().map(String::as_str);
-    for path in parse_all(names.clone())? {
-        // Abbandonando il pull i conflitti si chiudono prima di togliere i loro segni: se Talea si è chiusa lì, sembrano
-        // risolti.
-        if has_conflict_markers(layout, &path)? {
-            return Ok(false);
-        }
-    }
-    let mut gone: Vec<_> = names.collect();
-    // Se i conflitti sono spariti senza che nessuno li risolvesse, l'utente ha ricominciato da capo: ciò che è cambiato
-    // può averlo scritto dopo.
-    if !status.resolved.is_empty() {
-        let changed = ChangedFiles::of(status).all();
-        gone.retain(|name| !changed.contains(name));
-        // Di un file si può aver scelto proprio la versione arrivata, e allora è quella registrata.
-        let registered = read_registered(git.reader(), layout, "HEAD", &gone).await?;
-        let chosen = ChosenVersions::read(layout);
-        gone.retain(|name| !chosen.is_still(name, registered.get(*name)));
-    }
-    let mut gone = parse_all(gone)?;
-    if gone.is_empty() {
-        return Ok(true);
-    }
-    if let Some(left) = known.and_then(|known| known.left.as_ref()) {
-        // Un collega può aver fatto le stesse modifiche: allora non ce ne sono già da quando sono tornate.
-        let moved = left.now(turn).await?.unlike(left, left);
-        gone.retain(|path| moved.contains(path));
-    }
-    Ok(find_absent(git, layout, stash, gone).await?.is_empty())
 }
 
 impl Returning {

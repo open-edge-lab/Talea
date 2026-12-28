@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
-use talea_testkit::TestRepository;
+use talea_testkit::{TestRepository, link_folder};
 
 use super::bench::Bench;
 use crate::{FolderAccess, Settings};
@@ -86,6 +86,30 @@ async fn a_folder_that_leads_elsewhere_is_not_a_remote() {
     );
     std::fs::create_dir_all(test.work_tree().join("~/private")).unwrap();
     test.git(&["init", "--quiet", "--bare", "../upstream.git"]);
+    for name in [
+        "quoted.git",
+        "nested.git",
+        "middle.git",
+        "deep.git",
+        "endless.git",
+    ] {
+        test.git(&["init", "--quiet", "--bare", &format!("../{name}")]);
+    }
+    let alternates = "objects/info/alternates";
+    let quoted = format!("\"{}/objects\"\n", secret.replace('\\', "/"));
+    place(&format!("quoted.git/{alternates}"), &quoted);
+    place(
+        &format!("nested.git/{alternates}"),
+        "../../middle.git/objects\n",
+    );
+    place(
+        &format!("middle.git/{alternates}"),
+        &format!("{secret}/objects\n"),
+    );
+    let heads = test.parent().join("deep.git/refs/heads");
+    std::fs::remove_dir_all(&heads).unwrap();
+    link_folder(&outside.work_tree().join(".git/refs/heads"), &heads);
+    place("endless.git/commondir", &"x".repeat(100_000));
 
     let settings = Settings::forgetful();
     let allowed = FolderAccess::within(vec![test.parent().to_owned()]).await;
@@ -102,6 +126,12 @@ async fn a_folder_that_leads_elsewhere_is_not_a_remote() {
         "../beside",
         "../borrowed.git",
         "~/private",
+        "../beside/",
+        "../quoted.git",
+        "../nested.git",
+        "../deep.git",
+        "../endless.git",
+        "../upstream@[x]/../../../../private",
     ] {
         let refused = add(address).await;
         assert_eq!(
@@ -112,6 +142,22 @@ async fn a_folder_that_leads_elsewhere_is_not_a_remote() {
     }
     assert_eq!(add("../nothing").await, Err(ErrorCode::PathNotFound));
     assert_eq!(add("../upstream").await, Ok(Value::Null));
+}
+
+/// Fra i posti in cui git guarda ce n'è uno accanto alla cartella ammessa: se lì non c'è nulla non conta.
+#[tokio::test]
+async fn an_allowed_repository_is_a_remote_even_by_itself() {
+    let test = TestRepository::with_commit();
+    test.git(&["init", "--quiet", "--bare", "../upstream.git"]);
+    let upstream = test.parent().join("upstream.git");
+    let settings = Settings::forgetful();
+    let allowed = vec![test.work_tree().to_owned(), upstream];
+    let app = super::app(FolderAccess::within(allowed).await.unwrap(), &settings);
+    let id = super::open(&app, &test).await;
+    for (name, address) in [("one", "../upstream.git"), ("two", "../upstream.git/")] {
+        let input = json!({ "repository": id, "name": name, "address": address });
+        assert_eq!(app.call("remote.add", input).await.unwrap(), Value::Null);
+    }
 }
 
 /// Attraverso un remoto si leggerebbero, e si scriverebbero, anche le cartelle che non sono ammesse.

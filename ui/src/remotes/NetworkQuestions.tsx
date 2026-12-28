@@ -99,7 +99,9 @@ function PassphraseQuestion({ about, confirm, close }: Asked<'passphrase'>) {
       onConfirm={(form) => confirm({ kind: 'text', text: written(form, 'text') })}
       onClose={close}
     >
-      <p className="wrap-anywhere">{passphrase.explanation(about.key)}</p>
+      <p className="wrap-anywhere">
+        <Revealed text={passphrase.explanation(about.key)} />
+      </p>
       <label className="grid gap-1">
         {passphrase.label}
         <input name="text" type="password" required autoComplete="off" className="field" />

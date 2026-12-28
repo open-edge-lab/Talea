@@ -76,8 +76,9 @@ takes everything back, and so does `Ctrl Z` after a pull that went well.
 **Push** sends your commits. The first time it asks where to publish the branch, and under which name.
 
 - If the remote has commits you do not have, it sends nothing: it shows them, and offers "Pull, then push".
-- If the repository is set to push elsewhere, or to several addresses at once, it shows them first. If you do not
-  recognize them do not push: whoever prepared the repository would receive your work.
+- If the repository is set to push elsewhere, or to several addresses at once, it shows them first. With more
+  than one remote it always does, the first time. If you do not recognize them do not push: whoever prepared the
+  repository would receive your work.
 - If you corrected commits you had already sent, it offers to overwrite the remote branch and shows what would
   disappear. If somebody sends something else in the meantime, it stops.
 - Tags are sent from the menu beside Push, or with a right-click on one of them. A right-click on a remote branch

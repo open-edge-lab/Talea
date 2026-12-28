@@ -75,8 +75,9 @@ modifiche, quelle arrivate, o uniscile nel tuo editor. Le tue restano anche in u
 **Push** invia i tuoi commit. La prima volta chiede dove pubblicare il branch, e con che nome.
 
 - Se nel remoto ci sono commit che non hai, non invia nulla: te li mostra, e propone "Pull, poi Push".
-- Se il repository è configurato per inviare altrove, o a più indirizzi insieme, prima te li mostra. Se non li
-  riconosci non inviare: chi ha preparato il repository riceverebbe il tuo lavoro.
+- Se il repository è configurato per inviare altrove, o a più indirizzi insieme, prima te li mostra. Se i remoti
+  sono più di uno lo fa comunque, la prima volta. Se non li riconosci non inviare: chi ha preparato il
+  repository riceverebbe il tuo lavoro.
 - Se hai corretto dei commit già inviati, propone di sovrascrivere il branch remoto e mostra che cosa
   sparirebbe. Se nel frattempo qualcuno invia altro, si ferma.
 - I tag si inviano dal menu accanto a Push, o con il tasto destro su uno di loro. Il tasto destro su un branch

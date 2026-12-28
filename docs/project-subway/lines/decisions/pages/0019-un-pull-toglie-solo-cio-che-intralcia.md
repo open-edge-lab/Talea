@@ -25,7 +25,8 @@ conflitti aperti, riporta commit che qualcuno aveva tolto.
 3. **Unione o rebase lo dice la configurazione di `git`**, altrimenti unione. Se il branch può solo avanzare, avanza.
 4. **Il pull finisce quando le modifiche sono di nuovo al loro posto.** Se si scontrano con ciò che è arrivato il
    ritorno è un'operazione in pausa come le altre: si sceglie file per file, si conclude, o si abbandona e si torna a
-   prima del pull. Lo stash si elimina solo alla fine.
+   prima del pull. Lo stash si elimina solo alla fine, e solo se ogni modifica e ogni scelta è ancora nei file: chi
+   ricomincia da capo dal terminale lo ritrova.
 5. **Una modifica che contiene già ciò che è arrivato non è un conflitto**, e una che ne cambia solo i fine riga
    nemmeno.
 6. **Se il branch remoto è stato riscritto ci si ferma prima di unire**, e si dice quali commit sono spariti. Unendo

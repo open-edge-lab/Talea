@@ -18,10 +18,12 @@ pub struct ChosenRemote {
     is_only: bool,
 }
 
-/// Chi ha detto a quale remoto inviare.
+/// Chi ha detto a quale remoto collegarsi.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NamedBy {
+    /// L'utente ne ha indicato un branch o un tag, per eliminarlo.
     User,
+    /// La configurazione. Anche quando si sceglie dove pubblicare: è lei a proporlo, e si vede solo un nome.
     Settings,
 }
 

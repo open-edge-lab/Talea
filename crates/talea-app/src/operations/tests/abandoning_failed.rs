@@ -1,7 +1,7 @@
 //! Abbandonare un'operazione, o saltare un commit, mentre un altro programma tiene aperto un file. Git si ferma dopo
 //! averne già riscritti altri: l'operazione è ancora in pausa, e tutto deve essere com'era.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::{TestRepository, write_script};
 
@@ -53,13 +53,12 @@ async fn a_file_in_use_does_not_leave_conflicts_on_the_branch() {
     let paused = bench.call("rebase.start", rebase("keep")).await;
     assert_eq!(paused, conflicts());
     let held = bench.hold("merged.txt");
-    let _outcome = bench.try_call("paused.abort", json!({})).await;
+    let outcome = bench.try_call("paused.abort", json!({})).await;
     drop(held);
+    // Il file è rimasto com'era nel rebase, e sembra una modifica: bisogna dirlo.
+    assert_eq!(outcome, Err(ErrorCode::FileNotWritable));
     let status = bench.status().await;
-    if !status["paused"].is_null() {
-        bench.call("paused.abort", json!({})).await;
-    }
-    let status = bench.status().await;
+    assert_eq!(status["paused"], Value::Null);
     assert_eq!(status["conflicted"], json!([]));
     assert_eq!(status["staged"], json!([]));
     bench.terminal(&["restore", "merged.txt"]);

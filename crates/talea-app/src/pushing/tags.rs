@@ -44,12 +44,17 @@ pub async fn push_tag(
     name: &ReferenceName,
     operation: &'static str,
 ) -> Result<TagPushOutcome, OperationError> {
-    let (remote, named_by) = usual_remote(state, id, remote).await?;
+    let (remote, _) = usual_remote(state, id, remote).await?;
+    let named_by = NamedBy::Settings;
     let connection = match Connection::open(state, id, &remote, named_by, operation).await? {
         Destination::Open(connection) => connection,
         Destination::Unconfirmed(remote) => return Ok(TagPushOutcome::Unconfirmed { remote }),
     };
-    Ok(match connection.push(&Push::tag(name)).await? {
+    let answer = connection.push(&Push::tag(name)).await?;
+    if matches!(answer, PushAnswer::Sent(_) | PushAnswer::UpToDate) {
+        connection.remember_use().await;
+    }
+    Ok(match answer {
         PushAnswer::Sent(_) => TagPushOutcome::Done { remote },
         PushAnswer::UpToDate => TagPushOutcome::UpToDate { remote },
         PushAnswer::Behind | PushAnswer::Changed => TagPushOutcome::Taken { remote },

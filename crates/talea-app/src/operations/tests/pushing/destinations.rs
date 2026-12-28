@@ -124,6 +124,11 @@ async fn a_fork_receives_and_the_project_is_still_followed() {
     assert_eq!(team.push().await, ask);
     let to = json!({ "remote": "fork", "name": "topic" });
     let first = json!({ "kind": "done", "to": to, "commits": null, "tags": 0 });
+    // Con più remoti la prima volta si guarda dove si invia.
+    let asked = publish(&team, "fork", "topic").await;
+    assert_eq!(asked["kind"], "unconfirmed", "{asked}");
+    let seen = json!({ "name": "fork", "sendsTo": asked["remote"]["sendsTo"] });
+    bench.call("remote.confirm", seen).await;
     assert_eq!(publish(&team, "fork", "topic").await, first);
     assert_eq!(followed(bench, "topic"), "origin/main");
     commit(&bench.test, "two.txt");

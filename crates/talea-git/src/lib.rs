@@ -158,7 +158,7 @@ pub use push::{
 };
 pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
-pub use registered::{Registered, read_registered, registered_names};
+pub use registered::{Registered, has_registered_there, read_registered, registered_names};
 pub use remade_files::{Remade, staged_as_remade};
 pub use remotes::{
     RemoteBranches, Remotes, add_remote, change_remote_url, follow_branch, read_remote_branches,

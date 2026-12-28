@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, push, perdita-di-dati]
 status: accepted
-links: { related: [decisions/0003-ogni-funzione-e-una-operazione, decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, roadmap/2026-12-25-fase-3-remoti, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento], enables: [features/2026-12-28-remoti] }
+links: { related: [decisions/0003-ogni-funzione-e-una-operazione, decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, roadmap/2026-12-25-fase-3-remoti, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, lessons/2026-12-28-nascondendo-la-password-si-nasconde-il-server], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0020 — Un push non forza mai da solo
@@ -25,8 +25,10 @@ sovrascrivere un branch remoto toglie il lavoro degli altri, non il proprio.
   ha già contenuti. Solo allora Talea propone di sovrascrivere, al posto del pull.
 - **La destinazione non è mai una sorpresa.** Vale quella configurata, o il branch seguito se ha lo stesso nome.
   Altrimenti si chiede, e si ricorda la risposta. Chi ha preparato il repository può aver aggiunto un secondo indirizzo
-  (`url`, `pushurl`), o scelto un altro remoto (`pushRemote`, `pushDefault`): se l'utente non li ha mai usati, prima di
-  collegarsi Talea li mostra tutti e aspetta (`remote.confirm`).
+  (`url`, `pushurl`), o fatto seguire al branch un altro remoto, che magari si chiama quasi come quello vero. Quando gli
+  indirizzi sono diversi, e la prima volta se i remoti sono più di uno, Talea li mostra tutti prima di collegarsi e
+  aspetta (`remote.confirm`). Averne ricevuto qualcosa non basta: non vuol dire sapere dove si invia. Che due indirizzi
+  siano uguali lo dicono quelli veri, non come si mostrano senza password.
 - **Com'è andata lo dicono i segni di `--porcelain`**, non il testo, che cambia con la lingua e può contenere ciò che
   scrive il server. Un hook che rifiuta qui e un server che rifiuta là sono due risposte diverse.
 - **I tag partono solo se lo si chiede**, e un tag già presente nel remoto con lo stesso nome non si sostituisce.

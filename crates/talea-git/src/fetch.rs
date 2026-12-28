@@ -1,6 +1,6 @@
 //! Scaricare ciò che c'è di nuovo in un remoto.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use talea_core::{AnyBranch, CommitId, ReferenceName, RemoteBranch, RepositoryLayout};
 
@@ -85,16 +85,17 @@ async fn forget_replaced(
     }
     let output = String::from_utf8_lossy(&answer.stdout);
     let names = output.lines().filter_map(|line| line.split_once('\t'));
-    let names: HashSet<_> = names
+    // I nomi li sceglie il server, e possono essere tantissimi: si cercano, senza confrontarli tutti.
+    let names: BTreeSet<_> = names
         .filter_map(|(_, name)| name.strip_prefix("refs/heads/"))
         .collect();
     let is_replaced = |name: &str| {
-        let is_inside = |inner: &str, outer: &str| {
-            let rest = inner.strip_prefix(outer);
-            rest.is_some_and(|rest| rest.starts_with('/'))
-        };
-        let mut others = names.iter();
-        !names.contains(name) && others.any(|it| is_inside(it, name) || is_inside(name, it))
+        let folder = format!("{name}/");
+        let mut inside = names.range(folder.as_str()..);
+        let mut above = name.match_indices('/').map(|(end, _)| &name[..end]);
+        !names.contains(name)
+            && (inside.next().is_some_and(|it| it.starts_with(&folder))
+                || above.any(|folder| names.contains(folder)))
     };
     let known = read_references(git.reader(), repository).await?;
     let known = known.remote_branches.into_iter();

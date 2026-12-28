@@ -1,4 +1,4 @@
-use super::{RemoteAddress, WrittenAccount, has_clear_server, local_folder_in};
+use super::{RemoteAddress, WrittenAccount, has_clear_server, is_misread_by_git, local_folder_in};
 use crate::SecretText;
 
 #[test]
@@ -96,7 +96,14 @@ fn a_folder_of_this_computer_is_told_from_a_server() {
         ("./a:b", Some("./a:b")),
         ("app", Some("app")),
         ("file:///srv/my%20app", Some("/srv/my app")),
-        ("file://server/app", Some("//server/app")),
+        (
+            "file://server/srv/app",
+            Some(if cfg!(windows) {
+                "//server/srv/app"
+            } else {
+                "/srv/app"
+            }),
+        ),
         ("//server/app", Some("//server/app")),
         ("https://example.com/a", None),
         ("ssh://localhost/srv/app", None),
@@ -153,7 +160,33 @@ fn a_server_is_clear_when_nobody_can_take_it_for_another() {
         "Enter passphrase for key 'x'@evil.example:a.git",
         "evil.example:x://github.com/a.git",
         "ssh:///app.git",
+        "ssh://git@github.com/team@[evil.example]/app.git",
+        "ssh://git@github.com/team/app%40%5B%65vil.example%5D/app.git",
+        "git@github.com:team@[evil.example]x:app.git",
     ] {
         assert!(!has_clear_server(address), "{address}");
+    }
+}
+
+/// Anche di una cartella git terrebbe solo ciò che segue la parentesi.
+#[test]
+fn a_folder_that_git_would_look_for_elsewhere_is_recognised() {
+    for address in [
+        "/allowed/x@[y]/home/me/private",
+        "file:///allowed@%5Bx]/home/me/private",
+        "file://[x]/home/me/private",
+        "[x]/../../private",
+    ] {
+        assert!(is_misread_by_git(address), "{address}");
+        assert!(!has_clear_server(address), "{address}");
+    }
+    for address in [
+        "/srv/[old]/app.git",
+        "me@[::1]:app",
+        "ssh://me:x@[::1]:22/app",
+        "https://example.com/a@[b]",
+        "[::1]:app",
+    ] {
+        assert!(!is_misread_by_git(address), "{address}");
     }
 }

@@ -11,8 +11,8 @@ use talea_core::{
 };
 use talea_git::{
     Rewrite, StagedFiles, Stamps, Step, begin_abandoning, end_abandoning, forget_leftovers,
-    forget_paused, leave_rebase, read_head, read_status, remove_files, restore_from_stage, resume,
-    take_back, written_from,
+    forget_paused, is_half_abandoned, leave_rebase, read_head, read_status, remove_files,
+    restore_from_stage, resume, take_back, written_from,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -41,6 +41,8 @@ pub struct Retreat {
     choices: Option<LocalWork>,
     /// Quando erano stati scritti, prima di guardare che cosa contengono.
     seen: Stamps,
+    /// Un tentativo di prima si è interrotto dopo aver già tolto qualcosa.
+    was_half_abandoned: bool,
 }
 
 impl Retreat {
@@ -93,6 +95,7 @@ impl Retreat {
             edited,
             choices,
             seen,
+            was_half_abandoned: is_half_abandoned(layout, &suspended.paused),
         })
     }
 
@@ -118,25 +121,27 @@ impl Retreat {
         }
         begin_abandoning(layout, &suspended.paused)?;
         self.take_away(turn).await?;
-        let is_behind = match way {
+        let left = match way {
             Way::Leave(start) => {
                 let left = leave_rebase(git, layout, &start).await?;
                 let is_there = is_same_place(&read_head(git.reader(), layout).await?, &start);
                 if left != Rewrite::Done && !is_there {
                     return Ok(left);
                 }
-                left != Rewrite::Done
+                left
             }
-            Way::Forget => false,
+            Way::Forget => Rewrite::Done,
             Way::Abort | Way::Alone(_) => return abort(Step::Abort).await,
         };
         forget_paused(git, layout, &suspended.paused).await?;
         forget_leftovers(git, layout).await?;
-        if is_behind {
-            // Un file aperto in un altro programma è rimasto com'era nel rebase, ma git al branch ci è arrivato.
-            self.replace_written(turn, self.head.commit()).await?;
-        }
-        Ok(Rewrite::Done)
+        Ok(left)
+    }
+
+    /// Al branch git ci è arrivato, ma si è lamentato: un file aperto in un altro programma è rimasto com'era nel
+    /// rebase, e sembrerebbe una modifica dell'utente. Se è ancora aperto bisogna dirlo.
+    pub async fn replace_left_behind(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        self.replace_written(turn, self.head.commit()).await
     }
 
     /// Lascia perdere il commit su cui l'operazione si è fermata, e passa al successivo.
@@ -175,7 +180,9 @@ impl Retreat {
     /// l'utente. A lui interessa perché non è riuscito: ciò che non va qui finisce nei log.
     pub async fn make_up(&self, turn: &ChangeTurn) {
         match self.replace_half_written(turn).await {
-            Ok(()) => end_abandoning(turn.layout()),
+            // Se era già a metà da prima, ciò che mancava manca ancora.
+            Ok(()) if !self.was_half_abandoned => end_abandoning(turn.layout()),
+            Ok(()) => {}
             Err(error) => {
                 tracing::error!(%error, "a failed step back was not repaired completely");
             }
@@ -188,11 +195,22 @@ impl Retreat {
     /// Ciò che l'operazione aveva portato, e che si è già tolto o riscritto: concludendola mancherebbe.
     async fn replace_half_written(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        if let Err(error) = self.stage.restore(git, layout).await {
-            // Se qualcun altro lo sta usando è ancora quello giusto, e i file si possono riscrivere da lì.
-            tracing::warn!(%error, "the stage was not put back");
+        let mut stage = self.stage.restore(git, layout).await;
+        if stage.is_err() && self.is_stage_right(turn).await? {
+            // Lo sta usando qualcun altro, ma non era ancora cambiato.
+            stage = Ok(());
         }
-        self.replace_written(turn, self.target).await
+        // Anche se non è quello giusto: da lì tornano comunque i file che contiene.
+        self.replace_written(turn, self.target).await?;
+        Ok(stage?)
+    }
+
+    async fn is_stage_right(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
+        let Some(files) = &self.brought else {
+            return Ok(true);
+        };
+        let now = StagedFiles::read(turn.git().reader(), turn.layout(), files).await?;
+        Ok(now == self.stage)
     }
 
     /// Rimette com'erano i file che ha scritto git, e che lo stage non contiene così. `source` è il commit da cui possono

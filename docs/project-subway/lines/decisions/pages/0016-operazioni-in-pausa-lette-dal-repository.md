@@ -53,6 +53,12 @@ essere d'intralcio.
   altrimenti a rebase finito resterebbe da concludere, vuota. Se un altro programma sta usando lo stage non si comincia.
 - **Da un rebase si può essere già usciti**, dal terminale o perché Talea si è chiusa a metà: allora si dimentica e
   basta. `--abort` riporterebbe indietro il branch, con i commit creati da allora.
+- **Se Talea si chiude mentre abbandona**, un appunto (`.git/talea-abandoning`) dice che i file di quell'operazione sono
+  stati tolti, almeno in parte. Per `git` è ancora in corso e i conflitti sembrano risolti: concludendola, l'altro
+  branch risulterebbe già dentro senza il suo lavoro. Si può solo abbandonarla di nuovo. L'appunto parla del file con
+  cui `git` ricorda l'operazione, e di quando lo ha scritto: se se ne ricomincia una uguale non vale più.
+- **Su un branch senza commit non si può creare uno stash.** Se c'è qualcosa di scritto a mano, o messo in stage
+  dall'utente, abbandonando e saltando ci si ferma e lo si nomina.
 - **Se Talea si chiude mentre sostituisce dei file**, quelli spostati tornano al loro posto alla riapertura: accanto c'è
   un registro che dice da dove vengono, prenotato finché Talea lavora.
 - **A `git` si lasciano i casi che solo lui conosce**: le serie iniziate dal terminale, `--autostash`, le patch, un

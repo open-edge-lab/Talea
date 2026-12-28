@@ -49,7 +49,7 @@ pub use references::{LinkedWorkTree, LocalBranch, References, RemoteBranch, Stas
 pub use remote::Remote;
 pub use remote_address::{
     InvalidRemoteAddress, LONGEST_ADDRESS, RemoteAddress, WrittenAccount, end_of_account,
-    has_clear_server, is_decoded_by_git, local_folder_in,
+    has_clear_server, is_decoded_by_git, is_misread_by_git, local_folder_in,
 };
 pub use repository::{Head, Repository, RepositoryId, RepositoryLayout};
 pub use repository_path::{ChosenFiles, NoFileChosen, PathOutsideRepository, RepositoryPath};

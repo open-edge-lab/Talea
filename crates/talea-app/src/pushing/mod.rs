@@ -98,7 +98,7 @@ pub async fn publish(
     };
     let (branch, keeps) = repository.queue().run(Risk::Read, reading).await?;
     let push = Push::branch(&branch, &to.name).followed(!keeps);
-    let named_by = NamedBy::User;
+    let named_by = NamedBy::Settings;
     let connection = match Connection::open(state, id, &to.remote, named_by, operation).await? {
         Destination::Open(connection) => connection,
         Destination::Unconfirmed(remote) => return Ok(PushOutcome::Unconfirmed { remote }),
