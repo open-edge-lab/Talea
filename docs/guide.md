@@ -76,6 +76,8 @@ takes everything back, and so does `Ctrl Z` after a pull that went well.
 **Push** sends your commits. The first time it asks where to publish the branch, and under which name.
 
 - If the remote has commits you do not have, it sends nothing: it shows them, and offers "Pull, then push".
+- If the repository is set to push elsewhere, or to several addresses at once, it shows them first. If you do not
+  recognize them do not push: whoever prepared the repository would receive your work.
 - If you corrected commits you had already sent, it offers to overwrite the remote branch and shows what would
   disappear. If somebody sends something else in the meantime, it stops.
 - Tags are sent from the menu beside Push, or with a right-click on one of them. A right-click on a remote branch
@@ -93,13 +95,19 @@ are missing Talea asks for them, and hands them to Git without writing them in a
 file. GitHub does not accept the password of your account: you need a [personal token][token]. The first time you
 connect to an SSH server, compare its fingerprint with the one the service publishes.
 
-[token]: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+If you write a password inside an address, Talea takes it out and uses it until you close it. A remote can also be a
+folder of this computer: if you did not choose it yourself, it appears in the question about trust, because Git would
+run its hooks.
+
+[token]:
+https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
 
 ## Conflicts
 
 When two versions of a file clash, a bar on top says what is missing. For each file:
 
-- keep the version of one of the two branches, called by their names;
+- keep the version of one of the two branches, called by their names. It counts where they clash: what both changed
+  elsewhere in the same file stays;
 - or open it in your editor, save it and choose "Mark as resolved".
 
 You can change your mind by pressing the chosen version again. In the end you complete the operation, or you
@@ -107,7 +115,7 @@ abandon it and the branch goes back to how it was before starting: what you wrot
 Stashes, and your other local changes stay. This also works for a merge you started in the terminal.
 
 If during a rebase you keep only what arrived, nothing is left of your commit. Talea tells you, and you decide
-whether to skip it.
+whether to skip it. When you skip a commit, too, what you wrote on its conflicts is in Stashes.
 
 A rebase you started in the terminal can stop between two commits, for example because a check fails. Then fix
 it, create a commit and continue. If you abandon it instead, Undo takes you back to that commit.

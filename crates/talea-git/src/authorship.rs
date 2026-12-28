@@ -72,6 +72,23 @@ pub async fn checked_out_from(
     Ok(written)
 }
 
+/// Fra i file indicati, quelli che contengono proprio la versione in stage. Vale anche per quelli di cui si è chiesto a
+/// git di non guardare le modifiche.
+pub async fn same_as_staged(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    files: Vec<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    let staged = read_entries(git.reader(), repository, "--stage", &names).await?;
+    let contents = read_contents(git, repository, files).await?.into_iter();
+    let same = contents.filter(|(path, content)| {
+        let mut entries = staged.get(path.as_str()).into_iter().flatten();
+        entries.any(|entry| entry.version == SETTLED && entry.object == *content)
+    });
+    Ok(same.map(|(path, _)| path).collect())
+}
+
 /// Fra i file nuovi indicati, quelli che git ha portato in una cartella rinominata: un commit li registra in
 /// un'altra cartella, dove però non ci sono. Per ognuno, dove li registra.
 pub async fn moved_from(

@@ -1,5 +1,6 @@
 //! Modifiche messe da parte.
 
+mod absent;
 mod content;
 mod create;
 mod settle;
@@ -8,6 +9,7 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, RepositoryLayout};
 
+pub use self::absent::find_absent;
 pub use self::create::{StashContent, create_stash};
 pub use self::settle::{Settled, settle_choices, settle_stash};
 use crate::arrivals::Arrival;

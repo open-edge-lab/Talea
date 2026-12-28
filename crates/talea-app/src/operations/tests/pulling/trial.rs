@@ -7,7 +7,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 
-use super::shapes::THEIR_WORD;
+use super::shapes::{APART, THEIR_WORD};
 use crate::operations::tests::bench::Bench;
 
 /// Di chi è la versione che si tiene, quando non possono stare insieme.
@@ -52,8 +52,8 @@ pub fn my_words<'a>(picture: impl IntoIterator<Item = &'a str>) -> BTreeSet<Stri
     words.collect()
 }
 
-/// Quali di queste parole non si trovano più: né nella cartella, né in stage, né nell'ultimo commit, né in uno degli stash,
-/// che Talea mostra.
+/// Quali di queste parole non si trovano più: né nella cartella, né in stage, né nell'ultimo commit, né in uno degli
+/// stash, che Talea mostra.
 pub fn missing_words(bench: &Bench, words: &BTreeSet<String>) -> Vec<String> {
     let picture = bench.picture();
     let mut missing = words - &my_words(picture.iter().map(String::as_str));
@@ -77,9 +77,14 @@ pub fn missing_words(bench: &Bench, words: &BTreeSet<String>) -> Vec<String> {
     missing.into_iter().collect()
 }
 
-/// Vero se fra le mie modifiche ce n'è una che toglie il lavoro del collega. In un file a cui ho cambiato nome le sue righe
-/// si spostano: ne spariscono tante quante ne compaiono.
+/// Vero se fra le mie modifiche ce n'è una che toglie il lavoro del collega.
 pub fn takes_away_theirs(bench: &Bench) -> bool {
+    takes_away(bench, THEIR_WORD)
+}
+
+/// Vero se fra le mie modifiche ce n'è una che toglie delle righe con questa parola. In un file a cui ho cambiato nome
+/// le righe si spostano: ne spariscono tante quante ne compaiono.
+fn takes_away(bench: &Bench, word: &str) -> bool {
     [&["diff", "HEAD"][..], &["diff", "--cached", "HEAD"]]
         .iter()
         .any(|arguments| {
@@ -87,8 +92,8 @@ pub fn takes_away_theirs(bench: &Bench) -> bool {
             let difference = bench.test.git(&[arguments, &options[..]].concat());
             let count = |sign| {
                 let lines = difference.lines();
-                let theirs = lines.filter(|it| it.starts_with(sign) && it.contains(THEIR_WORD));
-                theirs.count()
+                let known = lines.filter(|it| it.starts_with(sign) && it.contains(word));
+                known.count()
             };
             count('-') > count('+')
         })
@@ -150,11 +155,13 @@ pub struct Trial {
     before: Known,
     words: BTreeSet<String>,
     operation: &'static str,
+    /// Vero se dove le due parti non si scontrano devono restare tutte e due, qualunque versione si scelga.
+    joins_by_line: bool,
     pub problems: Vec<String>,
 }
 
 impl Trial {
-    pub fn new(bench: Bench, operation: &'static str) -> Self {
+    pub fn new(bench: Bench, operation: &'static str, joins_by_line: bool) -> Self {
         let before = Known::of(&bench);
         tell(&bench, "before", &());
         Self {
@@ -162,6 +169,7 @@ impl Trial {
             before,
             bench,
             operation,
+            joins_by_line,
             problems: Vec::new(),
         }
     }
@@ -228,17 +236,23 @@ impl Trial {
 
     /// Dopo che tutto è riuscito: le parole di tutti ci sono ancora, e si può tornare indietro.
     pub async fn look(&mut self, chosen: Option<Author>) {
-        if chosen != Some(Author::Colleague) {
-            let missing = missing_words(&self.bench, &self.words);
-            if !missing.is_empty() {
-                self.problems
-                    .push(format!("{chosen:?}: {missing:?} are LOST"));
-            }
+        let mut missing = missing_words(&self.bench, &self.words);
+        if chosen == Some(Author::Colleague) {
+            missing.retain(|word| self.joins_by_line && word.ends_with(APART));
         }
-        if chosen.is_none() && takes_away_theirs(&self.bench) {
+        if !missing.is_empty() {
+            self.problems
+                .push(format!("{chosen:?}: {missing:?} are LOST"));
+        }
+        let theirs = match chosen {
+            None => Some(THEIR_WORD.to_owned()),
+            Some(Author::Me) if self.joins_by_line => Some(format!("{THEIR_WORD}{APART}")),
+            Some(_) => None,
+        };
+        if theirs.is_some_and(|word| takes_away(&self.bench, &word)) {
             let status = self.bench.test.git(&["status", "--porcelain"]);
             self.problems.push(format!(
-                "my changes TAKE AWAY the work of the colleague: {status:?}"
+                "{chosen:?}: my changes TAKE AWAY the work of the colleague: {status:?}"
             ));
         }
         if let Err(code) = self.try_call("undo.last").await {

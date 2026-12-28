@@ -1,9 +1,11 @@
 //! Che cosa sta applicando un'operazione in pausa, nel punto in cui si è fermata.
 
-use talea_core::{CommitId, OperationError, PausedOperation};
+use std::collections::BTreeSet;
+
+use talea_core::{CommitId, OperationError, PausedOperation, RepositoryPath};
 use talea_git::{
-    GitError, Touched, read_commit, read_current, read_merge_bases, read_patched, read_touched,
-    read_touched_by_merge, remake,
+    GitError, Remade, Touched, read_commit, read_current, read_merge_bases, read_patched,
+    read_touched, read_touched_by_merge, remake, staged_as_remade,
 };
 
 use crate::changes::ChangeTurn;
@@ -30,7 +32,7 @@ impl Step {
             PausedOperation::WorkReturn { .. } => return Ok(Self::Nothing),
             PausedOperation::Revert { commit, .. } => *commit,
             PausedOperation::CherryPick { .. } | PausedOperation::Rebase { .. } => {
-                read_current(git, layout).await
+                read_current(git, layout).await?
             }
         };
         let Some(commit) = commit else {
@@ -76,6 +78,35 @@ impl Step {
             Self::Patch => read_patched(git, layout).await.unwrap_or_default(),
             Self::Nothing => Touched::default(),
         })
+    }
+
+    /// Fra i file indicati, quelli che lo stage contiene proprio come li ha lasciati. Lo rifà un file alla volta: uno
+    /// che ha cambiato nome non lo riconosce.
+    pub async fn left_among(
+        self,
+        turn: &ChangeTurn,
+        head: CommitId,
+        files: &[RepositoryPath],
+    ) -> Result<BTreeSet<RepositoryPath>, OperationError> {
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        let remade = match self {
+            Self::Merge(commit) => match read_merge_bases(git, layout, commit).await?[..] {
+                [] => Remade::Change {
+                    from: None,
+                    to: commit,
+                },
+                [base] => Remade::Change {
+                    from: Some(base),
+                    to: commit,
+                },
+                // Git prima unisce quelli fra loro.
+                _ => return Ok(BTreeSet::new()),
+            },
+            Self::Change { from, to } => Remade::Change { from, to },
+            Self::Patch => Remade::Patch,
+            Self::Nothing => return Ok(BTreeSet::new()),
+        };
+        Ok(staged_as_remade(git, layout, head, remade, files).await?)
     }
 
     /// Cartella con il suo risultato, rifatto da parte sul commit corrente. Niente se non si può: per esempio perché le

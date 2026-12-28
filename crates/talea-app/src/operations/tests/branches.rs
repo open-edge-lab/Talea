@@ -92,7 +92,7 @@ async fn ignored_files_are_never_overwritten() {
 #[tokio::test]
 async fn branches_are_created_renamed_and_deleted_reversibly() {
     let test = with_topic();
-    test.git(&["remote", "add", "origin", "../nowhere"]);
+    test.git(&["remote", "add", "origin", "https://example.com/a.git"]);
     test.git(&["update-ref", "refs/remotes/origin/far", "topic"]);
     test.git(&["config", "branch.topic.remote", "origin"]);
     test.git(&["config", "branch.topic.merge", "refs/heads/topic"]);

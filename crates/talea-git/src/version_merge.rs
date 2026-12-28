@@ -1,12 +1,15 @@
 //! Unione di due versioni di un file, senza passare dalla cartella né dallo stage.
 
-use talea_core::RepositoryLayout;
+use std::path::Path;
+
+use talea_core::{ConflictSide, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::hashing::store_content;
 use crate::object_id::ObjectId;
 use crate::registered::Registered;
 use crate::runner::Git;
+use crate::version::GitVersion;
 
 /// Le versioni da unire, e quella da cui vengono tutte e due.
 #[derive(Debug, Clone, Copy)]
@@ -23,13 +26,11 @@ pub async fn merge_versions(
     versions: Versions<'_>,
 ) -> Result<Option<Registered>, GitError> {
     let Versions { base, ours, theirs } = versions;
-    // Collegamenti e submodule non hanno righe.
-    let is_file = |version: &Registered| version.mode.starts_with("100");
     if ![base, ours, theirs].into_iter().all(is_file) {
         return Ok(None);
     }
     let objects = [ours, base, theirs].map(|version| Some(version.object));
-    let answer = merge_file(git, repository, objects).await?;
+    let answer = merge_file(git, repository, objects, None, Lines::OfMerge).await?;
     // Risponde con quanti sono i conflitti, o con un errore se non è testo.
     let Some(merged) = answer.filter(|answer| answer.is_whole) else {
         return Ok(None);
@@ -40,6 +41,43 @@ pub async fn merge_versions(
     Ok(Some(Registered { mode, object }))
 }
 
+/// Tiene una delle due versioni solo dove si scontrano: altrove restano le modifiche di tutte e due. Niente se il file
+/// non si può unire riga per riga, e allora si può scegliere solo per intero.
+pub async fn merge_favoring(
+    git: &Git,
+    repository: &RepositoryLayout,
+    [ours, base, theirs]: [Option<&Registered>; 3],
+    side: ConflictSide,
+) -> Result<Option<Registered>, GitError> {
+    let (Some(ours), Some(theirs)) = (ours, theirs) else {
+        return Ok(None);
+    };
+    let known = [Some(ours), base, Some(theirs)];
+    if !known.iter().flatten().all(|version| is_file(version)) {
+        return Ok(None);
+    }
+    let objects = known.map(|version| version.map(|version| version.object));
+    let merged = merge_file(git, repository, objects, Some(side), Lines::OfMerge);
+    let Some(merged) = merged.await? else {
+        return Ok(None);
+    };
+    let base = base.map(|base| base.mode.as_str());
+    let mode = match side {
+        ConflictSide::Ours if base == Some(ours.mode.as_str()) => theirs,
+        ConflictSide::Theirs if base == Some(theirs.mode.as_str()) => ours,
+        ConflictSide::Ours => ours,
+        ConflictSide::Theirs => theirs,
+    };
+    let mode = mode.mode.clone();
+    let object = store_content(git, repository, merged.content).await?;
+    Ok(Some(Registered { mode, object }))
+}
+
+/// Collegamenti e submodule non hanno righe.
+fn is_file(version: &Registered) -> bool {
+    version.mode.starts_with("100")
+}
+
 /// Due versioni di un file insieme.
 pub struct MergedFile {
     /// Dove si scontrano contiene i segni che le separano.
@@ -48,19 +86,44 @@ pub struct MergedFile {
     pub is_whole: bool,
 }
 
+/// Come si trovano le righe in comune: può cambiare dove due versioni si scontrano.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lines {
+    /// Come quando git unisce due commit.
+    OfMerge,
+    /// Come quando riapre un conflitto.
+    OfReopening,
+}
+
+/// Prima versione a cui, unendo un file, si può dire come cercarle.
+const FIRST_WITH_ALGORITHM: GitVersion = GitVersion::new(2, 44, 0);
+
+impl Lines {
+    /// Tutti i modi che questa versione di git sa ripetere.
+    pub fn every(git: &Git) -> &'static [Self] {
+        if git.version() >= FIRST_WITH_ALGORITHM {
+            &[Self::OfMerge, Self::OfReopening]
+        } else {
+            &[Self::OfReopening]
+        }
+    }
+}
+
 /// La versione corrente, quella da cui vengono tutte e due, e quella in arrivo. Senza quella di partenza sono state
-/// aggiunte tutte e due. Niente se non sono file di testo.
+/// aggiunte tutte e due. Con `favored`, dove si scontrano resta una sola parte. Niente se non sono file di testo.
 pub async fn merge_file(
     git: &Git,
     repository: &RepositoryLayout,
     versions: [Option<ObjectId>; 3],
+    favored: Option<ConflictSide>,
+    lines: Lines,
 ) -> Result<Option<MergedFile>, GitError> {
     /// Oltre questo numero non sono conflitti.
     const MOST_CONFLICTS: i32 = 127;
     let folder =
         tempfile::tempdir().map_err(|error| GitError::file(&std::env::temp_dir(), error))?;
     let places = ["ours", "base", "theirs"].map(|name| folder.path().join(name));
-    for (place, object) in places.iter().zip(versions) {
+    let write = async |place: &Path, object: Option<ObjectId>| {
         let content = match object {
             Some(object) => {
                 let arguments = ["blob".to_owned(), object.to_string()];
@@ -69,11 +132,24 @@ pub async fn merge_file(
             }
             None => Vec::new(),
         };
-        std::fs::write(place, content).map_err(|error| GitError::file(place, error))?;
-    }
-    let options = ["--stdout", "--quiet"].map(Into::into);
+        std::fs::write(place, content).map_err(|error| GitError::file(place, error))
+    };
+    let [ours, base, theirs] = &places;
+    tokio::try_join!(
+        write(ours, versions[0]),
+        write(base, versions[1]),
+        write(theirs, versions[2]),
+    )?;
+    let favored = favored.map(|side| match side {
+        ConflictSide::Ours => "--ours",
+        ConflictSide::Theirs => "--theirs",
+    });
+    let is_known = Lines::every(git).contains(&lines) && lines == Lines::OfMerge;
+    let algorithm = is_known.then_some("--diff-algorithm=histogram");
+    let options = ["--stdout", "--quiet"].into_iter();
+    let options = options.chain(favored).chain(algorithm);
     let arguments = options
-        .into_iter()
+        .map(Into::into)
         .chain(places.map(std::path::PathBuf::into_os_string));
     let reading = git.reading(repository, "merge-file", arguments);
     let (code, content) = reading.answer().await?;

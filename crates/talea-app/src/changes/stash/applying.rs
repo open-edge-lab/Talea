@@ -2,11 +2,13 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChangeKind, ChosenFiles, CommitId, ErrorCode, OperationError, WorkTreeStatus};
+use talea_core::{
+    ChangeKind, ChosenFiles, CommitId, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus,
+};
 use talea_git::{
-    Clearing, Rewrite, Stamps, apply_stash, checked_out_from, clear_files, is_work_file,
-    known_contents, read_commit, read_status, read_touched, registered_names, staged_as_in,
-    stash_files, write_from_stash, written_from,
+    Clearing, KnownContents, Rewrite, Stamps, apply_stash, checked_out_from, clear_files,
+    is_work_file, known_contents, read_commit, read_status, read_touched, registered_names,
+    staged_as_in, stash_files, write_from_stash, written_from,
 };
 
 use crate::changes::ChangeTurn;
@@ -83,7 +85,7 @@ pub async fn apply_on_top(
         outcome,
         is_whole,
         seen: Stamps::of(layout, seen),
-        also_changed: written_by_git(turn, &after, also_changed).await?,
+        also_changed: written_by_git(turn, &after, stash, also_changed).await?,
         before,
         lacks_only_new,
     })
@@ -94,6 +96,7 @@ pub async fn apply_on_top(
 async fn written_by_git(
     turn: &ChangeTurn,
     after: &WorkTreeStatus,
+    stash: CommitId,
     files: Option<ChosenFiles>,
 ) -> Result<Option<ChosenFiles>, OperationError> {
     let Some(files) = files else {
@@ -105,8 +108,43 @@ async fn written_by_git(
     let (present, missing): (Vec<_>, Vec<_>) = tracked
         .cloned()
         .partition(|path| is_work_file(layout, path));
-    let known = known_contents(git, layout, present).await?;
+    let mut known = known_contents(git, layout, present).await?;
+    let foreign = staged_meanwhile(turn, after, stash, &known).await?;
+    known.retain(|path| !foreign.contains(path));
     Ok(ChosenFiles::try_from(known.into_iter().chain(missing).collect::<Vec<_>>()).ok())
+}
+
+/// Fra i file indicati, quelli che l'ultimo commit non ha e che non vengono dallo stash: li ha messi in stage l'utente
+/// proprio adesso, e git li conosce solo per questo.
+async fn staged_meanwhile(
+    turn: &ChangeTurn,
+    after: &WorkTreeStatus,
+    stash: CommitId,
+    files: &BTreeSet<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let Some(head) = after.head.commit().filter(|_| !files.is_empty()) else {
+        return Ok(BTreeSet::new());
+    };
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    let registered = registered_names(git.reader(), layout, head, &names).await?;
+    let is_registered = |path: &&RepositoryPath| registered.iter().any(|it| it == path.as_str());
+    let new = files.iter().filter(|path| !is_registered(path));
+    let new: Vec<_> = new.cloned().collect();
+    if new.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let known = stash_files(git.reader(), layout, stash).await?;
+    // Dove un file e una cartella si contendono lo stesso posto, git dà al file un altro nome: `nome~di chi`.
+    let renamed = new.iter();
+    let renamed = renamed.filter_map(|path| Some(path.as_str().rsplit_once('~')?.0));
+    let names: Vec<_> = known.iter().map(String::as_str).chain(renamed).collect();
+    let mut versions: Vec<_> = versions_in(stash).into();
+    versions.extend([format!("{stash}^2"), head.to_string()]);
+    let contents = KnownContents::registered(git.reader(), layout, &versions, &names).await;
+    let from_git = contents.among(git, layout, &new).await?;
+    let foreign = new.into_iter().filter(|path| !from_git.contains(path));
+    Ok(foreign.collect())
 }
 
 /// Vero se nella cartella ci sono già tutte le modifiche di uno stash, identiche. Nel dubbio è falso.
@@ -144,8 +182,8 @@ async fn make_way_for(
     let (git, layout) = (turn.git(), turn.layout());
     let mut files = parse_all(files)?;
     let seen = Stamps::of(layout, &files);
-    // In stage può esserci una versione che nello stash manca: allora decide l'utente. Se invece non ce n'è nessuna, Talea
-    // si è chiusa dopo averlo già ripulito.
+    // In stage può esserci una versione che nello stash manca: allora decide l'utente. Se invece non ce n'è nessuna,
+    // Talea si è chiusa dopo averlo già ripulito.
     let staged = staged_as_in(git.reader(), layout, &format!("{stash}^2"), &files).await?;
     let announced = announced_files(&status.unstaged);
     let changed: BTreeSet<_> = status.staged.iter().map(|it| it.path.as_str()).collect();
@@ -170,8 +208,8 @@ async fn make_way_for(
 }
 
 /// Completa ciò che Talea stava facendo se si è chiusa mentre metteva da parte delle modifiche: i file che aveva già
-/// spostato tornano come nell'ultimo commit. Se no sembrerebbero eliminati dall'utente, e un commit li toglierebbe a tutti.
-/// Ciò che contenevano è nello stash.
+/// spostato tornano come nell'ultimo commit. Se no sembrerebbero eliminati dall'utente, e un commit li toglierebbe a
+/// tutti. Ciò che contenevano è nello stash.
 pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let status = read_status(git.reader(), layout).await?;

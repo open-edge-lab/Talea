@@ -10,6 +10,7 @@
 
 mod answer;
 mod program_folder;
+mod remaking;
 mod strategy;
 
 use std::collections::BTreeSet;
@@ -19,6 +20,7 @@ use talea_core::{AnyBranch, CommitId, Head, RepositoryLayout};
 
 use self::answer::Merged;
 use self::program_folder::find_program_folder;
+pub use self::remaking::{Changes, foresee_changes, remake};
 pub(crate) use self::strategy::{Ending, STRATEGY, Strategy, has_moved, reason_only};
 use crate::arrivals::Arrival;
 use crate::comparison::compare;
@@ -31,9 +33,6 @@ use crate::version::GitVersion;
 
 /// Prima versione che sa calcolare un'unione da parte. È anche la prima in cui `git merge` torna indietro da sé.
 const FIRST_FORESEEING: GitVersion = GitVersion::new(2, 38, 0);
-
-/// Prima versione a cui si può dire da quale commit sono partite le due parti.
-const FIRST_WITH_BASE: GitVersion = GitVersion::new(2, 40, 0);
 
 /// Chi calcola il risultato di un'unione.
 #[derive(Debug, Clone)]
@@ -122,47 +121,6 @@ pub async fn foresee_merge(
         is_sparse: sparse.is_some_and(|setting| setting.value != "false"),
         place,
     })))
-}
-
-/// Vero se unendo un commit a quello corrente, che è `head`, cambierebbe qualcosa. Niente se questa versione di git non
-/// lo sa dire prima.
-pub async fn would_change(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    head: CommitId,
-    commit: CommitId,
-) -> Result<Option<bool>, GitError> {
-    if !can_foresee(git.reader()) {
-        return Ok(None);
-    }
-    let (ours, theirs) = (head.to_string(), commit.to_string());
-    let merged = merge_apart(git, repository, None, &ours, &theirs).await?;
-    let changed = read_changed(git, repository, &ours, &merged).await?;
-    Ok(Some(!merged.is_clean || !changed.is_empty()))
-}
-
-/// Cartella con il risultato di un'operazione già cominciata, rifatto da parte: dice che cosa ci ha messo lei, qualunque
-/// cosa sia successa dopo. Riporta sul commit corrente, che è `head`, ciò che è cambiato fra `from` e `to`; senza `from`
-/// ci unisce `to`. Dove ci sono conflitti contiene i loro segni. Niente se questa versione di git non lo sa fare.
-pub async fn remake(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    head: CommitId,
-    from: Option<CommitId>,
-    to: CommitId,
-) -> Result<Option<String>, GitError> {
-    let first = from.map_or(FIRST_FORESEEING, |_| FIRST_WITH_BASE);
-    if git.reader().version() < first {
-        return Ok(None);
-    }
-    let follows_folders = git.follows_folders();
-    // Dal terminale le cartelle rinominate si seguono.
-    git.follow_folders();
-    let merged = merge_apart(git, repository, from, &head.to_string(), &to.to_string()).await;
-    if !follows_folders {
-        git.leave_folders();
-    }
-    Ok(Some(merged?.tree.to_string()))
 }
 
 struct Calculated {

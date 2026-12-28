@@ -25,17 +25,36 @@ impl Dice {
 
 /// Un conflitto risolto tenendo le righe di tutti e due.
 pub fn both_versions(text: &str) -> String {
-    let mut is_base = false;
+    versions(text, |_| true)
+}
+
+/// Un conflitto risolto tenendo una versione sola dove si scontrano, e tutto il resto.
+pub fn one_version(text: &str, is_ours: bool) -> String {
+    let wanted = if is_ours { Part::Ours } else { Part::Theirs };
+    versions(text, |part| part == wanted)
+}
+
+/// Dove si trova una riga, fra i segni di un conflitto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Ours,
+    Base,
+    Theirs,
+}
+
+fn versions(text: &str, is_kept: impl Fn(Part) -> bool) -> String {
+    let marks = [
+        ("<<<<<<<", Some(Part::Ours)),
+        ("|||||||", Some(Part::Base)),
+        ("=======", Some(Part::Theirs)),
+        (">>>>>>>", None),
+    ];
+    let mut part = None;
     let mut kept = String::new();
     for line in text.lines() {
-        if ["<<<<<<<", "=======", ">>>>>>>"]
-            .iter()
-            .any(|mark| line.starts_with(mark))
-        {
-            is_base = false;
-        } else if line.starts_with("|||||||") {
-            is_base = true;
-        } else if !is_base {
+        if let Some((_, next)) = marks.iter().find(|(mark, _)| line.starts_with(mark)) {
+            part = *next;
+        } else if part.is_none_or(|part| part != Part::Base && is_kept(part)) {
             kept.push_str(line);
             kept.push('\n');
         }

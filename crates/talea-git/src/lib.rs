@@ -5,6 +5,7 @@ mod authorship;
 mod branches;
 mod changes;
 mod checked_out;
+mod chosen_versions;
 mod clearing;
 mod clone;
 mod commit;
@@ -21,6 +22,7 @@ mod exclusive_commits;
 pub mod faults;
 mod fetch;
 mod filters;
+mod first_commit;
 mod following;
 mod foreseen_merge;
 mod hand_written;
@@ -30,6 +32,7 @@ mod hidden_files;
 mod history;
 mod identity;
 mod known_contents;
+mod leaving;
 mod leftovers;
 mod linked_folders;
 mod local_settings;
@@ -54,6 +57,7 @@ mod push;
 mod received;
 mod references;
 mod registered;
+mod remade_files;
 mod remotes;
 mod replacing;
 mod replay;
@@ -80,11 +84,14 @@ mod work_file;
 mod work_trees;
 
 pub use arrivals::{Arrival, read_arriving};
-pub use authorship::{checked_out_from, known_contents, moved_from, staged_as_in, written_from};
+pub use authorship::{
+    checked_out_from, known_contents, moved_from, same_as_staged, staged_as_in, written_from,
+};
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
     delete_branch, read_branch_settings, rename_branch, restore_branch,
 };
+pub use chosen_versions::{ChosenVersions, forget_chosen_versions};
 pub use clearing::{Clearing, clear_files};
 pub use clone::{
     ObjectFormat, RemoteHead, create_repository, read_name_for_remote, read_remote_head,
@@ -113,9 +120,10 @@ pub use error::GitError;
 pub use exclusive_commits::{read_missing_from, read_only_in};
 pub use fetch::{fetch, fetch_branch, fetch_everything, is_in_remote};
 pub use filters::uses_filters;
+pub use first_commit::read_first_change;
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
-    ForeseenMerge, Foresight, can_foresee, foresee_merge, remake, would_change,
+    Changes, ForeseenMerge, Foresight, can_foresee, foresee_changes, foresee_merge, remake,
 };
 pub use hand_written::find_hand_written;
 pub use hashing::Purpose;
@@ -124,7 +132,8 @@ pub use hidden_files::read_hidden;
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
 pub use known_contents::KnownContents;
-pub use leftovers::{Replayed, count_own_commits, read_current, read_incoming};
+pub use leaving::leave_rebase;
+pub use leftovers::{Replayed, count_own_commits, is_already_applied, read_current, read_incoming};
 pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use local_settings::{LocalSettings, SettingsChange, read_local_settings};
 pub use locate::{GitInstallation, SearchEnvironment};
@@ -146,12 +155,13 @@ pub use push::{
 pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
 pub use registered::registered_names;
+pub use remade_files::{Remade, staged_as_remade};
 pub use remotes::{
     RemoteBranches, Remotes, add_remote, change_remote_url, follow_branch, read_remote_branches,
     read_remotes, remove_remote, rename_remote, track_remote_branch,
 };
 pub use replay::{Pick, Replaying, pick, rebase};
-pub use resume::{Step, forget_leftovers, forget_paused, leave_rebase, resume};
+pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use returning::{ReturningStash, forget_returning, read_returning, write_returning};
 pub use rewrite::Rewrite;
 pub use runner::{
@@ -163,8 +173,8 @@ pub use stage::{announce_again, stage_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles};
 pub use stamps::Stamps;
 pub use stash::{
-    Reapplied, Settled, StashContent, apply_stash, create_stash, drop_stash, list_stashes,
-    settle_choices, settle_stash, stash_files, store_stash, write_from_stash,
+    Reapplied, Settled, StashContent, apply_stash, create_stash, drop_stash, find_absent,
+    list_stashes, settle_choices, settle_stash, stash_files, store_stash, write_from_stash,
 };
 pub use status::read_status;
 pub use steps::{is_to_be_retried, read_remaining};

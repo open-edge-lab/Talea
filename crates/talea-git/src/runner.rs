@@ -28,6 +28,7 @@ use self::command_log::Starting;
 pub use self::command_log::{CommandLog, Origin, RecentCommands, on_behalf_of};
 pub(crate) use self::invocation::ConfigOverride;
 use self::invocation::{Invocation, Programs};
+pub(crate) use self::locks::PATIENCE;
 pub use self::locks::wait_for_stage;
 pub(crate) use self::locks::{GIVEN_UP, index_lock};
 pub use self::network::{Assistant, Network, Questions};

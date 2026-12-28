@@ -24,7 +24,9 @@ sovrascrivere un branch remoto toglie il lavoro degli altri, non il proprio.
 - **Chi ha solo corretto i propri commit si riconosce**: quelli che mancano li ha scritti tutti l'utente, e il branch li
   ha già contenuti. Solo allora Talea propone di sovrascrivere, al posto del pull.
 - **La destinazione non è mai una sorpresa.** Vale quella configurata, o il branch seguito se ha lo stesso nome.
-  Altrimenti si chiede, e si ricorda la risposta.
+  Altrimenti si chiede, e si ricorda la risposta. Chi ha preparato il repository può aver aggiunto un secondo indirizzo
+  (`url`, `pushurl`), o scelto un altro remoto (`pushRemote`, `pushDefault`): se l'utente non li ha mai usati, prima di
+  collegarsi Talea li mostra tutti e aspetta (`remote.confirm`).
 - **Com'è andata lo dicono i segni di `--porcelain`**, non il testo, che cambia con la lingua e può contenere ciò che
   scrive il server. Un hook che rifiuta qui e un server che rifiuta là sono due risposte diverse.
 - **I tag partono solo se lo si chiede**, e un tag già presente nel remoto con lo stesso nome non si sostituisce.

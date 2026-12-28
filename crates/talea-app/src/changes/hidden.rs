@@ -1,10 +1,10 @@
-//! File di cui l'utente ha chiesto a git di non guardare le modifiche (`skip-worktree`, `assume-unchanged`). Nello stato
-//! non compaiono e uno stash non li contiene: chi riscrive dei file deve ricordarsene da sé.
+//! File di cui l'utente ha chiesto a git di non guardare le modifiche (`skip-worktree`, `assume-unchanged`). Nello
+//! stato non compaiono e uno stash non li contiene: chi riscrive dei file deve ricordarsene da sé.
 
 use std::collections::{BTreeSet, HashMap};
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath};
-use talea_git::{find_obstructed, is_missing, is_work_file, read_hidden};
+use talea_git::{find_obstructed, is_missing, is_work_file, read_hidden, same_as_staged};
 
 use super::ChangeTurn;
 use super::local_work::{LocalWork, Scope, parse_all};
@@ -46,12 +46,30 @@ impl Hidden {
     }
 }
 
-/// Copia di quelli sul disco: tornando indietro git li riscrive senza avvisare. Si rifiuta se al posto di uno c'è altro,
-/// che git cancellerebbe.
+/// Quelli che contengono davvero delle modifiche. Gli altri possono essere come li ha appena scritti un'operazione: una
+/// copia rimessa dopo sembrerebbe una modifica, che né git né Talea mostrano.
+pub async fn changed_hidden(turn: &ChangeTurn) -> Result<Vec<RepositoryPath>, OperationError> {
+    let Hidden { present, .. } = Hidden::read(turn).await?;
+    changed_among(turn, present).await
+}
+
+async fn changed_among(
+    turn: &ChangeTurn,
+    mut files: Vec<RepositoryPath>,
+) -> Result<Vec<RepositoryPath>, OperationError> {
+    if !files.is_empty() {
+        let same = same_as_staged(turn.git(), turn.layout(), files.clone()).await?;
+        files.retain(|path| !same.contains(path));
+    }
+    Ok(files)
+}
+
+/// Copia delle loro modifiche: tornando indietro git li riscrive senza avvisare. Si rifiuta se al posto di uno c'è
+/// altro, che git cancellerebbe.
 pub async fn keep_hidden(turn: &ChangeTurn) -> Result<Option<LocalWork>, OperationError> {
     let Hidden { present, replaced } = Hidden::read(turn).await?;
     refuse_if_any(replaced.iter().map(RepositoryPath::as_str))?;
-    match ChosenFiles::try_from(present) {
+    match ChosenFiles::try_from(changed_among(turn, present).await?) {
         Ok(files) => Ok(Some(LocalWork::keep(turn, files, Scope::Files).await?)),
         Err(_) => Ok(None),
     }

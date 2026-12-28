@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use talea_core::{RepositoryLayout, RepositoryPath};
 
 use crate::authorship::read_contents;
+use crate::chosen_versions::ChosenVersions;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::registered::read_registered;
@@ -40,6 +41,13 @@ impl KnownContents {
         self
     }
 
+    /// Anche ciò che è venuto fuori scegliendo una versione: si rifà in un attimo.
+    #[must_use]
+    pub fn and_chosen(mut self, repository: &RepositoryLayout) -> Self {
+        self.0.extend(ChosenVersions::read(repository).chosen());
+        self
+    }
+
     /// Anche le versioni fra cui scegliere, dei file indicati che sono in conflitto o che lo erano. Il nome con cui le
     /// registra un commit può essere un altro.
     pub async fn and_in_conflict(
@@ -56,7 +64,8 @@ impl KnownContents {
         Ok(self)
     }
 
-    /// Fra i file indicati, quelli che nella cartella e in stage contengono solo questo. Uno che manca non contiene nulla.
+    /// Fra i file indicati, quelli che nella cartella e in stage contengono solo questo. Uno che manca non contiene
+    /// nulla.
     pub async fn among(
         &self,
         git: &ChangingGit,

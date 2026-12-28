@@ -29,9 +29,15 @@ in un terminale, che un'interfaccia non ha.
   `Password for 'https://…'` un indirizzo scritto apposta potrebbe passare per un altro. Solo `ssh` parla a frasi:
   quelle si mostrano come sono, e non aprono mai un account che Talea conosce.
 - **Il controllo automatico tace.** Parte solo per i remoti che in quel repository l'utente ha già usato, solo mentre
-  guarda Talea, usa ciò che sa e non chiede nulla.
+  guarda Talea, usa ciò che sa e non chiede nulla. Non parte verso un server in `http`: su un'altra rete la password
+  passerebbe in chiaro, senza che nessuno lo abbia chiesto.
 - **Un indirizzo è un indirizzo.** `ext::`, e ciò che comincia con `-`, si rifiutano prima di arrivare a `git`. Le
-  impostazioni che possono avviare programmi verso un remoto si mostrano nella domanda sulla fiducia.
+  impostazioni che possono avviare programmi verso un remoto si mostrano nella domanda sulla fiducia. Anche un remoto
+  che è una cartella di questo computer: `git` ne avvia gli hook. Uno scritto in Talea lo ha già scelto l'utente.
+- **Una password scritta in un indirizzo si toglie da lì** prima di registrarlo, e vale come una risposta data a `git`.
+  Nella configurazione finirebbe in chiaro, e da lì nei log.
+- **Ciò che scrive un server è solo testo.** Non diventa mai un argomento di `git`, si mostra con i caratteri nascosti
+  in vista, e non può passare per una domanda di `ssh`.
 
 ## Alternatives considered
 

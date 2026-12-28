@@ -82,8 +82,8 @@ pub async fn read_touched_by(
     Some(names)
 }
 
-/// File che può cambiare l'unione di un commit in quello corrente. Con più di un commit in comune git tiene conto di tutti.
-/// `bases` sono quelli di [`crate::read_merge_bases`].
+/// File che può cambiare l'unione di un commit in quello corrente. Con più di un commit in comune git tiene conto di
+/// tutti. `bases` sono quelli di [`crate::read_merge_bases`].
 pub async fn read_touched_by_merge(
     git: &Git,
     repository: &RepositoryLayout,
@@ -164,6 +164,18 @@ pub async fn read_renames(
 
 /// File nominati dalla patch che `git am` sta applicando. Niente se non si riesce a leggerla.
 pub async fn read_patched(git: &Git, repository: &RepositoryLayout) -> Option<Touched> {
+    let names = read_patched_names(git, repository).await?;
+    Some(Touched {
+        brought: names.into_iter().collect(),
+        removed: BTreeSet::new(),
+    })
+}
+
+/// Come [`read_patched`], nell'ordine in cui la patch li nomina.
+pub(crate) async fn read_patched_names(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Option<Vec<String>> {
     let patch = repository.git_dir().join("rebase-apply/patch");
     let arguments = ["--numstat".into(), "-z".into(), patch.into_os_string()];
     let output = git
@@ -175,8 +187,5 @@ pub async fn read_patched(git: &Git, repository: &RepositoryLayout) -> Option<To
     // Righe aggiunte, righe tolte e nome, separati da un tab.
     let names = output.split_terminator('\0');
     let names = names.filter_map(|line| Some(line.rsplit_once('\t')?.1.to_owned()));
-    Some(Touched {
-        brought: names.collect(),
-        removed: BTreeSet::new(),
-    })
+    Some(names.collect())
 }

@@ -7,7 +7,7 @@ use talea_testkit::TestRepository;
 
 use super::checks::words;
 use crate::operations::tests::bench::Bench;
-use crate::operations::tests::pulling::chance::{Dice, both_versions};
+use crate::operations::tests::pulling::chance::{Dice, both_versions, one_version};
 
 /// I primi ci sono dall'inizio. Gli altri li può creare chiunque, anche tutti e due insieme.
 pub const FILES: [&str; 7] = [
@@ -184,11 +184,33 @@ impl Person {
         Ok(format!("{way}: {kind}, then back"))
     }
 
+    /// In un file in conflitto sceglie una versione, e poi ci ripensa. Ciò che non si scontrava con nulla deve esserci
+    /// lo stesso.
+    async fn change_mind(&self, name: &str, shown: &str) -> Result<(), String> {
+        if !shown.contains("<<<<<<<") {
+            return Ok(());
+        }
+        let is_ours = shown.len().is_multiple_of(2);
+        let side = if is_ours { "ours" } else { "theirs" };
+        let choice = json!({ "path": name, "side": side });
+        self.call("conflict.choose", choice).await?;
+        let chosen = self.bench.text(name).unwrap_or_default();
+        let missing = &words(&one_version(shown, is_ours)) - &words(&chosen);
+        self.call("conflict.reopen", json!({ "path": name }))
+            .await?;
+        if missing.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("choosing {side} in {name} LOSES {missing:?}"))
+        }
+    }
+
     /// Risolve tutti i conflitti tenendo entrambe le versioni, finché non resta nulla in pausa.
     pub async fn settle(&self) -> Result<(), String> {
         for _ in 0..40 {
             for name in self.names(&["conflicted"]).await {
                 let text = self.bench.text(&name).unwrap_or_default();
+                self.change_mind(&name, &text).await?;
                 self.bench.test.write(&name, &both_versions(&text));
                 self.call("conflict.resolve", json!({ "path": name }))
                     .await?;

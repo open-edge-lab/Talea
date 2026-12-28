@@ -1,4 +1,4 @@
-//! `conflict.choose`: risolve un conflitto con la versione di una delle due parti.
+//! `conflict.choose`: risolve un conflitto con la versione di una delle due parti, dove si scontrano.
 
 use schemars::JsonSchema;
 use serde::Deserialize;

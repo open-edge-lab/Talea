@@ -10,16 +10,20 @@ mod choices;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath};
+use talea_core::{
+    ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath, WorkTreeStatus,
+};
 use talea_git::{
-    ReturningStash, drop_stash, find_hand_written, forget_returning, is_work_file, known_contents,
-    read_head, read_returning, read_status, settle_choices, stash_files, write_returning,
+    ChosenVersions, ReturningStash, drop_stash, find_absent, find_hand_written, forget_returning,
+    is_work_file, known_contents, read_head, read_returning, read_status, settle_choices,
+    stash_files, write_returning,
 };
 
 pub use self::abandon::abandon_return;
 use self::choices::has_writing;
 use super::ChangeTurn;
-use super::local_work::{LocalWork, choose};
+use super::conflicts::forget_conflicts;
+use super::local_work::{ChangedFiles, LocalWork, choose, parse_all};
 use super::moving::{ChangeOutcome, record_step};
 use super::parking::{Returned, forget_left_behind};
 use super::work_return::WorkReturn;
@@ -98,7 +102,7 @@ pub async fn pause_return(
     let returning = ReturningStash {
         stash,
         // Non dove si trova adesso: un commit arrivato dopo non è dell'operazione.
-        onto: operation.as_ref().and_then(end_of),
+        moved: operation.as_ref().and_then(movement_of),
         branch: name,
     };
     write_returning(layout, &returning)?;
@@ -128,8 +132,8 @@ async fn look_at(turn: &ChangeTurn, files: ChosenFiles) -> Result<LocalWork, Ope
     Ok(left)
 }
 
-/// Da chiamare quando in un file Talea ha scritto la versione che l'utente ha scelto: non l'ha scritta lui, e per tornare
-/// indietro non serve conservarla.
+/// Da chiamare quando in un file Talea ha scritto la versione che l'utente ha scelto: non l'ha scritta lui, e per
+/// tornare indietro non serve conservarla.
 pub async fn remember_choice(turn: &ChangeTurn, path: &RepositoryPath) {
     let returning = turn.repository().returning();
     // Quasi sempre il conflitto è di un'altra operazione.
@@ -143,10 +147,10 @@ pub async fn remember_choice(turn: &ChangeTurn, path: &RepositoryPath) {
     }
 }
 
-/// Commit a cui è arrivata un'operazione.
-fn end_of((_, actions): &Reversible) -> Option<CommitId> {
+/// Commit da cui è partita un'operazione, e quello a cui è arrivata.
+fn movement_of((_, actions): &Reversible) -> Option<[CommitId; 2]> {
     actions.iter().find_map(|action| match action {
-        Inverse::GoBack { from, .. } => from.commit(),
+        Inverse::GoBack { from, to } => Some([to.commit()?, from.commit()?]),
         _ => None,
     })
 }
@@ -172,8 +176,9 @@ pub async fn finish_return(
         .resolved
         .iter()
         .map(|conflict| conflict.path.as_str());
-    let is_whole = settle_choices(git, layout, stash, resolved).await?;
-    turn.journal().forget_conflicts();
+    let is_settled = settle_choices(git, layout, stash, resolved).await?;
+    let is_whole = is_settled && is_all_there(turn, &status, stash, known.as_ref()).await?;
+    forget_conflicts(turn);
     if let Some(known) = known {
         if let Some(work) = &known.returned.work {
             work.announce_again(turn).await;
@@ -185,6 +190,33 @@ pub async fn finish_return(
     }
     forget(turn);
     Ok(ChangeOutcome::done(!is_whole))
+}
+
+/// Vero se nella cartella c'è ancora tutto ciò che è tornato. Ricominciando da capo dal terminale, con
+/// `git reset --hard` o passando a un altro branch, le modifiche restano solo nello stash.
+async fn is_all_there(
+    turn: &ChangeTurn,
+    status: &WorkTreeStatus,
+    stash: CommitId,
+    known: Option<&Returning>,
+) -> Result<bool, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let names = stash_files(git.reader(), layout, stash).await?;
+    let changed = ChangedFiles::of(status).all();
+    let chosen = ChosenVersions::read(layout);
+    let names = names.iter().map(String::as_str);
+    // Di un file si può aver scelto proprio la versione arrivata.
+    let gone = names.filter(|name| !changed.contains(name) && !chosen.contains(name));
+    let mut gone = parse_all(gone)?;
+    if gone.is_empty() {
+        return Ok(true);
+    }
+    if let Some(left) = known.and_then(|known| known.left.as_ref()) {
+        // Un collega può aver fatto le stesse modifiche: allora non ce ne sono già da quando sono tornate.
+        let moved = left.now(turn).await?.unlike(left, left);
+        gone.retain(|path| moved.contains(path));
+    }
+    Ok(find_absent(git, layout, stash, gone).await?.is_empty())
 }
 
 impl Returning {

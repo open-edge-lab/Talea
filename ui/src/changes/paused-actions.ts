@@ -23,7 +23,7 @@ export interface PausedActions {
   readonly skipPaused: () => Promise<void>;
   /** Chiede conferma, poi riporta il branch a prima di cominciare. */
   readonly abandonPaused: () => Promise<void>;
-  /** Tiene la versione di una delle due parti, per intero. */
+  /** Dove le due parti si scontrano, tiene la versione di una. Altrove restano le modifiche di tutte e due. */
   readonly chooseVersion: (path: string, side: ConflictSide) => Promise<void>;
   /** Rimette in conflitto un file già risolto. */
   readonly reopenConflict: (path: string) => Promise<void>;

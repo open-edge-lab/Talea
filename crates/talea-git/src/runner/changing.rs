@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use talea_core::RepositoryLayout;
 use tokio_util::sync::CancellationToken;
 
-use super::invocation::Variable;
+use super::invocation::{ConfigOverride, Variable};
 use super::locks::index_lock;
 use super::network::Network;
 use super::{ChangingGit, Git};
@@ -31,6 +31,7 @@ impl ChangingGit {
             command,
             arguments: arguments.into_iter().map(Into::into).collect(),
             variables: Vec::new(),
+            settings: Vec::new(),
             input: Vec::new(),
             interruption: CancellationToken::new(),
             runs_hooks: true,
@@ -52,6 +53,7 @@ pub(crate) struct Change<'a> {
     command: &'static str,
     arguments: Vec<OsString>,
     variables: Vec<Variable>,
+    settings: Vec<ConfigOverride>,
     input: Vec<u8>,
     interruption: CancellationToken,
     runs_hooks: bool,
@@ -134,6 +136,13 @@ impl<'a> Change<'a> {
         let variables = strategy.variables().iter();
         self.variables
             .extend(variables.map(|(name, value)| ((*name).into(), value.clone())));
+        self
+    }
+
+    /// Per questo comando prevale su ciò che dice il repository.
+    pub(crate) fn with_setting(mut self, key: &str, value: String) -> Self {
+        let (key, value) = (key.to_owned(), value.into());
+        self.settings.push(ConfigOverride { key, value });
         self
     }
 

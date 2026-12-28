@@ -1,7 +1,7 @@
 //! Appunto fra i dati di git: quale stash l'utente sta riprendendo, scegliendo fra le sue modifiche e quelle arrivate.
 //!
-//! Lo si scrive quando le modifiche sono già tutte nella cartella. Finché c'è, il ritorno è un'operazione in pausa come le
-//! altre: si ritrova anche se Talea viene chiusa.
+//! Lo si scrive quando le modifiche sono già tutte nella cartella. Finché c'è, il ritorno è un'operazione in pausa come
+//! le altre: si ritrova anche se Talea viene chiusa.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -17,16 +17,16 @@ use crate::stash::list_stashes;
 const NAME: &str = "talea-returning-work";
 /// Al posto di un commit, se manca.
 const NOWHERE: &str = "-";
-/// Più di così non lo ha scritto Talea: due commit e il nome di un branch.
+/// Più di così non lo ha scritto Talea: tre commit e il nome di un branch.
 const LONGEST_BYTES: u64 = 4096;
 
 /// Modifiche che stanno tornando.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReturningStash {
     pub stash: CommitId,
-    /// Dove l'operazione ha portato il branch. Quello da cui veniva lo ricorda lo stash. Manca se non si può tornare indietro:
-    /// intanto qualcun altro può aver creato un commit.
-    pub onto: Option<CommitId>,
+    /// Da dove l'operazione ha preso il branch, e dove l'ha portato. Manca se non si può tornare indietro: intanto
+    /// qualcun altro può aver creato un commit.
+    pub moved: Option<[CommitId; 2]>,
     /// Il branch corrente in quel momento.
     pub branch: String,
 }
@@ -51,16 +51,16 @@ pub async fn read_returning(
 
 /// Come lo scrive [`write_returning`].
 fn parse(text: &str) -> Option<ReturningStash> {
-    let mut parts = text.trim_end().splitn(3, ' ');
+    let mut parts = text.trim_end().splitn(4, ' ');
     let stash = CommitId::parse(parts.next()?)?;
-    let onto = match parts.next()? {
-        NOWHERE => None,
-        commit => Some(CommitId::parse(commit)?),
+    let moved = match (parts.next()?, parts.next()?) {
+        (NOWHERE, NOWHERE) => None,
+        (from, to) => Some([CommitId::parse(from)?, CommitId::parse(to)?]),
     };
     let branch = parts.next()?.to_owned();
     Some(ReturningStash {
         stash,
-        onto,
+        moved,
         branch,
     })
 }
@@ -71,15 +71,18 @@ pub fn write_returning(
 ) -> Result<(), GitError> {
     let ReturningStash {
         stash,
-        onto,
+        moved,
         branch,
     } = returning;
-    let onto = onto.map_or_else(|| NOWHERE.to_owned(), |commit| commit.to_string());
+    let moved = match moved {
+        Some([from, to]) => format!("{from} {to}"),
+        None => format!("{NOWHERE} {NOWHERE}"),
+    };
     let place = place(repository);
     #[cfg(feature = "faults")]
     crate::faults::before_writing().map_err(|error| GitError::file(&place, error))?;
     let written = NamedTempFile::new_in(repository.git_dir()).and_then(|mut file| {
-        writeln!(file, "{stash} {onto} {branch}")?;
+        writeln!(file, "{stash} {moved} {branch}")?;
         // Sostituisce il file, senza scriverci dentro: potrebbe essere un collegamento.
         file.persist(&place)?;
         Ok(())
@@ -103,14 +106,22 @@ mod tests {
 
     #[test]
     fn only_what_talea_wrote_is_understood() {
-        let [stash, onto] = ["a1", "b2"].map(|part| part.repeat(20));
-        let known = parse(&format!("{stash} {onto} feature/x\n")).unwrap();
+        let [stash, from, to] = ["a1", "b2", "c3"].map(|part| part.repeat(20));
+        let known = parse(&format!("{stash} {from} {to} feature/x\n")).unwrap();
         assert_eq!(known.stash.to_string(), stash);
-        assert_eq!(known.onto.unwrap().to_string(), onto);
+        let moved = known.moved.unwrap().map(|commit| commit.to_string());
+        assert_eq!(moved, [&*from, &*to]);
         assert_eq!(known.branch, "feature/x");
-        let known = parse(&format!("{stash} - main\n")).unwrap();
-        assert_eq!(known.onto, None);
-        for other in ["", "a b c", &stash, &format!("{stash} {onto}")] {
+        let known = parse(&format!("{stash} - - main\n")).unwrap();
+        assert_eq!(known.moved, None);
+        let half = format!("{stash} {from} - main");
+        for other in [
+            "",
+            "a b c d",
+            &stash,
+            &format!("{stash} {from} {to}"),
+            &half,
+        ] {
             assert_eq!(parse(other), None);
         }
     }

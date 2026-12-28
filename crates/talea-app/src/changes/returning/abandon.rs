@@ -5,12 +5,13 @@ use std::collections::BTreeSet;
 use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
     Arrival, ReturningStash, Rewrite, Stamps, drop_stash, find_overwritten_after, read_arriving,
-    read_commit, read_status, unstage_files,
+    read_status, unstage_files,
 };
 
 use super::choices::{Choices, has_writing, is_unique};
 use super::{Returning, forget, read_pause, returned_files};
 use crate::changes::ChangeTurn;
+use crate::changes::conflicts::forget_conflicts;
 use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason};
 use crate::changes::paused::Abandonment;
@@ -28,7 +29,7 @@ pub async fn abandon_return(
     let known = turn.repository().returning().find(stash);
     let returned = known.as_ref().map(|known| &known.returned);
     let files = returned_files(turn, stash, returned).await?;
-    let way = WayBack::find(turn, &status, pause).await?;
+    let way = WayBack::find(&status, pause);
     if let Some(way) = &way {
         let files = way.blocked_by(turn, &status, files.as_ref()).await?;
         if !files.is_empty() {
@@ -68,7 +69,7 @@ pub async fn abandon_return(
     match outcome {
         Ok(is_work_stashed) => {
             forget(turn);
-            turn.journal().forget_conflicts();
+            forget_conflicts(turn);
             Ok(abandoned(is_work_stashed, is_branch_back, has_choices))
         }
         Err(error) => {
@@ -95,29 +96,15 @@ struct WayBack {
 }
 
 impl WayBack {
-    /// Niente se il branch non è più dove lo ha lasciato l'operazione: tornando indietro qualche commit resterebbe senza
-    /// branch.
-    async fn find(
-        turn: &ChangeTurn,
-        status: &WorkTreeStatus,
-        pause: ReturningStash,
-    ) -> Result<Option<Self>, OperationError> {
-        let ReturningStash {
-            stash,
-            onto,
-            branch: name,
-        } = pause;
-        let from = onto.map(|commit| Head::Branch {
-            name: name.clone(),
+    /// Niente se il branch non è più dove lo ha lasciato l'operazione: tornando indietro qualche commit resterebbe
+    /// senza branch.
+    fn find(status: &WorkTreeStatus, pause: ReturningStash) -> Option<Self> {
+        let ReturningStash { moved, branch, .. } = pause;
+        let [to, from] = moved?.map(|commit| Head::Branch {
+            name: branch.clone(),
             commit,
         });
-        let Some(from) = from.filter(|from| status.head == *from) else {
-            return Ok(None);
-        };
-        let stash = read_commit(turn.git().reader(), turn.layout(), stash).await?;
-        let to = stash.parents.first().copied();
-        let to = to.map(|commit| Head::Branch { name, commit });
-        Ok(to.map(|to| Self { from, to }))
+        (status.head == from).then_some(Self { from, to })
     }
 
     /// Altri file che l'utente ha cambiato nel frattempo, e che tornando indietro si perderebbero.
@@ -201,11 +188,15 @@ impl Abandoning<'_> {
             Some(known) => (known.operation, Some(known.returned)),
             None => (None, None),
         };
+        let base = to.commit();
         let mut actions = match operation {
             Some((_, actions)) => actions,
             None => vec![Inverse::GoBack { from, to }],
         };
         let work = returned.and_then(|returned| Some((returned.work?, returned.also_changed)));
+        // Mentre le si metteva da parte l'utente può aver creato un commit: lì sopra la copia esatta toglierebbe ciò
+        // che contiene.
+        let work = work.filter(|(work, _)| work.head() == base);
         let has_copy = work.is_some();
         if let Some((work, also_changed)) = work {
             let back = WorkReturn::prepare(self.turn, work, also_changed).await?;

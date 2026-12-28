@@ -1,6 +1,7 @@
 //! Voci dello stage, come le elenca `git ls-files`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
@@ -38,6 +39,13 @@ impl Entry {
         }
     }
 
+    pub fn registered(&self) -> Registered {
+        Registered {
+            mode: self.mode.clone(),
+            object: self.object,
+        }
+    }
+
     /// Come va scritta per rimetterla nello stage.
     pub fn describe(&self, path: &RepositoryPath) -> String {
         let Self {
@@ -57,8 +65,26 @@ pub async fn read_entries(
     names: &[&str],
 ) -> Result<BTreeMap<String, Vec<Entry>>, GitError> {
     let reading = git.reading(repository, LIST, [list, "-z", "--"]);
-    let output = reading.among(names).output().await?;
-    let output = String::from_utf8_lossy(&output);
+    parse(&reading.among(names).output().await?)
+}
+
+/// Fra i file indicati, quelli che per uno stage a parte sono dei submodule.
+pub async fn read_submodules_in(
+    git: &Git,
+    repository: &RepositoryLayout,
+    stage: &Path,
+    names: &[&str],
+) -> Result<BTreeSet<String>, GitError> {
+    let reading = git.reading(repository, LIST, ["--stage", "-z", "--"]);
+    let entries = parse(&reading.among(names).with_stage(stage).output().await?)?;
+    let is_submodule = |entry: &Entry| entry.mode == SUBMODULE;
+    let submodules = entries.into_iter();
+    let submodules = submodules.filter(|(_, entries)| entries.iter().any(is_submodule));
+    Ok(submodules.map(|(path, _)| path).collect())
+}
+
+fn parse(output: &[u8]) -> Result<BTreeMap<String, Vec<Entry>>, GitError> {
+    let output = String::from_utf8_lossy(output);
     let mut entries: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for line in output.split_terminator('\0') {
         let (path, entry) = parse_entry(line).ok_or_else(|| GitError::InvalidOutput {

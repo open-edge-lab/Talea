@@ -16,12 +16,14 @@ Talea now works with remotes. Signing in to GitHub and GitLab, and pull requests
 - Push, publish a branch under the name you choose, send and delete tags, delete remote branches. If the remote has
   commits you do not have, Talea shows them and offers to pull first. It never forces a push by surprise: overwriting a
   remote branch is a separate step, shows the commits that would disappear, and stops if others have arrived.
+- If a repository is set to push somewhere you would not expect, Talea shows the addresses before sending anything.
 - Fetch, by hand or every 5 minutes while you look at Talea, only for remotes you have already used.
 - Add, rename, move and remove remotes, and choose what a branch follows.
 - Passwords, tokens, SSH keys and unknown servers: Git keeps using its own credentials, and when they are missing Talea
-  asks for them.
-- When you abandon a merge or a rebase, what you wrote in the conflicting files is kept in a stash. Talea no longer
-  lets Git reset the folder there, so a file you save in that very moment stays.
+  asks for them. A password written inside an address is taken out of it.
+- Choosing a version in a conflict no longer takes away what the other side changed elsewhere in the same file.
+- When you abandon a merge or a rebase, or skip a commit, what you wrote in the conflicting files is kept in a stash.
+  Talea no longer lets Git reset the folder there, so a file you save in that very moment stays.
 - If nothing is left of a commit during a rebase, Talea says so instead of letting it disappear.
 
 ## 0.2.0 — unreleased

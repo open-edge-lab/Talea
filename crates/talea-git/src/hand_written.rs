@@ -7,7 +7,7 @@ use crate::error::GitError;
 use crate::known_contents::KnownContents;
 use crate::runner::{ChangingGit, Git};
 use crate::staged_file::{BASE, OURS, StagedFile, THEIRS};
-use crate::version_merge::merge_file;
+use crate::version_merge::{Lines, MergedFile, merge_file};
 use crate::work_file::is_work_file;
 
 /// Segni con cui git separa le versioni, seguiti da un nome.
@@ -29,16 +29,17 @@ pub async fn find_hand_written(
     let known = known.among(git, repository, files).await?;
     let mut written = Vec::new();
     for path in files.iter().filter(|path| !known.contains(path)) {
-        // Uno che manca non contiene nulla.
-        if is_work_file(repository, path) && !is_as_shown(git.reader(), repository, path).await? {
+        // Di uno eliminato dopo averlo messo in stage, è lì ciò che non si conosce.
+        let is_missing = !is_work_file(repository, path);
+        if is_missing || !is_as_shown(git.reader(), repository, path).await? {
             written.push(path.clone());
         }
     }
     Ok(written)
 }
 
-/// Vero se il file mostra insieme le versioni del conflitto, come le ha scritte git. I nomi accanto ai segni possono essere
-/// altri: cambiano se il conflitto è stato riaperto.
+/// Vero se il file mostra insieme le versioni del conflitto, come le ha scritte git. I nomi accanto ai segni possono
+/// essere altri: cambiano se il conflitto è stato riaperto.
 async fn is_as_shown(
     git: &Git,
     repository: &RepositoryLayout,
@@ -50,12 +51,17 @@ async fn is_as_shown(
     let conflict = StagedFile::read_conflict(git, repository, path).await?;
     let versions = [OURS, BASE, THEIRS].map(|version| conflict.version(version));
     let versions = versions.map(|entry| entry.map(|entry| entry.object));
-    let Some(merged) = merge_file(git, repository, versions).await? else {
-        return Ok(false);
-    };
     let file = repository.root().join(path.as_str());
     let content = std::fs::read(&file).map_err(|error| GitError::file(&file, error))?;
-    Ok(without_names(&merged.content) == without_names(&content))
+    for lines in Lines::every(git) {
+        let merged = merge_file(git, repository, versions, None, *lines).await?;
+        let is_same =
+            |merged: MergedFile| without_names(&merged.content) == without_names(&content);
+        if merged.is_some_and(is_same) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Le righe, senza i nomi accanto ai segni e senza la differenza fra i modi di andare a capo.

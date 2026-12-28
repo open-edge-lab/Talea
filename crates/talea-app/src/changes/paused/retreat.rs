@@ -1,10 +1,8 @@
 //! Il ritorno indietro da un'operazione in pausa, o dal commit su cui si è fermata.
 //!
-//! Git riscrive ciò che trova, anche un file salvato un attimo prima. Qui i file dell'operazione li toglie Talea, dopo aver
-//! guardato che cosa contengono, e a git resta poco da fare. Se non ci si riesce, per esempio perché un altro programma ne
-//! tiene aperto uno, tornano com'erano.
-
-mod way;
+//! Git riscrive ciò che trova, anche un file salvato un attimo prima. Qui i file dell'operazione li toglie Talea, dopo
+//! aver guardato che cosa contengono, e a git resta poco da fare. Se non ci si riesce, per esempio perché un altro
+//! programma ne tiene aperto uno, tornano com'erano.
 
 use std::collections::BTreeSet;
 
@@ -17,9 +15,9 @@ use talea_git::{
 };
 use tokio_util::sync::CancellationToken;
 
-use self::way::{Way, is_with_patches};
 use super::own_changes::{changed_twice, only_staged};
 use super::suspended::{Suspended, without_submodules};
+use super::way::{Way, is_with_patches};
 use crate::changes::ChangeTurn;
 use crate::changes::half_written::put_back_written;
 use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
@@ -37,19 +35,17 @@ pub struct Retreat {
     stage: StagedFiles,
     /// Fra quelli, i file risolti e poi cambiati ancora.
     edited: Option<ChosenFiles>,
-    /// Copia di quelli, e dei file in conflitto con i segni o con ciò che l'utente ha già scritto: il loro contenuto non è
-    /// altrove.
+    /// Copia di quelli, e dei file in conflitto con i segni o con ciò che l'utente ha già scritto: il loro contenuto
+    /// non è altrove.
     choices: Option<LocalWork>,
     /// Quando erano stati scritti, prima di guardare che cosa contengono.
     seen: Stamps,
-    /// Vero se l'utente ha riscritto dei file che l'operazione aveva eliminato, e che restano come sono.
-    has_recreated: bool,
 }
 
 impl Retreat {
-    /// `own` sono altri file dell'utente, che ha appena tolto dallo stage chi chiama, e `recreated` quelli che ha riscritto
-    /// dopo che l'operazione li aveva eliminati: restano come sono. Se dopo `suspended` ha salvato o messo in stage qualcosa
-    /// fra quelli dell'operazione, è meglio che la guardi di nuovo.
+    /// `own` sono altri file dell'utente, che chi chiama può aver appena tolto dallo stage, e `recreated` quelli che ha
+    /// riscritto dopo che l'operazione li aveva eliminati: restano come sono. Se dopo `suspended` ha salvato o messo in
+    /// stage qualcosa fra quelli dell'operazione, è meglio che la guardi di nuovo.
     pub async fn prepare(
         turn: &ChangeTurn,
         suspended: &Suspended,
@@ -62,18 +58,17 @@ impl Retreat {
         let ready = read_status(git.reader(), layout).await?;
         let ready = without_submodules(turn, ready);
         refuse_newer(&suspended.status, &ready)?;
-        let mut known: BTreeSet<_> = own.map(str::to_owned).collect();
-        known.extend(ready.unstaged.iter().map(|file| file.path.clone()));
-        known.extend(ready.untracked.iter().cloned());
+        let own: BTreeSet<_> = own.map(str::to_owned).collect();
         let of_operation = only_staged(&ready);
         let brought = ChangedFiles::of(&of_operation).tracked.into_iter();
-        let brought = brought.filter(|name| !recreated.iter().any(|known| known == name));
+        let brought = brought
+            .filter(|name| !own.contains(*name) && !recreated.iter().any(|known| known == name));
         let brought = choose(brought)?;
         let stage = match &brought {
             Some(files) => StagedFiles::read(git.reader(), layout, files).await?,
             None => StagedFiles::default(),
         };
-        let edited = changed_twice(&ready);
+        let edited = &changed_twice(&ready) - &own;
         let edited = choose(edited.iter().map(String::as_str))?;
         let conflicted = ready.conflicted.iter().map(|file| file.path.as_str());
         let choices = conflicted.chain(edited.iter().flat_map(ChosenFiles::names));
@@ -85,6 +80,9 @@ impl Retreat {
             }
             None => None,
         };
+        let mut known = own;
+        known.extend(ready.unstaged.into_iter().map(|file| file.path));
+        known.extend(ready.untracked);
         Ok(Self {
             head: ready.head,
             target,
@@ -94,7 +92,6 @@ impl Retreat {
             edited,
             choices,
             seen,
-            has_recreated: !recreated.is_empty(),
         })
     }
 
@@ -103,6 +100,7 @@ impl Retreat {
         &self,
         turn: &ChangeTurn,
         suspended: &Suspended,
+        way: Way,
     ) -> Result<Rewrite, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let abort = async |step: Step| {
@@ -110,7 +108,6 @@ impl Retreat {
             let outcome = resume(git, layout, &suspended.paused, step, &never).await;
             outcome.map_err(OperationError::from)
         };
-        let way = Way::find(turn, suspended, self.has_recreated).await?;
         if let Way::Alone(step) = way {
             // Si rinuncia anche alle modifiche di un file già risolto: git si fermerebbe lì davanti.
             if let Some(edited) = &self.edited {
@@ -180,12 +177,15 @@ impl Retreat {
     /// Ciò che l'operazione aveva portato, e che si è già tolto o riscritto: concludendola mancherebbe.
     async fn replace_half_written(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        self.stage.restore(git, layout).await?;
+        if let Err(error) = self.stage.restore(git, layout).await {
+            // Se qualcun altro lo sta usando è ancora quello giusto, e i file si possono riscrivere da lì.
+            tracing::warn!(%error, "the stage was not put back");
+        }
         let now = without_submodules(turn, read_status(git.reader(), layout).await?);
         let is_unknown = |name: &&str| !self.known.contains(*name);
         if let Some(target) = self.target {
-            // Prima quelli che l'operazione aveva tolto, e che ci sono di nuovo: possono essere al posto di una cartella.
-            // Una cartella nuova invece è un altro repository.
+            // Prima quelli che l'operazione aveva tolto, e che ci sono di nuovo: possono essere al posto di una
+            // cartella. Una cartella nuova invece è un altro repository.
             let new = now.untracked.iter().map(String::as_str);
             let new = parse_all(new.filter(|name| !name.ends_with('/')).filter(is_unknown))?;
             let seen = Stamps::of(layout, &new);

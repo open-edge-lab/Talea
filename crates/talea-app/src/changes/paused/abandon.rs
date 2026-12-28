@@ -2,22 +2,18 @@
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
-use talea_git::{
-    Arrival, Rewrite, StagedFiles, Stamps, find_overwritten, read_autostashes, read_head,
-    read_paused, read_status,
-};
+use talea_core::{Head, OperationError, PausedOperation};
+use talea_git::{Arrival, find_overwritten, read_autostashes, read_paused};
 
 use super::announced::without_announced;
 use super::choices::{forget_choices, keep_choices};
-use super::own_changes::{OwnChanges, changed_twice, only_staged, recreated, take_out};
-use super::own_commits::OwnCommits;
-use super::retreat::Retreat;
+use super::going_back::{forget_rebase, go_back};
+use super::never_started::has_left;
+use super::own_changes::{OwnChanges, changed_twice, recreated};
 use super::suspended::Suspended;
+use super::way::{Way, is_in_place};
 use crate::changes::ChangeTurn;
-use crate::changes::hidden::keep_hidden;
-use crate::changes::local_work::{ChangedFiles, choose};
-use crate::changes::parking::{Parked, Reason, Restored};
+use crate::changes::local_work::ChangedFiles;
 use crate::changes::returning::abandon_return;
 
 /// Com'è andato l'abbandono di un'operazione in pausa.
@@ -42,8 +38,8 @@ pub enum Abandonment {
     Blocked { files: Vec<String> },
 }
 
-/// Rimette tutto com'era prima dell'operazione. Ciò che l'utente ha scritto nei file in conflitto resta in uno stash, il resto
-/// di ciò che ha fatto nel frattempo al suo posto.
+/// Rimette tutto com'era prima dell'operazione. Ciò che l'utente ha scritto nei file in conflitto resta in uno stash,
+/// il resto di ciò che ha fatto nel frattempo al suo posto.
 pub async fn abandon_paused(
     turn: &ChangeTurn,
     paused: &PausedOperation,
@@ -59,9 +55,11 @@ pub async fn abandon_paused(
 }
 
 async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment, OperationError> {
+    if has_left(&suspended) {
+        return forget_rebase(turn, &suspended).await;
+    }
     // Prima di guardare che cosa contengono i suoi file: ciò che l'utente salva da qui in poi si nota.
     let seen = suspended.stamps(turn)?;
-    let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
     if let Some(files) = lost_by_rebase(turn, &suspended).await? {
         return Ok(Abandonment::Blocked { files });
     }
@@ -73,145 +71,40 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
         // Senza un commit non si sa che cosa fosse dell'operazione: ciò che è cambiato dopo si perderebbe.
         files.extend(changed_twice(&suspended.status));
     }
-    if !is_rebase && !files.is_empty() {
+    if !files.is_empty() && !can_stay(turn, &suspended).await? {
         return Ok(Abandonment::Blocked { files });
     }
+    let way = Way::find(turn, &suspended, !files.is_empty()).await?;
     let choices = keep_choices(turn, &suspended).await?;
-    let outcome = go_back(turn, &suspended, &own, &files, seen).await;
+    let outcome = go_back(turn, &suspended, way, &own, &files, seen).await;
     let Some(stash) = choices else {
         return outcome;
     };
-    let is_kept = forget_choices(turn, stash).await?;
+    let is_paused = read_paused(turn.git().reader(), turn.layout()).await?;
+    if is_paused.is_some() {
+        forget_choices(turn, stash).await;
+        return outcome;
+    }
     let mut outcome = outcome?;
     if let Abandonment::Done {
         are_choices_stashed,
         ..
     } = &mut outcome
     {
-        *are_choices_stashed = is_kept;
+        *are_choices_stashed = true;
     }
     Ok(outcome)
 }
 
-async fn go_back(
-    turn: &ChangeTurn,
-    suspended: &Suspended,
-    own: &OwnChanges,
-    recreated: &[String],
-    seen: Stamps,
-) -> Result<Abandonment, OperationError> {
-    let (git, layout) = (turn.git(), turn.layout());
+/// Vero se i file che l'utente ha riscritto, dopo che l'operazione li aveva eliminati, possono restare dove sono. Git
+/// li lascia lì solo abbandonando un rebase, e riporta il branch da dove era partito: nel frattempo non deve averlo
+/// spostato nessuno.
+async fn can_stay(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool, OperationError> {
     let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
-    let own_commits = OwnCommits::read(turn, suspended).await;
-    let hidden = if is_rebase {
-        keep_hidden(turn).await?
-    } else {
-        None
-    };
-    // In stage c'è la versione dell'operazione: tolta quella, nella cartella resta ciò che ha scritto l'utente.
-    let edited = take_out(turn, own.edited.as_ref()).await?;
-    let others = if is_rebase {
-        let aside = put_others_aside(turn, own).await;
-        aside.map(|aside| (StagedFiles::default(), aside))
-    } else {
-        let staged = take_out(turn, own.staged.as_ref()).await;
-        staged.map(|staged| (staged, None))
-    };
-    let (staged, aside) = match others {
-        Ok(others) => others,
-        Err(error) => {
-            // Concludendo l'operazione, nel commit mancherebbe ciò che ha portato in questi file.
-            edited.restore(git, layout).await?;
-            return Err(error);
-        }
-    };
-    let start = suspended.start.as_ref().and_then(Head::commit);
-    // In un rebase aspettano da parte anche queste.
-    let in_place = own.names().filter(|_| !is_rebase);
-    let (retreat, outcome) =
-        match Retreat::prepare(turn, suspended, start, in_place, recreated, seen).await {
-            Ok(retreat) => {
-                let outcome = retreat.abandon(turn, suspended).await;
-                (Some(retreat), outcome)
-            }
-            Err(error) => (None, Err(error)),
-        };
-    if let Some(hidden) = &hidden {
-        hidden.try_to_put_back(turn).await;
+    match suspended.start.as_ref().filter(|_| is_rebase) {
+        Some(start) => is_in_place(turn, start).await,
+        None => Ok(is_rebase),
     }
-    // Queste versioni sono dell'utente, e tornano in stage in ogni caso.
-    let staged = staged.restore(git, layout).await;
-    if read_paused(git.reader(), layout).await?.is_some() {
-        let staged = staged.and(edited.restore(git, layout).await);
-        if let Some(retreat) = &retreat {
-            retreat.make_up(turn).await;
-        }
-        // Per ultime: sopra ai file che git ha lasciato a metà le modifiche non starebbero.
-        if let Some(aside) = aside {
-            aside.give_back(turn).await?;
-        }
-        staged?;
-        return match outcome? {
-            Rewrite::Blocked { files } => Ok(Abandonment::Blocked { files }),
-            other => Err(OperationError::new(
-                ErrorCode::GitCommandFailed,
-                format!("git did not abandon the operation: {other:?}"),
-            )),
-        };
-    }
-    staged?;
-    if let Err(error) = outcome {
-        // Non è più in pausa, ed è ciò che conta.
-        tracing::warn!(%error, "the operation was abandoned, but git complained");
-    }
-    turn.journal().forget_conflicts();
-    let is_branch_back = match &suspended.start {
-        Some(start) => read_head(git.reader(), layout).await? == *start,
-        None => true,
-    };
-    let mut is_work_stashed = false;
-    if let Some(parked) = Parked::take_waiting(turn, &suspended.paused).await? {
-        is_work_stashed |= is_left(&parked.give_back(turn).await);
-    }
-    if let Some(aside) = aside {
-        let restored = aside.restore(turn).await;
-        is_work_stashed |= is_left(&restored);
-        is_work_stashed |= matches!(restored, Ok(Restored::Stashed { .. }));
-    }
-    let own_commits = OwnCommits::created_meanwhile(turn, suspended)
-        .await
-        .or(own_commits);
-    Ok(Abandonment::Done {
-        is_work_stashed,
-        is_branch_back,
-        stray_commits: match own_commits {
-            Some(own_commits) => own_commits.leave(turn).await,
-            None => 0,
-        },
-        are_choices_stashed: false,
-    })
-}
-
-/// Tornando indietro un rebase riscrive tutto: le modifiche che non ha portato lui aspettano da parte.
-async fn put_others_aside(
-    turn: &ChangeTurn,
-    own: &OwnChanges,
-) -> Result<Option<Parked>, OperationError> {
-    let status = read_status(turn.git().reader(), turn.layout()).await?;
-    let of_rebase = only_staged(&status);
-    let of_rebase = ChangedFiles::of(&of_rebase).tracked;
-    let mut others = &ChangedFiles::of(&status).tracked - &of_rebase;
-    others.extend(own.names());
-    let reason = Some(Reason::abandoning());
-    Parked::put_aside(turn, &status, choose(others)?, reason).await
-}
-
-/// Vero se delle modifiche non sono tornate al loro posto: in quel caso sono nello stash.
-fn is_left<T>(outcome: &Result<T, OperationError>) -> bool {
-    if let Err(error) = outcome {
-        tracing::warn!(%error, "the local changes stay in a stash");
-    }
-    outcome.is_err()
 }
 
 /// Tornano i file di prima dell'operazione. Può averla cominciata chi ha preparato il repository, e allora non

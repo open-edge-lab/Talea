@@ -132,6 +132,7 @@ impl<'a> Change<'a> {
             });
         }
         overrides.extend(self.network.and_then(Network::accounts));
+        overrides.extend(self.settings.iter().cloned());
         Ok(overrides)
     }
 

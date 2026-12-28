@@ -4,8 +4,8 @@ use talea_core::{
     ChosenFiles, ConflictSide, ErrorCode, OperationError, RepositoryPath, Resolution,
 };
 use talea_git::{
-    GitError, StagedFile, Stamps, choose_side, has_conflict_markers, mark_resolved, read_resolved,
-    read_status, reopen_conflict,
+    GitError, StagedFile, Stamps, choose_side, forget_chosen_versions, has_conflict_markers,
+    mark_resolved, read_resolved, read_status, reopen_conflict,
 };
 
 use super::ChangeTurn;
@@ -14,7 +14,7 @@ use super::returning::remember_choice;
 use super::work_return::WorkReturn;
 use crate::undo::{Inverse, Moment, UndoLabel, UndoStep};
 
-/// Tiene la versione di una delle due parti, per intero.
+/// Dove le due parti si scontrano, tiene la versione di una. Altrove restano le modifiche di tutte e due.
 pub async fn choose_version(
     turn: &ChangeTurn,
     path: &RepositoryPath,
@@ -71,6 +71,13 @@ pub async fn reopen_if_chosen(
         Some(Resolution::Ours | Resolution::Theirs) => reopen_for_editing(turn, path).await,
         Some(Resolution::Edited) | None => Ok(()),
     }
+}
+
+/// Da chiamare quando un'operazione è finita: le scelte sui suoi conflitti non contano più, e non si possono più
+/// annullare.
+pub fn forget_conflicts(turn: &ChangeTurn) {
+    turn.journal().forget_conflicts();
+    forget_chosen_versions(turn.layout());
 }
 
 /// Rifiuta di mettere in stage dei file che mostrano ancora tutte e due le versioni di un conflitto: git li

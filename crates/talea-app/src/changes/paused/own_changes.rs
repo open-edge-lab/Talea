@@ -13,6 +13,7 @@ use talea_git::{
 
 use super::step::Step;
 use crate::changes::ChangeTurn;
+use crate::changes::hidden::changed_hidden;
 use crate::changes::local_work::{ChangedFiles, parse_all};
 
 /// Ciò che l'utente ha messo in stage o modificato durante una pausa, fra i file che hanno qualcosa in stage. Le
@@ -46,8 +47,12 @@ impl OwnChanges {
         let suspended = Suspension { paused, head };
         let brought = brought_among(turn, suspended, &staged).await?;
         let own = staged.into_iter().filter(|path| !brought.contains(path));
-        let edited = parse_all(edited(status))?.into_iter();
-        let edited = edited.filter(|path| brought.contains(path));
+        let mut edited = parse_all(edited(status))?;
+        if !matches!(paused, PausedOperation::Rebase { .. }) {
+            // Un rebase riscrive tutto, e di questi si occupa chi lo abbandona.
+            edited.extend(changed_hidden(turn).await?);
+        }
+        let edited = edited.into_iter().filter(|path| brought.contains(path));
         Ok(Self {
             staged: ChosenFiles::try_from(own.collect::<Vec<_>>()).ok(),
             edited: ChosenFiles::try_from(edited.collect::<Vec<_>>()).ok(),
@@ -73,8 +78,7 @@ async fn brought_among(
     let is_touched = |path: &&RepositoryPath| touched.contains(path.as_str());
     let named: Vec<_> = staged.iter().filter(is_touched).cloned().collect();
     let Some(applied) = step.applied() else {
-        // Di una patch si conoscono solo i nomi.
-        return Ok(named.into_iter().collect());
+        return step.left_among(turn, suspended.head, &named).await;
     };
     let applied = applied.to_string();
     let mut brought = staged_as_in(git, layout, &applied, &named).await?;
@@ -88,16 +92,21 @@ async fn brought_among(
         brought.extend(staged_as_in(git, layout, &remade, &rest).await?);
         return Ok(brought);
     }
-    match LastMerged::read(git, layout, suspended.paused).await {
-        LastMerged::Known(merged) => {
-            let others = rest.iter().filter(|path| !is_touched(path)).cloned();
-            let moved = moved_from(turn.git(), layout, &applied, others.collect()).await?;
-            rest.retain(|path| is_touched(&path) || moved.contains_key(path));
-            brought.extend(staged_as_in(git, layout, &merged, &rest).await?);
-        }
-        // Non tutte le strategie lo dicono.
-        LastMerged::Unknown => brought.extend(named),
-        LastMerged::Doubtful => {}
+    if let LastMerged::Known(merged) = LastMerged::read(git, layout, suspended.paused).await {
+        let others = rest.iter().filter(|path| !is_touched(path)).cloned();
+        let moved = moved_from(turn.git(), layout, &applied, others.collect()).await?;
+        // Dove è arrivata una cartella, il file che c'era prima ha preso un altro nome.
+        let is_replaced = |path: &RepositoryPath| {
+            let folder = format!("{path}/");
+            let mut brought = touched.brought.iter();
+            brought.any(|name| name.starts_with(&folder))
+        };
+        rest.retain(|path| is_touched(&path) || moved.contains_key(path) || is_replaced(path));
+        brought.extend(staged_as_in(git, layout, &merged, &rest).await?);
+    } else {
+        // Non tutte le strategie lo dicono, e può essere il risultato di qualcos'altro.
+        rest.retain(|path| is_touched(&path));
+        brought.extend(step.left_among(turn, suspended.head, &rest).await?);
     }
     Ok(brought)
 }

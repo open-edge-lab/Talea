@@ -83,7 +83,7 @@ pub struct ResolvedConflict {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Resolution {
-    /// Con la versione di una delle due parti, per intero.
+    /// Con la versione di una delle due parti, dove si scontravano.
     Ours,
     Theirs,
     /// A mano.

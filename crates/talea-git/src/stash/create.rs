@@ -15,7 +15,8 @@ use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::ChangingGit;
 use crate::stage::one_per_field;
-use crate::staged_file::StagedFiles;
+use crate::staged_file::{StagedFiles, read_submodules_in};
+use crate::work_file::{WorkFile, is_repository};
 
 /// Modifiche da mettere da parte.
 #[derive(Debug)]
@@ -124,9 +125,21 @@ impl Work<'_> {
 
     /// Mette in uno stage i file come sono adesso, o li toglie se non ci sono più.
     async fn add(&self, files: &[RepositoryPath], stage: &Path) -> Result<(), GitError> {
+        let replaced = self.find_replaced(files, stage).await?;
+        let files: Vec<_> = files.iter().filter(|it| !replaced.contains(it)).collect();
+        if !replaced.is_empty() {
+            let options = ["--force-remove", "-z", "--stdin"];
+            let input = one_per_field(replaced);
+            self.run("update-index", options, stage, input).await?;
+        }
+        if files.is_empty() {
+            return Ok(());
+        }
         let options = [
             "--add",
             "--remove",
+            // Al posto di un file può esserci una cartella, o il contrario.
+            "--replace",
             // Un file che lo sparse checkout tiene fuori dal disco non è stato eliminato.
             "--ignore-skip-worktree-entries",
             "-z",
@@ -134,6 +147,30 @@ impl Work<'_> {
         ];
         let added = self.run("update-index", options, stage, one_per_field(files));
         added.await.map(drop)
+    }
+
+    /// File al cui posto c'è una cartella, o che stavano dove ora c'è un file: non ci sono più, ma nominandoli git si
+    /// fermerebbe.
+    async fn find_replaced<'f>(
+        &self,
+        files: &'f [RepositoryPath],
+        stage: &Path,
+    ) -> Result<Vec<&'f RepositoryPath>, GitError> {
+        let (git, repository) = (self.git.reader(), self.repository);
+        let is_replaced = |path: &&RepositoryPath| match WorkFile::find(repository.root(), path) {
+            WorkFile::Folder => !is_repository(repository.root(), path),
+            WorkFile::Obstructed => true,
+            WorkFile::Missing | WorkFile::File { .. } | WorkFile::Link { .. } => false,
+        };
+        let mut replaced: Vec<_> = files.iter().filter(is_replaced).collect();
+        if replaced.is_empty() {
+            return Ok(replaced);
+        }
+        // La cartella di un submodule che nessuno ha ancora scaricato è vuota.
+        let names: Vec<_> = replaced.iter().map(|path| path.as_str()).collect();
+        let submodules = read_submodules_in(git, repository, stage, &names).await?;
+        replaced.retain(|path| !submodules.contains(path.as_str()));
+        Ok(replaced)
     }
 
     async fn write_tree(&self, stage: &Path) -> Result<String, GitError> {

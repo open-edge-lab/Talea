@@ -1,5 +1,5 @@
-//! Ogni tipo di lavoro non ancora in un commit contro ogni tipo di novità in arrivo, in tutti i modi di riceverla. Nessuna
-//! riga deve sparire, né mia né del collega, e tornando indietro tutto è come prima.
+//! Ogni tipo di lavoro non ancora in un commit contro ogni tipo di novità in arrivo, in tutti i modi di riceverla.
+//! Nessuna riga deve sparire, né mia né del collega, e tornando indietro tutto è come prima.
 
 use serde_json::json;
 
@@ -19,7 +19,7 @@ impl Case for Encounter {
         // Ciò che si sa del remoto resta anche tornando indietro.
         let input = json!({ "remote": null, "isAutomatic": false });
         bench.call("remote.fetch", input).await;
-        let mut trial = Trial::new(bench, self.relation.operation());
+        let mut trial = Trial::new(bench, self.relation.operation(), self.joins_by_line());
         let outcome = trial.pull().await;
         let kind = outcome
             .as_ref()

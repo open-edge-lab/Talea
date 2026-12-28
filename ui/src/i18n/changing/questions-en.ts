@@ -169,7 +169,7 @@ export const questionsEn: QuestionMessages = {
   skipPaused: {
     title: 'Skip this commit?',
     explanation:
-      'Its changes stay out of the branch, and what you chose for its conflicts is lost. Other local changes stay.',
+      'Its changes stay out of the branch, and the versions you chose for its conflicts are lost. What you wrote by hand will be in Stashes, and other local changes stay.',
     yes: 'Skip the commit',
     no: 'Keep working on it',
   },

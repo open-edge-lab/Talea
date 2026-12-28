@@ -64,7 +64,7 @@ export const pausedIt: PausedMessages = {
   },
   skip: 'Salta questo commit',
   running: 'In corso…',
-  hint: 'Scegli una versione per ogni file, oppure modificalo nel tuo editor. Le parti senza conflitti sono già a posto.',
+  hint: 'Scegli una versione per ogni file, oppure modificalo nel tuo editor. Le parti senza conflitti sono già a posto, e ci restano.',
   list: 'In conflitto',
   toResolve: (count) => `${count} da risolvere`,
   allResolved: 'risolti',

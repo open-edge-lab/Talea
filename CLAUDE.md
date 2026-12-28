@@ -26,7 +26,7 @@ il piano.**
 - Ogni funzione del prodotto è un'**operazione**: un file in `crates/talea-app/src/operations/`,
   con nome, rischio, input, output e test. Le interfacce non contengono logica Git. Per
   convenzione `repo.open` è implementata da `RepoOpenInput` in `repo_open.rs`; dopo averla aggiunta
-  a `operations/mod.rs` si lancia `npm run generate`.
+  a `operations/mod.rs` e a `operations/registry.rs` si lancia `npm run generate`.
 - Le varianti pericolose sono operazioni separate, mai un flag.
 - Una funzione fa un solo lavoro. Un file oltre le 300 righe va diviso.
 - Un'operazione che modifica riesce, torna allo stato precedente o resta in pausa per conflitti. Passa da

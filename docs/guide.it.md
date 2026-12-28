@@ -75,6 +75,8 @@ modifiche, quelle arrivate, o uniscile nel tuo editor. Le tue restano anche in u
 **Push** invia i tuoi commit. La prima volta chiede dove pubblicare il branch, e con che nome.
 
 - Se nel remoto ci sono commit che non hai, non invia nulla: te li mostra, e propone "Pull, poi Push".
+- Se il repository è configurato per inviare altrove, o a più indirizzi insieme, prima te li mostra. Se non li
+  riconosci non inviare: chi ha preparato il repository riceverebbe il tuo lavoro.
 - Se hai corretto dei commit già inviati, propone di sovrascrivere il branch remoto e mostra che cosa
   sparirebbe. Se nel frattempo qualcuno invia altro, si ferma.
 - I tag si inviano dal menu accanto a Push, o con il tasto destro su uno di loro. Il tasto destro su un branch
@@ -92,13 +94,19 @@ mancano le chiede Talea, e le passa a Git senza scriverle in un indirizzo, nel l
 accetta la password dell'account: serve un [token personale][token]. La prima volta che ti colleghi a un server
 SSH, confronta l'impronta con quella che il servizio pubblica.
 
-[token]: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+Se scrivi una password dentro l'indirizzo, Talea la toglie da lì e la usa finché resta aperta. Un remoto può anche
+essere una cartella di questo computer: se non l'hai scelta tu compare nella domanda sulla fiducia, perché Git
+avvierebbe i suoi hook.
+
+[token]:
+https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
 
 ## Conflitti
 
 Quando due versioni di un file si scontrano, una striscia in alto dice che cosa manca. Per ogni file:
 
-- tieni la versione di uno dei due branch, chiamati per nome;
+- tieni la versione di uno dei due branch, chiamati per nome. Vale dove si scontrano: ciò che hanno cambiato
+  entrambi altrove, nello stesso file, resta;
 - oppure aprilo nel tuo editor, salvalo e scegli "Segna come risolto".
 
 Puoi cambiare idea premendo di nuovo la versione scelta. Alla fine completi l'operazione, oppure la abbandoni
@@ -106,7 +114,7 @@ e il branch torna com'era prima di cominciare: ciò che hai scritto nei file in 
 le altre modifiche locali restano. Funziona anche per un'unione iniziata dal terminale.
 
 Se in un rebase tieni solo ciò che è arrivato, del tuo commit non resta nulla. Talea te lo dice, e scegli tu se
-saltarlo.
+saltarlo. Anche saltando un commit, ciò che avevi scritto nei suoi conflitti lo ritrovi in Stash.
 
 Un rebase iniziato dal terminale può fermarsi fra un commit e l'altro, per esempio perché un controllo non
 riesce. Allora correggi, crea un commit e continua. Se invece lo abbandoni, Annulla ti riporta a quel commit.

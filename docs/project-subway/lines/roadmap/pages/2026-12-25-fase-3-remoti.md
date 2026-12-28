@@ -6,8 +6,8 @@ done_date:
 priority: high
 owner: Andrea
 tags: [v1]
-status: planned
-links: { related: [] }
+status: in-progress
+links: { related: [decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, features/2026-12-28-remoti] }
 ---
 
 # Fase 3 — Remoti
@@ -15,6 +15,11 @@ links: { related: [] }
 ## What
 
 Clone, fetch, pull e push con avanzamento, login GitHub e GitLab, pull request e merge request.
+
+Dal 27 dicembre 2026 è divisa in due, su approvazione dell'utente:
+
+1. **Clone, fetch, pull e push**, con le credenziali che `git` usa già. È la versione 0.3.0.
+2. **Login, pull request e merge request, immagini profilo.** Ha un piano proprio, e servono due app OAuth.
 
 Immagini profilo degli account, chieste dall'utente il 2026-12-25: accanto all'autore di un commit, di
 una pull request o merge request e per l'account collegato.
@@ -27,6 +32,8 @@ Collega Talea ai servizi su cui stanno i repository.
 
 - [ ] Ciclo completo su un progetto di prova GitHub e uno GitLab
 - [ ] Token solo nel portachiavi di sistema, mai in URL, argomenti o log
+- [x] Clone, fetch, pull e push funzionano nella finestra e nel browser, senza registrare nessuna app
+- [x] Una password non finisce mai in un indirizzo registrato, in un argomento o nel log
 - [ ] Un pull con lavoro non ancora in un commit non perde mai una riga, né dell'utente né dei colleghi. Va provato in
       modo esteso: tutte le combinazioni, colleghi simulati, interruzioni a ogni passo (chiesto il 2026-12-27)
 - [ ] Chi ha un'immagine profilo sull'account collegato si riconosce da quella; gli altri dalle iniziali

@@ -7,6 +7,7 @@ mod colleagues;
 mod combinations;
 mod details;
 mod encounter;
+mod finishing;
 mod gone;
 mod interruptions;
 mod many;

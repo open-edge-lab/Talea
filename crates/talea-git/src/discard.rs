@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, DifferenceVersion, RepositoryLayout, RepositoryPath};
+use tempfile::{NamedTempFile, TempPath};
 
 use crate::difference::version_of;
 use crate::error::GitError;
@@ -83,8 +84,19 @@ pub async fn restore_from_stage(
 ) -> Result<(), GitError> {
     const COMMAND: &str = "restore";
     git.beware_of_files(files.names(), Reach::OneCommand)?;
-    let change = git.change(repository, COMMAND, ["--quiet", "--worktree"]);
-    let answer = change.on_files(files.names()).answer().await?;
+    let restoring = || {
+        let change = git.change(repository, COMMAND, ["--quiet", "--worktree"]);
+        change.on_files(files.names())
+    };
+    let answer = match restoring().answer().await {
+        Err(GitError::Busy { .. }) => {
+            // Qualcun altro sta usando lo stage. Per scrivere i file basta leggerlo, e se ne può leggere una copia.
+            let copy = copy_stage(repository)?;
+            let change = restoring().with_stage(&copy).without_stage();
+            change.without_hooks().answer().await?
+        }
+        answer => answer?,
+    };
     // Alla fine parte `post-checkout`, che può rispondere con un errore o scrivere le stesse parole di git: se è
     // andata male lo dicono i file.
     let may_have_failed = answer.exit_code != Some(0) || answer.has_failed_on_a_file();
@@ -92,6 +104,15 @@ pub async fn restore_from_stage(
         return Err(answer.into_failure(COMMAND));
     }
     Ok(())
+}
+
+/// Copia dello stage com'è adesso.
+fn copy_stage(repository: &RepositoryLayout) -> Result<TempPath, GitError> {
+    let stage = repository.git_dir().join("index");
+    let failure = |error| GitError::file(&stage, error);
+    let copy = NamedTempFile::new().map_err(failure)?.into_temp_path();
+    std::fs::copy(&stage, &copy).map_err(failure)?;
+    Ok(copy)
 }
 
 /// Vero se per git nessuno di questi file ha modifiche fuori dallo stage.
@@ -177,8 +198,8 @@ pub async fn restore_stage(
     refresh(git, repository).await
 }
 
-/// Confronta con i file le voci appena riscritte, o git li rileggerebbe a ogni comando. Risponde con un errore se qualcuno
-/// è modificato, e qui è normale.
+/// Confronta con i file le voci appena riscritte, o git li rileggerebbe a ogni comando. Risponde con un errore se
+/// qualcuno è modificato, e qui è normale.
 async fn refresh(git: &ChangingGit, repository: &RepositoryLayout) -> Result<(), GitError> {
     let answer = git.change(repository, "update-index", ["-q", "--refresh"]);
     answer.answer().await.map(drop)

@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
-pub use self::entries::{BASE, Entry, OURS, SETTLED, SUBMODULE, THEIRS, read_entries};
+pub use self::entries::{
+    BASE, Entry, OURS, SETTLED, SUBMODULE, THEIRS, read_entries, read_submodules_in,
+};
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::registered::Registered;
@@ -39,6 +41,16 @@ impl StagedFile {
 
     pub fn path(&self) -> &RepositoryPath {
         &self.path
+    }
+
+    /// Lo stesso file, risolto con questo contenuto.
+    #[must_use]
+    pub(crate) fn settled_with(&self, content: &Registered) -> Self {
+        Self::in_conflict(self.path.clone(), [(SETTLED, content)])
+    }
+
+    pub(crate) fn entries(&self) -> &[Entry] {
+        &self.entries
     }
 
     pub async fn read(

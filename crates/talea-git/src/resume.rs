@@ -1,6 +1,6 @@
 //! Operazioni in pausa: come proseguono, o si abbandonano.
 
-use talea_core::{Head, PausedOperation, RepositoryLayout};
+use talea_core::{PausedOperation, RepositoryLayout};
 use tokio_util::sync::CancellationToken;
 
 use crate::discard::is_stage_empty;
@@ -57,6 +57,13 @@ pub async fn resume(
     } else {
         None
     };
+    if step == Step::Next {
+        // Saltando, git dimentica anche l'unione che stava rifacendo. Continuando no: a rebase finito sembrerebbe
+        // un'unione da concludere, senza nulla dentro, e `rerere` imparerebbe che il conflitto si risolve rinunciando
+        // al commit.
+        let forgetting = git.change(repository, "merge", ["--quit"]);
+        forgetting.without_stage().run().await?;
+    }
     if let Some(series) = &series
         && is_going_on
         && is_between
@@ -85,36 +92,6 @@ pub async fn resume(
         }
     }
     Rewrite::read(answer, command)
-}
-
-/// Torna da dove era partito un rebase fermo a metà. Non sovrascrive nulla: se un file che dovrebbe cambiare è stato
-/// modificato, o ce n'è uno nuovo al suo posto, resta tutto dov'è. `git rebase --abort` invece non guarda.
-///
-/// Per git il rebase è ancora in corso: poi serve [`forget_paused`].
-pub async fn leave_rebase(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    start: &Head,
-) -> Result<Rewrite, GitError> {
-    // `git switch` si rifiuta, finché c'è un rebase.
-    const COMMAND: &str = "checkout";
-    // Il branch era già di questa cartella: può averlo aperto intanto anche un'altra, e non deve impedire di tornarci.
-    let options = [
-        "--quiet",
-        "--no-overwrite-ignore",
-        "--ignore-other-worktrees",
-    ];
-    let mut arguments: Vec<_> = options.map(str::to_owned).into();
-    match start {
-        Head::Branch { name, .. } | Head::Unborn { name } => arguments.push(name.clone()),
-        Head::Detached { commit } => {
-            arguments.extend(["--detach".to_owned(), commit.to_string()]);
-        }
-    }
-    arguments.push("--".to_owned());
-    let change = git.change(repository, COMMAND, arguments);
-    // Nemmeno abbandonando dal terminale partono.
-    Rewrite::read(change.without_hooks().answer().await?, COMMAND)
 }
 
 /// Dimentica un'operazione in pausa senza toccare branch, stage e file.

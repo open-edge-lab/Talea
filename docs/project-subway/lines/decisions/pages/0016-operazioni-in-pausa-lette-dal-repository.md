@@ -22,6 +22,11 @@ essere d'intralcio.
   può annullare per intero anche quello.
 - **I conflitti già risolti** si leggono dallo stage (`ls-files --resolve-undo`). Una scelta si può
   cambiare, riaprire e annullare, insieme alle correzioni fatte a mano.
+- **Una versione si sceglie dove le due si scontrano**, non per tutto il file, dal 28 dicembre 2026: prima tenendo "le
+  tue" sparivano anche le righe che un collega aveva cambiato altrove, e l'unione risultava fatta. Resta intera se il
+  file non è testo, se una parte lo ha eliminato, o se il repository non vuole unirlo riga per riga (attributo `merge`).
+  Il risultato non è nessuna delle due versioni: che sia una scelta, e non una correzione a mano, lo ricorda
+  `.git/talea-chosen-versions`.
 - **Si conclude ciò che l'utente vede.** Continuare, saltare e abbandonare ricevono la pausa mostrata: se
   nel frattempo è un'altra, non succede nulla.
 - **Le modifiche d'intralcio** le mette da parte Talea in uno stash, per tutte le operazioni, file nuovi
@@ -35,19 +40,25 @@ essere d'intralcio.
 - **Abbandonando, o saltando un commit,** tornano il branch e i file dell'operazione. Ciò che si è fatto durante la
   pausa resta, con le stesse versioni in stage. Anche in un file che l'operazione aveva unito da sé, dove restano allora
   anche le righe arrivate dall'altro branch. Che cosa ha messo in stage l'operazione, submodule compresi, lo dice il
-  confronto con il risultato di `git` (`AUTO_MERGE`); i nomi dei file servono solo con le strategie che non lo
-  registrano.
-- **Ciò che si è scritto a mano nei file in conflitto finisce in uno stash**, dal 28 dicembre 2026: sono righe che non
-  esistono altrove. Le versioni fra cui scegliere e i segni di `git` si riconoscono, e da soli non lo creano.
+  confronto con il risultato di `git` (`AUTO_MERGE`). Con le strategie che non lo registrano si rifà l'unione di ogni
+  file, una patch compresa: contare solo i nomi portava via ciò che l'utente ci aveva aggiunto.
+- **Ciò che si è scritto a mano nei file in conflitto finisce in uno stash**, dal 28 dicembre 2026, abbandonando e
+  saltando: sono righe che non esistono altrove. Le versioni fra cui scegliere e i segni di `git` si riconoscono, e da
+  soli non lo creano.
 - **I file dell'operazione li toglie Talea, non `git`.** `git rebase --abort` e `--skip` fanno un `reset --hard`, e
   `git merge --abort` elimina un file appena messo in stage: ciò che si salva in quel momento sparisce. Talea sposta i
   file, controlla che siano quelli che ha guardato, scrive gli altri, e solo per ultimo cambia lo stage. Dopo, al branch
   si torna con `git checkout`, che si rifiuta di sovrascrivere, e a `git` resta da dimenticare la pausa (`--quit`). Per
-  saltare un commit basta togliere ciò che ha portato e continuare.
+  saltare un commit basta togliere ciò che ha portato e continuare, dopo aver dimenticato l'unione che stava rifacendo:
+  altrimenti a rebase finito resterebbe da concludere, vuota. Se un altro programma sta usando lo stage non si comincia.
+- **Da un rebase si può essere già usciti**, dal terminale o perché Talea si è chiusa a metà: allora si dimentica e
+  basta. `--abort` riporterebbe indietro il branch, con i commit creati da allora.
 - **Se Talea si chiude mentre sostituisce dei file**, quelli spostati tornano al loro posto alla riapertura: accanto c'è
   un registro che dice da dove vengono, prenotato finché Talea lavora.
 - **A `git` si lasciano i casi che solo lui conosce**: le serie iniziate dal terminale, `--autostash`, le patch, un
-  branch senza commit.
+  branch senza commit. Lì un file salvato in quell'istante può ancora sparire.
+- **Annulla non si propone se nel commit è entrato altro**: mentre si conclude un'operazione l'utente può mettere in
+  stage un file, e tornando indietro non saprebbe dov'è finito.
 - **Se non si riesce**, per esempio perché un altro programma tiene aperto un file, tutto torna com'era. Solo dopo si
   rimettono le modifiche che aspettavano da parte.
 - **Un rebase non lascia fuori un commit senza dirlo.** Tenendo solo ciò che è arrivato non resta nulla da registrare, e

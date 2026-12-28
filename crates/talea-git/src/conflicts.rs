@@ -7,12 +7,15 @@ use talea_core::{
     ChosenFiles, ConflictSide, RepositoryLayout, RepositoryPath, Resolution, ResolvedConflict,
 };
 
+use crate::chosen_versions::ChosenVersions;
 use crate::clearing::write_missing;
 use crate::error::GitError;
 use crate::moved_files::MovedFiles;
 use crate::runner::{ChangingGit, Git, Reach};
-use crate::staged_file::{Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
+use crate::stage::stage_files;
+use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
 use crate::stamps::Stamps;
+use crate::version_merge::merge_favoring;
 use crate::work_file::WorkFile;
 
 fn number_of(side: ConflictSide) -> u8 {
@@ -22,8 +25,9 @@ fn number_of(side: ConflictSide) -> u8 {
     }
 }
 
-/// Risolve un conflitto con una delle due versioni, per intero. Se quella parte aveva eliminato il file,
-/// il file sparisce. `seen` è di prima che se ne facesse una copia: se da allora è stato salvato, non cambia nulla.
+/// Risolve un conflitto con una delle due versioni, dove si scontrano: ciò che l'altra ha cambiato altrove resta. Se
+/// quella parte aveva eliminato il file, il file sparisce. `seen` è di prima che se ne facesse una copia: se da allora
+/// è stato salvato, non cambia nulla.
 pub async fn choose_side(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -32,7 +36,7 @@ pub async fn choose_side(
     seen: &Stamps,
 ) -> Result<(), GitError> {
     let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
-    let settled = conflict.settled_on(number_of(side));
+    let settled = settle(git.reader(), repository, &conflict, side).await?;
     // Prima il file: se un altro programma lo tiene aperto, il conflitto resta com'è.
     let mut moved = move_away(repository, path, seen)?;
     let written = async {
@@ -46,8 +50,64 @@ pub async fn choose_side(
     let written = written.await;
     if written.is_err() {
         moved.put_back();
+        return written;
     }
-    written
+    let resolution = match side {
+        ConflictSide::Ours => Resolution::Ours,
+        ConflictSide::Theirs => Resolution::Theirs,
+    };
+    remember(repository, &conflict, resolution, &settled);
+    Ok(())
+}
+
+/// Il file risolto a favore di una parte.
+///
+/// Per intero se non è testo, o se chi ha preparato il repository non vuole che si unisca riga per riga (attributo
+/// `merge`).
+async fn settle(
+    git: &Git,
+    repository: &RepositoryLayout,
+    conflict: &StagedFile,
+    side: ConflictSide,
+) -> Result<StagedFile, GitError> {
+    let whole = conflict.settled_on(number_of(side));
+    let versions = [OURS, BASE, THEIRS].map(|version| conflict.version(version));
+    if versions[0].is_none() || versions[2].is_none() {
+        return Ok(whole);
+    }
+    if !is_merged_by_line(git, repository, conflict.path()).await? {
+        return Ok(whole);
+    }
+    let versions = versions.map(|entry| entry.map(Entry::registered));
+    let [ours, base, theirs] = &versions;
+    let versions = [ours.as_ref(), base.as_ref(), theirs.as_ref()];
+    let merged = merge_favoring(git, repository, versions, side).await?;
+    Ok(merged.map_or(whole, |merged| conflict.settled_with(&merged)))
+}
+
+async fn is_merged_by_line(
+    git: &Git,
+    repository: &RepositoryLayout,
+    path: &RepositoryPath,
+) -> Result<bool, GitError> {
+    let reading = git.reading(repository, "check-attr", ["-z", "--stdin", "merge"]);
+    let output = reading.about(path.as_str().into()).output().await?;
+    // Percorso, nome dell'attributo, valore.
+    let output = String::from_utf8_lossy(&output);
+    let value = output.split_terminator('\0').nth(2);
+    Ok(matches!(value, None | Some("unspecified" | "set" | "text")))
+}
+
+fn remember(
+    repository: &RepositoryLayout,
+    conflict: &StagedFile,
+    resolution: Resolution,
+    settled: &StagedFile,
+) {
+    let result = settled.version(SETTLED).map(|entry| entry.object);
+    let known = ChosenVersions::read(repository);
+    let name = conflict.path().as_str();
+    known.remember(repository, name, conflict.entries(), (resolution, result));
 }
 
 /// Toglie dal suo posto il file che si sta per riscrivere.
@@ -169,12 +229,15 @@ pub async fn read_resolved(
     }
     let names: Vec<_> = conflicts.keys().map(String::as_str).collect();
     let mut staged = read_entries(git, repository, "--stage", &names).await?;
+    let known = ChosenVersions::read(repository);
     let resolved = conflicts.into_iter().filter_map(|(path, conflict)| {
         let entries = staged.remove(&path).unwrap_or_default();
         let is_open = entries.iter().any(|entry| entry.version != SETTLED);
-        (!is_open).then(|| ResolvedConflict {
-            resolution: resolution(&conflict, entries.first()),
-            path,
+        (!is_open).then(|| {
+            let result = entries.first();
+            let known = known.resolution_of(&path, &conflict, result);
+            let resolution = known.unwrap_or_else(|| resolution(&conflict, result));
+            ResolvedConflict { resolution, path }
         })
     });
     Ok(resolved.collect())
@@ -205,5 +268,9 @@ pub async fn mark_resolved(
     repository: &RepositoryLayout,
     path: &RepositoryPath,
 ) -> Result<(), GitError> {
-    crate::stage::stage_files(git, repository, &ChosenFiles::from(path.clone())).await
+    let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
+    stage_files(git, repository, &ChosenFiles::from(path.clone())).await?;
+    let settled = StagedFile::read(git.reader(), repository, path).await?;
+    remember(repository, &conflict, Resolution::Edited, &settled);
+    Ok(())
 }

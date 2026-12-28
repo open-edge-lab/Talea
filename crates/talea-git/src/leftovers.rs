@@ -6,21 +6,41 @@ use talea_core::{CommitId, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::runner::Git;
+use crate::staged_file::read_entries;
 use crate::steps::{OF_REBASE, OF_SERIES, read_list};
 
+/// Vero se un rebase si è fermato su un commit che è già tutto nel branch, per lasciarlo correggere (`edit`).
+pub async fn is_already_applied(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<bool, GitError> {
+    if !repository.git_dir().join("rebase-merge/amend").exists() {
+        return Ok(false);
+    }
+    // Git lo scrive anche quando va in conflitto un `fixup`, che invece nel branch non c'è ancora.
+    for list in ["--unmerged", "--resolve-undo"] {
+        if !read_entries(git, repository, list, &[]).await?.is_empty() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Commit su cui si è fermata una copia o un rebase, se non ha già finito di applicarlo.
-pub async fn read_current(git: &Git, repository: &RepositoryLayout) -> Option<CommitId> {
-    // Fermo su un commit da modificare (`edit`): è già tutto nel branch.
-    let is_applied = repository.git_dir().join("rebase-merge/amend").exists();
+pub async fn read_current(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<Option<CommitId>, GitError> {
     for name in ["CHERRY_PICK_HEAD", "REBASE_HEAD"] {
         let commit = format!("{name}^{{commit}}");
         let reading = git.reading(repository, "rev-parse", ["--verify", "--quiet", &commit]);
         if let Ok(output) = reading.output().await {
+            let is_applied = is_already_applied(git, repository).await?;
             let commit = CommitId::parse(String::from_utf8_lossy(&output).trim_end());
-            return commit.filter(|_| !is_applied);
+            return Ok(commit.filter(|_| !is_applied));
         }
     }
-    None
+    Ok(None)
 }
 
 /// Commit che un'operazione in pausa stava applicando, o sta per riprovare.

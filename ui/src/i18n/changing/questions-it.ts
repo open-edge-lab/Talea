@@ -173,7 +173,7 @@ export const questionsIt: QuestionMessages = {
   skipPaused: {
     title: 'Saltare questo commit?',
     explanation:
-      'Le sue modifiche restano fuori dal branch, e ciò che hai scelto per i suoi conflitti si perde. Le altre modifiche locali restano.',
+      'Le sue modifiche restano fuori dal branch, e le versioni che hai scelto per i suoi conflitti si perdono. Ciò che hai scritto a mano lo ritrovi in Stash, e le altre modifiche locali restano.',
     yes: 'Salta il commit',
     no: 'Continua a lavorarci',
   },

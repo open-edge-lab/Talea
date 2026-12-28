@@ -7,6 +7,7 @@ mod abandon;
 mod announced;
 mod choices;
 mod finishing;
+mod going_back;
 mod label;
 mod never_started;
 mod own_changes;
@@ -15,10 +16,11 @@ mod retreat;
 mod stale_files;
 mod step;
 mod suspended;
+mod way;
 
 use std::iter;
 
-use talea_core::{ErrorCode, OperationError, PausedOperation, WorkTreeStatus};
+use talea_core::{ChosenFiles, ErrorCode, OperationError, PausedOperation, WorkTreeStatus};
 use talea_git::{
     Arrival, Reach, Rewrite, Stamps, Step, can_follow_folders, find_overwritten, read_paused,
     read_references, read_remaining, read_status, resume,
@@ -27,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::announced::without_announced;
+use self::choices::{forget_choices, keep_choices};
 use self::finishing::finish;
 use self::never_started::{has_left, is_emptied, refuse_never_started};
 use self::own_changes::{OwnChanges, changed_twice, left_out_of_commit, recreated, take_out};
@@ -107,6 +110,9 @@ async fn skip(
         // Un rebase butterebbe via anche queste.
         files.extend(own.names().map(str::to_owned));
     }
+    // Anche quelli di cui l'utente ha nascosto le modifiche a git.
+    let edited = own.edited.iter().flat_map(ChosenFiles::names);
+    files.extend(edited.map(str::to_owned));
     if !files.is_empty() {
         let files = files.into_iter().collect();
         return Ok(ChangeOutcome::Blocked { files });
@@ -120,6 +126,7 @@ async fn skip(
     } else {
         None
     };
+    let choices = keep_choices(turn, &suspended).await?;
     let own = take_out(turn, own.staged.as_ref()).await?;
     let (git, layout) = (turn.git(), turn.layout());
     // Ciò che si è appena tolto dallo stage è una modifica dell'utente, e se git si ferma va riconosciuta.
@@ -135,7 +142,11 @@ async fn skip(
         hidden.try_to_put_back(turn).await;
     }
     let after = read_paused(git.reader(), layout).await?;
-    if after.is_none() || after.as_ref() == Some(&paused) {
+    let is_still_there = after.as_ref() == Some(&paused);
+    if let Some(stash) = choices.filter(|_| is_still_there) {
+        forget_choices(turn, stash).await;
+    }
+    if after.is_none() || is_still_there {
         // Ciò che era in stage ci torna. Non sul commit successivo: finirebbe lì dentro.
         own.restore(git, layout).await?;
     }
@@ -216,7 +227,8 @@ async fn advance(
     }
     let after = read_status(git.reader(), layout).await?;
     if after.paused.is_none() {
-        return finish(turn, suspended, rewrite, &after, &known).await;
+        let is_concluded = retreat.is_none();
+        return finish(turn, suspended, rewrite, &after, &known, is_concluded).await;
     }
     let is_still_there =
         after.paused.as_ref() == Some(&suspended.paused) && after.head == suspended.status.head;

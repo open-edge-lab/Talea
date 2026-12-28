@@ -1,5 +1,5 @@
-//! Il mio lavoro e quello di un collega, sullo stesso branch. Il remoto è una cartella accanto: copiando tutto si riparte da
-//! capo senza rifarlo.
+//! Il mio lavoro e quello di un collega, sullo stesso branch. Il remoto è una cartella accanto: copiando tutto si
+//! riparte da capo senza rifarlo.
 
 use talea_testkit::TestRepository;
 
@@ -51,6 +51,18 @@ pub struct Encounter {
 }
 
 impl Encounter {
+    /// Vero se lo stesso file è cambiato da entrambe le parti, e git ne può unire le righe: scegliendo una versione,
+    /// ciò che non si scontra deve restare.
+    pub fn joins_by_line(&self) -> bool {
+        let mine = [
+            "changed",
+            "staged",
+            "staged then changed",
+            "changed in two places",
+        ];
+        mine.contains(&self.mine.0) && self.theirs.0.starts_with("same lines")
+    }
+
     pub fn name(&self) -> String {
         let (mine, theirs, relation) = (self.mine.0, self.theirs.0, self.relation);
         format!("mine {mine} / theirs {theirs} / {relation:?}")

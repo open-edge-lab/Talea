@@ -1,5 +1,5 @@
-//! Che cosa può esserci nella cartella quando arrivano i commit di un collega, e che cosa può arrivare. Le parole scritte
-//! da ognuno sono uniche: se una sparisce, si sa di chi era.
+//! Che cosa può esserci nella cartella quando arrivano i commit di un collega, e che cosa può arrivare. Le parole
+//! scritte da ognuno sono uniche: se una sparisce, si sa di chi era.
 
 use talea_testkit::TestRepository;
 
@@ -8,6 +8,9 @@ pub type Change = (&'static str, fn(&TestRepository));
 
 /// Compare in ogni riga scritta dal collega.
 pub const THEIR_WORD: &str = "THEIRS";
+
+/// Finiscono così le parole nelle righe che nessun altro cambia: restano, qualunque versione si scelga per le altre.
+pub const APART: &str = "-APART";
 
 /// Venti righe, di cui alcune cambiate.
 fn lines(changed: &[(usize, &str)]) -> String {
@@ -60,8 +63,9 @@ pub const MINE: &[Change] = &[
         test.write("shared.txt", &lines(&[(3, "MINE-WORK")]));
     }),
     ("changed in two places", |test| {
-        test.write("shared.txt", &lines(&[(3, "MINE-WORK"), (18, "MINE-WORK")]));
-        test.write("other.txt", &lines(&[(18, "MINE-WORK")]));
+        let lines = lines(&[(3, "MINE-WORK"), (18, "MINE-APART")]);
+        test.write("shared.txt", &lines);
+        test.write("other.txt", &lines.replace("MINE-WORK", "line 3"));
     }),
     ("new", |test| test.write("new.txt", "MINE-WORK\n")),
     ("new staged", |test| {
@@ -136,6 +140,11 @@ pub const THEIRS: &[Change] = &[
     ("elsewhere", |test| test.write("elsewhere.txt", "THEIRS\n")),
     OTHER_LINES,
     SAME_LINES,
+    ("same lines and another", |test| {
+        let lines = lines(&[(3, "THEIRS"), (10, "THEIRS-APART")]);
+        test.write("shared.txt", &lines);
+        test.write("other.txt", &lines);
+    }),
     ("deletes", |test| {
         for name in ["shared.txt", "other.txt", "crlf.txt", "data.bin"] {
             remove(test, name);
