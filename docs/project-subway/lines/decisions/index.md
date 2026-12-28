@@ -24,6 +24,10 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0015 — Annulla torna a copie esatte, o si rifiuta](pages/0015-annulla-con-copie-esatte.md) — accepted — byte dei file fra gli oggetti di `git`, mai sopra a lavoro nuovo
 - [0016 — Un'operazione in pausa si legge dal repository](pages/0016-operazioni-in-pausa-lette-dal-repository.md) — accepted — vale anche per ciò che è iniziato dal terminale; le modifiche d'intralcio le mette da parte Talea
 - [0017 — Un'unione si calcola prima, e si applica in un passo solo](pages/0017-unioni-calcolate-prima.md) — accepted — `git merge` non torna più indietro da sé, cancellando ciò che uno stash non contiene
+- [0018 — La rete ha un turno suo, e le credenziali restano quelle di git](pages/0018-la-rete-ha-un-turno-suo.md) — accepted — si lavora mentre si scarica; una password arriva a `git` da un canale privato
+- [0019 — Un pull toglie solo ciò che intralcia](pages/0019-un-pull-toglie-solo-cio-che-intralcia.md) — accepted — finisce quando le modifiche locali sono di nuovo al loro posto
+- [0020 — Un push non forza mai da solo](pages/0020-un-push-non-forza-mai-da-solo.md) — accepted — sovrascrivere è un'operazione a parte, che dice quale commit si aspetta di trovare
+- [0021 — Un clone fatto a passi, invece di `git clone`](pages/0021-un-clone-a-passi-propri.md) — accepted — interrompendolo non resta nulla, e i file che mancano non costano lo scaricamento
 
 ## Proposed
 

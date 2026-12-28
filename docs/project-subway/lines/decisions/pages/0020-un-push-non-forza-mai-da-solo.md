@@ -1,0 +1,42 @@
+---
+title: 0020-un-push-non-forza-mai-da-solo
+date: 2026-12-28
+deciders: [Andrea]
+tags: [git, push, perdita-di-dati]
+status: accepted
+links: { related: [decisions/0003-ogni-funzione-e-una-operazione, decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, roadmap/2026-12-25-fase-3-remoti] }
+---
+
+# 0020 — Un push non forza mai da solo
+
+## Context
+
+È l'unica modifica che Annulla non può riprendere: un attimo dopo i commit possono essere sul computer di altri. E
+sovrascrivere un branch remoto toglie il lavoro degli altri, non il proprio.
+
+## Decision
+
+- **`push.branch` aggiunge e basta.** Se nel remoto c'è qualcosa che qui manca non invia nulla, scarica quel branch e
+  mostra quei commit. L'interfaccia propone "Pull, poi Push".
+- **Sovrascrivere è un'altra operazione** (`push.overwrite`), distruttiva. Mostra i commit che sparirebbero, e porta con
+  sé quello che l'utente ha visto (`--force-with-lease=<branch>:<commit>`): se intanto ne è arrivato un altro si ferma.
+  Lo stesso vale per eliminare un branch o un tag. `--force` non compare in nessun punto del codice.
+- **Chi ha solo corretto i propri commit si riconosce**: quelli che mancano li ha scritti tutti l'utente, e il branch li
+  ha già contenuti. Solo allora Talea propone di sovrascrivere, al posto del pull.
+- **La destinazione non è mai una sorpresa.** Vale quella configurata, o il branch seguito se ha lo stesso nome.
+  Altrimenti si chiede, e si ricorda la risposta.
+- **Com'è andata lo dicono i segni di `--porcelain`**, non il testo, che cambia con la lingua e può contenere ciò che
+  scrive il server. Un hook che rifiuta qui e un server che rifiuta là sono due risposte diverse.
+- **I tag partono solo se lo si chiede**, e un tag già presente nel remoto con lo stesso nome non si sostituisce.
+
+## Alternatives considered
+
+- **`--force-with-lease` senza dire quale commit**: si fida dell'ultimo scaricamento, che il controllo automatico rifà
+  ogni 5 minuti. Coprirebbe commit che nessuno ha guardato.
+- **`push.default` di `git` senza chiedere**: con un branch seguito che ha un altro nome invia altrove, o si rifiuta con
+  una frase che non aiuta.
+
+## Consequences
+
+- Dopo un `commit --amend` già inviato servono due gesti invece di uno.
+- Interrompendo un push non si può sapere se il server ha già accettato: Talea lo dice.

@@ -1,0 +1,52 @@
+---
+title: 0019-un-pull-toglie-solo-cio-che-intralcia
+date: 2026-12-28
+deciders: [Andrea]
+tags: [git, pull, conflitti, perdita-di-dati]
+status: accepted
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti] }
+---
+
+# 0019 — Un pull toglie solo ciò che intralcia, e finisce quando le modifiche sono tornate
+
+## Context
+
+In un team che lavora sullo stesso branch capita ogni giorno: arrivano dei commit, e qui c'è del lavoro non ancora in un
+commit. Dal terminale si fa `stash`, `pull`, `stash pop`. Provata con due versioni di `git`, quella sequenza perde del
+lavoro in quattro modi: sovrascrive i file ignorati, dimentica la versione in stage, risponde "riuscito" con dei
+conflitti aperti, riporta commit che qualcuno aveva tolto.
+
+## Decision
+
+1. **Prima si scarica**, e non si tocca nient'altro. Si unisce il commit appena arrivato, non il nome del branch: fra i
+   due momenti potrebbe spostarsi.
+2. **Si calcola che cosa cambierà**, con la stessa preparazione della decisione 0017, e si confronta con le modifiche
+   locali. Da parte vanno solo quelle d'intralcio: spesso nessuna, e allora non si tocca un file.
+3. **Unione o rebase lo dice la configurazione di `git`**, altrimenti unione. Se il branch può solo avanzare, avanza.
+4. **Il pull finisce quando le modifiche sono di nuovo al loro posto.** Se si scontrano con ciò che è arrivato il
+   ritorno è un'operazione in pausa come le altre: si sceglie file per file, si conclude, o si abbandona e si torna a
+   prima del pull. Lo stash si elimina solo alla fine.
+5. **Una modifica che contiene già ciò che è arrivato non è un conflitto**, e una che ne cambia solo i fine riga
+   nemmeno.
+6. **Se il branch remoto è stato riscritto ci si ferma prima di unire**, e si dice quali commit sono spariti. Unendo
+   tornerebbero. Il rebase riporta solo i commit che sono davvero dell'utente.
+7. **Un file ignorato in arrivo blocca il pull**: nessuno stash lo contiene.
+
+Dopo ogni passo vale una regola sola, che è anche quella delle prove: ogni riga scritta da qualcuno si ritrova nella
+cartella, in stage, in un commit o in uno stash che Talea mostra. E fra le modifiche dell'utente non compare mai
+qualcosa che toglie il lavoro di un collega.
+
+## Alternatives considered
+
+- **`git pull --autostash`**: ignora i file nuovi, dimentica lo stage, e con dei conflitti risponde 0.
+- **Mettere da parte sempre tutto**: più semplice, ma riscrive ogni file modificato due volte, e quindi rallenta e
+  confonde editor e compilatori.
+- **Chiedere prima di ogni pull**: la domanda avrebbe quasi sempre la stessa risposta.
+
+## Consequences
+
+- Un pull ha lo stesso Annulla delle altre operazioni, byte per byte, modifiche locali comprese.
+- "In pausa" può voler dire due cose: l'unione da concludere, o le modifiche da rimettere. L'interfaccia le chiama in
+  modo diverso.
+- Se Talea si chiude a metà lo dice un appunto in `.git`, e alla riapertura si riprende da lì.
+- Le prove sono raccontate in [un resoconto](../../reports/pages/2026-12-28-prove-del-pull.md).

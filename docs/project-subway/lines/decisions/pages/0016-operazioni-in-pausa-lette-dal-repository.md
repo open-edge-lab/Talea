@@ -32,14 +32,27 @@ essere d'intralcio.
   si propongono con `waiting.read`: l'utente le riprende o le lascia nello stash.
 - **Un file portato dall'operazione e poi cambiato** o tolto dallo stage resterebbe fuori dal suo commit:
   continuando, Talea lo nomina e aspetta.
-- **Abbandonando, o saltando un commit,** tornano il branch e i file dell'operazione. Si rinuncia alle scelte sui
-  conflitti e a nient'altro: ciò che si è fatto durante la pausa resta, con le stesse versioni in stage. Anche in un
-  file che l'operazione aveva unito da sé, dove restano allora anche le righe arrivate dall'altro branch. Che cosa ha
-  messo in stage l'operazione, submodule compresi, lo dice il confronto con il risultato di `git` (`AUTO_MERGE`); i nomi
-  dei file servono solo con le strategie che non lo registrano.
-- **Se `git` non ci riesce**, per esempio perché un altro programma tiene aperto un file, si ferma dopo averne già
-  riscritti altri. Tutto torna com'era: i file in conflitto da una copia fatta un attimo prima, perché non sono altrove;
-  ciò che aveva portato l'operazione dallo stage. Solo dopo si rimettono le modifiche che aspettavano da parte.
+- **Abbandonando, o saltando un commit,** tornano il branch e i file dell'operazione. Ciò che si è fatto durante la
+  pausa resta, con le stesse versioni in stage. Anche in un file che l'operazione aveva unito da sé, dove restano allora
+  anche le righe arrivate dall'altro branch. Che cosa ha messo in stage l'operazione, submodule compresi, lo dice il
+  confronto con il risultato di `git` (`AUTO_MERGE`); i nomi dei file servono solo con le strategie che non lo
+  registrano.
+- **Ciò che si è scritto a mano nei file in conflitto finisce in uno stash**, dal 28 dicembre 2026: sono righe che non
+  esistono altrove. Le versioni fra cui scegliere e i segni di `git` si riconoscono, e da soli non lo creano.
+- **I file dell'operazione li toglie Talea, non `git`.** `git rebase --abort` e `--skip` fanno un `reset --hard`, e
+  `git merge --abort` elimina un file appena messo in stage: ciò che si salva in quel momento sparisce. Talea sposta i
+  file, controlla che siano quelli che ha guardato, scrive gli altri, e solo per ultimo cambia lo stage. Dopo, al branch
+  si torna con `git checkout`, che si rifiuta di sovrascrivere, e a `git` resta da dimenticare la pausa (`--quit`). Per
+  saltare un commit basta togliere ciò che ha portato e continuare.
+- **Se Talea si chiude mentre sostituisce dei file**, quelli spostati tornano al loro posto alla riapertura: accanto c'è
+  un registro che dice da dove vengono, prenotato finché Talea lavora.
+- **A `git` si lasciano i casi che solo lui conosce**: le serie iniziate dal terminale, `--autostash`, le patch, un
+  branch senza commit.
+- **Se non si riesce**, per esempio perché un altro programma tiene aperto un file, tutto torna com'era. Solo dopo si
+  rimettono le modifiche che aspettavano da parte.
+- **Un rebase non lascia fuori un commit senza dirlo.** Tenendo solo ciò che è arrivato non resta nulla da registrare, e
+  `git rebase --continue` lo salterebbe in silenzio: Talea si ferma, e chi lo ha scritto decide se saltarlo o
+  abbandonare.
 - I file annunciati (`git add -N`) e i submodule fermi su un altro commit non impediscono di abbandonare o di andare
   avanti: `git` si fermerebbe davanti ai primi senza dire perché.
 - Se qualcosa è finito in uno stash, o dei commit sono rimasti senza branch, lo si dice. Se un ritorno coprirebbe un

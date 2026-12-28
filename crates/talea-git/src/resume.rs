@@ -98,7 +98,13 @@ pub async fn leave_rebase(
 ) -> Result<Rewrite, GitError> {
     // `git switch` si rifiuta, finché c'è un rebase.
     const COMMAND: &str = "checkout";
-    let mut arguments = vec!["--quiet".to_owned(), "--no-overwrite-ignore".to_owned()];
+    // Il branch era già di questa cartella: può averlo aperto intanto anche un'altra, e non deve impedire di tornarci.
+    let options = [
+        "--quiet",
+        "--no-overwrite-ignore",
+        "--ignore-other-worktrees",
+    ];
+    let mut arguments: Vec<_> = options.map(str::to_owned).into();
     match start {
         Head::Branch { name, .. } | Head::Unborn { name } => arguments.push(name.clone()),
         Head::Detached { commit } => {

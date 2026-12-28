@@ -32,12 +32,13 @@ il piano.**
 - Un'operazione che modifica riesce, torna allo stato precedente o resta in pausa per conflitti. Passa da
   `crates/talea-app/src/changes/`, che controlla la fiducia, mette da parte le modifiche d'intralcio e
   registra come annullarla (decisioni 0014, 0015 e 0016).
-- Il lavoro locale non si perde mai: prima di togliere un file lo si copia (`LocalWork`), uno stash si
-  elimina solo quando tutto è tornato al suo posto, `reset --hard` non si usa. Mentre un hook lavora l'utente
-  continua a scrivere: si rimette solo ciò che ha scritto `git`, e chi ha scritto un file lo dicono il nome e il contenuto
+- Il lavoro locale non si perde mai: prima di togliere un file lo si copia (`LocalWork`), uno stash si elimina solo
+  quando tutto è tornato al suo posto, `reset --hard` non si usa. Mentre un hook lavora l'utente continua a scrivere: si
+  rimette solo ciò che ha scritto `git`, e chi ha scritto un file lo dicono il nome e il contenuto
   (`talea-git/src/authorship.rs`), mai il momento. Un file si sostituisce solo dopo averlo spostato via e controllato
-  (`talea-git/src/moved_files.rs`). Com'è andata si legge dal repository, non dal testo di `git` o dal suo codice di
-  uscita: lì può metterci del suo anche un hook.
+  (`talea-git/src/{moved_files,replacing,taking_back}.rs`). `git` torna indietro con `--abort` e `--skip` riscrivendo
+  tutto: per rinunciare a un'operazione in pausa si passa da `changes/paused/retreat.rs`. Com'è andata si legge dal
+  repository, non dal testo di `git` o dal suo codice di uscita: lì può metterci del suo anche un hook.
 - Commit piccoli e autonomi: a ogni commit la build e i test passano.
 
 ### 3. Errori e log
@@ -66,6 +67,9 @@ il piano.**
 - Un comando che porta dei file nella cartella dice prima quali, con `ChangingGit::beware_of`: fra loro può
   esserci un hook, che partirebbe prima che l'utente lo veda. La prova va in `untrusted_repository/unseen.rs`
   o in `operations/tests/trust/arriving.rs`.
+- Un comando che si collega a un remoto riceve un `Network` da un `NetworkTurn`: non tiene fermo chi modifica, e si può
+  interrompere. Mai `--force`: chi sostituisce o elimina qualcosa in un remoto dice quale commit si aspetta di trovarci,
+  in un'operazione distruttiva a parte (decisione 0020).
 - Un'impostazione è innocua solo se compare in `talea-git/src/settings/harmless.rs`: tutte le altre si
   mostrano nella domanda sulla fiducia. In un repository dentro il repository non si entra mai: un comando
   nuovo si aggiunge a `programs_of_a_nested_repository_are_not_started`.
@@ -103,11 +107,21 @@ il piano.**
 | modifiche rimaste indietro, che nessuno ha rimesso a posto | `LeftBehind` |
 | commit rimasti senza branch, che nella storia non si vedono più | `strayCommits` |
 | copia esatta di file e stage, ritorno a quella copia | `LocalWork`, `WorkReturn` |
+| quando è stato scritto un file; file spostati prima di sostituirli | `Stamps`; `MovedFiles` |
+| unione calcolata prima di cominciarla | `ForeseenMerge`, `Foresight` |
 | annulla, passo per tornare indietro, nome di ciò che si annulla | `undo`, `Inverse`, `UndoLabel` |
 | operazione in pausa: unione, rebase, copia, commit contrario, patch | `PausedOperation`: `merge`, `rebase`, `cherry_pick`, `revert`, `apply_patches` |
-| com'è andato l'abbandono di un'operazione in pausa | `Abandonment` |
+| rinuncia a un'operazione in pausa, strada per tornare indietro, com'è andata | `Retreat`, `Way`, `Abandonment` |
+| commit creati dall'utente durante una pausa | `OwnCommits` |
 | file che un'operazione porterà nella cartella | `Arrival` |
 | conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |
+| remoto, suo indirizzo, un branch in un remoto | `Remote`, `RemoteAddress`, `RemotePlace` |
+| turno di chi si collega, posto per uno alla volta, avanzamento | `NetworkTurn`, `NetworkSlot`, `Transfer` |
+| domanda di git o ssh, account per un server | `NetworkQuestion`, `AccountPlace` |
+| ciò che è arrivato con un pull, commit tolti dal remoto | `Received`, `withdrawn` |
+| modifiche che tornano dopo un pull, in pausa finché si sceglie | `ReturningWork`, `work_return` |
+| invio, che cosa c'è in più nel remoto, destinazione da scegliere | `Push`, `RemoteDifference`, `UndecidedPlace` |
+| clone, com'è andata la prima scrittura dei file | `Cloned`, `FirstFiles` |
 | programma con cui aprire un file | `Editor` |
 | percorso che resta dentro il repository | `RepositoryPath` |
 | log dei comandi eseguiti, comando con il suo esito, chi lo ha chiesto | `CommandLog`, `LoggedCommand`, `Origin` |
@@ -142,6 +156,8 @@ Le dipendenze vanno in una sola direzione: `core` ← `git` ← `app` ← `serve
 - `npm test` — test Rust e UI in parallelo
 - `npm run test:e2e` — prove Playwright sul servizio web
 - `npm run test:desktop` — prove Playwright sulla finestra Tauri (Windows)
+- `cargo test -p talea-app -- --ignored` — le prove lunghe contro la perdita di lavoro, prima di pubblicare una
+  versione: ore, da dividere con `PART=0/4`. Vedi `operations/tests/pulling/many.rs`
 - `npm run generate` — rigenera `ui/src/generated/` dai tipi Rust
 - `npm run measure -- <repository>` — peso e tempi delle versioni definitive
 - `npm run dev` — servizio e UI con ricarica automatica

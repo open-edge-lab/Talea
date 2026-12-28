@@ -225,3 +225,24 @@ async fn a_half_done_fixup_is_not_a_commit_of_the_user() {
     goes_back(&bench, &before).await;
     assert_eq!(bench.next_undo().await, Value::Null);
 }
+
+/// Durante la pausa lo stesso branch si apre anche altrove: di solito git non lo permette, ma si può insistere.
+#[tokio::test]
+async fn a_rebase_goes_back_to_a_branch_that_is_also_open_elsewhere() {
+    let bench = Bench::new(with_conflict()).await;
+    let before = bench.picture();
+    assert_eq!(
+        bench.call("rebase.start", rebase("keep")).await,
+        conflicts()
+    );
+    let elsewhere = [
+        "worktree",
+        "add",
+        "--quiet",
+        "--force",
+        "../elsewhere",
+        "main",
+    ];
+    bench.terminal(&elsewhere);
+    goes_back(&bench, &before).await;
+}

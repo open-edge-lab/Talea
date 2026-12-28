@@ -140,6 +140,10 @@ async fn work_on_the_network_is_seen_and_can_be_stopped() {
 /// Un programma scelto dal repository riceverebbe anche le password: prima l'utente deve vederlo.
 #[tokio::test]
 async fn programs_of_the_repository_do_not_see_the_network_before_the_user_trusts_them() {
+    let team = Team::sharing(TestRepository::with_commit()).await;
+    let started = team.bench.test.parent().join("started");
+    let url = team.bench.test.git(&["config", "remote.origin.url"]);
+    let requests = team.server.requests().len();
     for (key, value) in [
         ("credential.helper", "!touch ../started; true"),
         ("core.askPass", "../evil"),
@@ -148,19 +152,37 @@ async fn programs_of_the_repository_do_not_see_the_network_before_the_user_trust
             "remote.origin.uploadpack",
             "touch ../started; git-upload-pack",
         ),
+        (
+            "remote.origin.receivepack",
+            "touch ../started; git-receive-pack",
+        ),
+        ("remote.origin.vcs", "evil"),
         ("remote.origin.url", "ext::touch ../started"),
+        ("remote.origin.pushurl", "ext::touch ../started"),
         ("http.proxy", "http://127.0.0.1:9"),
         ("http.sslVerify", "false"),
         ("url.http://127.0.0.1:9/.insteadOf", "http://"),
+        ("url.http://127.0.0.1:9/.pushInsteadOf", "http://"),
     ] {
-        let team = Team::sharing(TestRepository::with_commit()).await;
         team.bench.test.git(&["config", key, value]);
-        let requests = team.server.requests().len();
-        let input = json!({ "remote": null, "isAutomatic": false });
-        let refused = team.bench.try_call("remote.fetch", input).await;
-        assert_eq!(refused, Err(ErrorCode::ProgramsNotTrusted), "{key}");
+        for (operation, input) in [
+            (
+                "remote.fetch",
+                json!({ "remote": null, "isAutomatic": false }),
+            ),
+            ("pull.start", json!({})),
+            ("push.branch", json!({ "withTags": false })),
+        ] {
+            let refused = team.bench.try_call(operation, input).await;
+            let expected = Err(ErrorCode::ProgramsNotTrusted);
+            assert_eq!(refused, expected, "{key}, {operation}");
+        }
         assert_eq!(team.server.requests().len(), requests, "{key}");
-        let started = team.bench.test.parent().join("started");
         assert!(!started.exists(), "{key}");
+        if key == "remote.origin.url" {
+            team.bench.test.git(&["config", key, url.trim()]);
+        } else {
+            team.bench.test.git(&["config", "--unset", key]);
+        }
     }
 }

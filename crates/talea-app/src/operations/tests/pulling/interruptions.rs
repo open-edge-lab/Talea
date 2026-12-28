@@ -21,6 +21,31 @@ use super::trial::{takes_away_theirs, tell};
 use super::troubles::{Trouble, Troubled};
 use crate::operations::tests::bench::Bench;
 
+/// Scena, comando e guasto con cui una volta si perdeva qualcosa. `file` è uno scritto o tolto da Talea.
+const ONCE_LOST: &[(&str, &str, Trouble)] = &[
+    ("advancing", "checkout-index", Trouble::Closes),
+    ("giving up a merge", "reset", Trouble::Stages),
+    (
+        "giving up a merge",
+        "checkout-index",
+        Trouble::Writes("shared.txt"),
+    ),
+    ("giving up a rebase", "checkout-index", Trouble::Closes),
+    ("giving up a rebase", "checkout", Trouble::Closes),
+    (
+        "giving up a rebase",
+        "checkout",
+        Trouble::Writes("shared.txt"),
+    ),
+    (
+        "skipping my commit",
+        "rebase",
+        Trouble::Writes("shared.txt"),
+    ),
+    ("giving up the choice", "switch", Trouble::Commits),
+    ("undoing", "file", Trouble::Writes("shared.txt")),
+];
+
 /// Che cosa fa l'utente se dopo resta un'operazione in pausa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reaction {
@@ -113,6 +138,10 @@ impl Case for Interruption {
 }
 
 impl Interruption {
+    fn was_once_lost(&self) -> bool {
+        ONCE_LOST.contains(&(self.scene.name, self.command, self.trouble))
+    }
+
     /// Ciò che farebbe l'utente leggendo l'interfaccia, finché non resta nulla in sospeso.
     async fn follow(&self, bench: &Bench, troubled: &Troubled) -> Result<(), String> {
         let mut is_emptied = false;
@@ -242,8 +271,9 @@ fn every_interruption() -> Vec<Interruption> {
 
 #[test]
 fn something_goes_wrong_at_some_steps() {
-    let interruptions = every_interruption().into_iter().step_by(61);
-    try_out(interruptions.collect(), 2);
+    let interruptions = every_interruption().into_iter().enumerate();
+    let chosen = interruptions.filter(|(index, it)| index % 97 == 0 || it.was_once_lost());
+    try_out(chosen.map(|(_, it)| it).collect(), 2);
 }
 
 #[test]

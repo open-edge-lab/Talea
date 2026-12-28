@@ -23,11 +23,13 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [Con Git recente un'unione che non parte può cancellare dei file](pages/2026-12-27-un-unione-rifiutata-cancella-dei-file.md) — git, perdita-di-dati — `Merge with strategy ort failed.`, con codice di uscita 2
 - [Un file salvato mentre lo si mette da parte veniva sostituito](pages/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte.md) — git, perdita-di-dati, concorrenza — un controllo su un file, e poi un altro programma che lo riscrive
 - [Riprendendo uno stash git riscrive AUTO_MERGE](pages/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge.md) — git, perdita-di-dati, concorrenza — un file di stato di git usato come prova di chi ha fatto qualcosa
+- [Abbandonando un rebase git riscrive ciò che si sta salvando](pages/2026-12-28-abbandonando-git-riscrive-cio-che-si-salva.md) — git, perdita-di-dati, concorrenza — `--abort`, `--skip` o `reset --hard` in una cartella in cui qualcuno lavora
 
 ## hardware
 
 ## process
 - [Quindici correzioni provate una per una hanno creato sette problemi nuovi](pages/2026-12-26-le-correzioni-vanno-riviste.md) — revisione, prove — una correzione che introduce un criterio nuovo
+- [Una regola sola, provata su migliaia di casi, trova ciò che le revisioni non vedono](pages/2026-12-28-una-regola-sola-per-migliaia-di-casi.md) — prove, perdita-di-dati — un'operazione con tre dimensioni indipendenti e una regola che vale sempre
 
 ## decision
 
