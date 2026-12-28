@@ -128,6 +128,7 @@ pub use local_settings::{LocalSettings, SettingsChange, read_local_settings};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use maintenance::tidy_up;
 pub use merge::{MergeSource, fast_forward, merge, propose_merge_message, read_merge_bases};
+pub use moved_files::return_moved_files;
 pub use moved_folders::can_follow_folders;
 pub use movements::{HeadMover, Movement, read_last_movement, read_movements, read_movements_of};
 pub use named_references::{NamedReference, create_tag, delete_tag};

@@ -56,7 +56,7 @@ fn move_away(
     path: &RepositoryPath,
     seen: &Stamps,
 ) -> Result<MovedFiles, GitError> {
-    let mut moved = MovedFiles::default();
+    let mut moved = MovedFiles::recorded();
     moved.take(repository, [path])?;
     if moved.are_as_seen(seen) {
         return Ok(moved);

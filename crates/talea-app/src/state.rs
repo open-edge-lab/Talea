@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
-use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
+use talea_git::{
+    ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs, return_moved_files,
+};
 use tokio::sync::OnceCell;
 
 use crate::changes::{ChangeTurn, TrashCan};
@@ -130,6 +132,7 @@ impl AppState {
         // Prima il turno, poi il controllo: chi viene prima può portare il repository su un branch con altri
         // programmi.
         let turn = repository.queue().change_turn().await;
+        return_moved_files(repository.layout());
         let (git, approvals) = self.approved_git(&repository).await?;
         Ok(ChangeTurn::new(
             repository,

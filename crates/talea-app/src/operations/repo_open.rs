@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{ErrorCode, OperationError, Repository, Risk};
-use talea_git::discover_repository;
+use talea_git::{discover_repository, return_moved_files};
 
 use crate::operation::Operation;
 use crate::state::AppState;
@@ -36,6 +36,8 @@ impl Operation for RepoOpenInput {
                 "the repository path is not valid Unicode",
             )
         })?;
+        // Talea può essere stata chiusa mentre ne sostituiva qualcuno: non devono sembrare eliminati.
+        return_moved_files(&repository.layout);
         state.repositories().add(repository.clone());
         if let Err(error) = state.settings().remember(&repository).await {
             // Il repository è aperto comunque: mancherà solo dall'elenco dei recenti.

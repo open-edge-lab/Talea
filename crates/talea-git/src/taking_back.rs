@@ -45,7 +45,7 @@ pub async fn take_back(
     let is_known = |path: &&RepositoryPath| registered.contains_key(path.as_str());
     let (known, new): (Vec<_>, Vec<_>) = files.iter().filter(is_file).partition(is_known);
 
-    let mut moved = MovedFiles::default();
+    let mut moved = MovedFiles::recorded();
     let mut taken = take_all(&mut moved, repository, &new, &known);
     if taken.is_ok() && !moved.are_as_seen(seen) {
         let reason = "a file was saved while it was being taken away".to_owned();
