@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::announced::without_announced;
 use self::finishing::finish;
-use self::never_started::{is_emptied, refuse_never_started};
+use self::never_started::{has_left, is_emptied, refuse_never_started};
 use self::own_changes::{OwnChanges, changed_twice, left_out_of_commit, recreated, take_out};
 use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
@@ -91,6 +91,9 @@ async fn skip(
     let paused = suspended.paused.clone();
     if matches!(suspended.paused, PausedOperation::Merge { .. }) {
         return Err(nothing_to_skip());
+    }
+    if has_left(&suspended) {
+        return Ok(ChangeOutcome::Unchanged);
     }
     if let Some(blocked) = suspended.in_the_way() {
         return Ok(blocked);

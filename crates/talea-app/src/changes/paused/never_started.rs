@@ -1,6 +1,6 @@
 //! Operazioni che sembrano in pausa, e a cui manca proprio ciò che dovrebbero registrare.
 
-use talea_core::{ErrorCode, OperationError, PausedOperation};
+use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
 use talea_git::{is_to_be_retried, would_change};
 
 use super::suspended::Suspended;
@@ -31,22 +31,28 @@ pub async fn refuse_never_started(
     Ok(())
 }
 
-/// Vero se del commit su cui si è fermato un rebase non resta nulla, e non lo ha scelto l'utente: i conflitti risolti git li
-/// ricorda. Succede se Talea si chiude mentre lo si abbandona, o svuotando lo stage dal terminale. Andando avanti git lo
-/// lascerebbe fuori senza dirlo.
+/// Vero se del commit su cui si è fermato un rebase non resta nulla. Succede tenendo solo ciò che è arrivato, o se Talea si
+/// chiude mentre lo si abbandona. Andando avanti git lo lascerebbe fuori senza dirlo: è meglio che lo decida l'utente.
 pub async fn is_emptied(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool, OperationError> {
     let Suspended { paused, status, .. } = suspended;
-    let PausedOperation::Rebase {
-        commit: Some(commit),
-        ..
-    } = paused
-    else {
+    let PausedOperation::Rebase { commit, .. } = paused else {
         return Ok(false);
     };
+    if has_left(suspended) {
+        return Ok(true);
+    }
     // Fermo per farlo correggere, come con `edit`: è già nel branch.
     let is_applied = turn.layout().git_dir().join("rebase-merge/amend").exists();
-    if is_applied || !status.staged.is_empty() || !status.resolved.is_empty() {
-        return Ok(false);
+    match commit {
+        Some(commit) if !is_applied && status.staged.is_empty() => {
+            Ok(!is_to_be_retried(turn.layout(), *commit).await?)
+        }
+        _ => Ok(false),
     }
-    Ok(!is_to_be_retried(turn.layout(), *commit).await?)
+}
+
+/// Vero se un rebase è rimasto a metà di un abbandono: si è già tornati al branch, e continuando i commit finirebbero lì.
+pub fn has_left(suspended: &Suspended) -> bool {
+    let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
+    is_rebase && matches!(suspended.status.head, Head::Branch { .. })
 }
