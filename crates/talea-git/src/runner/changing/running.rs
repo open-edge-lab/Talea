@@ -56,6 +56,8 @@ impl<'a> Change<'a> {
         let runs_hooks = self.runs_hooks && git.runs_hooks();
         let overrides = self.overrides(runs_hooks).await?;
         let interruption = self.interruption.clone();
+        // Mentre si parla con un altro computer l'utente può cominciare un commit: la sua prenotazione non si tocca.
+        let is_beside_others = network.is_some() && self.awaited.is_none();
         #[cfg(feature = "faults")]
         let is_answer_lost = crate::faults::before_command(crate::faults::Step::Changing, command)
             .map_err(GitError::Start)?;
@@ -79,11 +81,13 @@ impl<'a> Change<'a> {
             Ok(output) => output,
             Err(error) => {
                 running.failed(&error);
-                let locks = match network {
-                    // Intanto l'utente può aver cominciato un commit: la sua prenotazione non si tocca.
-                    Some(_) => network_locks(repository),
-                    None => possible_locks(repository),
-                };
+                let mut locks = Vec::new();
+                if network.is_some() {
+                    locks.extend(network_locks(repository));
+                }
+                if !is_beside_others {
+                    locks.extend(possible_locks(repository));
+                }
                 for lock in locks {
                     remove_lock_left_behind(&lock, started_at);
                 }

@@ -10,7 +10,8 @@ use crate::state::AppState;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NetworkAnswerInput {
-    pub repository: RepositoryId,
+    /// Se manca, è quello che si sta clonando.
+    pub repository: Option<RepositoryId>,
     /// Quella che l'utente ha visto.
     pub question: u64,
     pub answer: QuestionAnswer,
@@ -24,7 +25,8 @@ impl Operation for NetworkAnswerInput {
     type Output = bool;
 
     async fn run(self, state: &AppState) -> Result<bool, OperationError> {
-        let repository = state.repository(&self.repository).await?;
-        Ok(repository.network().answer(self.question, self.answer))
+        let network = state.transferring(self.repository.as_ref()).await?;
+        let (question, answer) = (self.question, self.answer);
+        Ok(network.is_some_and(|network| network.answer(question, answer)))
     }
 }

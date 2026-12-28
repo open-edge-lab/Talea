@@ -189,6 +189,14 @@ export interface ChosenLines {
   readonly removed: ReadonlyArray<number>;
 }
 
+/**
+ * Repository appena scaricato, e aperto.
+ */
+export interface Cloned {
+  readonly files: FirstFiles;
+  readonly repository: Repository;
+}
+
 export interface CommandEnding {
   /**
    * Ciò che hanno risposto git e i programmi che ha avviato. Di una lettura, solo gli errori.
@@ -590,6 +598,16 @@ export type FileDifference =
   | { readonly kind: 'same_content' };
 
 /**
+ * Com'è andata la loro prima scrittura. La storia c'è comunque tutta.
+ *
+ * Quelli che mancano sembrano eliminati: scartando quelle modifiche si riprova.
+ */
+export type FirstFiles =
+  | { readonly kind: 'written' }
+  | { readonly kind: 'interrupted' }
+  | { readonly kind: 'missing'; readonly reason: string };
+
+/**
  * Che cosa basta fare con un repository malevolo perché possa eseguire codice.
  */
 export type GitDanger =
@@ -965,11 +983,17 @@ export interface NetworkAnswerInput {
    * Quella che l'utente ha visto.
    */
   readonly question: number;
-  readonly repository: RepositoryId;
+  /**
+   * Se manca, è quello che si sta clonando.
+   */
+  readonly repository?: RepositoryId | null;
 }
 
 export interface NetworkInterruptInput {
-  readonly repository: RepositoryId;
+  /**
+   * Se manca, è quello che si sta clonando.
+   */
+  readonly repository?: RepositoryId | null;
 }
 
 /**
@@ -984,7 +1008,10 @@ export interface NetworkQuestion {
 }
 
 export interface NetworkReadInput {
-  readonly repository: RepositoryId;
+  /**
+   * Se manca, è quello che si sta clonando.
+   */
+  readonly repository?: RepositoryId | null;
 }
 
 /**
@@ -1310,6 +1337,14 @@ export interface RemoteAddInput {
   readonly repository: RepositoryId;
 }
 
+/**
+ * Indirizzo di un repository, come `https://github.com/team/app.git`, `git@github.com:team/app.git` o una cartella.
+ *
+ * Non può sembrare un'opzione, e non può essere un comando: git ne avvierebbe uno per `ext::sh -c …`. Può contenere una
+ * password, quindi non si mostra e non finisce nei log.
+ */
+export type RemoteAddress = string;
+
 export interface RemoteBranch {
   readonly commit: CommitId;
   /**
@@ -1391,6 +1426,14 @@ export interface RemoteRenameInput {
   readonly name: ReferenceName;
   readonly newName: ReferenceName;
   readonly repository: RepositoryId;
+}
+
+export interface RepoCloneInput {
+  readonly address: RemoteAddress;
+  /**
+   * Percorso completo della cartella da creare. Può esserci già, se è vuota.
+   */
+  readonly folder: string;
 }
 
 export interface RepoDistrustInput {
@@ -1904,6 +1947,7 @@ export interface Operations {
   readonly 'repo.distrust': { readonly input: RepoDistrustInput; readonly output: null };
   readonly 'repo.forget': { readonly input: RepoForgetInput; readonly output: null };
   readonly 'repo.open': { readonly input: RepoOpenInput; readonly output: Repository };
+  readonly 'repo.clone': { readonly input: RepoCloneInput; readonly output: Cloned };
   readonly 'repo.programs': { readonly input: RepoProgramsInput; readonly output: ProgramUse };
   readonly 'repo.recent': { readonly input: RepoRecentInput; readonly output: ReadonlyArray<RecentRepository> };
   readonly 'repo.status': { readonly input: RepoStatusInput; readonly output: WorkTreeStatus };
@@ -1976,6 +2020,7 @@ export type ChangingOperation =
   | 'remote.rename'
   | 'repo.distrust'
   | 'repo.forget'
+  | 'repo.clone'
   | 'repo.trust'
   | 'stage.files'
   | 'stage.lines'
@@ -2099,6 +2144,12 @@ export function isChangedLines(value: unknown): value is ChangedLines {
   return isRecord(value) &&
     typeof value.added === 'number' &&
     typeof value.removed === 'number';
+}
+
+export function isCloned(value: unknown): value is Cloned {
+  return isRecord(value) &&
+    isFirstFiles(value.files) &&
+    isRepository(value.repository);
 }
 
 export function isCommandEnding(value: unknown): value is CommandEnding {
@@ -2299,6 +2350,16 @@ export function isFileDifference(value: unknown): value is FileDifference {
     value.kind === 'too_large') ||
     (isRecord(value) &&
     value.kind === 'same_content'));
+}
+
+export function isFirstFiles(value: unknown): value is FirstFiles {
+  return ((isRecord(value) &&
+    value.kind === 'written') ||
+    (isRecord(value) &&
+    value.kind === 'interrupted') ||
+    (isRecord(value) &&
+    value.kind === 'missing' &&
+    typeof value.reason === 'string'));
 }
 
 export function isGitDanger(value: unknown): value is GitDanger {
@@ -3007,6 +3068,7 @@ export const outputGuards: {
   'repo.distrust': (value): value is null => value === null,
   'repo.forget': (value): value is null => value === null,
   'repo.open': isRepository,
+  'repo.clone': isCloned,
   'repo.programs': isProgramUse,
   'repo.recent': (value): value is ReadonlyArray<RecentRepository> => Array.isArray(value) && value.every((item: unknown) => isRecentRepository(item)),
   'repo.status': isWorkTreeStatus,

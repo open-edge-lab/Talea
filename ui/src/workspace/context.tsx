@@ -4,6 +4,7 @@ import type { ChangesState } from '../changes/changes-state';
 import type { ChangesActions } from '../changes/changes-store';
 import type { Repository } from '../generated/api';
 import type { HistoryState } from '../history/history-store';
+import { LateRefusal } from '../questions/late-refusal';
 import type { Transport } from '../transport/transport';
 import type { WorkspaceState } from './workspace-state';
 import type { WorkspaceActions, WorkspaceStore } from './workspace-store';
@@ -23,7 +24,12 @@ export function WorkspaceProvider(props: {
   readonly value: WorkspaceContext;
   readonly children: ReactNode;
 }) {
-  return <Context value={props.value}>{props.children}</Context>;
+  const { report } = props.value.store.changes.actions;
+  return (
+    <Context value={props.value}>
+      <LateRefusal value={report}>{props.children}</LateRefusal>
+    </Context>
+  );
 }
 
 export function useWorkspace(): WorkspaceContext {

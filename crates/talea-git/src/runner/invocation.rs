@@ -49,6 +49,8 @@ pub struct Invocation<'a> {
     pub input: Vec<u8>,
     pub limits: ProcessLimits,
     pub programs: Programs,
+    /// Vero se crea o cambia qualcosa: per il log dei comandi.
+    pub is_change: bool,
 }
 
 impl<'a> Invocation<'a> {
@@ -65,6 +67,7 @@ impl<'a> Invocation<'a> {
             input: Vec::new(),
             limits: READ_LIMITS,
             programs: Programs::Unreachable,
+            is_change: false,
         }
     }
 

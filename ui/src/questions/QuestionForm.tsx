@@ -1,8 +1,16 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { FailureNotice } from '../components/FailureNotice';
 import { useMessages } from '../i18n/language';
 import type { Failure } from '../transport/transport';
-import { useChanges } from '../workspace/context';
+import { LateRefusal } from './late-refusal';
 
 /**
  * Domanda in primo piano, che blocca il resto finché non ha una risposta.
@@ -30,7 +38,7 @@ export function QuestionForm(props: {
   const { title, yes, no, isDangerous, isFinal, canConfirm = true } = props;
   const { onConfirm, onClose, children } = props;
   const { notices } = useMessages().changing;
-  const changes = useChanges();
+  const report = useContext(LateRefusal);
   const dialog = useRef<HTMLDialogElement>(null);
   const start = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -57,7 +65,7 @@ export function QuestionForm(props: {
     }
     if (refused !== null) {
       // Questa non c'è più: un'altra domanda ne ha preso il posto. Il motivo si deve leggere lo stesso.
-      changes.report(refused);
+      report(refused);
     }
     onClose(refused === null);
   };

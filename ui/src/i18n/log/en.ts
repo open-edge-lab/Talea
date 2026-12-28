@@ -66,6 +66,7 @@ export const logEn: LogMessages = {
     'push.publish': 'Branch published',
     'push.tag': 'Tag pushed',
     'rebase.start': 'Rebase',
+    'repo.clone': 'Clone',
     'remote.add': 'New remote',
     'remote.change_url': 'Address of a remote',
     'remote.fetch': 'Fetch',

@@ -1,47 +1,72 @@
-//! Il ritorno indietro da un'operazione in pausa, o dal commit su cui si è fermata. Git può non riuscirci, per esempio
-//! perché un altro programma tiene aperto un file, e allora si ferma dopo averne già riscritti altri.
+//! Il ritorno indietro da un'operazione in pausa, o dal commit su cui si è fermata.
+//!
+//! Git riscrive ciò che trova, anche un file salvato un attimo prima. Qui i file dell'operazione li toglie Talea, dopo aver
+//! guardato che cosa contengono, e a git resta poco da fare. Se non ci si riesce, per esempio perché un altro programma ne
+//! tiene aperto uno, tornano com'erano.
+
+mod way;
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChosenFiles, CommitId, Head, OperationError};
+use talea_core::{
+    ChosenFiles, CommitId, ErrorCode, Head, OperationError, PausedOperation, WorkTreeStatus,
+};
 use talea_git::{
-    Rewrite, Stamps, Step, read_status, remove_files, restore_from_stage, resume, written_from,
+    Rewrite, StagedFiles, Stamps, Step, forget_leftovers, forget_paused, leave_rebase, read_head,
+    read_status, remove_files, restore_from_stage, resume, take_back, written_from,
 };
 use tokio_util::sync::CancellationToken;
 
-use super::own_changes::changed_twice;
+use self::way::{Way, is_with_patches};
+use super::own_changes::{changed_twice, only_staged};
 use super::suspended::{Suspended, without_submodules};
 use crate::changes::ChangeTurn;
 use crate::changes::half_written::put_back_written;
-use crate::changes::local_work::{LocalWork, Scope, choose, parse_all};
+use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
 
-/// Ciò che serve per rimettere tutto com'era, se il ritorno non riesce.
+/// Ciò che serve per tornare indietro, e per rimettere tutto com'era se non ci si riesce.
 pub struct Retreat {
-    /// Commit in cui ci si trova.
-    head: Option<CommitId>,
+    /// Dove ci si trova.
+    head: Head,
     /// Commit a cui si torna. Manca se git non lo ricorda, o se non ce n'erano.
     target: Option<CommitId>,
     /// File già diversi dallo stage un attimo prima: non li ha scritti git.
     known: BTreeSet<String>,
-    /// File risolti, e poi cambiati ancora.
+    /// File dell'operazione, in stage o in conflitto, e com'erano lì.
+    brought: Option<ChosenFiles>,
+    stage: StagedFiles,
+    /// Fra quelli, i file risolti e poi cambiati ancora.
     edited: Option<ChosenFiles>,
-    /// Copia di quelli, e dei file in conflitto con i segni o con ciò che l'utente ha già scritto: git li riscrive, e
-    /// il loro contenuto non è altrove.
+    /// Copia di quelli, e dei file in conflitto con i segni o con ciò che l'utente ha già scritto: il loro contenuto non è
+    /// altrove.
     choices: Option<LocalWork>,
+    /// Quando erano stati scritti, prima di guardare che cosa contengono.
+    seen: Stamps,
 }
 
 impl Retreat {
-    /// `own` sono altri file dell'utente, che ha appena tolto dallo stage chi chiama.
+    /// `own` sono altri file dell'utente, che ha appena tolto dallo stage chi chiama. Se dopo `suspended` ha salvato o messo
+    /// in stage qualcosa fra quelli dell'operazione, è meglio che la guardi di nuovo.
     pub async fn prepare(
         turn: &ChangeTurn,
+        suspended: &Suspended,
         target: Option<CommitId>,
         own: impl Iterator<Item = &str>,
+        seen: Stamps,
     ) -> Result<Self, OperationError> {
-        let ready = read_status(turn.git().reader(), turn.layout()).await?;
+        let (git, layout) = (turn.git(), turn.layout());
+        let ready = read_status(git.reader(), layout).await?;
         let ready = without_submodules(turn, ready);
+        refuse_newer(&suspended.status, &ready)?;
         let mut known: BTreeSet<_> = own.map(str::to_owned).collect();
         known.extend(ready.unstaged.iter().map(|file| file.path.clone()));
         known.extend(ready.untracked.iter().cloned());
+        let of_operation = only_staged(&ready);
+        let brought = choose(ChangedFiles::of(&of_operation).tracked)?;
+        let stage = match &brought {
+            Some(files) => StagedFiles::read(git.reader(), layout, files).await?,
+            None => StagedFiles::default(),
+        };
         let edited = changed_twice(&ready);
         let edited = choose(edited.iter().map(String::as_str))?;
         let conflicted = ready.conflicted.iter().map(|file| file.path.as_str());
@@ -55,40 +80,89 @@ impl Retreat {
             None => None,
         };
         Ok(Self {
-            head: ready.head.commit(),
+            head: ready.head,
             target,
             known,
+            brought,
+            stage,
             edited,
             choices,
+            seen,
         })
     }
 
-    /// Abbandona l'operazione. Si rinuncia anche alle modifiche di un file già risolto: git si fermerebbe lì davanti.
+    /// Abbandona l'operazione.
     pub async fn abandon(
         &self,
         turn: &ChangeTurn,
         suspended: &Suspended,
     ) -> Result<Rewrite, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        if let Some(edited) = &self.edited {
-            restore_from_stage(git, layout, edited).await?;
-        }
-        let step = match suspended.status.head {
-            // Git non sa tornare a un branch senza commit. Saltare l'unico in corso ha lo stesso effetto.
-            Head::Unborn { .. } => Step::Skip,
-            _ => Step::Abort,
+        let abort = async |step: Step| {
+            let never = CancellationToken::new();
+            let outcome = resume(git, layout, &suspended.paused, step, &never).await;
+            outcome.map_err(OperationError::from)
         };
-        let never = CancellationToken::new();
-        Ok(resume(git, layout, &suspended.paused, step, &never).await?)
+        let way = Way::find(turn, suspended).await?;
+        if let Way::Alone(step) = way {
+            // Si rinuncia anche alle modifiche di un file già risolto: git si fermerebbe lì davanti.
+            if let Some(edited) = &self.edited {
+                restore_from_stage(git, layout, edited).await?;
+            }
+            return abort(step).await;
+        }
+        self.take_away(turn).await?;
+        match way {
+            Way::Leave(start) => {
+                let left = leave_rebase(git, layout, &start).await?;
+                if left != Rewrite::Done {
+                    return Ok(left);
+                }
+            }
+            Way::Forget => {}
+            Way::Abort | Way::Alone(_) => return abort(Step::Abort).await,
+        }
+        forget_paused(git, layout, &suspended.paused).await?;
+        forget_leftovers(git, layout).await?;
+        Ok(Rewrite::Done)
+    }
+
+    /// Lascia perdere il commit su cui l'operazione si è fermata, e passa al successivo.
+    pub async fn skip(
+        &self,
+        turn: &ChangeTurn,
+        paused: &PausedOperation,
+        interruption: &CancellationToken,
+    ) -> Result<Rewrite, OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        let is_alone = is_with_patches(layout, paused) || self.head.commit().is_none();
+        let step = match paused {
+            PausedOperation::Rebase { .. } if !is_alone => Step::Next,
+            _ => Step::Skip,
+        };
+        if !is_alone {
+            self.take_away(turn).await?;
+        }
+        Ok(resume(git, layout, paused, step, interruption).await?)
+    }
+
+    /// Toglie i file dell'operazione. Se uno è stato salvato dopo che lo si è guardato restano tutti dove sono.
+    async fn take_away(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        if let Some(files) = &self.brought {
+            take_back(git, layout, files, &self.seen).await?;
+        }
+        if read_head(git.reader(), layout).await? == self.head {
+            return Ok(());
+        }
+        let detail = "a commit was created in the meantime, and would be left behind";
+        Err(OperationError::new(ErrorCode::FilesChanged, detail))
     }
 
     /// Non è riuscito, e l'operazione è ancora lì: rimette i file com'erano, tranne quelli che intanto ha salvato
     /// l'utente. A lui interessa perché non è riuscito: ciò che non va qui finisce nei log.
-    pub async fn make_up<E>(&self, turn: &ChangeTurn, outcome: &Result<Rewrite, E>) {
-        // Se git ha detto quali file glielo impedivano, non ha ancora toccato nulla.
-        if outcome.is_err()
-            && let Err(error) = self.replace_half_written(turn).await
-        {
+    pub async fn make_up(&self, turn: &ChangeTurn) {
+        if let Err(error) = self.replace_half_written(turn).await {
             tracing::error!(%error, "a failed step back was not repaired completely");
         }
         if let Some(choices) = &self.choices {
@@ -96,14 +170,15 @@ impl Retreat {
         }
     }
 
-    /// Ciò che l'operazione aveva portato, e che git può aver già tolto o riscritto: concludendola mancherebbe.
+    /// Ciò che l'operazione aveva portato, e che si è già tolto o riscritto: concludendola mancherebbe.
     async fn replace_half_written(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
+        self.stage.restore(git, layout).await?;
         let now = without_submodules(turn, read_status(git.reader(), layout).await?);
         let is_unknown = |name: &&str| !self.known.contains(*name);
         if let Some(target) = self.target {
-            // Prima quelli che l'operazione aveva tolto, e che git ha già rimesso: possono essere al posto di una
-            // cartella. Una cartella nuova invece è un altro repository.
+            // Prima quelli che l'operazione aveva tolto, e che ci sono di nuovo: possono essere al posto di una cartella.
+            // Una cartella nuova invece è un altro repository.
             let new = now.untracked.iter().map(String::as_str);
             let new = parse_all(new.filter(|name| !name.ends_with('/')).filter(is_unknown))?;
             let seen = Stamps::of(layout, &new);
@@ -112,8 +187,20 @@ impl Retreat {
         }
         let changed = now.unstaged.iter().map(|file| file.path.as_str());
         let changed = parse_all(changed.filter(is_unknown))?;
-        let versions = [self.head, self.target].into_iter().flatten();
+        let versions = [self.head.commit(), self.target].into_iter().flatten();
         let versions: Vec<_> = versions.map(|commit| commit.to_string()).collect();
         put_back_written(turn, changed, &versions).await
     }
+}
+
+/// Fra i file dell'operazione non deve esserci nulla di nuovo: non si saprebbe che è dell'utente.
+fn refuse_newer(before: &WorkTreeStatus, ready: &WorkTreeStatus) -> Result<(), OperationError> {
+    let (known, now) = (only_staged(before), only_staged(ready));
+    let (known, now) = (ChangedFiles::of(&known), ChangedFiles::of(&now));
+    let is_same_stage = now.tracked.is_subset(&known.tracked);
+    if is_same_stage && changed_twice(ready).is_subset(&changed_twice(before)) {
+        return Ok(());
+    }
+    let detail = "a file of the paused operation was saved in the meantime";
+    Err(OperationError::new(ErrorCode::FilesChanged, detail))
 }

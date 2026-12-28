@@ -6,6 +6,7 @@ mod branches;
 mod changes;
 mod checked_out;
 mod clearing;
+mod clone;
 mod commit;
 mod comparison;
 mod conflicts;
@@ -22,6 +23,7 @@ mod fetch;
 mod filters;
 mod following;
 mod foreseen_merge;
+mod hand_written;
 mod hashing;
 mod head;
 mod hidden_files;
@@ -69,6 +71,7 @@ mod stash;
 mod status;
 mod steps;
 mod switching;
+mod taking_back;
 mod text;
 mod touched;
 mod version;
@@ -83,6 +86,10 @@ pub use branches::{
     delete_branch, read_branch_settings, rename_branch, restore_branch,
 };
 pub use clearing::{Clearing, clear_files};
+pub use clone::{
+    ObjectFormat, RemoteHead, create_repository, read_name_for_remote, read_remote_head,
+    read_waiting_branch, start_from, wait_for_first_commit, write_first_files,
+};
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use comparison::read_difference;
 pub use conflicts::{
@@ -102,12 +109,13 @@ pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
 pub use exclusive_commits::{read_missing_from, read_only_in};
-pub use fetch::{fetch, fetch_branch, is_in_remote};
+pub use fetch::{fetch, fetch_branch, fetch_everything, is_in_remote};
 pub use filters::uses_filters;
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
     ForeseenMerge, Foresight, can_foresee, foresee_merge, remake, would_change,
 };
+pub use hand_written::find_hand_written;
 pub use hashing::Purpose;
 pub use head::{move_head, read_head};
 pub use hidden_files::read_hidden;
@@ -140,7 +148,7 @@ pub use remotes::{
     read_remotes, remove_remote, rename_remote, track_remote_branch,
 };
 pub use replay::{Pick, Replaying, pick, rebase};
-pub use resume::{Step, forget_leftovers, forget_paused, resume};
+pub use resume::{Step, forget_leftovers, forget_paused, leave_rebase, resume};
 pub use returning::{ReturningStash, forget_returning, read_returning, write_returning};
 pub use rewrite::Rewrite;
 pub use runner::{
@@ -156,8 +164,9 @@ pub use stash::{
     settle_choices, settle_stash, stash_files, store_stash, write_from_stash,
 };
 pub use status::read_status;
-pub use steps::read_remaining;
+pub use steps::{is_to_be_retried, read_remaining};
 pub use switching::{Destination, point_head, reset_branch, switch};
+pub use taking_back::take_back;
 pub use touched::{Touched, read_patched, read_touched, read_touched_by, read_touched_by_merge};
 pub use version::GitVersion;
 pub use work_file::{folded, is_missing, is_repository, is_work_file, remove_empty_folders};

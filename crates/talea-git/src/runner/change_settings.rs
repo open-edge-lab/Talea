@@ -60,7 +60,7 @@ pub fn can_be_silenced(command: &str, arguments: &[OsString]) -> bool {
         "am" | "cherry-pick" | "merge" | "rebase" | "revert" => first == Some("--quit"),
         "remote" => matches!(
             first,
-            Some("add" | "rename" | "set-branches" | "set-url" | "remove")
+            Some("add" | "rename" | "set-branches" | "set-head" | "set-url" | "remove")
         ),
         "stash" => matches!(first, Some("drop" | "store")),
         "worktree" => first == Some("remove"),

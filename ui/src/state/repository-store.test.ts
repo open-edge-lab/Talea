@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Repository } from '../generated/api';
-import { startEngine, workTree } from '../test-engine';
+import { startEngine } from '../test-engine';
+import { workTree } from '../test-samples';
 import { createRepositoryStore } from './repository-store';
 
 describe('repository store', () => {

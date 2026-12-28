@@ -5,9 +5,12 @@
 
 mod abandon;
 mod announced;
+mod choices;
+mod finishing;
 mod label;
 mod never_started;
 mod own_changes;
+mod own_commits;
 mod retreat;
 mod stale_files;
 mod step;
@@ -15,31 +18,27 @@ mod suspended;
 
 use std::iter;
 
-use talea_core::{ErrorCode, OperationError, PausedOperation, References, WorkTreeStatus};
+use talea_core::{ErrorCode, OperationError, PausedOperation, WorkTreeStatus};
 use talea_git::{
-    Arrival, GitError, Reach, Rewrite, Step, can_follow_folders, find_overwritten, read_paused,
+    Arrival, Reach, Rewrite, Stamps, Step, can_follow_folders, find_overwritten, read_paused,
     read_references, read_remaining, read_status, resume,
 };
 use tokio_util::sync::CancellationToken;
 
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::announced::without_announced;
-use self::label::label_of;
-use self::never_started::refuse_never_started;
+use self::finishing::finish;
+use self::never_started::{is_emptied, refuse_never_started};
 use self::own_changes::{OwnChanges, changed_twice, left_out_of_commit, recreated, take_out};
 use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
-use self::suspended::{Suspended, without_submodules};
+use self::suspended::{Suspended, in_the_way, without_submodules};
 use super::ChangeTurn;
 use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
-use super::movers::has_gone_alone;
-use super::moving::{ChangeOutcome, complete, or_every_change, refuse_ignored};
-use super::parking::{Parked, Restored};
-use super::replaying::other_branches_moved;
-use super::returning::{finish_return, pause_return};
-use crate::undo::Inverse;
+use super::moving::{ChangeOutcome, or_every_change, refuse_ignored};
+use super::returning::finish_return;
 
 /// Registra ciò che è stato risolto e va avanti. Un rebase può fermarsi di nuovo al commit successivo.
 pub async fn continue_paused(
@@ -62,7 +61,10 @@ pub async fn continue_paused(
         return Ok(ChangeOutcome::Blocked { files });
     }
     refuse_never_started(turn, &suspended).await?;
-    advance(turn, suspended, Step::Continue).await
+    if is_emptied(turn, &suspended).await? {
+        return Ok(ChangeOutcome::Unchanged);
+    }
+    advance(turn, suspended, None).await
 }
 
 /// Lascia perdere il commit su cui l'operazione si è fermata e passa al successivo. Le altre modifiche
@@ -93,6 +95,7 @@ async fn skip(
     if let Some(blocked) = suspended.in_the_way() {
         return Ok(blocked);
     }
+    let seen = suspended.stamps(turn)?;
     let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
     let own = OwnChanges::read(turn, &suspended.paused, &suspended.status).await?;
     let mut files = changed_twice(&suspended.status);
@@ -121,7 +124,7 @@ async fn skip(
     let outcome = match status {
         Ok(status) => {
             suspended.status = without_submodules(turn, status);
-            advance(turn, suspended, Step::Skip).await
+            advance(turn, suspended, Some(seen)).await
         }
         Err(error) => Err(error.into()),
     };
@@ -162,10 +165,11 @@ async fn make_way(
     Ok(None)
 }
 
+/// `skipped` è di quando si sono guardati i file del commit da saltare. Manca se invece lo si conclude.
 async fn advance(
     turn: &ChangeTurn,
     suspended: Suspended,
-    step: Step,
+    skipped: Option<Stamps>,
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let known = read_references(git.reader(), layout).await?;
@@ -174,16 +178,22 @@ async fn advance(
         return Ok(blocked);
     }
     let loose = LooseChanges::keep_known(turn, &suspended.status).await?;
-    let retreat = match step {
-        Step::Skip => {
+    let retreat = match skipped {
+        Some(seen) => {
             let head = suspended.status.head.commit();
-            Some(Retreat::prepare(turn, head, iter::empty()).await?)
+            let retreat = Retreat::prepare(turn, &suspended, head, iter::empty(), seen);
+            Some(retreat.await?)
         }
-        _ => None,
+        None => None,
     };
     let mut rewrite = {
-        let interruption = turn.repository().interruptible();
-        resume(git, layout, &suspended.paused, step, &interruption.token).await
+        let interruption = &turn.repository().interruptible().token;
+        match &retreat {
+            Some(retreat) => retreat.skip(turn, &suspended.paused, interruption).await,
+            None => resume(git, layout, &suspended.paused, Step::Continue, interruption)
+                .await
+                .map_err(OperationError::from),
+        }
     };
     let is_picking = matches!(
         suspended.paused,
@@ -195,7 +205,8 @@ async fn advance(
     {
         // Risolto tenendo tutto com'era: il commit sarebbe vuoto, e git aspetta che lo si salti.
         let never = CancellationToken::new();
-        rewrite = resume(git, layout, &suspended.paused, Step::Skip, &never).await;
+        let skipped = resume(git, layout, &suspended.paused, Step::Skip, &never).await;
+        rewrite = skipped.map_err(OperationError::from);
     }
     if matches!(rewrite, Err(_) | Ok(Rewrite::Refused { .. })) {
         loose.put_missing_back(turn).await;
@@ -207,10 +218,17 @@ async fn advance(
     let is_still_there =
         after.paused.as_ref() == Some(&suspended.paused) && after.head == suspended.status.head;
     match &retreat {
-        Some(retreat) if is_still_there => retreat.make_up(turn, &rewrite).await,
+        Some(retreat) if is_still_there => retreat.make_up(turn).await,
         // Si può riprovare solo se la cartella è come prima.
         _ if rewrite.is_err() => replace_stale_files(turn, &suspended.status, &after).await?,
         _ => {}
+    }
+    if rewrite.is_err() && is_still_there {
+        // L'utente può aver salvato un file proprio adesso: git si rifiuta, senza dire quale.
+        let now = read_status(git.reader(), layout).await?;
+        if let Some(blocked) = in_the_way(&suspended.paused, &now) {
+            return Ok(blocked);
+        }
     }
     Ok(match rewrite? {
         Rewrite::Refused { output } => ChangeOutcome::Refused { output },
@@ -222,63 +240,4 @@ async fn advance(
         _ if after.conflicted.is_empty() => ChangeOutcome::Paused,
         _ => ChangeOutcome::Conflicts,
     })
-}
-
-/// L'operazione non è più in pausa. Se qualcosa è andato storto conta comunque dove si trova il branch:
-/// un'interruzione può arrivare a commit già creato, mentre lavora un hook.
-async fn finish(
-    turn: &ChangeTurn,
-    suspended: Suspended,
-    rewrite: Result<Rewrite, GitError>,
-    after: &WorkTreeStatus,
-    known: &References,
-) -> Result<ChangeOutcome, OperationError> {
-    let rewrite = match rewrite {
-        Ok(Rewrite::Done) => Ok(()),
-        other => {
-            replace_stale_files(turn, &suspended.status, after).await?;
-            other.map(drop)
-        }
-    };
-    turn.journal().forget_conflicts();
-    let parked = Parked::take_waiting(turn, &suspended.paused).await?;
-    let Suspended { paused, start, .. } = suspended;
-    let after = &after.head;
-    if start.as_ref() == Some(after) {
-        if let Some(parked) = parked {
-            parked.give_back(turn).await?;
-        }
-        rewrite?;
-        return Ok(ChangeOutcome::Unchanged);
-    }
-    if let Err(error) = rewrite {
-        tracing::warn!(%error, "the operation was completed, but git complained");
-    }
-    let start = match start.filter(|start| start.commit().is_some()) {
-        Some(start) if has_gone_alone(turn, &paused, &start).await => start,
-        // Git non ricorda da dove era partita, non c'era nessun commit, o ci sono anche quelli di qualcun altro: non si può
-        // annullare.
-        _ => {
-            let Some(parked) = parked else {
-                return Ok(ChangeOutcome::DONE);
-            };
-            return Ok(match parked.restore(turn).await? {
-                Restored::Back { .. } => ChangeOutcome::DONE,
-                Restored::Stashed { .. } => ChangeOutcome::done(true),
-                Restored::ToChoose(returned) => {
-                    pause_return(turn, None, *returned).await?;
-                    ChangeOutcome::Conflicts
-                }
-            });
-        }
-    };
-    let label = label_of(turn, &paused, after, known).await?;
-    let mut actions = vec![Inverse::GoBack {
-        from: after.clone(),
-        to: start,
-    }];
-    if matches!(paused, PausedOperation::Rebase { .. }) {
-        actions.extend(other_branches_moved(turn, known, after).await?);
-    }
-    complete(turn, Some((label, actions)), parked).await
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PausedOperation, References, WorkTreeStatus } from '../generated/api';
-import { commitId } from '../test-engine';
+import { commitId } from '../test-samples';
 import { sidesOf } from './sides';
 
 const words = {

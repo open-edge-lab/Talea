@@ -84,7 +84,8 @@ impl Story {
                 outcome = person.pull(&mut always).await?;
             }
             told.push(format!("{} at the end {outcome}", person.name));
-            person.push();
+            let pushed = person.push(&mut always).await?;
+            told.push(format!("{} at the end {pushed}", person.name));
             let problems = person.look();
             if !problems.is_empty() {
                 return Err(format!("at the end {}", problems.join("; ")));

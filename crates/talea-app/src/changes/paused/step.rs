@@ -55,6 +55,15 @@ impl Step {
         }
     }
 
+    /// Commit fra cui si sceglie.
+    pub fn versions(self) -> Vec<CommitId> {
+        match self {
+            Self::Merge(commit) => vec![commit],
+            Self::Change { from, to } => from.into_iter().chain([to]).collect(),
+            Self::Patch | Self::Nothing => Vec::new(),
+        }
+    }
+
     /// File che può aver cambiato.
     pub async fn touched(self, turn: &ChangeTurn) -> Result<Touched, OperationError> {
         let (git, layout) = (turn.git().reader(), turn.layout());

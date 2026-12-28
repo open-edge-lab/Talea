@@ -17,6 +17,8 @@ pub enum Action {
     KeepMine,
     GoOn,
     GiveUp,
+    /// Rinuncia al proprio commit su cui il rebase si è fermato.
+    Skip,
     Undo,
 }
 
@@ -77,6 +79,20 @@ pub const SCENES: &[Scene] = &[
         action: Action::GiveUp,
     },
     Scene {
+        name: "giving up a rebase",
+        theirs: OTHER_LINES,
+        relation: Relation::RebasedClashing,
+        before: &[Action::Pull, Action::KeepMine],
+        action: Action::GiveUp,
+    },
+    Scene {
+        name: "skipping my commit",
+        theirs: OTHER_LINES,
+        relation: Relation::RebasedClashing,
+        before: &[Action::Pull],
+        action: Action::Skip,
+    },
+    Scene {
         name: "having chosen among my changes",
         theirs: SAME_LINES,
         relation: Relation::Behind,
@@ -113,6 +129,7 @@ impl Action {
             Self::Pull => scene.relation.operation(),
             Self::GoOn => "paused.continue",
             Self::GiveUp => "paused.abort",
+            Self::Skip => "paused.skip",
             Self::Undo => "undo.last",
         };
         bench.try_call(operation, json!({})).await

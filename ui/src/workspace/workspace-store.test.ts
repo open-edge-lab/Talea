@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Repository } from '../generated/api';
 import { rowAt } from '../history/history-store';
-import { cleanStatus, commitId, startEngine, workTree } from '../test-engine';
+import { startEngine } from '../test-engine';
+import { cleanStatus, commitId, workTree } from '../test-samples';
 import { NO_CRITERIA } from './workspace-state';
 import { createWorkspaceStore } from './workspace-store';
 

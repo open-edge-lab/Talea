@@ -66,6 +66,7 @@ export const logIt: LogMessages = {
     'push.publish': 'Branch pubblicato',
     'push.tag': 'Tag inviato',
     'rebase.start': 'Rebase',
+    'repo.clone': 'Clone',
     'remote.add': 'Nuovo remoto',
     'remote.change_url': 'Indirizzo di un remoto',
     'remote.fetch': 'Fetch',

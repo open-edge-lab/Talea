@@ -1,5 +1,7 @@
 //! Che cosa entra nel prossimo commit.
 
+use std::path::Path;
+
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
@@ -54,6 +56,18 @@ pub async fn unstage_files(
     files: &ChosenFiles,
 ) -> Result<(), GitError> {
     let change = git.change(repository, "reset", ["--quiet"]);
+    change.on_files(files.names()).run().await.map(drop)
+}
+
+/// Lo stesso, in uno stage a parte. Quello del repository non cambia.
+pub(crate) async fn unstage_files_in(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    files: &ChosenFiles,
+    stage: &Path,
+) -> Result<(), GitError> {
+    let change = git.change(repository, "reset", ["--quiet"]);
+    let change = change.with_stage(stage).without_stage().without_hooks();
     change.on_files(files.names()).run().await.map(drop)
 }
 

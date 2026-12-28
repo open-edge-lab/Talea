@@ -3,7 +3,8 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PausedOperation, PullOutcome } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { cleanStatus, commitId, startEngine, type TestEngine } from '../test-engine';
+import { startEngine, type TestEngine } from '../test-engine';
+import { cleanStatus, commitId } from '../test-samples';
 import { Workspace } from '../workspace/Workspace';
 
 let engine: TestEngine;

@@ -6,6 +6,7 @@ mod accounts;
 mod askpass;
 mod chosen_remote;
 mod desk;
+mod first_time;
 mod keychain;
 mod prompt;
 mod slot;
@@ -132,8 +133,12 @@ impl NetworkTurn {
     /// Da qui in poi non si parla più con l'altro computer: si unisce ciò che è arrivato. Il posto resta occupato fino alla
     /// fine, o partirebbe un altro pull.
     pub fn start_joining(&self) {
+        self.show_phase(TransferPhase::Joining);
+    }
+
+    fn show_phase(&self, phase: TransferPhase) {
         self.occupied.progress.send_replace(Some(Transfer {
-            phase: TransferPhase::Joining,
+            phase,
             percent: None,
             bytes: None,
         }));

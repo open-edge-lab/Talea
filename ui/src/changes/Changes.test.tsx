@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { FileChange, Program, WorkTreeStatus } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { cleanStatus, startEngine, type TestEngine } from '../test-engine';
+import { startEngine, type TestEngine } from '../test-engine';
+import { cleanStatus } from '../test-samples';
 import { Workspace } from '../workspace/Workspace';
 
 const modified = (path: string): FileChange => ({ path, change: { kind: 'modified' } });

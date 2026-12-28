@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HistoryRow } from '../generated/api';
-import { historyRow, startEngine } from '../test-engine';
+import { startEngine } from '../test-engine';
+import { historyRow } from '../test-samples';
 import { createHistoryStore, isReading, rowAt } from './history-store';
 
 /** Righe il cui commit ha per nome la propria posizione iniziale; quelle aggiunte sopra ne hanno una negativa. */

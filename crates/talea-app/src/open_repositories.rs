@@ -117,6 +117,14 @@ impl OpenRepositories {
         })
     }
 
+    /// Per un repository che non esiste più.
+    pub fn forget(&self, id: &RepositoryId) {
+        let mut inner = self.lock();
+        if let Some(gone) = inner.by_id.remove(id) {
+            inner.shared.remove(gone.layout().common_dir());
+        }
+    }
+
     /// Ferma chi parla con un altro computer: lo si fa prima di chiudere Talea.
     pub fn interrupt_networks(&self) {
         for (_, network) in self.lock().shared.values() {

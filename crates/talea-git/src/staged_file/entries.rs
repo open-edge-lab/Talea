@@ -14,6 +14,7 @@ const LIST: &str = "ls-files";
 /// Numero di una voce senza conflitti. Le versioni di un file in conflitto sono tre: quella di partenza,
 /// la nostra e la loro.
 pub const SETTLED: u8 = 0;
+pub const BASE: u8 = 1;
 pub const OURS: u8 = 2;
 pub const THEIRS: u8 = 3;
 

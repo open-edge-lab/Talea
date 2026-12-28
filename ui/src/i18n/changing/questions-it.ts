@@ -165,7 +165,7 @@ export const questionsIt: QuestionMessages = {
     explanation: (paused) =>
       paused === 'work_return'
         ? 'Branch e file tornano com’erano prima. Se hai già scritto qualcosa per unire le due versioni, lo ritrovi in Stash.'
-        : 'Le scelte fatte sui conflitti si perdono, e il branch torna com’era prima di cominciare. Le altre modifiche locali restano.',
+        : 'Il branch torna com’era prima di cominciare. Ciò che hai scritto nei file in conflitto lo ritrovi in Stash, e le altre modifiche locali restano.',
     no: 'Continua a lavorarci',
   },
   skipPaused: {

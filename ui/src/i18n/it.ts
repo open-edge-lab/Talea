@@ -1,5 +1,6 @@
 import { createBytes } from './bytes';
 import { changingIt } from './changing/it';
+import { cloningIt } from './cloning/it';
 import { createDates } from './dates';
 import { logIt } from './log/it';
 import type { Messages } from './messages';
@@ -22,7 +23,7 @@ export const it: Messages = {
       opening: (version) =>
         `Con Git ${version} può bastare aprire un repository preparato da altri per eseguire codice scelto da chi lo ha preparato. Aggiorna Git prima di aprire repository di cui non ti fidi.`,
       cloning: (version) =>
-        `Git ${version} ha una vulnerabilità critica nel clone di repository malevoli. Aggiornalo almeno alla versione 2.45.1.`,
+        `Git ${version} ha falle note nel clone di repository malevoli. Aggiornalo: dalla versione 2.56.1 sono corrette.`,
     },
   },
   open: {
@@ -168,6 +169,7 @@ export const it: Messages = {
   changing: changingIt,
   log: logIt,
   remotes: remotesIt,
+  cloning: cloningIt,
   sending: sendingIt,
   difference: {
     title: 'Differenze',

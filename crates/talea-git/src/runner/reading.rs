@@ -1,6 +1,7 @@
 //! Lettura da avviare, con ciò che la distingue dalle altre.
 
 use std::ffi::OsString;
+use std::path::Path;
 
 use talea_core::{CommitId, RepositoryLayout};
 
@@ -50,6 +51,13 @@ impl Reading<'_> {
         self
     }
 
+    /// Guarda uno stage a parte, invece di quello del repository.
+    pub(crate) fn with_stage(mut self, stage: &Path) -> Self {
+        let variable = ("GIT_INDEX_FILE".into(), stage.as_os_str().to_owned());
+        self.invocation.variables.push(variable);
+        self
+    }
+
     /// Per i comandi che confrontano il contenuto dei file di lavoro.
     pub fn of_work_files(mut self) -> Self {
         self.opens_work_files = true;
@@ -82,6 +90,16 @@ impl Reading<'_> {
         let mut output = Vec::new();
         self.stream(|part| output.extend_from_slice(part)).await?;
         Ok(output)
+    }
+
+    /// Risposta intera e codice di uscita, per i comandi che con quel numero non dicono solo se sono riusciti.
+    pub(crate) async fn answer(self) -> Result<(Option<i32>, Vec<u8>), GitError> {
+        let mut output = Vec::new();
+        match self.stream(|part| output.extend_from_slice(part)).await {
+            Ok(()) => Ok((Some(0), output)),
+            Err(GitError::Failed { exit_code, .. }) => Ok((exit_code, output)),
+            Err(error) => Err(error),
+        }
     }
 
     /// Risposta a pezzi, mentre arriva.

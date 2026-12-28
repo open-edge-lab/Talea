@@ -34,6 +34,8 @@ pub type Outcome = Result<String, String>;
 
 impl Person {
     pub async fn new(name: &'static str, test: TestRepository) -> Self {
+        // Talea deve distinguere i loro commit.
+        test.git(&["config", "user.email", &format!("{name}@example.com")]);
         Self {
             name,
             bench: Bench::new(test).await,
@@ -199,9 +201,35 @@ impl Person {
         Err("the pause never ends".to_owned())
     }
 
-    pub fn push(&self) -> String {
-        self.bench.terminal(&["push", "--quiet", "origin", "main"]);
-        "pushes".to_owned()
+    /// Invia. Se non si può fa ciò che propone l'interfaccia: prima riceve, o sostituisce le vecchie versioni dei suoi
+    /// commit.
+    pub async fn push(&mut self, dice: &mut Dice) -> Outcome {
+        let mut told = String::new();
+        for _ in 0..12 {
+            let input = json!({ "withTags": false });
+            let outcome = self.call("push.branch", input).await?;
+            let difference = &outcome["difference"];
+            match outcome["kind"].as_str().unwrap() {
+                "done" => return Ok(format!("{told}pushes {}", outcome["commits"])),
+                "up_to_date" => return Ok(format!("{told}has nothing to push")),
+                "behind" if difference["isOwnRewrite"] == true => {
+                    let input = json!({
+                        "branch": difference["branch"],
+                        "remote": difference["to"]["remote"],
+                        "name": difference["to"]["name"],
+                        "seen": difference["commit"],
+                    });
+                    let outcome = self.call("push.overwrite", input).await?;
+                    return match outcome["kind"].as_str() {
+                        Some("done") => Ok(format!("{told}overwrites {}", difference["missing"])),
+                        _ => Err(format!("overwriting answers {outcome}")),
+                    };
+                }
+                "behind" => told = format!("{told}{}, ", self.pull(dice).await?),
+                _ => return Err(format!("push answers {outcome}")),
+            }
+        }
+        Err(format!("{told}and still cannot push"))
     }
 
     /// Se nel frattempo ha scritto altro può non essere possibile: allora non cambia nulla.
@@ -226,7 +254,7 @@ impl Person {
             52..54 => self.unstage(dice).await,
             54..68 => self.commit().await,
             68..84 => self.pull(dice).await,
-            84..92 => Ok(self.push()),
+            84..92 => self.push(dice).await,
             92..95 => self.stash().await,
             _ => self.undo().await,
         }

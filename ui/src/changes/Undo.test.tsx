@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PausedOperation } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { cleanStatus, commitId, DONE, startEngine, type TestEngine } from '../test-engine';
+import { DONE, startEngine, type TestEngine } from '../test-engine';
+import { cleanStatus, commitId } from '../test-samples';
 import { Workspace } from '../workspace/Workspace';
 
 const merge: PausedOperation = { kind: 'merge', from: 'topic', commit: commitId('c') };

@@ -86,10 +86,14 @@ impl GitServer {
 
     /// Crea un repository vuoto, e ne restituisce l'indirizzo.
     pub fn create(&self, name: &str) -> String {
-        let made = isolated_git(self.folder.path())
-            .args(["init", "--quiet", "--bare", "--initial-branch=main"])
-            .args(["--template=", name])
-            .status();
+        self.create_with(name, "sha1")
+    }
+    /// Lo stesso, con un certo modo di identificare gli oggetti: `sha1` o `sha256`.
+    pub fn create_with(&self, name: &str, format: &str) -> String {
+        let format = format!("--object-format={format}");
+        let options = ["--quiet", "--bare", "--initial-branch=main", "--template="];
+        let mut git = isolated_git(self.folder.path());
+        let made = git.arg("init").args(options).args([&format, name]).status();
         assert!(made.is_ok_and(|made| made.success()), "{name} not created");
         self.url(name)
     }

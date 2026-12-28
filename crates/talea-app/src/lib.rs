@@ -2,6 +2,7 @@
 
 mod app;
 mod changes;
+mod cloning;
 mod editor;
 mod folder_access;
 mod folders;

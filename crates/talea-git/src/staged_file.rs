@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
-pub use self::entries::{Entry, OURS, SETTLED, SUBMODULE, THEIRS, read_entries};
+pub use self::entries::{BASE, Entry, OURS, SETTLED, SUBMODULE, THEIRS, read_entries};
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::registered::Registered;

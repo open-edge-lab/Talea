@@ -1,10 +1,17 @@
 //! Banco di prova per le operazioni che modificano un repository.
 
+mod samples;
+
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
+use talea_git::faults::Faults;
 use talea_testkit::{TestRepository, write_script};
 
+pub use self::samples::{
+    abandoned, abandoned_with_choices, blocked, conflicts, done, merge_topic, rebase_topic, side,
+    with_conflict, with_topic, with_two_stories,
+};
 use crate::{App, AppParts, EditorEnvironment, FolderAccess, Settings, TrashCan};
 
 /// Repository aperto, con il git che lo modifica isolato dal PC e una cartella al posto del cestino.
@@ -12,74 +19,6 @@ pub struct Bench {
     app: App,
     id: Value,
     pub test: TestRepository,
-}
-
-/// `topic` cambia la prima riga di `shared.txt` e aggiunge `topic.txt`. Si comincia da `main`.
-pub fn with_topic() -> TestRepository {
-    let test = TestRepository::with_commit();
-    test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nh\n");
-    test.commit("Second");
-    test.git(&["switch", "--quiet", "--create", "topic"]);
-    test.write("shared.txt", "TOPIC\nb\nc\nd\ne\nf\ng\nh\n");
-    test.write("topic.txt", "topic\n");
-    test.commit("Topic");
-    test.git(&["switch", "--quiet", "main"]);
-    test
-}
-
-/// Come [`with_topic`], ma anche `main` è andato avanti, senza toccare gli stessi file.
-pub fn with_two_stories() -> TestRepository {
-    let test = with_topic();
-    test.write("main.txt", "main\n");
-    test.commit("Main");
-    test
-}
-
-/// Come [`with_topic`], ma anche `main` ha cambiato la prima riga di `shared.txt`.
-pub fn with_conflict() -> TestRepository {
-    let test = with_topic();
-    test.write("shared.txt", "MAIN\nb\nc\nd\ne\nf\ng\nh\n");
-    test.commit("Main");
-    test
-}
-
-/// Richiesta di unire `topic`.
-pub fn merge_topic(local_changes: &str) -> Value {
-    json!({ "branch": { "kind": "local", "name": "topic" }, "localChanges": local_changes })
-}
-
-/// Scelta di una versione per `shared.txt`.
-pub fn side(side: &str) -> Value {
-    json!({ "path": "shared.txt", "side": side })
-}
-
-/// Risposta di un'operazione riuscita.
-pub fn done(is_work_stashed: bool) -> Value {
-    json!({ "kind": "done", "isWorkStashed": is_work_stashed, "strayCommits": 0 })
-}
-
-/// Risposta di un'operazione abbandonata.
-pub fn abandoned(is_work_stashed: bool) -> Value {
-    json!({
-        "kind": "done",
-        "isWorkStashed": is_work_stashed,
-        "isBranchBack": true,
-        "strayCommits": 0,
-        "areChoicesStashed": false,
-    })
-}
-
-pub fn conflicts() -> Value {
-    json!({ "kind": "conflicts" })
-}
-
-pub fn blocked(files: &[&str]) -> Value {
-    json!({ "kind": "blocked", "files": files })
-}
-
-/// Richiesta di ripartire da `topic`.
-pub fn rebase_topic(local_changes: &str) -> Value {
-    json!({ "onto": { "kind": "local", "name": "topic" }, "localChanges": local_changes })
 }
 
 impl Bench {
@@ -125,8 +64,7 @@ impl Bench {
 
     /// Operazione in pausa, come la vede chi chiede di continuarla. Se non ce n'è, una qualsiasi.
     async fn paused(&self) -> Value {
-        let input = json!({ "repository": self.id });
-        let status = self.app.call("repo.status", input).await.unwrap();
+        let status = self.already_read("repo.status").await;
         match &status["paused"] {
             Value::Null => json!({ "kind": "apply_patches", "step": 1, "total": 1 }),
             paused => paused.clone(),
@@ -135,15 +73,32 @@ impl Bench {
 
     /// Passo che l'utente vede accanto ad "Annulla". Se non ce n'è, uno qualsiasi.
     async fn next_step(&self) -> u64 {
-        let input = json!({ "repository": self.id });
-        let next = self.app.call("undo.next", input).await.unwrap();
+        let next = self.already_read("undo.next").await;
         next["step"].as_u64().unwrap_or(0)
+    }
+
+    /// Ciò che un'interfaccia sa già quando l'utente preme un pulsante. Un guasto voluto non lo riguarda.
+    async fn already_read(&self, operation: &str) -> Value {
+        let input = json!({ "repository": self.id });
+        let reading = self.app.call(operation, input);
+        let read = Faults::default().during(reading).await;
+        read.unwrap().unwrap()
     }
 
     /// Operazione che non riguarda un repository.
     pub async fn call_general(&self, operation: &str, input: Value) -> Result<Value, ErrorCode> {
         let answer = self.app.call(operation, input).await;
-        answer.map_err(|error| error.code)
+        answer.map_err(|error| {
+            println!("{operation}: {error:?}");
+            error.code
+        })
+    }
+
+    /// Ciò che di un file contiene lo stash più recente, che poi si elimina.
+    pub fn taken_from_stash(&self, name: &str) -> String {
+        let content = self.test.git(&["show", &format!("stash@{{0}}:{name}")]);
+        self.terminal(&["stash", "drop", "--quiet"]);
+        content
     }
 
     pub async fn call(&self, operation: &str, input: Value) -> Value {

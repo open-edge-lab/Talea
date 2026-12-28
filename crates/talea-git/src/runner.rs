@@ -163,6 +163,24 @@ impl Git {
         Ok(output)
     }
 
+    /// Crea un repository in una cartella che non lo è ancora. Non avvia nessun programma.
+    pub(crate) async fn create<I>(
+        &self,
+        directory: &Path,
+        command: &'static str,
+        arguments: I,
+    ) -> Result<(), GitError>
+    where
+        I: IntoIterator,
+        I::Item: Into<OsString>,
+    {
+        let invocation = Invocation {
+            is_change: true,
+            ..Invocation::new(directory, command, arguments)
+        };
+        self.run(invocation, |_| {}).await
+    }
+
     async fn run(
         &self,
         invocation: Invocation<'_>,
@@ -180,7 +198,7 @@ impl Git {
             command,
             arguments: &invocation.arguments,
             input: &invocation.input,
-            is_change: false,
+            is_change: invocation.is_change,
         });
         let request = ProcessRequest {
             program: self.installation.executable(),

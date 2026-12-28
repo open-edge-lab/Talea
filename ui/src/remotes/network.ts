@@ -1,9 +1,7 @@
 import type { Changing } from '../changes/changing';
 import type { NetworkQuestion, QuestionAnswer } from '../generated/api';
 import type { WorkspaceParts } from '../workspace/workspace-state';
-
-/** Ogni quanto si chiede a che punto è. La domanda non avvia nessun comando. */
-const PAUSE_MS = 250;
+import { followActivity } from './activity';
 
 /** Pulsante che ha cominciato, e che mostra come procede. */
 export type NetworkButton = 'receive' | 'send';
@@ -41,29 +39,18 @@ export function createNetwork(parts: WorkspaceParts, changing: Changing): OverNe
 
   /** Segue il lavoro in corso. Restituisce come smettere. */
   function follow(button: NetworkButton): () => void {
-    let isOver = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let shown: { readonly id: number; readonly remove: () => void } | null = null;
-    const read = async () => {
-      const news = await transport.call('network.read', { repository: repository.id });
-      if (isOver === true) {
-        return;
-      }
-      if (news.ok === true) {
-        const { transfer = null, question = null } = news.value ?? {};
-        changes.setState({ network: { button, transfer } });
-        if (question?.id !== shown?.id) {
-          shown?.remove();
-          shown = question === null ? null : { id: question.id, remove: show(question) };
-        }
-      }
-      timer = setTimeout(() => void read(), PAUSE_MS);
-    };
     changes.setState({ network: { button, transfer: null }, notice: null });
-    timer = setTimeout(() => void read(), PAUSE_MS);
+    const stop = followActivity(transport, repository.id, (activity) => {
+      const { transfer = null, question = null } = activity ?? {};
+      changes.setState({ network: { button, transfer } });
+      if (question?.id !== shown?.id) {
+        shown?.remove();
+        shown = question === null ? null : { id: question.id, remove: show(question) };
+      }
+    });
     return () => {
-      isOver = true;
-      clearTimeout(timer);
+      stop();
       shown?.remove();
       changes.setState({ network: null });
     };

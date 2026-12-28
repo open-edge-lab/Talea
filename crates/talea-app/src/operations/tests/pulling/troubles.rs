@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+use serde_json::Value;
 use talea_git::faults::{Fault, Step};
 
 use super::trial::missing_words;
@@ -130,6 +131,13 @@ impl Troubled {
             Trouble::Holds(name) => Fault::Meanwhile(Box::new(move || {
                 meanwhile.lock().unwrap().held = hold(&folder.join(name));
             })),
+        }
+    }
+
+    /// Talea ha detto che dei commit non sono più in nessun branch, e Annulla ci torna.
+    pub fn is_told_about_commits(&self, answer: &Value) {
+        if answer["strayCommits"].as_u64() > Some(0) {
+            self.meanwhile.lock().unwrap().has_committed = false;
         }
     }
 

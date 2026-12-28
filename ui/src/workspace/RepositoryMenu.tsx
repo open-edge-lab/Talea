@@ -1,3 +1,4 @@
+import { CloneButton } from '../cloning/CloneButton';
 import { Icon } from '../components/Icon';
 import { OpenRepositoryForm } from '../components/OpenRepositoryForm';
 import { Popup } from '../components/Popup';
@@ -50,6 +51,7 @@ export function RepositoryMenu(props: { readonly opener: RepositoryOpener }) {
               onOpen={(path) => void open(path)}
             />
             <OpenRepositoryForm shell={opener.shell} opening={opener.opening} onOpen={open} />
+            <CloneButton transport={transport} opener={opener} />
           </>
         );
       }}

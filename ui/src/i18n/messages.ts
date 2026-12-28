@@ -1,6 +1,7 @@
 import type { ChangeKind, ConflictKind, ErrorCode, GitDanger } from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { ChangingMessages } from './changing/messages';
+import type { CloningMessages } from './cloning/messages';
 import type { Dates } from './dates';
 import type { LogMessages } from './log/messages';
 import type { RemoteMessages } from './remotes/messages';
@@ -132,6 +133,7 @@ export interface Messages {
   readonly changing: ChangingMessages;
   readonly log: LogMessages;
   readonly remotes: RemoteMessages;
+  readonly cloning: CloningMessages;
   readonly sending: SendingMessages;
   readonly difference: {
     readonly title: string;

@@ -12,7 +12,7 @@ use super::waiting::stashed;
 const WORK: &str = "first\nfrom topic\nan hour of work\n";
 
 /// Come `with_conflict`, ma `topic` cambia anche `README.md`, che si unisce senza conflitti.
-fn with_a_clean_file() -> TestRepository {
+pub fn with_a_clean_file() -> TestRepository {
     let test = with_conflict();
     test.git(&["switch", "--quiet", "topic"]);
     test.write("README.md", "first\nfrom topic\n");
@@ -152,22 +152,6 @@ async fn work_on_a_file_already_rebased_is_in_a_stash() {
     assert_eq!(readme.as_deref(), Some("first\nfrom main\n"));
     assert_eq!(stashed(&bench, "README.md"), work.trim());
     assert_eq!(bench.stashes(), 1);
-}
-
-/// Alle scelte sui conflitti si rinuncia: lo dice la domanda.
-#[tokio::test]
-async fn choices_on_conflicts_go_away() {
-    let bench = Bench::new(with_a_clean_file()).await;
-    let before = bench.picture();
-    bench.call("merge.start", merge("keep")).await;
-    let choice = json!({ "path": "shared.txt", "side": "theirs" });
-    bench.call("conflict.choose", choice).await;
-    bench.test.write("shared.txt", "corrected again\n");
-    assert_eq!(
-        bench.call("paused.abort", json!({})).await,
-        abandoned(false)
-    );
-    assert_eq!(bench.picture(), before);
 }
 
 /// Rebase fermo dopo il primo commit, perché un controllo non riesce. L'utente corregge e crea un commit.

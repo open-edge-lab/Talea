@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { References } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { commitId, DONE, startEngine, type TestEngine } from '../test-engine';
+import { DONE, startEngine, type TestEngine } from '../test-engine';
+import { commitId } from '../test-samples';
 import { Workspace } from '../workspace/Workspace';
 
 const references: References = {

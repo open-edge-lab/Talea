@@ -1,6 +1,6 @@
 //! Operazioni in pausa: come proseguono, o si abbandonano.
 
-use talea_core::{PausedOperation, RepositoryLayout};
+use talea_core::{Head, PausedOperation, RepositoryLayout};
 use tokio_util::sync::CancellationToken;
 
 use crate::discard::is_stage_empty;
@@ -16,6 +16,9 @@ pub enum Step {
     Continue,
     /// Lascia perdere il commit su cui si è fermata e passa al successivo.
     Skip,
+    /// Lo stesso, in un rebase da cui chi chiama ha già tolto i file di questo commit: `git rebase --skip` riporterebbe
+    /// indietro tutta la cartella, qualunque cosa contenga.
+    Next,
     /// Rimette branch, stage e file com'erano prima di cominciare.
     Abort,
 }
@@ -40,7 +43,7 @@ pub async fn resume(
     let option = match step {
         // Fra un commit e l'altro git non sa saltare nulla. Continuando, però, dà il primo per concluso.
         Step::Skip if is_between => "--continue",
-        Step::Continue => "--continue",
+        Step::Continue | Step::Next => "--continue",
         Step::Skip => "--skip",
         Step::Abort => "--abort",
     };
@@ -84,6 +87,30 @@ pub async fn resume(
     Rewrite::read(answer, command)
 }
 
+/// Torna da dove era partito un rebase fermo a metà. Non sovrascrive nulla: se un file che dovrebbe cambiare è stato
+/// modificato, o ce n'è uno nuovo al suo posto, resta tutto dov'è. `git rebase --abort` invece non guarda.
+///
+/// Per git il rebase è ancora in corso: poi serve [`forget_paused`].
+pub async fn leave_rebase(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    start: &Head,
+) -> Result<Rewrite, GitError> {
+    // `git switch` si rifiuta, finché c'è un rebase.
+    const COMMAND: &str = "checkout";
+    let mut arguments = vec!["--quiet".to_owned(), "--no-overwrite-ignore".to_owned()];
+    match start {
+        Head::Branch { name, .. } | Head::Unborn { name } => arguments.push(name.clone()),
+        Head::Detached { commit } => {
+            arguments.extend(["--detach".to_owned(), commit.to_string()]);
+        }
+    }
+    arguments.push("--".to_owned());
+    let change = git.change(repository, COMMAND, arguments);
+    // Nemmeno abbandonando dal terminale partono.
+    Rewrite::read(change.without_hooks().answer().await?, COMMAND)
+}
+
 /// Dimentica un'operazione in pausa senza toccare branch, stage e file.
 pub async fn forget_paused(
     git: &ChangingGit,
@@ -91,7 +118,14 @@ pub async fn forget_paused(
     paused: &PausedOperation,
 ) -> Result<(), GitError> {
     let change = git.change(repository, command_of(paused)?, ["--quit"]);
-    change.without_stage().run().await.map(drop)
+    change.without_stage().run().await?;
+    if matches!(paused, PausedOperation::Rebase { .. }) {
+        // Questo git lo toglie solo se il rebase finisce, o se lo abbandona lui.
+        let arguments = ["--no-deref", "-d", "REBASE_HEAD"];
+        let change = git.change(repository, "update-ref", arguments);
+        change.without_stage().run().await?;
+    }
+    Ok(())
 }
 
 /// Toglie ciò che un'operazione dimenticata può aver lasciato fra i dati di git, come il messaggio che

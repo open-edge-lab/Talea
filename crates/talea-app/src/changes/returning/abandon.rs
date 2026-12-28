@@ -193,6 +193,10 @@ impl Abandoning<'_> {
     ) -> Result<bool, OperationError> {
         let status = self.close_conflicts().await?;
         let WayBack { from, to } = way;
+        if status.head != from {
+            let detail = "a commit was created in the meantime, and would be left behind";
+            return Err(OperationError::new(ErrorCode::FilesChanged, detail));
+        }
         let (operation, returned) = match known {
             Some(known) => (known.operation, Some(known.returned)),
             None => (None, None),

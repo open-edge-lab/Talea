@@ -31,9 +31,31 @@ pub async fn uses_filters(
     paths: &[RepositoryPath],
 ) -> Result<bool, GitError> {
     let origins = programs.iter().map(|program| program.origin.as_str());
-    let filters: BTreeSet<_> = origins.filter_map(filter_name).collect();
+    let filters = origins.filter_map(filter_name).collect();
+    let filtered = read_filtered_by(git, repository, &filters, paths).await?;
+    Ok(!filtered.is_empty())
+}
+
+/// Fra i file indicati, quelli che passano da un filtro installato su questo computer.
+pub(crate) async fn read_filtered(
+    git: &Git,
+    repository: &RepositoryLayout,
+    paths: &[RepositoryPath],
+) -> Result<BTreeSet<String>, GitError> {
+    let settings = read_settings(git, repository).await?;
+    let names = settings.iter().map(|setting| setting.key.as_str());
+    let filters = names.filter_map(filter_name).collect();
+    read_filtered_by(git, repository, &filters, paths).await
+}
+
+async fn read_filtered_by(
+    git: &Git,
+    repository: &RepositoryLayout,
+    filters: &BTreeSet<&str>,
+    paths: &[RepositoryPath],
+) -> Result<BTreeSet<String>, GitError> {
     if filters.is_empty() || paths.is_empty() {
-        return Ok(false);
+        return Ok(BTreeSet::new());
     }
     let paths: Vec<_> = paths.iter().map(RepositoryPath::as_str).collect();
     let output = git
@@ -45,7 +67,9 @@ pub async fn uses_filters(
     let output = String::from_utf8_lossy(&output);
     let fields: Vec<_> = output.split_terminator('\0').collect();
     let (files, _) = fields.as_chunks::<3>();
-    Ok(files.iter().any(|[_, _, value]| filters.contains(value)))
+    let files = files.iter();
+    let filtered = files.filter(|[_, _, value]| filters.contains(value));
+    Ok(filtered.map(|[path, ..]| (*path).to_owned()).collect())
 }
 
 fn disabled(filter: &str) -> impl Iterator<Item = ConfigOverride> {

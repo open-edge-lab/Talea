@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -154,5 +154,36 @@ test('publishes a branch, corrects it, and deletes it for everybody', async ({ o
   await expect(page.getByText('feature/topic eliminato dal remoto')).toBeVisible();
   await expect(references.getByTitle('origin/feature/topic')).toHaveCount(0);
   expect(mine.read(['ls-remote', '--heads', 'origin'])).not.toContain('topic');
+  expect(errors).toEqual([]);
+});
+
+test('clones the project of the team, and opens it', async ({ openInterface }) => {
+  mine.write('shared.txt', lines({ 2: 'MINE' }));
+  mine.commit('Second commit');
+  mine.git(['push', '--quiet']);
+  const page = await openInterface(theirs);
+  const errors = collectErrors(page);
+  await page.getByRole('button', { name: 'Clona un repository…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Clona un repository' });
+  await dialog.getByLabel('Indirizzo').fill(join(folder, 'team.git'));
+  await dialog.getByLabel('Dentro la cartella').fill(theirs.parent);
+  await expect(dialog.getByLabel('Con il nome')).toHaveValue('team');
+  await dialog.getByRole('button', { name: 'Clona', exact: true }).click();
+
+  await expect(commitRow(page, 'Second commit')).toBeVisible(LONG);
+  await expect(page.getByTestId('head')).toHaveText('main');
+  await expect(page.getByText('Nessuna modifica locale')).toBeVisible();
+  const cloned = join(theirs.parent, 'team');
+  expect(readFileSync(join(cloned, 'shared.txt'), 'utf8')).toBe(lines({ 2: 'MINE' }));
+
+  // La stessa cartella ora è occupata, e nessuno la tocca.
+  await page.getByTitle('Apri un altro repository').click();
+  await page.getByRole('button', { name: 'Clona un repository…' }).click();
+  await dialog.getByLabel('Indirizzo').fill(join(folder, 'team.git'));
+  await expect(dialog.getByLabel('Dentro la cartella')).toHaveValue(theirs.parent);
+  await dialog.getByRole('button', { name: 'Clona', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Non ora' }).click();
+  await expect(dialog).toHaveCount(0);
   expect(errors).toEqual([]);
 });

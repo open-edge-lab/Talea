@@ -17,6 +17,26 @@ pub async fn fetch(
     remote: &str,
     network: &Network,
 ) -> Result<(), GitError> {
+    fetch_with(git, repository, remote, None, network).await
+}
+
+/// Come [`fetch`], la prima volta: anche i tag che non portano a nessun branch.
+pub async fn fetch_everything(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    remote: &str,
+    network: &Network,
+) -> Result<(), GitError> {
+    fetch_with(git, repository, remote, Some("--tags"), network).await
+}
+
+async fn fetch_with(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    remote: &str,
+    tags: Option<&str>,
+    network: &Network,
+) -> Result<(), GitError> {
     let run = async |prune: Option<&str>| {
         let fixed = [
             "--progress",
@@ -24,7 +44,7 @@ pub async fn fetch(
             "--no-write-fetch-head",
         ];
         let named = ["--end-of-options", remote];
-        let arguments = fixed.into_iter().chain(prune).chain(named);
+        let arguments = fixed.into_iter().chain(tags).chain(prune).chain(named);
         let change = git.change(repository, COMMAND, arguments);
         change.over(network).answer().await
     };

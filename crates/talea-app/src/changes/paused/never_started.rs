@@ -1,7 +1,7 @@
-//! Unioni che sembrano in pausa, e che non sono mai cominciate.
+//! Operazioni che sembrano in pausa, e a cui manca proprio ciò che dovrebbero registrare.
 
 use talea_core::{ErrorCode, OperationError, PausedOperation};
-use talea_git::would_change;
+use talea_git::{is_to_be_retried, would_change};
 
 use super::suspended::Suspended;
 use crate::changes::ChangeTurn;
@@ -29,4 +29,24 @@ pub async fn refuse_never_started(
         return Err(OperationError::new(ErrorCode::MergeNotStarted, detail));
     }
     Ok(())
+}
+
+/// Vero se del commit su cui si è fermato un rebase non resta nulla, e non lo ha scelto l'utente: i conflitti risolti git li
+/// ricorda. Succede se Talea si chiude mentre lo si abbandona, o svuotando lo stage dal terminale. Andando avanti git lo
+/// lascerebbe fuori senza dirlo.
+pub async fn is_emptied(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool, OperationError> {
+    let Suspended { paused, status, .. } = suspended;
+    let PausedOperation::Rebase {
+        commit: Some(commit),
+        ..
+    } = paused
+    else {
+        return Ok(false);
+    };
+    // Fermo per farlo correggere, come con `edit`: è già nel branch.
+    let is_applied = turn.layout().git_dir().join("rebase-merge/amend").exists();
+    if is_applied || !status.staged.is_empty() || !status.resolved.is_empty() {
+        return Ok(false);
+    }
+    Ok(!is_to_be_retried(turn.layout(), *commit).await?)
 }

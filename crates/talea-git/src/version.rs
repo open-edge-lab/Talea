@@ -20,15 +20,15 @@ impl GitVersion {
         Self::new(2, 37, 5),
     ];
 
-    /// Prima versione senza CVE-2024-32002 in ogni ramo corretto, dal più recente.
+    /// Prima versione senza le falle nel clone corrette a novembre 2026, in ogni ramo che le ha corrette, dal più recente.
     const FIRST_SAFE_CLONE: [Self; 7] = [
-        Self::new(2, 45, 1),
-        Self::new(2, 44, 1),
-        Self::new(2, 43, 4),
-        Self::new(2, 42, 2),
-        Self::new(2, 41, 1),
-        Self::new(2, 40, 2),
-        Self::new(2, 39, 4),
+        Self::new(2, 56, 1),
+        Self::new(2, 55, 1),
+        Self::new(2, 54, 1),
+        Self::new(2, 53, 1),
+        Self::new(2, 52, 1),
+        Self::new(2, 51, 3),
+        Self::new(2, 50, 2),
     ];
 
     pub const fn new(major: u32, minor: u32, patch: u32) -> Self {
@@ -65,7 +65,7 @@ impl GitVersion {
         self.comes_before(&Self::FIRST_SAFE_READING)
     }
 
-    /// Vero se clonare un repository malevolo può eseguire codice (CVE-2024-32002).
+    /// Vero se clonare un repository malevolo può eseguire codice.
     pub fn has_unsafe_clone(self) -> bool {
         self.comes_before(&Self::FIRST_SAFE_CLONE)
     }
@@ -140,14 +140,14 @@ mod tests {
 
     #[test]
     fn unsafe_clone_follows_the_fix_of_each_branch() {
-        for unsafe_version in [(2, 37, 2), (2, 39, 3), (2, 40, 1), (2, 45, 0)] {
+        for unsafe_version in [(2, 37, 2), (2, 45, 1), (2, 50, 1), (2, 56, 0)] {
             let (major, minor, patch) = unsafe_version;
             assert!(
                 GitVersion::new(major, minor, patch).has_unsafe_clone(),
                 "{unsafe_version:?}"
             );
         }
-        for safe_version in [(2, 39, 4), (2, 40, 2), (2, 45, 1), (2, 46, 0), (3, 0, 0)] {
+        for safe_version in [(2, 50, 2), (2, 51, 3), (2, 56, 1), (2, 57, 0), (3, 0, 0)] {
             let (major, minor, patch) = safe_version;
             assert!(
                 !GitVersion::new(major, minor, patch).has_unsafe_clone(),

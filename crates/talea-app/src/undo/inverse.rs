@@ -202,7 +202,9 @@ impl Inverse {
             return Ok(Rewrite::Done);
         }
         match self {
-            Self::MoveHead { from, .. } if head.as_ref() != Some(from) => {
+            Self::MoveHead { from, .. } | Self::GoBack { from, .. }
+                if head.as_ref() != Some(from) =>
+            {
                 let detail = format!("the current commit was {from:?} and now is {head:?}");
                 return Err(OperationError::new(ErrorCode::UndoNotPossible, detail));
             }

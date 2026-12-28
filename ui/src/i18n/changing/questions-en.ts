@@ -162,7 +162,7 @@ export const questionsEn: QuestionMessages = {
     explanation: (paused) =>
       paused === 'work_return'
         ? 'Branch and files go back as they were. If you have already written something to combine the two versions, you will find it in Stashes.'
-        : 'The choices made on the conflicts are lost, and the branch goes back to how it was before starting. Other local changes stay.',
+        : 'The branch goes back to how it was before starting. What you wrote in the conflicting files will be in Stashes, and other local changes stay.',
     no: 'Keep working on it',
   },
   skipPaused: {

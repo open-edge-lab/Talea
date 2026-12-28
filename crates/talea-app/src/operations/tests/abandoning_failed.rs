@@ -6,7 +6,10 @@ use talea_core::ErrorCode;
 use talea_testkit::{TestRepository, write_script};
 
 use super::abandoning::every_operation;
-use super::bench::{Bench, abandoned, conflicts, merge_topic as merge, rebase_topic as rebase};
+use super::bench::{
+    Bench, abandoned, abandoned_with_choices, conflicts, merge_topic as merge,
+    rebase_topic as rebase,
+};
 use super::meanwhile::{WAIT, WRITTEN, call_and_act};
 
 /// `a.txt` e `shared.txt` sono in conflitto. `topic` toglie `gone.txt`, cambia `merged.txt` e aggiunge `topic.txt`.
@@ -59,7 +62,12 @@ async fn the_other_conflicts_stay() {
             }
             fails_without_a_trace(&bench, "paused.abort").await;
             let outcome = bench.call("paused.abort", json!({})).await;
-            assert_eq!(outcome, abandoned(false), "{operation}");
+            if let Some(written) = written {
+                assert_eq!(outcome, abandoned_with_choices(false), "{operation}");
+                assert_eq!(bench.taken_from_stash("a.txt"), written.trim_end());
+            } else {
+                assert_eq!(outcome, abandoned(false), "{operation}");
+            }
             assert_eq!(bench.picture(), start, "{operation}");
         }
     }
@@ -136,18 +144,16 @@ async fn what_is_saved_meanwhile_stays() {
     bench.trust().await;
     assert_eq!(bench.call("merge.start", merge("keep")).await, conflicts());
     std::fs::write(bench.test.parent().join("slow"), "").unwrap();
-    let held = bench.hold("shared.txt");
     let abandon = call_and_act(&bench, "paused.abort", json!({}), || {
         for name in ["README.md", "a.txt", "topic.txt"] {
             bench.test.write(name, WRITTEN);
         }
     });
-    assert_eq!(abandon.await, Err(ErrorCode::FileNotWritable));
-    drop(held);
+    assert_eq!(abandon.await, Ok(abandoned(false)));
     for name in ["README.md", "a.txt", "topic.txt"] {
         assert_eq!(bench.text(name).as_deref(), Some(WRITTEN), "{name}");
     }
-    assert_eq!(bench.text("aaa.txt").as_deref(), Some("theirs\n"));
+    assert_eq!(bench.text("aaa.txt").as_deref(), Some("old\n"));
 }
 
 /// Una modifica che non sta sulla versione di partenza finisce in uno stash solo quando si torna davvero indietro.
@@ -226,6 +232,8 @@ async fn patches_stopped_by_a_conflict() {
     bench.test.write("conflict.txt", "an hour of work\n");
     fails_without_a_trace(&bench, "paused.abort").await;
     let outcome = bench.call("paused.abort", json!({})).await;
-    assert_eq!(outcome, abandoned(false));
+    assert_eq!(outcome, abandoned_with_choices(false));
+    let written = bench.taken_from_stash("conflict.txt");
+    assert_eq!(written, "an hour of work");
     assert_eq!(bench.picture(), start);
 }

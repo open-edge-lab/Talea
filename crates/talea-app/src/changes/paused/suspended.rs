@@ -6,9 +6,11 @@ use talea_core::{
     ChangeKind, ErrorCode, FileChange, Head, OperationError, PausedOperation, RepositoryPath,
     WorkTreeStatus,
 };
-use talea_git::{is_repository, read_start, read_status};
+use talea_git::{Stamps, is_repository, read_start, read_status};
 
+use super::own_changes::only_staged;
 use crate::changes::ChangeTurn;
+use crate::changes::local_work::{ChangedFiles, parse_all};
 use crate::changes::moving::ChangeOutcome;
 
 /// Operazione in pausa, e da dove era partita.
@@ -42,19 +44,31 @@ impl Suspended {
         })
     }
 
+    /// Quando sono stati scritti i file dell'operazione, in conflitto o in stage.
+    pub fn stamps(&self, turn: &ChangeTurn) -> Result<Stamps, OperationError> {
+        let of_operation = only_staged(&self.status);
+        let files = parse_all(ChangedFiles::of(&of_operation).tracked)?;
+        Ok(Stamps::of(turn.layout(), &files))
+    }
+
     /// Modifiche che impediscono a un rebase di andare avanti. Git si rifiuta senza dire quali sono, o
     /// saltando un commit le butta via.
     pub fn in_the_way(&self) -> Option<ChangeOutcome> {
-        let PausedOperation::Rebase { commit, .. } = &self.paused else {
-            return None;
-        };
-        // Fra un commit e l'altro ciò che è in stage non appartiene a nessuno dei due: ne serve uno suo.
-        let staged = self.status.staged.iter().filter(|_| commit.is_none());
-        let files = self.status.unstaged.iter().chain(staged);
-        let files: BTreeSet<_> = files.map(|file| file.path.clone()).collect();
-        let files = files.into_iter().collect::<Vec<_>>();
-        (!files.is_empty()).then_some(ChangeOutcome::Blocked { files })
+        in_the_way(&self.paused, &self.status)
     }
+}
+
+/// Come [`Suspended::in_the_way`], per uno stato letto dopo.
+pub fn in_the_way(paused: &PausedOperation, status: &WorkTreeStatus) -> Option<ChangeOutcome> {
+    let PausedOperation::Rebase { commit, .. } = paused else {
+        return None;
+    };
+    // Fra un commit e l'altro ciò che è in stage non appartiene a nessuno dei due: ne serve uno suo.
+    let staged = status.staged.iter().filter(|_| commit.is_none());
+    let files = status.unstaged.iter().chain(staged);
+    let files: BTreeSet<_> = files.map(|file| file.path.clone()).collect();
+    let files = files.into_iter().collect::<Vec<_>>();
+    (!files.is_empty()).then_some(ChangeOutcome::Blocked { files })
 }
 
 /// Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso. Un repository al posto di un

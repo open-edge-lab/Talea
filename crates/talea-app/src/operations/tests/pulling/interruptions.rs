@@ -3,14 +3,17 @@
 
 mod scenes;
 
+use std::env;
 use std::sync::Arc;
 
+use serde_json::json;
 use talea_core::ErrorCode;
 use talea_git::faults::{Faults, Step};
 use talea_testkit::TestRepository;
 use tokio::runtime::Runtime;
 
 use self::scenes::{Action, SCENES, Scene};
+use super::chance::both_versions;
 use super::many::{Case, try_out, try_out_everything};
 use super::shapes::SAME_LINES;
 use super::state::State;
@@ -58,7 +61,12 @@ impl Case for Interruption {
         let bench = self.scene.reached(&self.start).await;
         let before = State::of(&bench).await;
         tell(&bench, "before", &());
-        let mut troubled = Troubled::new(&bench, self.untouched.words());
+        let mut words = self.untouched.words();
+        if self.scene.action == Action::Skip {
+            // Al suo commit l'utente rinuncia.
+            words.retain(|word| word != "MINE-COMMITTED");
+        }
+        let mut troubled = Troubled::new(&bench, words);
         let faults = Faults::at(self.step, self.after, troubled.fault(self.trouble));
         let action = self.scene.action.perform(&bench, self.scene);
         let answer = faults.during(action).await;
@@ -67,6 +75,9 @@ impl Case for Interruption {
             return Vec::new();
         }
         troubled.is_over();
+        if let Some(Ok(answer)) = &answer {
+            troubled.is_told_about_commits(answer);
+        }
         let bench = if answer.is_none() {
             bench.restarted().await
         } else {
@@ -88,7 +99,7 @@ impl Case for Interruption {
             ));
         }
         problems.extend(troubled.lost(&bench).map(|lost| format!("at once: {lost}")));
-        let followed = self.follow(&bench).await;
+        let followed = self.follow(&bench, &troubled).await;
         tell(&bench, "followed", &followed);
         problems.extend(followed.err());
         if !self.trouble.changes_files() {
@@ -103,7 +114,8 @@ impl Case for Interruption {
 
 impl Interruption {
     /// Ciò che farebbe l'utente leggendo l'interfaccia, finché non resta nulla in sospeso.
-    async fn follow(&self, bench: &Bench) -> Result<(), String> {
+    async fn follow(&self, bench: &Bench, troubled: &Troubled) -> Result<(), String> {
+        let mut is_emptied = false;
         for _ in 0..8 {
             let status = bench.status().await;
             let has_conflicts = !status["conflicted"].as_array().unwrap().is_empty();
@@ -111,11 +123,24 @@ impl Interruption {
                 (true, _) if has_conflicts => &[Action::KeepMine],
                 (true, _) => &[],
                 (false, Reaction::GivesUp) => &[Action::GiveUp],
+                // Non resta nulla da registrare: si può solo saltarlo o abbandonare.
+                (false, Reaction::GoesOn) if is_emptied => &[Action::GiveUp],
                 (false, Reaction::GoesOn) => &[Action::KeepMine, Action::GoOn],
             };
             for action in actions {
+                if *action == Action::KeepMine {
+                    join_by_hand(bench).await;
+                }
                 let done = action.perform(bench, self.scene).await;
-                done.map_err(|code| format!("{action:?} is not possible: {code:?}"))?;
+                let done = done.map_err(|code| format!("{action:?} is not possible: {code:?}"))?;
+                troubled.is_told_about_commits(&done);
+                is_emptied = done["kind"] == "unchanged";
+                if done["kind"] == "blocked" {
+                    // L'interfaccia li elenca, e propone di metterli in stage.
+                    bench
+                        .call("stage.files", json!({ "files": done["files"] }))
+                        .await;
+                }
             }
             if !actions.is_empty() {
                 continue;
@@ -154,11 +179,27 @@ impl Interruption {
     }
 }
 
-/// Ogni guasto a ogni passo di ogni scena.
+/// Chi ha scritto in un file in conflitto non sceglie una delle due versioni: sparirebbe ciò che ha scritto.
+async fn join_by_hand(bench: &Bench) {
+    let status = bench.status().await;
+    for file in status["conflicted"].as_array().unwrap() {
+        let name = file["path"].as_str().unwrap();
+        let text = bench.text(name).unwrap_or_default();
+        if text.contains("MINE-MEANWHILE") {
+            bench.test.write(name, &both_versions(&text));
+            let resolved = json!({ "path": name });
+            bench.call("conflict.resolve", resolved).await;
+        }
+    }
+}
+
+/// Ogni guasto a ogni passo di ogni scena, o solo di quella che si chiama `SCENE`.
 fn every_interruption() -> Vec<Interruption> {
     let runtime = Runtime::new().unwrap();
     let mut all = Vec::new();
-    for scene in SCENES {
+    let only = env::var("SCENE").ok();
+    let is_chosen = |scene: &&Scene| only.as_ref().is_none_or(|only| only == scene.name);
+    for scene in SCENES.iter().filter(is_chosen) {
         let start = Arc::new(scene.prepared());
         let steps = Faults::default();
         let (untouched, complete) = runtime.block_on(async {
@@ -174,9 +215,9 @@ fn every_interruption() -> Vec<Interruption> {
         }
         for step in [Step::Changing, Step::Writing, Step::Reading] {
             for (after, command) in steps.reached(step).into_iter().enumerate() {
-                for trouble in Trouble::at(step) {
-                    // Entrambe, per lo stesso passo, ma con guasti diversi.
-                    let reaction = if all.len().is_multiple_of(2) {
+                for (kind, trouble) in Trouble::at(step).iter().enumerate() {
+                    // Entrambe, per lo stesso passo, ma con guasti diversi. E al passo dopo si scambiano.
+                    let reaction = if (after + kind).is_multiple_of(2) {
                         Reaction::GivesUp
                     } else {
                         Reaction::GoesOn

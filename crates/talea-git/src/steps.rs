@@ -16,6 +16,9 @@ pub const OF_SERIES: &str = "sequencer/todo";
 /// Decine di migliaia di commit. Oltre non è più un elenco scritto da git.
 const LONGEST_LIST_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Git non scrive il nome di un commit con meno cifre.
+const SHORTEST_NAME: usize = 4;
+
 /// Tutti gli elenchi presenti.
 pub async fn read_steps(repository: &RepositoryLayout) -> Result<Vec<String>, GitError> {
     let mut lists = Vec::new();
@@ -41,6 +44,22 @@ pub async fn read_list(git_dir: &Path, name: &str) -> Result<Option<String>, Git
         Err(error) if is_missing(&error) => Ok(None),
         Err(error) => Err(GitError::file(&place, error)),
     }
+}
+
+/// Vero se un rebase deve ancora cominciare il commit su cui si è fermato: di solito c'era un file nuovo d'intralcio, e
+/// continuando ci riprova.
+pub async fn is_to_be_retried(
+    repository: &RepositoryLayout,
+    commit: CommitId,
+) -> Result<bool, GitError> {
+    let list = read_list(repository.git_dir(), OF_REBASE).await?;
+    let list = list.unwrap_or_default();
+    let mut steps = list.lines().filter(|line| !line.trim().is_empty());
+    let next = steps.next().unwrap_or_default().split_whitespace();
+    let commit = commit.to_string();
+    // Dopo il nome del passo possono esserci delle opzioni.
+    let mut named = next.skip(1).take(2);
+    Ok(named.any(|word| word.len() >= SHORTEST_NAME && commit.starts_with(word)))
 }
 
 fn is_missing(error: &io::Error) -> bool {

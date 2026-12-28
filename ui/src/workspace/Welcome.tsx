@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { CloneButton } from '../cloning/CloneButton';
 import { FailureNotice } from '../components/FailureNotice';
 import { OpenRepositoryForm } from '../components/OpenRepositoryForm';
 import { RecentRepositories } from '../components/RecentRepositories';
@@ -34,6 +35,7 @@ export function Welcome(props: {
         opening={opener.opening}
         onOpen={(path) => void opener.open(path)}
       />
+      <CloneButton transport={transport} opener={opener} />
       <RecentRepositories
         transport={transport}
         current={null}

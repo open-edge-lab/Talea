@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Program, WorkTreeStatus } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
-import { appInfo, cleanStatus, startEngine, type TestEngine } from '../test-engine';
+import { startEngine, type TestEngine } from '../test-engine';
+import { appInfo, cleanStatus } from '../test-samples';
 import { Workspace } from './Workspace';
 
 function show(engine: TestEngine) {

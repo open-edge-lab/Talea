@@ -8,7 +8,7 @@ use crate::error::GitError;
 use crate::head::read_head;
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
-use crate::runner::ChangingGit;
+use crate::runner::{Answer, ChangingGit};
 
 const COMMAND: &str = "switch";
 
@@ -83,6 +83,11 @@ pub async fn switch(
     repository: &RepositoryLayout,
     destination: Destination<'_>,
 ) -> Result<Rewrite, GitError> {
+    let change = git.change(repository, COMMAND, arguments_for(destination));
+    explain(change.answer().await?, git, repository, destination).await
+}
+
+fn arguments_for(destination: Destination<'_>) -> Vec<String> {
     let arguments = match destination {
         Destination::Branch(name) => vec!["--no-guess".to_owned(), name.to_string()],
         Destination::NewBranch { name, start } => vec![
@@ -113,8 +118,16 @@ pub async fn switch(
         // in questo, e avvierebbe i loro programmi.
         "--quiet",
     ];
-    let arguments = options.map(str::to_owned).into_iter().chain(arguments);
-    let answer = git.change(repository, COMMAND, arguments).answer().await?;
+    let options = options.map(str::to_owned).into_iter();
+    options.chain(arguments).collect()
+}
+
+async fn explain(
+    answer: Answer,
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    destination: Destination<'_>,
+) -> Result<Rewrite, GitError> {
     if let Destination::NewBranch { name, .. } | Destination::Tracking { name, .. } = destination
         && answer.is_name_taken()
     {

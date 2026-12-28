@@ -69,7 +69,7 @@ pub async fn clear_files(
 }
 
 /// Prima quelli nuovi: possono stare in una cartella che ha preso il posto di un file.
-fn take_all(
+pub(crate) fn take_all(
     moved: &mut MovedFiles,
     repository: &RepositoryLayout,
     new: &[&RepositoryPath],

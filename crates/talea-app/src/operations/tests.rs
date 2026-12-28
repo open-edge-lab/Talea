@@ -1,6 +1,7 @@
 //! Prove delle operazioni che ricordano scelte dell'utente.
 
 mod abandoning;
+mod abandoning_choices;
 #[cfg(windows)]
 mod abandoning_failed;
 mod abandoning_renames;
@@ -13,6 +14,7 @@ mod beside_others;
 mod between_commits;
 mod branches;
 mod choices;
+mod cloning;
 mod closed;
 mod command_log;
 mod commits;

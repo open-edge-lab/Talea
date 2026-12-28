@@ -73,6 +73,12 @@ impl<'a> Change<'a> {
         self
     }
 
+    /// Per l'unico comando in rete che scrive anche lo stage e i file, quando nessun altro li sta ancora usando.
+    pub(crate) fn writing_files(mut self) -> Self {
+        self.awaited = Some(index_lock(self.repository));
+        self
+    }
+
     /// Consegna dei dati al comando.
     pub(crate) fn about(mut self, input: Vec<u8>) -> Self {
         self.input = input;

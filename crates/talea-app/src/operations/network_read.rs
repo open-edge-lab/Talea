@@ -11,7 +11,8 @@ use crate::state::AppState;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NetworkReadInput {
-    pub repository: RepositoryId,
+    /// Se manca, è quello che si sta clonando.
+    pub repository: Option<RepositoryId>,
 }
 
 impl Operation for NetworkReadInput {
@@ -23,7 +24,7 @@ impl Operation for NetworkReadInput {
 
     /// Non avvia nessun comando: si può chiedere spesso.
     async fn run(self, state: &AppState) -> Result<Self::Output, OperationError> {
-        let repository = state.repository(&self.repository).await?;
-        Ok(repository.network().activity())
+        let network = state.transferring(self.repository.as_ref()).await?;
+        Ok(network.and_then(|network| network.activity()))
     }
 }

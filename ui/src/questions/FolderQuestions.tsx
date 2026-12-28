@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
 import { useState } from 'react';
 import { useMessages } from '../i18n/language';
+import { insideFolder, nameOfFolder } from '../state/folders';
 import { Field, textOf } from './NameField';
 import { QuestionForm } from './QuestionForm';
 import type { OpenQuestion, Question } from './question';
@@ -19,9 +20,7 @@ export function NewFolderQuestion({ question, close }: Asked<'new_folder'>) {
   const chooseParent = async () => {
     const parent = await openFolderDialog({ directory: true });
     if (parent !== null) {
-      const separator = parent.includes('\\') === true ? '\\' : '/';
-      const name = question.proposal.split(/[\\/]/).at(-1) ?? '';
-      setFolder(`${parent}${separator}${name}`);
+      setFolder(insideFolder(parent, nameOfFolder(question.proposal)));
     }
   };
 

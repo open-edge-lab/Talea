@@ -1,5 +1,6 @@
 import { createBytes } from './bytes';
 import { changingEn } from './changing/en';
+import { cloningEn } from './cloning/en';
 import { createDates } from './dates';
 import { logEn } from './log/en';
 import type { Messages } from './messages';
@@ -22,7 +23,7 @@ export const en: Messages = {
       opening: (version) =>
         `With Git ${version}, opening a repository prepared by someone else can be enough to run code of their choice. Update Git before opening repositories you do not trust.`,
       cloning: (version) =>
-        `Git ${version} has a critical vulnerability when cloning malicious repositories. Update it to version 2.45.1 or later.`,
+        `Git ${version} has known flaws when cloning malicious repositories. Update it: they are fixed since version 2.56.1.`,
     },
   },
   open: {
@@ -168,6 +169,7 @@ export const en: Messages = {
   changing: changingEn,
   log: logEn,
   remotes: remotesEn,
+  cloning: cloningEn,
   sending: sendingEn,
   difference: {
     title: 'Differences',

@@ -8,10 +8,11 @@ use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_progr
 use tokio::sync::OnceCell;
 
 use crate::changes::{ChangeTurn, TrashCan};
+use crate::cloning::CloneSlot;
 use crate::editor::{EditorEnvironment, Launch};
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
-use crate::network::{KnownAccounts, NetworkTask, NetworkTurn};
+use crate::network::{KnownAccounts, NetworkSlot, NetworkTask, NetworkTurn};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
 use crate::settings::{Approvals, Settings};
 
@@ -61,6 +62,7 @@ pub struct AppState {
     editors: EditorEnvironment,
     askpass: Option<PathBuf>,
     accounts: Arc<KnownAccounts>,
+    cloning: CloneSlot,
 }
 
 impl AppState {
@@ -83,6 +85,7 @@ impl AppState {
             editors,
             askpass,
             accounts: Arc::default(),
+            cloning: CloneSlot::default(),
         }
     }
 
@@ -149,6 +152,22 @@ impl AppState {
         let (git, _) = self.approved_git(&repository).await?;
         let known = Arc::clone(&self.accounts);
         NetworkTurn::begin(repository, git, task, known, self.askpass.as_deref()).await
+    }
+
+    /// Chi parla con un altro computer per un repository aperto, o per quello che si sta clonando. Niente se non se ne sta
+    /// clonando nessuno.
+    pub(crate) async fn transferring(
+        &self,
+        id: Option<&RepositoryId>,
+    ) -> Result<Option<Arc<NetworkSlot>>, OperationError> {
+        let repository = match id {
+            Some(id) => self.repository(id).await?,
+            None => match self.cloning.repository() {
+                Some(id) => self.repositories.get(&id)?,
+                None => return Ok(None),
+            },
+        };
+        Ok(Some(Arc::clone(repository.network())))
     }
 
     /// Git con cui modificare un repository, e ciò che l'utente ha approvato.
@@ -223,6 +242,10 @@ impl AppState {
             layout: repository.layout().clone(),
             queue: repository.queue().clone(),
         })
+    }
+
+    pub(crate) fn cloning(&self) -> &CloneSlot {
+        &self.cloning
     }
 
     pub(crate) fn repositories(&self) -> &OpenRepositories {
