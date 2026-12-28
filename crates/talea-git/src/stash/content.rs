@@ -85,6 +85,16 @@ impl Content {
         self.changed.contains(name) || self.new.contains_key(name)
     }
 
+    /// Vero se dove stava il file è arrivata una cartella, o un file al posto di una delle sue.
+    fn is_place_taken(&self, name: &str) -> bool {
+        let is_inside = |one: &str, other: &str| {
+            let rest = one.strip_prefix(other);
+            rest.is_some_and(|rest| rest.starts_with('/'))
+        };
+        let mut arrived = self.arrived.iter();
+        arrived.any(|other| is_inside(other, name) || is_inside(name, other))
+    }
+
     /// Le versioni che erano in stage, unite a ciò che è arrivato. Git lo fa solo se nella cartella non ci sono
     /// conflitti.
     pub async fn merge_two_versions(
@@ -118,11 +128,12 @@ impl Content {
         for (name, origin) in names.into_iter().zip(earlier) {
             let ready = stage.remove(name);
             let has_arrived = self.arrived.contains(name);
-            let fitting = if !has_arrived && !self.arrived.contains(origin) {
-                Some(ready)
-            } else if has_arrived && name != origin {
-                // Ne è arrivato un altro con il nome nuovo.
+            // Ne è arrivato un altro con il nome nuovo, o una cartella: rimettendo il mio, il suo sembrerebbe eliminato.
+            let is_taken = self.is_place_taken(name) || has_arrived && name != origin;
+            let fitting = if is_taken {
                 None
+            } else if !has_arrived && !self.arrived.contains(origin) {
+                Some(ready)
             } else if let (Some(base), Some(ours), Some(theirs)) =
                 (base.get(origin), arrived.get(origin), &ready)
             {

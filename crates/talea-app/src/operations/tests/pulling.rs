@@ -1,6 +1,7 @@
 //! Ricevere i commit dei colleghi, con o senza lavoro in corso.
 
 mod abandoning;
+mod chance;
 mod choosing;
 mod colleagues;
 mod combinations;
@@ -9,6 +10,7 @@ mod encounter;
 mod gone;
 mod interruptions;
 mod many;
+mod real_merges;
 mod refusals;
 mod shapes;
 mod state;

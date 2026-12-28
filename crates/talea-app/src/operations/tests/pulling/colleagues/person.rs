@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use talea_testkit::TestRepository;
 
 use super::checks::words;
-use super::dice::Dice;
 use crate::operations::tests::bench::Bench;
+use crate::operations::tests::pulling::chance::{Dice, both_versions};
 
 /// I primi ci sono dall'inizio. Gli altri li può creare chiunque, anche tutti e due insieme.
 pub const FILES: [&str; 7] = [
@@ -20,26 +20,6 @@ pub const FILES: [&str; 7] = [
     "docs/notes-3.txt",
 ];
 pub const FIRST_FILES: usize = 4;
-
-/// Un conflitto risolto tenendo le righe di tutti e due.
-fn both_versions(text: &str) -> String {
-    let mut is_base = false;
-    let mut kept = String::new();
-    for line in text.lines() {
-        if ["<<<<<<<", "=======", ">>>>>>>"]
-            .iter()
-            .any(|mark| line.starts_with(mark))
-        {
-            is_base = false;
-        } else if line.starts_with("|||||||") {
-            is_base = true;
-        } else if !is_base {
-            kept.push_str(line);
-            kept.push('\n');
-        }
-    }
-    kept
-}
 
 pub struct Person {
     pub name: &'static str,

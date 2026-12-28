@@ -1,4 +1,4 @@
-//! Scelte a caso che si possono ripetere.
+//! Scelte a caso che si possono ripetere, e come si risolve un conflitto senza perdere nulla.
 
 /// Numeri a caso, ma sempre gli stessi partendo dallo stesso seme.
 pub struct Dice(pub u64);
@@ -21,4 +21,24 @@ impl Dice {
     pub fn pick<T: Copy>(&mut self, items: &[T]) -> Option<T> {
         (!items.is_empty()).then(|| items[self.roll(items.len())])
     }
+}
+
+/// Un conflitto risolto tenendo le righe di tutti e due.
+pub fn both_versions(text: &str) -> String {
+    let mut is_base = false;
+    let mut kept = String::new();
+    for line in text.lines() {
+        if ["<<<<<<<", "=======", ">>>>>>>"]
+            .iter()
+            .any(|mark| line.starts_with(mark))
+        {
+            is_base = false;
+        } else if line.starts_with("|||||||") {
+            is_base = true;
+        } else if !is_base {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
 }

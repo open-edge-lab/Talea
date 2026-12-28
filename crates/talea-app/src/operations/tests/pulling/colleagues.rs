@@ -3,7 +3,6 @@
 //! persa Talea.
 
 mod checks;
-mod dice;
 mod person;
 mod stashing;
 
@@ -14,8 +13,8 @@ use talea_testkit::TestRepository;
 use tokio::time::timeout;
 
 use self::checks::PEOPLE;
-use self::dice::Dice;
 use self::person::{FILES, FIRST_FILES, Person};
+use super::chance::Dice;
 use super::many::{Case, try_out};
 
 /// Meno di quanto può durare un caso qualunque: così si sa anche che cosa stava facendo.
