@@ -8,6 +8,7 @@ mod git_server;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -109,9 +110,21 @@ fn copy_folder(from: &Path, to: &Path) {
             fs::create_dir_all(&place).expect("copied folder");
             copy_folder(&entry.path(), &place);
         } else {
-            fs::copy(entry.path(), &place).expect("copied file");
+            copy_file(&entry.path(), &place).expect("copied file");
         }
     }
+}
+
+#[cfg(windows)]
+fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
+    fs::copy(from, to).map(drop)
+}
+
+/// Pezzo per pezzo: in WSL il sistema non riesce a copiare da sé un file che più prove leggono insieme.
+#[cfg(unix)]
+fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
+    fs::write(to, fs::read(from)?)?;
+    fs::set_permissions(to, fs::metadata(from)?.permissions())
 }
 
 /// Repository in una cartella temporanea, eliminata alla fine del test.
