@@ -205,8 +205,13 @@ async fn a_commit_made_just_before_a_reset_stays() {
             bench.test.write("new.txt", WRITTEN);
             commit_everything(&bench, "Fix");
         });
-        let outcome = outcome.await;
-        assert_eq!(outcome, Err(ErrorCode::FilesChanged), "{operation}");
+        let refused = outcome.await.unwrap_err();
+        // Con il PC molto occupato Annulla guarda dov'è il branch solo dopo il commit: si rifiuta lo stesso.
+        let is_late = operation == "undo.last" && refused == ErrorCode::UndoNotPossible;
+        assert!(
+            is_late || refused == ErrorCode::FilesChanged,
+            "{operation}: {refused:?}"
+        );
         assert!(bench.subjects().starts_with("Fix, "), "{operation}");
         for name in ["README.md", "new.txt"] {
             assert_eq!(bench.text(name).as_deref(), Some(WRITTEN), "{operation}");

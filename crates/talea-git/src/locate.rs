@@ -13,7 +13,8 @@ use crate::version::GitVersion;
 const EXECUTABLE: &str = if cfg!(windows) { "git.exe" } else { "git" };
 
 const PROBE_LIMITS: ProcessLimits = ProcessLimits {
-    time: Duration::from_secs(10),
+    // Appena acceso, un PC lento può metterci parecchio anche solo a leggere l'eseguibile.
+    time: Duration::from_secs(30),
     stdout_bytes: 16 * 1024,
 };
 
