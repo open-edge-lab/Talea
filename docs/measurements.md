@@ -12,6 +12,60 @@ I tempi sono la mediana di 15 ripetizioni e dipendono da quanto il PC è occupat
 riferimento dicono quanto ci mette `git` da solo nello stesso momento. Le misure lavorano su una
 cartella dei dati temporanea e non modificano il repository indicato.
 
+## Fase 3, prima parte — 28 dicembre 2026
+
+Stesso PC e stesso repository della Fase 0: `xllama.cpp`, 13.600 commit e 5.259 file modificati. Le modifiche e i pull
+si misurano invece in un repository generato, con 5.000 file. Il PC era libero.
+
+| Dal clic dell'utente, nella finestra | Misurato | Obiettivo |
+|---|---:|---:|
+| Un file passa in stage | 253 ms | 250 ms |
+| Il commit compare nel grafo, senza hook | 451 ms | 600 ms |
+| Un commit annullato sparisce dal grafo | 363 ms | 400 ms |
+| Un'unione senza conflitti compare nel grafo | 786 ms | 800 ms |
+| Prime righe del grafo | 279 ms | 300 ms |
+| Storia completa | 722 ms | 1 s |
+| Un commit fatto da un altro programma compare dopo | 332 ms | 1 s |
+| Scorrimento: fotogrammi in ritardo | 2 su 178 | |
+
+| Un pull, senza contare la rete | Misurato | Obiettivo |
+|---|---:|---:|
+| 3 commit, nessuna modifica d'intralcio | 800 ms | 800 ms |
+| 3 commit che toccano 4 file con modifiche non ancora in un commit | 3,3 s | 2,5 s |
+| Annullarlo, modifiche comprese | 2,4 s | |
+| Riferimento: `git stash`, `merge` e `stash pop` dal terminale | 1,3 s | |
+
+| Peso | Misurato | Obiettivo |
+|---|---:|---:|
+| Eseguibile `talea`, interfaccia compresa | 11,7 MB | 15 MB |
+| Eseguibile della finestra | 13,7 MB | |
+| Programma di installazione della finestra | 4,0 MB | |
+| Memoria del servizio a riposo | 7,9 MB | 30 MB |
+| Memoria del servizio con il repository aperto | 14,2 MB | 40 MB |
+| Memoria della finestra con il repository aperto, solo Talea | 17,3 MB | |
+| Memoria della finestra con il repository aperto, WebView compresa | 270 MB | |
+
+| Tempo del servizio | Misurato |
+|---|---:|
+| Riferimento: una chiamata a `git` dal terminale | 38 ms |
+| Riferimento: `git status` dal terminale | 92 ms |
+| Riferimento: la stessa unione dal terminale | 225 ms |
+| `repo.open` | 35 ms |
+| `repo.status` | 158 ms |
+| `refs.list` | 79 ms |
+
+**Il pull con modifiche d'intralcio non rispetta l'obiettivo.** Avvia 74 comandi, contro i 31 di uno senza: mettere da
+parte le modifiche costa 1,1 secondi, rimetterle 1,4. Molti sono controlli che leggono soltanto, eseguiti uno dopo
+l'altro: si possono fare insieme. In un repository che `git` ha già riordinato sono
+3,0 secondi: mezzo secondo se ne va a rileggere tutte le cartelle dell'ultimo commit, un file alla volta. Si riprende
+prima della prossima versione, ripetendo le prove contro la perdita di lavoro.
+
+**Il peso era salito a 15,7 MB.** Ora il compilatore preferisce il codice più corto (`opt-level = "s"`): un quarto in
+meno, e nessun tempo peggiora, perché quasi tutto si passa ad aspettare `git`.
+
+La memoria della finestra si conta meglio: Windows riusa i numeri dei processi, e a volte lo script ci metteva anche
+programmi che non c'entravano.
+
 ## Fase 2 — 27 dicembre 2026
 
 Stesso PC e stesso repository della Fase 0: `xllama.cpp`, 13.600 commit e 5.259 file modificati. Le modifiche si
