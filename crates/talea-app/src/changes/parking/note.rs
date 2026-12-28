@@ -27,8 +27,8 @@ const MOST_NOTES: usize = 50;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reason {
     operation: String,
-    /// Vero se, dove le modifiche si scontrano con ciò che è arrivato, l'utente sceglie subito. Altrimenti restano nello
-    /// stash.
+    /// Vero se, dove le modifiche si scontrano con ciò che è arrivato, l'utente sceglie subito. Altrimenti restano
+    /// nello stash.
     lets_choose: bool,
 }
 
@@ -196,7 +196,8 @@ fn write_all(layout: &RepositoryLayout, notes: &[Note]) -> io::Result<()> {
 pub struct WaitingStashes {
     /// Torneranno da sole, alla fine dell'operazione in pausa.
     pub returning: Option<CommitId>,
-    /// Non le rimetterà a posto nessuno: l'operazione che aspettavano non è più in pausa. Si riprendono con `stash.pop`.
+    /// Non le rimetterà a posto nessuno: l'operazione che aspettavano non è più in pausa. Si riprendono con
+    /// `stash.pop`.
     pub left_behind: Option<CommitId>,
 }
 

@@ -1,5 +1,5 @@
-//! File registrati con i fine riga di Windows, come succedeva una volta, e `core.autocrlf` che nei commit li vorrebbe di Unix.
-//! Leggendone uno dal disco git lo registrerebbe in un altro modo: non per questo lo ha scritto l'utente.
+//! File registrati con i fine riga di Windows, come succedeva una volta, e `core.autocrlf` che nei commit li vorrebbe
+//! di Unix. Leggendone uno dal disco git lo registrerebbe in un altro modo: non per questo lo ha scritto l'utente.
 
 use serde_json::json;
 use talea_testkit::TestRepository;

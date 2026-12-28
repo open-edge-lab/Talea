@@ -1,5 +1,5 @@
-//! Inviare dove l'utente non si aspetta. Un repository ricevuto da altri può mandare il suo lavoro anche a loro, con delle
-//! impostazioni che nessuno guarda.
+//! Inviare dove l'utente non si aspetta. Un repository ricevuto da altri può mandare il suo lavoro anche a loro, con
+//! delle impostazioni che nessuno guarda.
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;

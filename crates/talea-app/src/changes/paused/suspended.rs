@@ -71,8 +71,8 @@ pub fn in_the_way(paused: &PausedOperation, status: &WorkTreeStatus) -> Option<C
     (!files.is_empty()).then_some(ChangeOutcome::Blocked { files })
 }
 
-/// Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso. Un repository al posto di un
-/// file invece lo cancellerebbe.
+/// Un submodule resta sul commit dov'era, e allora sembra modificato. Git va avanti lo stesso. Un repository al posto
+/// di un file invece lo cancellerebbe.
 pub fn without_submodules(turn: &ChangeTurn, mut status: WorkTreeStatus) -> WorkTreeStatus {
     let root = turn.layout().root();
     let is_file = |file: &FileChange| {

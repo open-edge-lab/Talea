@@ -236,8 +236,8 @@ pub async fn complete(
     Ok(ChangeOutcome::done(is_work_stashed))
 }
 
-/// Rende annullabile un'operazione. I nomi per ultimi: se i file non tornano al loro posto, non si possono più rimettere
-/// com'erano.
+/// Rende annullabile un'operazione. I nomi per ultimi: se i file non tornano al loro posto, non si possono più
+/// rimettere com'erano.
 pub fn record_step(turn: &ChangeTurn, label: UndoLabel, mut actions: Vec<Inverse>) {
     actions.sort_by_key(Inverse::is_about_a_name);
     turn.journal().record(UndoStep::new(label, actions));

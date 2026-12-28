@@ -92,8 +92,8 @@ pub const CORE: &[&str] = &[
 
 /// Nomi delle sezioni `remote.<nome>`.
 ///
-/// `fetch` dipende da dove mette ciò che arriva. Mancano `promisor` e `partialclonefilter`, come `extensions.partialclone`: con quelli git scarica da sé ciò
-/// che non trova, da un indirizzo scelto dal repository.
+/// `fetch` dipende da dove mette ciò che arriva. Mancano `promisor` e `partialclonefilter`, come
+/// `extensions.partialclone`: con quelli git scarica da sé ciò che non trova, da un indirizzo scelto dal repository.
 pub const REMOTE: &[&str] = &[
     "followremotehead",
     "mirror",

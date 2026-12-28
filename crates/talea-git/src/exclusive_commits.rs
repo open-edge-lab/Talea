@@ -8,11 +8,12 @@ use crate::runner::Git;
 /// Chi deve decidere non ne legge di più.
 const MOST_LISTED: usize = 50;
 
-/// Oltre, confrontare le modifiche una per una farebbe aspettare troppo: allora si guarda solo se i commit sono gli stessi.
+/// Oltre, confrontare le modifiche una per una farebbe aspettare troppo: allora si guarda solo se i commit sono gli
+/// stessi.
 const MOST_COMPARED: u64 = 500;
 
-/// Che cosa contiene `commit`, e manca nel branch locale. Non conta ciò che il branch contiene in un altro commit con la
-/// stessa modifica, come dopo un rebase.
+/// Che cosa contiene `commit`, e manca nel branch locale. Non conta ciò che il branch contiene in un altro commit con
+/// la stessa modifica, come dopo un rebase.
 pub async fn read_missing_from(
     git: &Git,
     repository: &RepositoryLayout,

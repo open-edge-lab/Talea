@@ -1,8 +1,8 @@
 //! File di lavoro tolti dal loro posto un attimo prima di sostituirli.
 //!
-//! Fra il momento in cui si controlla un file e quello in cui git lo riscrive passano decine di millisecondi, e un editor può
-//! salvarlo proprio allora. Spostandolo, invece, o la nuova versione è già lì dentro, e si nota, o arriverà come un file
-//! nuovo, su cui git non scrive.
+//! Fra il momento in cui si controlla un file e quello in cui git lo riscrive passano decine di millisecondi, e un
+//! editor può salvarlo proprio allora. Spostandolo, invece, o la nuova versione è già lì dentro, e si nota, o arriverà
+//! come un file nuovo, su cui git non scrive.
 
 mod record;
 #[cfg(test)]
@@ -51,8 +51,8 @@ struct MovedFile {
 }
 
 impl MovedFiles {
-    /// Se Talea si chiude prima di aver finito, i file tornano al loro posto con [`return_moved_files`]. Per chi non ne ha
-    /// una copia che l'utente ritrova da sé, come uno stash.
+    /// Se Talea si chiude prima di aver finito, i file tornano al loro posto con [`return_moved_files`]. Per chi non ne
+    /// ha una copia che l'utente ritrova da sé, come uno stash.
     pub fn recorded() -> Self {
         Self {
             folders: Vec::new(),
@@ -61,8 +61,8 @@ impl MovedFiles {
         }
     }
 
-    /// Sposta dei file. Quelli che non ci sono non contano. Se uno non si può spostare, per esempio perché un altro programma
-    /// lo tiene aperto, si va avanti con gli altri. L'errore è il primo che si è incontrato.
+    /// Sposta dei file. Quelli che non ci sono non contano. Se uno non si può spostare, per esempio perché un altro
+    /// programma lo tiene aperto, si va avanti con gli altri. L'errore è il primo che si è incontrato.
     pub fn take<'a>(
         &mut self,
         repository: &RepositoryLayout,

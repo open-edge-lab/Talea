@@ -1,4 +1,5 @@
-//! L'editor salva un file proprio mentre Talea lo toglie di mezzo: per metterlo da parte, o perché l'utente lo ha scartato.
+//! L'editor salva un file proprio mentre Talea lo toglie di mezzo: per metterlo da parte, o perché l'utente lo ha
+//! scartato.
 
 use serde_json::json;
 use talea_core::ErrorCode;
@@ -90,8 +91,8 @@ async fn a_file_saved_just_after_leaving_stays() {
     }
 }
 
-/// Scartando dei file, quello appena salvato non è fra le modifiche a cui l'utente ha rinunciato. E gli altri tornano: con
-/// una versione in stage e un'altra nella cartella, tutte e due.
+/// Scartando dei file, quello appena salvato non è fra le modifiche a cui l'utente ha rinunciato. E gli altri tornano:
+/// con una versione in stage e un'altra nella cartella, tutte e due.
 #[tokio::test]
 async fn a_file_saved_while_it_is_discarded_stays() {
     let bench = saved_by_a_filter().await;
@@ -104,8 +105,8 @@ async fn a_file_saved_while_it_is_discarded_stays() {
     assert_eq!(bench.test.git(&["show", ":README.md"]), "mine");
 }
 
-/// L'unione dà un altro nome al file che ho cambiato, e le mie modifiche lo seguono. Mentre la annullo un hook lavora, e io
-/// scrivo proprio lì: resta ciò che ho appena scritto, e le modifiche di prima si ritrovano nello stash.
+/// L'unione dà un altro nome al file che ho cambiato, e le mie modifiche lo seguono. Mentre la annullo un hook lavora,
+/// e io scrivo proprio lì: resta ciò che ho appena scritto, e le modifiche di prima si ritrovano nello stash.
 #[tokio::test]
 async fn a_file_saved_with_its_new_name_while_undoing_stays() {
     let test = with_two_stories();

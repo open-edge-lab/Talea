@@ -1,4 +1,5 @@
-//! `push.overwrite`: mette un branch al posto di quello del remoto, e i commit che c'erano solo lì spariscono per tutti.
+//! `push.overwrite`: mette un branch al posto di quello del remoto, e i commit che c'erano solo lì spariscono per
+//! tutti.
 
 use schemars::JsonSchema;
 use serde::Deserialize;

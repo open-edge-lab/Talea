@@ -91,3 +91,35 @@ async fn the_same_change_of_a_colleague_does_not_keep_the_stash() {
         assert_eq!(bench.stashes(), 0);
     }
 }
+
+/// In un'unione di prima, conclusa dal terminale, avevo scelto una versione dello stesso file: non vuol dire che lo
+/// abbia fatto anche adesso.
+#[tokio::test]
+async fn a_choice_of_an_earlier_merge_does_not_count() {
+    let team = super::team().await;
+    let bench = &team.bench;
+    let git = |arguments: &[&str]| bench.test.git(arguments);
+    git(&["switch", "--quiet", "--create", "topic"]);
+    bench.test.write("shared.txt", &lines(&[(9, "TOPIC")]));
+    bench.test.commit("Topic");
+    git(&["switch", "--quiet", "main"]);
+    bench.test.write("shared.txt", &lines(&[(9, "MAIN")]));
+    bench.test.commit("Main");
+    let topic = json!({ "kind": "local", "name": "topic" });
+    let merge = json!({ "branch": topic, "localChanges": "keep" });
+    assert_eq!(bench.call("merge.start", merge).await, conflicts());
+    bench
+        .call("conflict.choose", choice("shared.txt", "ours"))
+        .await;
+    git(&["commit", "--quiet", "--no-edit"]);
+
+    team.colleague_sends("shared.txt", &lines(&[(2, "THEIRS")]));
+    team.fetch().await;
+    bench
+        .test
+        .write("shared.txt", &lines(&[(2, "MINE"), (9, "MAIN")]));
+    assert_eq!(team.pull("merge").await, conflicts());
+    bench.terminal(&["checkout", "--quiet", "HEAD", "--", "."]);
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(true));
+    assert!(bench.taken_from_stash("shared.txt").contains("MINE"));
+}

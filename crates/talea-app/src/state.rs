@@ -157,8 +157,8 @@ impl AppState {
         NetworkTurn::begin(repository, git, task, known, self.askpass.as_deref()).await
     }
 
-    /// Chi parla con un altro computer per un repository aperto, o per quello che si sta clonando. Niente se non se ne sta
-    /// clonando nessuno.
+    /// Chi parla con un altro computer per un repository aperto, o per quello che si sta clonando. Niente se non se ne
+    /// sta clonando nessuno.
     pub(crate) async fn transferring(
         &self,
         id: Option<&RepositoryId>,

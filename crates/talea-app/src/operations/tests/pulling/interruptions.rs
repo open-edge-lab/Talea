@@ -1,5 +1,5 @@
-//! Un'operazione a cui qualcosa va storto, in ognuno dei suoi passi: Talea si chiude, un comando non riesce, l'utente scrive
-//! proprio in quel momento. Poi si fa ciò che propone l'interfaccia, e non deve mancare nulla.
+//! Un'operazione a cui qualcosa va storto, in ognuno dei suoi passi: Talea si chiude, un comando non riesce, l'utente
+//! scrive proprio in quel momento. Poi si fa ciò che propone l'interfaccia, e non deve mancare nulla.
 
 mod scenes;
 

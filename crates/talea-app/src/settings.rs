@@ -18,7 +18,7 @@ use talea_core::{ErrorCode, OperationError, Repository, RepositoryLayout};
 use tempfile::NamedTempFile;
 
 pub(crate) use self::trusted::Approvals;
-use self::trusted::{TrustedPlace, TrustedRepository};
+use self::trusted::TrustedRepository;
 use crate::editor::KnownEditor;
 
 const FILE: &str = "settings.json";
@@ -138,58 +138,6 @@ impl Settings {
         self.change(move |stored| {
             stored.connected.insert(0, used);
             stored.connected.truncate(MOST_CONNECTED);
-            Ok(())
-        })
-        .await
-    }
-
-    /// Programmi per cui l'utente si fida di un repository, o `None` se non si fida.
-    pub(crate) async fn approvals(
-        &self,
-        layout: &RepositoryLayout,
-    ) -> Result<Option<Approvals>, OperationError> {
-        let layout = layout.clone();
-        self.read(move |stored| {
-            let place = TrustedPlace::of(&layout)?;
-            let mut known = stored.trusted_repositories.iter();
-            let trusted = known.find(|repository| repository.is_at(&place))?;
-            Some(trusted.approvals().clone())
-        })
-        .await
-    }
-
-    pub(crate) async fn trust(
-        &self,
-        layout: &RepositoryLayout,
-        approvals: Approvals,
-    ) -> Result<(), OperationError> {
-        let layout = layout.clone();
-        self.change(move |stored| {
-            let Some(place) = TrustedPlace::of(&layout) else {
-                return Err(io::Error::other(
-                    "the repository cannot be told apart from another one",
-                ));
-            };
-            let trusted = &mut stored.trusted_repositories;
-            let known = trusted.iter_mut().find(|known| known.is_at(&place));
-            if let Some(known) = known {
-                known.approve(approvals);
-            } else {
-                let mut new = TrustedRepository::new(place);
-                new.approve(approvals);
-                trusted.push(new);
-            }
-            Ok(())
-        })
-        .await
-    }
-
-    pub(crate) async fn distrust(&self, layout: &RepositoryLayout) -> Result<(), OperationError> {
-        let layout = layout.clone();
-        self.change(move |stored| {
-            let place = TrustedPlace::of(&layout);
-            let trusted = &mut stored.trusted_repositories;
-            trusted.retain(|known| !place.as_ref().is_some_and(|place| known.is_at(place)));
             Ok(())
         })
         .await

@@ -62,8 +62,8 @@ impl RealMerge {
         test
     }
 
-    /// Aggiunge delle righe, qualcuna in stage: non toglie nulla, e quindi non deve sembrare che lo faccia. Preferisce i
-    /// file che arriveranno cambiati. Restituisce quante sono.
+    /// Aggiunge delle righe, qualcuna in stage: non toglie nulla, e quindi non deve sembrare che lo faccia. Preferisce
+    /// i file che arriveranno cambiati. Restituisce quante sono.
     fn work(&self, test: &TestRepository) -> usize {
         let mut dice = Dice(self.seed);
         let range = format!("{}...{}", self.ours, self.theirs);
@@ -139,8 +139,8 @@ fn count_changes(bench: &Bench, arguments: &[&str]) -> (usize, usize) {
 }
 
 impl RealMerge {
-    /// Che cosa non va dopo un pull riuscito. Risolvendo un conflitto si tengono anche le righe di prima: allora conta solo
-    /// che ci siano le mie.
+    /// Che cosa non va dopo un pull riuscito. Risolvendo un conflitto si tengono anche le righe di prima: allora conta
+    /// solo che ci siano le mie.
     fn check(bench: &Bench, expected: &str, written: usize, is_settled: bool) -> Vec<String> {
         let mut problems = Vec::new();
         if bench.test.git(&["rev-parse", "HEAD^{tree}"]) != expected {

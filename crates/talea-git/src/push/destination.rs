@@ -8,15 +8,15 @@ use crate::named_references::NamedReference;
 use crate::runner::{ChangingGit, Git};
 use crate::settings::{Setting, read_settings};
 
-/// Dove l'utente ha detto di inviare un branch, se nel remoto ha un altro nome. Git non ha un posto in cui ricordarlo, e
-/// ignora le impostazioni con un trattino.
+/// Dove l'utente ha detto di inviare un branch, se nel remoto ha un altro nome. Git non ha un posto in cui ricordarlo,
+/// e ignora le impostazioni con un trattino.
 const CHOSEN: &str = "talea-push";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PushDestination {
     Known(RemotePlace),
-    /// Decide l'utente. Il branch non è mai stato inviato, oppure ne segue uno con un altro nome: di solito perché è nato
-    /// da lì, e i suoi commit non devono finirci senza che lui lo sappia.
+    /// Decide l'utente. Il branch non è mai stato inviato, oppure ne segue uno con un altro nome: di solito perché è
+    /// nato da lì, e i suoi commit non devono finirci senza che lui lo sappia.
     Undecided {
         followed: Option<RemotePlace>,
         /// Remoto a cui si invia di solito, se è indicato.

@@ -135,8 +135,8 @@ impl Cloning<'_> {
 
     async fn add_remote(&self, address: &RemoteAddress) -> Result<ReferenceName, OperationError> {
         let repository = self.state.repository(self.id).await?;
-        // Gli hook che si trovano già lì li ha scelti l'utente, con il suo modello dei repository nuovi: dal remoto non è
-        // ancora arrivato nulla.
+        // Gli hook che si trovano già lì li ha scelti l'utente, con il suo modello dei repository nuovi: dal remoto non
+        // è ancora arrivato nulla.
         let programs = self.state.programs(&repository).await?;
         let own = Approvals::needed_for(&programs);
         if !own.is_empty() {

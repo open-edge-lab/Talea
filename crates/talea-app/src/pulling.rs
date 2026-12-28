@@ -9,8 +9,8 @@ use crate::state::AppState;
 
 /// `operation` è il nome di quella che l'utente ha chiesto. Senza `way` si unisce come vuole la sua configurazione.
 ///
-/// La rete e le modifiche hanno due turni: mentre si scarica l'utente può continuare a lavorare, e solo l'unione aspetta
-/// che finisca. Si prendono sempre in quest'ordine.
+/// La rete e le modifiche hanno due turni: mentre si scarica l'utente può continuare a lavorare, e solo l'unione
+/// aspetta che finisca. Si prendono sempre in quest'ordine.
 pub async fn pull(
     state: &AppState,
     id: &RepositoryId,

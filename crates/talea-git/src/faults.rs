@@ -1,5 +1,5 @@
-//! Guasti voluti, solo per le prove: Talea che si chiude di colpo, un comando che non riesce, qualcuno che scrive proprio
-//! in quel momento. Nel prodotto non esistono.
+//! Guasti voluti, solo per le prove: Talea che si chiude di colpo, un comando che non riesce, qualcuno che scrive
+//! proprio in quel momento. Nel prodotto non esistono.
 
 use std::future::poll_fn;
 use std::io;

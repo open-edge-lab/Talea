@@ -60,7 +60,8 @@ pub struct Discard<'a> {
     files: ChosenFiles,
     /// Fra questi, quelli nuovi: vanno nel cestino.
     new: BTreeSet<RepositoryPath>,
-    /// Quelli che lo stage deve dimenticare. Di uno annunciato con `add -N` conosce solo il nome, e sembrerebbe eliminato.
+    /// Quelli che lo stage deve dimenticare. Di uno annunciato con `add -N` conosce solo il nome, e sembrerebbe
+    /// eliminato.
     forgotten: BTreeSet<RepositoryPath>,
     /// Quelli che git deve riscrivere. Uno tolto dallo stage ma ancora sul disco è anche fra i nuovi.
     rewritten: BTreeSet<RepositoryPath>,
@@ -211,8 +212,9 @@ impl<'a> Discard<'a> {
         })
     }
 
-    /// Mette nel cestino i file nuovi, togliendoli anche dallo stage. Quelli che l'ultimo commit contiene tornano com'erano
-    /// lì. Quelli senza una copia vanno per ultimi: se poi il resto non riuscisse, non si potrebbero rimettere al loro posto.
+    /// Mette nel cestino i file nuovi, togliendoli anche dallo stage. Quelli che l'ultimo commit contiene tornano
+    /// com'erano lì. Quelli senza una copia vanno per ultimi: se poi il resto non riuscisse, non si potrebbero
+    /// rimettere al loro posto.
     async fn clear_new(&self, moment: HasCopy) -> Result<(), OperationError> {
         let (git, layout) = (self.turn.git(), self.turn.layout());
         if moment != self.has_copy {

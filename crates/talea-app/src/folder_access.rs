@@ -67,8 +67,8 @@ impl FolderAccess {
         self.resolve(folder.to_owned()).await.map(drop)
     }
 
-    /// Controlla l'indirizzo di un remoto, se è una cartella di questo PC: da lì si leggerebbe, e ci si scriverebbe, anche
-    /// se non è fra quelle ammesse. `from` è da dove parte un percorso relativo.
+    /// Controlla l'indirizzo di un remoto, se è una cartella di questo PC: da lì si leggerebbe, e ci si scriverebbe,
+    /// anche se non è fra quelle ammesse. `from` è da dove parte un percorso relativo.
     pub(crate) async fn check_address(
         &self,
         address: &str,

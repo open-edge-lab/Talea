@@ -58,7 +58,8 @@ impl NewFolder {
         }
     }
 
-    /// Toglie ciò che un clone non riuscito ha lasciato. Se intanto nella cartella qualcuno ha messo altro, quello resta.
+    /// Toglie ciò che un clone non riuscito ha lasciato. Se intanto nella cartella qualcuno ha messo altro, quello
+    /// resta.
     pub async fn remove(self) {
         if let Err(error) = self.clear().await {
             tracing::warn!(%error, "a failed clone left something behind");

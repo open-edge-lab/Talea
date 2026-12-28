@@ -1,5 +1,5 @@
-//! Un pull con del lavoro in corso, mentre la rete fa i capricci: finché non è arrivato tutto non cambia nulla, e poi si
-//! riprova.
+//! Un pull con del lavoro in corso, mentre la rete fa i capricci: finché non è arrivato tutto non cambia nulla, e poi
+//! si riprova.
 
 use std::time::Duration;
 

@@ -12,9 +12,9 @@ use super::{delegates_merges, split};
 use crate::remotes::writes_branches;
 use crate::work_trees::is_on_another_computer;
 
-/// Vero se l'impostazione non avvia nulla, non porta git a lavorare altrove, non cambia ciò che Talea mostra e non decide
-/// che cosa fare del lavoro dell'utente: inviarne di più, o togliere dei branch o dei tag. `key` è scritta come la elenca
-/// git: sezione e nome in minuscolo.
+/// Vero se l'impostazione non avvia nulla, non porta git a lavorare altrove, non cambia ciò che Talea mostra e non
+/// decide che cosa fare del lavoro dell'utente: inviarne di più, o togliere dei branch o dei tag. `key` è scritta come
+/// la elenca git: sezione e nome in minuscolo.
 pub fn is_harmless(key: &str, value: &str) -> bool {
     let (section, subsection, name) = split(key);
     let has_subsection = subsection.is_some();

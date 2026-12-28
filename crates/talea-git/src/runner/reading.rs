@@ -41,8 +41,8 @@ impl Reading<'_> {
         self
     }
 
-    /// Solo sui file indicati, se i nomi stanno in un comando: chi chiama cerca comunque i suoi nella risposta. Vanno in
-    /// fondo, dopo `--`.
+    /// Solo sui file indicati, se i nomi stanno in un comando: chi chiama cerca comunque i suoi nella risposta. Vanno
+    /// in fondo, dopo `--`.
     pub(crate) fn among(mut self, names: &[&str]) -> Self {
         if names.len() <= MOST_NAMES {
             let names = names.iter().map(OsString::from);

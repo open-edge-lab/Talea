@@ -1,7 +1,8 @@
 //! Sostituire o togliere un file dell'utente, solo se è ancora quello che si è guardato.
 //!
-//! Fra l'ultimo controllo e la sostituzione passano dei microsecondi, e un editor può salvare proprio allora. Perciò prima lo
-//! si sposta: da lì in poi o la nuova versione è già lì dentro, e si nota, o arriva come un file nuovo, che non si copre.
+//! Fra l'ultimo controllo e la sostituzione passano dei microsecondi, e un editor può salvare proprio allora. Perciò
+//! prima lo si sposta: da lì in poi o la nuova versione è già lì dentro, e si nota, o arriva come un file nuovo, che
+//! non si copre.
 
 use std::fs::File;
 use std::io::{self, ErrorKind};
@@ -16,8 +17,8 @@ use crate::work_file;
 /// File che per un attimo stanno accanto a quelli dell'utente.
 const PREFIX: &str = ".talea-";
 
-/// File da completare, prima di dargli il posto di un altro. Nasce come uno qualsiasi: su Unix con i permessi che l'utente
-/// ha scelto per i file nuovi, su Windows senza gli attributi di quelli temporanei.
+/// File da completare, prima di dargli il posto di un altro. Nasce come uno qualsiasi: su Unix con i permessi che
+/// l'utente ha scelto per i file nuovi, su Windows senza gli attributi di quelli temporanei.
 pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
     let mut builder = Builder::new();
     builder

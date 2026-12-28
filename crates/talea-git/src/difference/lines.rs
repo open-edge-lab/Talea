@@ -231,8 +231,8 @@ async fn write_to_stage(
     change.run().await.map(drop)
 }
 
-/// Sostituisce il contenuto di un file di lavoro, o lo ricrea se manca. I permessi non cambiano. `seen` è di prima che lo si
-/// leggesse: se da allora è stato salvato resta com'è.
+/// Sostituisce il contenuto di un file di lavoro, o lo ricrea se manca. I permessi non cambiano. `seen` è di prima che
+/// lo si leggesse: se da allora è stato salvato resta com'è.
 pub fn write_work_file(
     repository: &RepositoryLayout,
     path: &RepositoryPath,

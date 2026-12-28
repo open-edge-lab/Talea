@@ -1,5 +1,5 @@
-//! Modifiche locali che impediscono un'unione. Git si rifiuterebbe comunque: saperlo prima permette di metterle da parte, o
-//! di dire all'utente quali sono.
+//! Modifiche locali che impediscono un'unione. Git si rifiuterebbe comunque: saperlo prima permette di metterle da
+//! parte, o di dire all'utente quali sono.
 
 use std::collections::BTreeSet;
 

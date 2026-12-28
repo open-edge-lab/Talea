@@ -42,9 +42,9 @@ pub fn without_terminal_codes(text: &str) -> String {
     plain
 }
 
-/// Nasconde nome e password dagli indirizzi, come `https://nome:password@server`, e ciò che segue un punto interrogativo:
-/// lì certi servizi vogliono un token. Un token può stare anche da solo, al posto del nome; quello di `ssh://git@server`
-/// invece non è un segreto.
+/// Nasconde nome e password dagli indirizzi, come `https://nome:password@server`, e ciò che segue un punto
+/// interrogativo: lì certi servizi vogliono un token. Un token può stare anche da solo, al posto del nome; quello di
+/// `ssh://git@server` invece non è un segreto.
 pub fn without_passwords(text: &str) -> String {
     const SCHEME_END: &str = "://";
     let mut safe = String::with_capacity(text.len());

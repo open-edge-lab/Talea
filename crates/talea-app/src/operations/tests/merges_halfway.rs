@@ -1,5 +1,5 @@
-//! Unioni che si fermano a metà, trovate da una revisione: ciò che l'utente salva nel frattempo, e ciò che si trova fuori
-//! dal repository, non deve cambiare.
+//! Unioni che si fermano a metà, trovate da una revisione: ciò che l'utente salva nel frattempo, e ciò che si trova
+//! fuori dal repository, non deve cambiare.
 
 use serde_json::json;
 use talea_core::ErrorCode;

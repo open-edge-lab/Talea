@@ -110,8 +110,8 @@ async fn change_settings(
     Ok(change)
 }
 
-/// Rifiuta un nome con cui i branch di due remoti si confonderebbero: `team` e `team/fork`, o `Origin` e `origin` dove i
-/// file non distinguono le maiuscole.
+/// Rifiuta un nome con cui i branch di due remoti si confonderebbero: `team` e `team/fork`, o `Origin` e `origin` dove
+/// i file non distinguono le maiuscole.
 async fn refuse_taken(turn: &ChangeTurn, name: &ReferenceName) -> Result<(), OperationError> {
     let remotes = read_remotes(turn.git().reader(), turn.layout()).await?;
     let folder = |name: &str| format!("{}/", name.to_lowercase());

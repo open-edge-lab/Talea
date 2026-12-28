@@ -81,8 +81,8 @@ pub async fn wait_for_first_commit(
     Ok(())
 }
 
-/// Scrive i file del commit in cui ci si trova. I filtri possono scaricarne altri, come fa Git LFS: può volerci molto, un
-/// server può chiedere chi si è, e ci si può fermare.
+/// Scrive i file del commit in cui ci si trova. I filtri possono scaricarne altri, come fa Git LFS: può volerci molto,
+/// un server può chiedere chi si è, e ci si può fermare.
 pub async fn write_first_files(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -95,7 +95,8 @@ pub async fn write_first_files(
         Head::Unborn { .. } => return Ok(FirstFiles::Written),
     };
     if let Some(sources) = git.sources() {
-        // Fra i file possono esserci degli hook, se l'utente li tiene in una cartella con quel nome. Non li ha ancora visti.
+        // Fra i file possono esserci degli hook, se l'utente li tiene in una cartella con quel nome. Non li ha ancora
+        // visti.
         git.beware_of_changes(sources.affected_by_anything(), Reach::OneCommand)?;
     }
     // Senza `--no-overwrite-ignore` sostituirebbe dei file messi lì proprio adesso.
@@ -149,8 +150,8 @@ async fn read_missing(
     Ok(names.filter_map(RepositoryPath::parse).collect())
 }
 
-/// Git si ferma al primo file che un filtro non riesce a convertire, e lascia indietro anche tutti gli altri. Se il server
-/// dei file grandi non risponde, il resto del progetto può esserci comunque.
+/// Git si ferma al primo file che un filtro non riesce a convertire, e lascia indietro anche tutti gli altri. Se il
+/// server dei file grandi non risponde, il resto del progetto può esserci comunque.
 async fn write_unfiltered(
     git: &ChangingGit,
     repository: &RepositoryLayout,

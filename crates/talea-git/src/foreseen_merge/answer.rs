@@ -13,8 +13,8 @@ pub struct Conflicts {
 }
 
 impl Conflicts {
-    /// Per `git update-index --index-info`: prima si toglie ciò che c'è, con un oggetto di soli zeri, poi si aggiungono le
-    /// versioni.
+    /// Per `git update-index --index-info`: prima si toglie ciò che c'è, con un oggetto di soli zeri, poi si aggiungono
+    /// le versioni.
     pub fn as_stage(&self, nothing: &str) -> Vec<u8> {
         let removal = format!("0 {nothing}\t").into_bytes();
         let removed = self.names.iter().map(|name| [&removal, &**name].concat());

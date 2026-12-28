@@ -32,10 +32,11 @@ impl Record {
     }
 }
 
-/// Rimette al loro posto i file che Talea stava sostituendo quando è stata chiusa. Dove intanto c'è altro, resta quello.
+/// Rimette al loro posto i file che Talea stava sostituendo quando è stata chiusa. Dove intanto c'è altro, resta
+/// quello.
 ///
-/// Non tocca quelli di un'altra Talea che sta ancora lavorando. Fra loro può esserci un hook: va chiamata prima di guardare
-/// quali programmi possono partire.
+/// Non tocca quelli di un'altra Talea che sta ancora lavorando. Fra loro può esserci un hook: va chiamata prima di
+/// guardare quali programmi possono partire.
 pub fn return_moved_files(repository: &RepositoryLayout) {
     let RepositoryLayout::WorkTree {
         work_tree, git_dir, ..
@@ -75,8 +76,8 @@ fn return_from(repository: &RepositoryLayout, folder: &Path) -> io::Result<usize
     let mut fields = places.split_terminator('\0');
     let (mut count, mut outcome) = (0, Ok(()));
     while let (Some(now), Some(path)) = (fields.next(), fields.next()) {
-        // Può averlo scritto chi ha preparato il repository: da qui non si esce, né leggendo né scrivendo. Fra i dati di git
-        // invece, dove si trova questo registro, poteva già mettere ciò che voleva.
+        // Può averlo scritto chi ha preparato il repository: da qui non si esce, né leggendo né scrivendo. Fra i dati
+        // di git invece, dove si trova questo registro, poteva già mettere ciò che voleva.
         let (Ok(now), Some(path)) = (now.parse::<usize>(), RepositoryPath::parse(path)) else {
             continue;
         };

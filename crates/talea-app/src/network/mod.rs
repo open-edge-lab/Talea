@@ -130,8 +130,8 @@ impl NetworkTurn {
         self.run(pushing).await
     }
 
-    /// Da qui in poi non si parla più con l'altro computer: si unisce ciò che è arrivato. Il posto resta occupato fino alla
-    /// fine, o partirebbe un altro pull.
+    /// Da qui in poi non si parla più con l'altro computer: si unisce ciò che è arrivato. Il posto resta occupato fino
+    /// alla fine, o partirebbe un altro pull.
     pub fn start_joining(&self) {
         self.show_phase(TransferPhase::Joining);
     }
@@ -154,8 +154,8 @@ impl NetworkTurn {
         });
     }
 
-    /// Esegue un comando in rete. Alla fine toglie dal portachiavi gli account che l'utente non vuole conservare: anche se
-    /// non è riuscito, perché può essersi fermato dopo che git ce li aveva messi. Chi ha chiesto l'operazione può
+    /// Esegue un comando in rete. Alla fine toglie dal portachiavi gli account che l'utente non vuole conservare: anche
+    /// se non è riuscito, perché può essersi fermato dopo che git ce li aveva messi. Chi ha chiesto l'operazione può
     /// andarsene, ma questa arriva comunque in fondo.
     async fn run<T>(
         &self,

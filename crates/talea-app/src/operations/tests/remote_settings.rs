@@ -6,8 +6,8 @@ use talea_testkit::TestRepository;
 
 use super::bench::Bench;
 
-/// Un repository con un remoto, `origin`, in cui ci sono già `main` e `topic`. È una cartella accanto, e l'utente ha già
-/// visto che inviando partirebbero i suoi hook.
+/// Un repository con un remoto, `origin`, in cui ci sono già `main` e `topic`. È una cartella accanto, e l'utente ha
+/// già visto che inviando partirebbero i suoi hook.
 async fn with_team() -> Bench {
     let test = TestRepository::with_commit();
     test.git(&["branch", "topic"]);

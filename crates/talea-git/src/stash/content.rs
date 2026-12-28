@@ -25,8 +25,8 @@ pub struct Content {
     arrived: BTreeSet<String>,
 }
 
-/// File di cui in stage c'era una versione diversa da quella sul disco, con quella che ci può tornare. Se manca, il file
-/// era in stage come eliminato.
+/// File di cui in stage c'era una versione diversa da quella sul disco, con quella che ci può tornare. Se manca, il
+/// file era in stage come eliminato.
 #[derive(Default)]
 pub struct TwoVersions {
     pub fitting: BTreeMap<String, Option<Registered>>,
@@ -128,7 +128,8 @@ impl Content {
         for (name, origin) in names.into_iter().zip(earlier) {
             let ready = stage.remove(name);
             let has_arrived = self.arrived.contains(name);
-            // Ne è arrivato un altro con il nome nuovo, o una cartella: rimettendo il mio, il suo sembrerebbe eliminato.
+            // Ne è arrivato un altro con il nome nuovo, o una cartella: rimettendo il mio, il suo sembrerebbe
+            // eliminato.
             let is_taken = self.is_place_taken(name) || has_arrived && name != origin;
             let fitting = if is_taken {
                 None

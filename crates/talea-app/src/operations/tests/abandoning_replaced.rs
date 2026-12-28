@@ -1,5 +1,5 @@
-//! Abbandonando un rebase, o saltando un suo commit, `git` riscrive tutti i file come nel commit a cui torna. Ciò che ha
-//! preso il posto di uno di loro va riconosciuto prima.
+//! Abbandonando un rebase, o saltando un suo commit, `git` riscrive tutti i file come nel commit a cui torna. Ciò che
+//! ha preso il posto di uno di loro va riconosciuto prima.
 
 use serde_json::json;
 use talea_testkit::TestRepository;

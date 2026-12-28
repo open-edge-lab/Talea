@@ -9,8 +9,8 @@ use tempfile::{Builder, TempDir};
 /// Separa le cartelle in cui si cercano i programmi: chi lo ha nel nome non si può indicare.
 const SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 
-/// Di solito la cartella temporanea. Su Linux può essere montata in modo da non avviare nulla: allora quella di git, da cui
-/// partono anche gli hook. Niente se non va bene nessuna delle due.
+/// Di solito la cartella temporanea. Su Linux può essere montata in modo da non avviare nulla: allora quella di git, da
+/// cui partono anche gli hook. Niente se non va bene nessuna delle due.
 pub fn find_program_folder(repository: &RepositoryLayout) -> Option<PathBuf> {
     let candidates = [std::env::temp_dir(), repository.git_dir().to_owned()];
     first_suitable(candidates, can_start_programs)

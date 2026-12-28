@@ -11,8 +11,8 @@ use crate::network::Account;
 use crate::settings::Approvals;
 use crate::state::AppState;
 
-/// Prepara un indirizzo prima di scriverlo nella configurazione. La password non ci finisce: la ricorda Talea, e quando git
-/// la vuole gliela dà, come se l'utente avesse risposto a una domanda.
+/// Prepara un indirizzo prima di scriverlo nella configurazione. La password non ci finisce: la ricorda Talea, e quando
+/// git la vuole gliela dà, come se l'utente avesse risposto a una domanda.
 ///
 /// `from` è da dove parte un percorso relativo.
 pub async fn accept(

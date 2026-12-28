@@ -14,9 +14,9 @@ use talea_core::{
     ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    ChosenVersions, ReturningStash, drop_stash, find_absent, find_hand_written, forget_returning,
-    is_work_file, known_contents, read_head, read_returning, read_status, settle_choices,
-    stash_files, write_returning,
+    ChosenVersions, ReturningStash, drop_stash, find_absent, find_hand_written,
+    forget_chosen_versions, forget_returning, is_work_file, known_contents, read_head,
+    read_returning, read_status, settle_choices, stash_files, write_returning,
 };
 
 pub use self::abandon::abandon_return;
@@ -105,6 +105,8 @@ pub async fn pause_return(
         moved: operation.as_ref().and_then(movement_of),
         branch: name,
     };
+    // Un'operazione conclusa dal terminale può averle lasciate lì: di questi file non dicono nulla.
+    forget_chosen_versions(layout);
     write_returning(layout, &returning)?;
     // Fino a qui erano solo da parte.
     forget_left_behind(layout, stash);

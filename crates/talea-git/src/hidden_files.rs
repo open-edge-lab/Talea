@@ -39,8 +39,8 @@ pub(crate) async fn read_skipped_in(
 const LIST: &str = "ls-files";
 const OPTIONS: [&str; 2] = ["-v", "-z"];
 
-/// Come git segna i file di cui gli si è chiesto di ignorare le modifiche con `--skip-worktree`, o che uno sparse checkout
-/// tiene fuori.
+/// Come git segna i file di cui gli si è chiesto di ignorare le modifiche con `--skip-worktree`, o che uno sparse
+/// checkout tiene fuori.
 fn is_skipped(tag: &str) -> bool {
     tag.eq_ignore_ascii_case("s")
 }

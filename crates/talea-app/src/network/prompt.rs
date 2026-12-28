@@ -1,8 +1,8 @@
 //! Che cosa chiede ssh, ricavato dal testo che mostrerebbe in un terminale.
 //!
-//! Il testo può averlo scritto il server a cui ci si collega. Per questo non apre mai un account che Talea conosce, e una
-//! richiesta di password si mostra com'è scritta. OpenSSH dalla 8.5 (marzo 2021) ci mette davanti da chi viene: con quelli
-//! più vecchi una frase del server si può scambiare per una di ssh.
+//! Il testo può averlo scritto il server a cui ci si collega. Per questo non apre mai un account che Talea conosce, e
+//! una richiesta di password si mostra com'è scritta. OpenSSH dalla 8.5 (marzo 2021) ci mette davanti da chi viene: con
+//! quelli più vecchi una frase del server si può scambiare per una di ssh.
 
 use talea_core::QuestionAbout;
 
@@ -13,7 +13,8 @@ pub fn question_in(text: &str) -> QuestionAbout {
         let key = key.trim_end_matches(':').trim_matches('\'').to_owned();
         return QuestionAbout::Passphrase { key };
     }
-    // Proprio all'inizio: più avanti potrebbe averlo scritto il server, di cui ssh annuncia le domande con `(utente@server)`.
+    // Proprio all'inizio: più avanti potrebbe averlo scritto il server, di cui ssh annuncia le domande con
+    // `(utente@server)`.
     if let Some(rest) = text.strip_prefix("The authenticity of host '")
         && text.contains("(yes/no")
         && let Some((server, _)) = rest.split_once('\'')

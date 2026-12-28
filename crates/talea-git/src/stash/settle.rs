@@ -51,8 +51,8 @@ pub async fn settle_stash(
     })
 }
 
-/// Da chiamare quando l'utente ha scelto: risolvendo un conflitto il file finisce in stage per intero, anche se prima non
-/// c'era o ce n'era solo una parte. Gli altri file restano come li ha messi. Falso se di qualcuno era in stage una
+/// Da chiamare quando l'utente ha scelto: risolvendo un conflitto il file finisce in stage per intero, anche se prima
+/// non c'era o ce n'era solo una parte. Gli altri file restano come li ha messi. Falso se di qualcuno era in stage una
 /// versione che non può tornarci: resta solo nello stash.
 pub async fn settle_choices<'a>(
     git: &ChangingGit,
@@ -97,8 +97,8 @@ impl Content {
         change.on_files(files.names()).run().await.map(drop)
     }
 
-    /// Un file nuovo può averne trovato un altro con lo stesso nome: sono le due versioni di un conflitto. Fallisce se di uno
-    /// non si può scegliere, perché al suo posto c'è altro: allora non è tornato, e non deve sembrarlo.
+    /// Un file nuovo può averne trovato un altro con lo stesso nome: sono le due versioni di un conflitto. Fallisce se
+    /// di uno non si può scegliere, perché al suo posto c'è altro: allora non è tornato, e non deve sembrarlo.
     async fn open_clashes(
         &self,
         git: &ChangingGit,
@@ -175,8 +175,8 @@ fn chosen(names: impl IntoIterator<Item = String>) -> Option<ChosenFiles> {
     ChosenFiles::try_from(paths.collect::<Vec<_>>()).ok()
 }
 
-/// Quelli che esistono ancora, nella cartella o in stage. Un collega può averne eliminato o spostato uno, e se l'utente lo
-/// lascia così non c'è più nulla da mettere in stage.
+/// Quelli che esistono ancora, nella cartella o in stage. Un collega può averne eliminato o spostato uno, e se l'utente
+/// lo lascia così non c'è più nulla da mettere in stage.
 async fn still_there(
     git: &Git,
     repository: &RepositoryLayout,

@@ -49,8 +49,8 @@ async fn harmless_options_of_a_branch_are_respected() {
     assert!(message.contains("Signed-off-by: "), "{message}");
 }
 
-/// Con una strategia dell'utente, se git non riesce torna indietro da sé: una modifica che non conosce sparirebbe, anche in
-/// un file che l'unione non riguarda.
+/// Con una strategia dell'utente, se git non riesce torna indietro da sé: una modifica che non conosce sparirebbe,
+/// anche in un file che l'unione non riguarda.
 #[tokio::test]
 async fn hidden_changes_stop_a_merge_that_git_would_take_back() {
     let test = with_conflict();

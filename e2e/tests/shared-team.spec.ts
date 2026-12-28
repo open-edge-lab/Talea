@@ -42,11 +42,21 @@ const button = (page: Page, name: 'Pull' | 'Push') =>
   page.getByRole('button', { name: new RegExp(`^${name}`) });
 const branch = (repository: TestRepository, name: string) => repository.read(['rev-parse', name]);
 
+/** Il remoto è una cartella, e git ne avvierebbe gli hook: prima della prima modifica l'utente lo vede. */
+async function trust(page: Page): Promise<void> {
+  const question = page.getByRole('dialog', { name: 'Ti fidi di questo repository?' });
+  await expect(question).toContainText('remote.origin.url');
+  await question.getByRole('button', { name: 'Mi fido, procedi' }).click();
+}
+
 /** Registra tutto ciò che è cambiato. */
-async function commit(page: Page, message: string): Promise<void> {
+async function commit(page: Page, message: string, isFirst = false): Promise<void> {
   const details = detailsOf(page);
   await details.getByLabel('Titolo del commit').fill(message);
   await details.getByRole('button', { name: /^Commit/ }).click();
+  if (isFirst) {
+    await trust(page);
+  }
   await expect(commitRow(page, message)).toBeVisible();
 }
 
@@ -61,12 +71,12 @@ test('two people work on the same branch, with uncommitted changes', async ({
   const errors = [collectErrors(me), collectErrors(colleague)];
   await Promise.all([openRepository(me, mine.path), openRepository(colleague, theirs.path)]);
 
-  await commit(colleague, 'Their work');
+  await commit(colleague, 'Their work', true);
   await button(colleague, 'Push').click();
   await expect(colleague.getByText('Un commit inviato a origin/main')).toBeVisible();
 
   // Ho un commit, una modifica nello stesso file e un file nuovo: il mio invio arriva secondo.
-  await commit(me, 'My work');
+  await commit(me, 'My work', true);
   mine.write('shared.txt', lines({ 18: 'MINE' }));
   mine.write('new.txt', 'MINE\n');
   await expect(detailsOf(me)).toContainText('new.txt');
@@ -120,6 +130,7 @@ test('publishes a branch, corrects it, and deletes it for everybody', async ({ o
   const references = page.getByRole('navigation', { name: 'Riferimenti' });
 
   await button(page, 'Push').click();
+  await trust(page);
   const publishing = page.getByRole('dialog', { name: 'Pubblica topic' });
   await publishing.getByLabel(/^Nome nel remoto/).fill('feature/topic');
   await publishing.getByRole('button', { name: 'Pubblica' }).click();

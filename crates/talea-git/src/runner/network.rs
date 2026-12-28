@@ -58,8 +58,8 @@ pub enum Questions {
 
 /// Programma a cui git e ssh si rivolgono. Le variabili gli dicono a chi portare la domanda.
 ///
-/// A git risponde come un portachiavi: riceve protocollo, server e nome già separati, senza doverli ricavare da una frase.
-/// Di ssh conosce solo la frase, che può averla scritta l'altro computer.
+/// A git risponde come un portachiavi: riceve protocollo, server e nome già separati, senza doverli ricavare da una
+/// frase. Di ssh conosce solo la frase, che può averla scritta l'altro computer.
 #[derive(Debug, Clone)]
 pub struct Assistant {
     pub program: PathBuf,
@@ -129,7 +129,8 @@ impl Network {
         let mut variables: Vec<Variable> = given
             .map(|(name, value)| (name.into(), value))
             .chain([
-                // Vuota, e non assente: git non deve usare il programma che risponde a ssh, né uno scelto dal repository.
+                // Vuota, e non assente: git non deve usare il programma che risponde a ssh, né uno scelto dal
+                // repository.
                 ("GIT_ASKPASS".into(), OsString::new()),
                 // Con questa ssh non cerca un terminale, dove nessuno potrebbe rispondere.
                 ("SSH_ASKPASS_REQUIRE".into(), "force".into()),

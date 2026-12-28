@@ -10,8 +10,8 @@ use crate::network_question::SecretText;
 
 /// Indirizzo di un repository, come `https://github.com/team/app.git`, `git@github.com:team/app.git` o una cartella.
 ///
-/// Non può sembrare un'opzione, e non può essere un comando: git ne avvierebbe uno per `ext::sh -c …`. Può contenere una
-/// password, quindi non si mostra e non finisce nei log.
+/// Non può sembrare un'opzione, e non può essere un comando: git ne avvierebbe uno per `ext::sh -c …`. Può contenere
+/// una password, quindi non si mostra e non finisce nei log.
 #[derive(Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
 pub struct RemoteAddress(String);
@@ -35,9 +35,9 @@ impl RemoteAddress {
         &self.0
     }
 
-    /// Separa la password da un indirizzo come `https://me:secret@example.com/app.git`. Nella configurazione la leggerebbe
-    /// chiunque apra il file, e finirebbe fra gli argomenti dei programmi che si collegano. Con `ssh` non servirebbe a
-    /// nulla, e si toglie soltanto.
+    /// Separa la password da un indirizzo come `https://me:secret@example.com/app.git`. Nella configurazione la
+    /// leggerebbe chiunque apra il file, e finirebbe fra gli argomenti dei programmi che si collegano. Con `ssh` non
+    /// servirebbe a nulla, e si toglie soltanto.
     pub fn without_password(self) -> (Self, Option<WrittenAccount>) {
         let Some((protocol, rest)) = self.0.split_once("://") else {
             return (self, None);
@@ -96,8 +96,8 @@ fn starts_with_a_server(text: &str) -> bool {
     !name.is_empty() && name.chars().all(is_part)
 }
 
-/// Cartella di questo PC a cui porta un indirizzo. Niente se per arrivarci ci si collega a un server. La regola è quella di
-/// git, e il percorso può essere relativo alla cartella di lavoro.
+/// Cartella di questo PC a cui porta un indirizzo. Niente se per arrivarci ci si collega a un server. La regola è
+/// quella di git, e il percorso può essere relativo alla cartella di lavoro.
 pub fn local_folder_in(address: &str) -> Option<String> {
     if let Some((protocol, rest)) = address.split_once("://") {
         if protocol != "file" {

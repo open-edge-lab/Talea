@@ -1,7 +1,7 @@
 //! Chi ha mosso la testa mentre lavorava un comando di Talea: lui, o qualcun altro.
 //!
-//! Finché un hook lavora, dal terminale si può creare un commit. Tornando indietro non deve sparire: git la sua storia la
-//! ricorda, spostamento per spostamento.
+//! Finché un hook lavora, dal terminale si può creare un commit. Tornando indietro non deve sparire: git la sua storia
+//! la ricorda, spostamento per spostamento.
 
 use talea_core::{CommitId, Head, PausedOperation};
 use talea_git::{Arrival, HeadMover, Movement, read_movements};
@@ -11,7 +11,8 @@ use super::shape::Shape;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Movers {
-    /// Il comando, partendo da qui. Può non essere dove si pensava: qualcuno ha fatto in tempo a creare un commit prima.
+    /// Il comando, partendo da qui. Può non essere dove si pensava: qualcuno ha fatto in tempo a creare un commit
+    /// prima.
     Command { start: Head },
     /// Solo qualcun altro.
     Others,
@@ -22,7 +23,8 @@ enum Movers {
 }
 
 /// Da dove è partito un comando riuscito, per poterci tornare. Niente se non c'erano commit, o se tornandoci si
-/// lascerebbero indietro quelli creati da qualcun altro mentre lavorava. `shape` è ciò che lascia quando lavora da solo.
+/// lascerebbero indietro quelli creati da qualcun altro mentre lavorava. `shape` è ciò che lascia quando lavora da
+/// solo.
 pub async fn find_start(
     turn: &ChangeTurn,
     before: &Head,
@@ -37,8 +39,8 @@ pub async fn find_start(
     }
 }
 
-/// Vero se un'operazione che si era fermata è arrivata in fondo da sola, partendo da `start`. Annullandola, un commit creato
-/// da qualcun altro durante la pausa, o subito dopo, resterebbe senza branch.
+/// Vero se un'operazione che si era fermata è arrivata in fondo da sola, partendo da `start`. Annullandola, un commit
+/// creato da qualcun altro durante la pausa, o subito dopo, resterebbe senza branch.
 pub async fn has_gone_alone(turn: &ChangeTurn, paused: &PausedOperation, start: &Head) -> bool {
     let Some(known) = start.commit() else {
         return true;

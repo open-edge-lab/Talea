@@ -20,13 +20,13 @@ pub enum Clearing {
     WhatIsPossible,
 }
 
-/// Riporta all'ultimo commit stage e file di lavoro, ma solo per i file indicati. Quelli che il commit non
-/// contiene vengono tolti: chi chiama ne ha una copia.
+/// Riporta all'ultimo commit stage e file di lavoro, ma solo per i file indicati. Quelli che il commit non contiene
+/// vengono tolti: chi chiama ne ha una copia.
 ///
-/// `git reset --hard` riscriverebbe anche i file di cui gli si è chiesto di ignorare le modifiche, e quelli cambiati nel
-/// frattempo. `seen` è di prima che si guardasse se si possono togliere: uno salvato da allora non è più quello che si è
-/// guardato, e resta. La risposta in quel caso è [`GitError::Outdated`]; con [`Clearing::AllOrNone`] è cambiato solo lo
-/// stage.
+/// `git reset --hard` riscriverebbe anche i file di cui gli si è chiesto di ignorare le modifiche, e quelli cambiati
+/// nel frattempo. `seen` è di prima che si guardasse se si possono togliere: uno salvato da allora non è più quello che
+/// si è guardato, e resta. La risposta in quel caso è [`GitError::Outdated`]; con [`Clearing::AllOrNone`] è cambiato
+/// solo lo stage.
 pub async fn clear_files(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -37,8 +37,8 @@ pub async fn clear_files(
     unstage_files(git, repository, files).await?;
     let staged = StagedFiles::read(git.reader(), repository, files).await?;
     let (known, new): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
-    // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un file
-    // invece occupa il suo posto.
+    // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un
+    // file invece occupa il suo posto.
     let is_file = |path: &&RepositoryPath| !staged.is_submodule(path);
     let mut known: Vec<_> = known.into_iter().filter(is_file).collect();
     let mut moved = MovedFiles::default();

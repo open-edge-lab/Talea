@@ -1,5 +1,5 @@
-//! Il clone in corso: uno alla volta. Finché non è finito il suo repository non lo conosce nessuno, e chi lo segue lo indica
-//! così.
+//! Il clone in corso: uno alla volta. Finché non è finito il suo repository non lo conosce nessuno, e chi lo segue lo
+//! indica così.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

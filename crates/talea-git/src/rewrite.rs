@@ -28,8 +28,8 @@ pub enum Rewrite {
 }
 
 /// Come comincia l'elenco dei file d'intralcio, qualunque sia il comando. `git read-tree` scrive solo il primo, sulla
-/// stessa riga. Le ultime frasi riguardano una cartella che dovrebbe lasciare il posto a un file, e contiene file che git
-/// non conosce.
+/// stessa riga. Le ultime frasi riguardano una cartella che dovrebbe lasciare il posto a un file, e contiene file che
+/// git non conosce.
 const IN_THE_WAY: &[&str] = &[
     "would be overwritten by",
     "would be removed by",

@@ -21,7 +21,8 @@ pub enum Restored {
     Stashed {
         actions: Vec<Inverse>,
     },
-    /// Sono nella cartella, ma di alcuni file l'utente deve scegliere una versione. Lo stash resta finché non ha finito.
+    /// Sono nella cartella, ma di alcuni file l'utente deve scegliere una versione. Lo stash resta finché non ha
+    /// finito.
     ToChoose(Box<Returned>),
 }
 

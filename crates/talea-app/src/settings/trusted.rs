@@ -1,18 +1,74 @@
 //! Fiducia che l'utente ha dato a un repository.
 
 use std::collections::BTreeSet;
+use std::io;
 use std::path::PathBuf;
 
 use data_encoding::HEXLOWER;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use talea_core::{Program, RepositoryLayout};
+use talea_core::{OperationError, Program, RepositoryLayout};
 use talea_git::Consent;
 
-use super::milliseconds;
+use super::{Settings, milliseconds};
 
-/// Ciò che il repository può avviare, riconosciuto dall'impronta: di un hook conta anche il contenuto, perché con un altro è
-/// un altro programma. Fra i comandi e le impostazioni può esserci un token, che in questo file non deve finire.
+impl Settings {
+    /// Programmi per cui l'utente si fida di un repository, o `None` se non si fida.
+    pub(crate) async fn approvals(
+        &self,
+        layout: &RepositoryLayout,
+    ) -> Result<Option<Approvals>, OperationError> {
+        let layout = layout.clone();
+        self.read(move |stored| {
+            let place = TrustedPlace::of(&layout)?;
+            let mut known = stored.trusted_repositories.iter();
+            let trusted = known.find(|repository| repository.is_at(&place))?;
+            Some(trusted.approvals().clone())
+        })
+        .await
+    }
+
+    pub(crate) async fn trust(
+        &self,
+        layout: &RepositoryLayout,
+        approvals: Approvals,
+    ) -> Result<(), OperationError> {
+        let layout = layout.clone();
+        self.change(move |stored| {
+            let Some(place) = TrustedPlace::of(&layout) else {
+                return Err(io::Error::other(
+                    "the repository cannot be told apart from another one",
+                ));
+            };
+            let trusted = &mut stored.trusted_repositories;
+            let known = trusted.iter_mut().find(|known| known.is_at(&place));
+            if let Some(known) = known {
+                known.approve(approvals);
+            } else {
+                let mut new = TrustedRepository::new(place);
+                new.approve(approvals);
+                trusted.push(new);
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    pub(crate) async fn distrust(&self, layout: &RepositoryLayout) -> Result<(), OperationError> {
+        let layout = layout.clone();
+        self.change(move |stored| {
+            let place = TrustedPlace::of(&layout);
+            let trusted = &mut stored.trusted_repositories;
+            trusted.retain(|known| !place.as_ref().is_some_and(|place| known.is_at(place)));
+            Ok(())
+        })
+        .await
+    }
+}
+
+/// Ciò che il repository può avviare, riconosciuto dall'impronta: di un hook conta anche il contenuto, perché con un
+/// altro è un altro programma. Fra i comandi e le impostazioni può esserci un token, che in questo file non deve
+/// finire.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Approvals(BTreeSet<String>);

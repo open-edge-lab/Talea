@@ -161,8 +161,8 @@ async fn for_each_part(
 }
 
 impl RunningProcess {
-    /// Aspetta un programma avviato dal processo, che è finito. Di solito ha finito prima lui: altrimenti qualcuno ha fermato
-    /// uno dei due, e se l'altro non finisce si chiude.
+    /// Aspetta un programma avviato dal processo, che è finito. Di solito ha finito prima lui: altrimenti qualcuno ha
+    /// fermato uno dei due, e se l'altro non finisce si chiude.
     async fn see_off(&mut self, companion: &dyn Companion) {
         let ended = async {
             while !companion.is_over() {

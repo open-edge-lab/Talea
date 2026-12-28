@@ -1,4 +1,5 @@
-//! Ciò che uno stash non ricorda, e ciò che cambia con le regole di un collega: tornando indietro deve tornare anche questo.
+//! Ciò che uno stash non ricorda, e ciò che cambia con le regole di un collega: tornando indietro deve tornare anche
+//! questo.
 
 use serde_json::json;
 
@@ -44,8 +45,8 @@ async fn my_files_come_back_with_their_line_endings() {
     assert_eq!(bench.picture(), before);
 }
 
-/// In stage ho un file con un altro nome, e nella cartella l'ho cambiato ancora. Il collega ha cambiato quello di prima: se
-/// in stage tornasse la mia versione così com'era, il prossimo commit toglierebbe le sue righe.
+/// In stage ho un file con un altro nome, e nella cartella l'ho cambiato ancora. Il collega ha cambiato quello di
+/// prima: se in stage tornasse la mia versione così com'era, il prossimo commit toglierebbe le sue righe.
 #[tokio::test]
 async fn a_renamed_file_in_stage_takes_in_what_arrived() {
     for way in ["merge", "rebase"] {

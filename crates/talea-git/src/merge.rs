@@ -110,7 +110,8 @@ async fn write_foreseen(
     let answer = merging.with_strategy(&strategy).answer().await;
     let ending = strategy.close();
     let answer = answer?;
-    // Anche a chi viene fermato dall'utente il sistema può dare 1: allora git non ha fatto in tempo ad annunciare l'unione.
+    // Anche a chi viene fermato dall'utente il sistema può dare 1: allora git non ha fatto in tempo ad annunciare
+    // l'unione.
     let is_announced = || repository.git_dir().join("MERGE_HEAD").exists();
     if answer.exit_code == Some(0) {
         let now = read_head(git.reader(), repository).await?.commit();
@@ -147,9 +148,9 @@ async fn write_foreseen(
     }
 }
 
-/// Per git l'unione è riuscita. Su Windows però lo crede anche se la strategia è stata fermata, e allora il suo commit scarta
-/// ciò che arrivava: conta ciò che ha dichiarato lei. Non la avvia solo se il branch conteneva già tutto, e allora resta
-/// dov'era.
+/// Per git l'unione è riuscita. Su Windows però lo crede anche se la strategia è stata fermata, e allora il suo commit
+/// scarta ciò che arrivava: conta ciò che ha dichiarato lei. Non la avvia solo se il branch conteneva già tutto, e
+/// allora resta dov'era.
 fn has_succeeded(ending: Ending, is_still_there: bool) -> bool {
     match ending {
         Ending::Applied => true,

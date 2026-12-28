@@ -134,8 +134,8 @@ async fn a_merge_goes_on_when_nobody_waits_for_it() {
     }
 }
 
-/// Fra le impostazioni di un branch si può chiedere di non registrare le sue unioni. Dal terminale poi le si conclude, ma
-/// chi usa Talea si aspetta che un'unione sia finita.
+/// Fra le impostazioni di un branch si può chiedere di non registrare le sue unioni. Dal terminale poi le si conclude,
+/// ma chi usa Talea si aspetta che un'unione sia finita.
 #[tokio::test]
 async fn options_of_a_branch_do_not_leave_a_merge_halfway() {
     for option in ["--no-commit", "--squash"] {

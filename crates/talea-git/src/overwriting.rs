@@ -50,8 +50,8 @@ pub async fn find_overwritten(
     Ok(found.into_iter().collect())
 }
 
-/// Come [`find_overwritten`], se prima di scrivere qualcosa si tolgono alcuni file: il loro posto resta libero, anche quando è
-/// una cartella che contiene solo quelli.
+/// Come [`find_overwritten`], se prima di scrivere qualcosa si tolgono alcuni file: il loro posto resta libero, anche
+/// quando è una cartella che contiene solo quelli.
 pub async fn find_overwritten_after(
     git: &Git,
     repository: &RepositoryLayout,

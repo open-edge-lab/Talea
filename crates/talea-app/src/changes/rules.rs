@@ -12,18 +12,19 @@ use talea_git::{
 use super::ChangeTurn;
 use super::local_work::{ChangedFiles, parse_all};
 
-/// File che, tornando indietro, resterebbero scritti con le regole del commit che si lascia: il loro contenuto è lo stesso.
-/// Sono quelli dei commit che un rebase ha riapplicato, e quelli che hanno lasciato il posto alle modifiche di prima.
+/// File che, tornando indietro, resterebbero scritti con le regole del commit che si lascia: il loro contenuto è lo
+/// stesso. Sono quelli dei commit che un rebase ha riapplicato, e quelli che hanno lasciato il posto alle modifiche di
+/// prima.
 pub struct OtherRules {
     files: Vec<RepositoryPath>,
-    /// Da prima di tornare indietro, quando erano proprio come li aveva scritti git. Dopo non si capisce più: per git possono
-    /// sembrare modificati.
+    /// Da prima di tornare indietro, quando erano proprio come li aveva scritti git. Dopo non si capisce più: per git
+    /// possono sembrare modificati.
     seen: Stamps,
 }
 
 impl OtherRules {
-    /// Da chiamare prima di tornare a un commit. Niente se le regole sono le stesse, come quasi sempre. `cleared` sono i file
-    /// che hanno lasciato il posto.
+    /// Da chiamare prima di tornare a un commit. Niente se le regole sono le stesse, come quasi sempre. `cleared` sono
+    /// i file che hanno lasciato il posto.
     pub async fn read(
         turn: &ChangeTurn,
         status: &WorkTreeStatus,

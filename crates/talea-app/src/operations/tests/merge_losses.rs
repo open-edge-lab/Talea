@@ -24,8 +24,8 @@ fn at(test: &TestRepository, seconds: u32, arguments: &[&str]) {
     assert!(status.unwrap().success(), "{arguments:?}");
 }
 
-/// Ognuno dei due branch ha già unito l'altro, senza vedere l'unione dell'altro: i commit in comune sono due. `first` è ciò
-/// che `topic` ha fatto prima delle unioni.
+/// Ognuno dei due branch ha già unito l'altro, senza vedere l'unione dell'altro: i commit in comune sono due. `first` è
+/// ciò che `topic` ha fatto prima delle unioni.
 fn with_crossed_merges(first: impl FnOnce(&TestRepository)) -> TestRepository {
     let test = TestRepository::with_commit();
     test.git(&["switch", "--quiet", "--create", "topic"]);
@@ -109,8 +109,8 @@ async fn an_ignored_file_that_comes_back_is_not_overwritten() {
     assert_eq!(refused, ErrorCode::FilesInTheWay);
 }
 
-/// File nascosto a git, al cui posto l'utente ha messo altro: nello stato non compare. `topic` cambia tutti i file, tranne
-/// `elsewhere.txt`.
+/// File nascosto a git, al cui posto l'utente ha messo altro: nello stato non compare. `topic` cambia tutti i file,
+/// tranne `elsewhere.txt`.
 fn with_hidden_file_replaced(name: &str, option: &str, by: &str) -> TestRepository {
     let test = TestRepository::with_commit();
     test.write("shared.txt", "a\nb\nc\n");

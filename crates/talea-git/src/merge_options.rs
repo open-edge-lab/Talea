@@ -4,8 +4,8 @@ use talea_core::Head;
 
 use crate::settings::Setting;
 
-/// Vero se fra le opzioni che ha scelto ce n'è una che cambia il risultato: una strategia, o un'opzione per lei. Le altre,
-/// come `--log` o `--signoff`, le applica git al commit.
+/// Vero se fra le opzioni che ha scelto ce n'è una che cambia il risultato: una strategia, o un'opzione per lei. Le
+/// altre, come `--log` o `--signoff`, le applica git al commit.
 pub fn chooses_strategy(settings: &[Setting], head: &Head) -> bool {
     let Head::Branch { name, .. } = head else {
         return false;

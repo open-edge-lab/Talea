@@ -243,8 +243,8 @@ async fn a_file_in_conflict_is_not_committed() {
     }
 }
 
-/// Più commit contrari insieme li può chiedere solo il terminale. Il primo va in conflitto, l'altro no: concludendo da Talea si
-/// possono annullare tutti e due.
+/// Più commit contrari insieme li può chiedere solo il terminale. Il primo va in conflitto, l'altro no: concludendo da
+/// Talea si possono annullare tutti e due.
 #[tokio::test]
 async fn a_series_of_reverts_can_be_undone() {
     let test = TestRepository::with_commit();

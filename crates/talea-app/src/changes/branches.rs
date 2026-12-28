@@ -147,7 +147,8 @@ async fn go(
             if let Head::Detached { commit } = &before {
                 without_branch = Some(*commit);
             }
-            // Va eliminato dopo averlo lasciato, e solo se è ancora dove è nato: ciò che ci si aggiunge è di qualcun altro.
+            // Va eliminato dopo averlo lasciato, e solo se è ancora dove è nato: ciò che ci si aggiunge è di qualcun
+            // altro.
             let created = created.zip(born.clone()).map(|(name, created)| {
                 let name = name.clone();
                 Inverse::DeleteBranch { name, created }
@@ -165,8 +166,8 @@ async fn go(
         && let (Some(name), Some(born)) = (created, born)
         && NamedReference::read(git.reader(), layout, born.name.clone()).await? == born
     {
-        // Git lo crea anche se poi non riesce a sostituire un file: prima non c'era. Se però intanto ha altri commit, li
-        // ha messi lì qualcun altro.
+        // Git lo crea anche se poi non riesce a sostituire un file: prima non c'era. Se però intanto ha altri commit,
+        // li ha messi lì qualcun altro.
         talea_git::delete_branch(git, layout, name).await?;
     }
     if let Ok(ChangeOutcome::Done { stray_commits, .. }) = &mut outcome

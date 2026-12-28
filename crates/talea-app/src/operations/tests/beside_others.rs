@@ -1,5 +1,5 @@
-//! Mentre Talea lavora qualcun altro usa lo stesso repository, dal terminale o da una cartella collegata. Ciò che fa non è di
-//! Talea: se un'operazione non riesce, o la si annulla, deve restare.
+//! Mentre Talea lavora qualcun altro usa lo stesso repository, dal terminale o da una cartella collegata. Ciò che fa
+//! non è di Talea: se un'operazione non riesce, o la si annulla, deve restare.
 
 use std::time::Duration;
 
@@ -144,8 +144,8 @@ async fn a_commit_made_after_a_resolved_merge_is_not_undone() {
     assert_eq!(bench.next_undo().await, Value::Null);
 }
 
-/// Un altro programma occupa lo stage, fa qualcosa e lo lascia. Talea ha già guardato com'è il repository, e aspetta il suo
-/// turno.
+/// Un altro programma occupa lo stage, fa qualcosa e lo lascia. Talea ha già guardato com'è il repository, e aspetta il
+/// suo turno.
 async fn call_after(
     bench: &Bench,
     operation: &str,

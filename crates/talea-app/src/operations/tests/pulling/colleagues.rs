@@ -1,6 +1,6 @@
 //! Due colleghi sullo stesso branch, a caso: ognuno scrive, mette in stage, crea commit, riceve, invia e a volte ci
-//! ripensa. Ogni riga che scrivono è unica, e nessuno cancella mai ciò che ha scritto qualcuno: se una riga sparisce, l'ha
-//! persa Talea.
+//! ripensa. Ogni riga che scrivono è unica, e nessuno cancella mai ciò che ha scritto qualcuno: se una riga sparisce,
+//! l'ha persa Talea.
 
 mod checks;
 mod person;

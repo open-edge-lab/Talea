@@ -1,4 +1,5 @@
-//! Spostamenti della testa, come li ricorda git (`git reflog`): dicono chi ha mosso il branch mentre un comando lavorava.
+//! Spostamenti della testa, come li ricorda git (`git reflog`): dicono chi ha mosso il branch mentre un comando
+//! lavorava.
 
 use talea_core::{AnyBranch, CommitId, PausedOperation, RepositoryLayout};
 
@@ -44,8 +45,8 @@ impl HeadMover {
         }
     }
 
-    /// Vero se dopo questo spostamento, che ha fatto lui, non ne fa altri. Uno successivo può raccontarsi allo stesso modo:
-    /// un hook che crea un commit eredita il nome del comando.
+    /// Vero se dopo questo spostamento, che ha fatto lui, non ne fa altri. Uno successivo può raccontarsi allo stesso
+    /// modo: un hook che crea un commit eredita il nome del comando.
     pub fn is_done_with(&self, movement: &Movement) -> bool {
         match self {
             Self::Merge(_) | Self::CherryPick | Self::Revert => true,

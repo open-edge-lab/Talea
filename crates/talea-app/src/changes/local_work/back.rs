@@ -35,8 +35,8 @@ impl LocalWork {
         }
     }
 
-    /// Toglie ciò che un ritorno interrotto ha fatto in tempo a rimettere: lo stage, e i file che contengono proprio la copia.
-    /// Gli altri li ha appena salvati l'utente, o sono ancora com'erano.
+    /// Toglie ciò che un ritorno interrotto ha fatto in tempo a rimettere: lo stage, e i file che contengono proprio la
+    /// copia. Gli altri li ha appena salvati l'utente, o sono ancora com'erano.
     pub async fn take_away(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let seen = Stamps::of(layout, self.files.iter());
@@ -68,12 +68,12 @@ impl LocalWork {
         outcome
     }
 
-    /// Rimedia a un comando che non è riuscito a riportare dei file alla versione in stage: riscrive quelli che mancano, e
-    /// quelli che la contengono. Gli altri li ha salvati l'utente.
+    /// Rimedia a un comando che non è riuscito a riportare dei file alla versione in stage: riscrive quelli che
+    /// mancano, e quelli che la contengono. Gli altri li ha salvati l'utente.
     ///
-    /// Falso se ne ha salvato uno che non c'era più: resta il suo, e questa copia è l'unica di quello di prima. `is_touched`
-    /// dice quali potevano essere stati tolti: gli altri restano come sono, anche se intanto l'utente li ha messi in stage o
-    /// registrati.
+    /// Falso se ne ha salvato uno che non c'era più: resta il suo, e questa copia è l'unica di quello di prima.
+    /// `is_touched` dice quali potevano essere stati tolti: gli altri restano come sono, anche se intanto l'utente li
+    /// ha messi in stage o registrati.
     pub async fn undo_clearing(
         &self,
         turn: &ChangeTurn,
@@ -96,8 +96,8 @@ impl LocalWork {
         written
     }
 
-    /// Rimette in stage ciò che c'era. Se intanto qualcuno ha creato un commit, un file che non aveva modifiche deve restare
-    /// com'è lì: la versione di prima sembrerebbe una modifica, e toglierebbe la sua.
+    /// Rimette in stage ciò che c'era. Se intanto qualcuno ha creato un commit, un file che non aveva modifiche deve
+    /// restare com'è lì: la versione di prima sembrerebbe una modifica, e toglierebbe la sua.
     async fn put_stage_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let Some(stage) = &self.stage else {

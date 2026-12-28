@@ -1,5 +1,5 @@
-//! Gli strumenti di un team: hook che reinstallano le dipendenze o rifiutano, file grandi tenuti altrove, submodule, nomi
-//! che cambiano solo nelle maiuscole. Il lavoro in corso deve tornare, qualunque cosa facciano.
+//! Gli strumenti di un team: hook che reinstallano le dipendenze o rifiutano, file grandi tenuti altrove, submodule,
+//! nomi che cambiano solo nelle maiuscole. Il lavoro in corso deve tornare, qualunque cosa facciano.
 
 use serde_json::{Value, json};
 use talea_testkit::{TestRepository, write_script};

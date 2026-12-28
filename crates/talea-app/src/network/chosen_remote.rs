@@ -55,9 +55,9 @@ impl ChosenRemote {
         })
     }
 
-    /// Il remoto, se l'utente deve prima vedere dove andrà ciò che invia: a più indirizzi, a uno diverso da quello da cui
-    /// riceve, o a un remoto che ha scelto solo la configurazione. Un repository ricevuto da altri potrebbe mandare il suo
-    /// lavoro anche a loro, e il nome del remoto non lo direbbe. Dopo la prima volta lo sa.
+    /// Il remoto, se l'utente deve prima vedere dove andrà ciò che invia: a più indirizzi, a uno diverso da quello da
+    /// cui riceve, o a un remoto che ha scelto solo la configurazione. Un repository ricevuto da altri potrebbe mandare
+    /// il suo lavoro anche a loro, e il nome del remoto non lo direbbe. Dopo la prima volta lo sa.
     pub async fn unconfirmed(
         &self,
         state: &AppState,

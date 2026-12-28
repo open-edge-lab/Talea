@@ -73,7 +73,8 @@ impl Connection {
         self.network.push(&self.remote, push).await
     }
 
-    /// Invia un branch. Se il remoto non lo accetta guarda che cos'ha di nuovo: un collega può aver inviato proprio adesso.
+    /// Invia un branch. Se il remoto non lo accetta guarda che cos'ha di nuovo: un collega può aver inviato proprio
+    /// adesso.
     pub async fn send(&self, sending: Sending, push: Push) -> Result<PushOutcome, OperationError> {
         let answer = self.push(&push).await?;
         let output = match answer {
@@ -99,8 +100,8 @@ impl Connection {
         }
     }
 
-    /// Dopo il primo invio in un posto scelto dall'utente. I commit ci sono già: se qualcosa non riesce, la prossima volta
-    /// gli si chiede di nuovo dove.
+    /// Dopo il primo invio in un posto scelto dall'utente. I commit ci sono già: se qualcosa non riesce, la prossima
+    /// volta gli si chiede di nuovo dove.
     pub async fn remember(&self, sending: &Sending) {
         if let Err(error) = self.try_to_remember(sending).await {
             tracing::warn!(%error, "the chosen place was not remembered");

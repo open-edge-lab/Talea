@@ -121,8 +121,8 @@ pub struct Leaving {
     pub holds_choices: bool,
 }
 
-/// Esegue delle azioni che cambiano commit. I file che lasciano il posto fino alla fine restano in uno stash, e se Talea si
-/// chiude a metà si ritrovano. Ci restano anche dopo, se l'utente ci aveva scritto.
+/// Esegue delle azioni che cambiano commit. I file che lasciano il posto fino alla fine restano in uno stash, e se
+/// Talea si chiude a metà si ritrovano. Ci restano anche dopo, se l'utente ci aveva scritto.
 pub async fn go_back_through(
     turn: &ChangeTurn,
     actions: &[Inverse],
@@ -205,8 +205,8 @@ pub async fn go_back_through(
     }
 }
 
-/// I file che resterebbero scritti con le regole del commit che si lascia. Se non si riesce a saperlo si torna indietro lo
-/// stesso: il contenuto è comunque quello che git conosce.
+/// I file che resterebbero scritti con le regole del commit che si lascia. Se non si riesce a saperlo si torna indietro
+/// lo stesso: il contenuto è comunque quello che git conosce.
 async fn read_other_rules(
     turn: &ChangeTurn,
     status: &WorkTreeStatus,

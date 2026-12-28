@@ -57,8 +57,8 @@ pub async fn remove_remote(
     explain(answer, name)
 }
 
-/// Da qui in poi, scaricando da un remoto si aggiorna anche ciò che si sa di quel branch. Serve se git ne segue solo alcuni,
-/// come dopo `git clone --depth 1`.
+/// Da qui in poi, scaricando da un remoto si aggiorna anche ciò che si sa di quel branch. Serve se git ne segue solo
+/// alcuni, come dopo `git clone --depth 1`.
 pub async fn track_remote_branch(
     git: &ChangingGit,
     repository: &RepositoryLayout,

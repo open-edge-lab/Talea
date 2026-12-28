@@ -44,8 +44,8 @@ impl Person {
         Ok(outcome)
     }
 
-    /// Un file nuovo era da parte, e nel frattempo ne è nato un altro con lo stesso nome: lo toglie, riprende il suo, e ci
-    /// ricopia le righe dell'altro.
+    /// Un file nuovo era da parte, e nel frattempo ne è nato un altro con lo stesso nome: lo toglie, riprende il suo, e
+    /// ci ricopia le righe dell'altro.
     async fn join_by_hand(&mut self, files: &Value, stash: &Value) -> Result<(), String> {
         let names = files.as_array().unwrap().iter();
         let names = names.map(|name| name.as_str().unwrap());

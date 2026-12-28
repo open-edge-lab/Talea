@@ -143,8 +143,8 @@ async fn repair(
     let is_elsewhere = home.commit() != before.head.commit();
     let is_same_stage =
         left == LeftStage::Untouched && failed.conflicted == before.conflicted && !is_elsewhere;
-    // Da leggere prima che git se ne dimentichi. Anche riprendendo uno stash dal terminale git scrive lì, e allora ci sono
-    // le modifiche dell'utente.
+    // Da leggere prima che git se ne dimentichi. Anche riprendendo uno stash dal terminale git scrive lì, e allora ci
+    // sono le modifiche dell'utente.
     let is_intact = left == LeftStage::Changed && failed.stash_count == before.stash_count;
     let merged = if is_intact {
         read_last_merged(git.reader(), layout).await
@@ -182,8 +182,8 @@ async fn repair(
 
 /// Rimette lo stage com'era, nel commit in cui si torna.
 ///
-/// Se un altro programma lo tiene occupato non si possono rimettere nemmeno i file: meglio restare dove si è arrivati, che
-/// tornare al branch di prima con i file dell'altro.
+/// Se un altro programma lo tiene occupato non si possono rimettere nemmeno i file: meglio restare dove si è arrivati,
+/// che tornare al branch di prima con i file dell'altro.
 async fn put_stage_back(
     turn: &ChangeTurn,
     before: &WorkTreeStatus,

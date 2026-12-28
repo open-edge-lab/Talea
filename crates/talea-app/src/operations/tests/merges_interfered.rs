@@ -154,13 +154,13 @@ async fn a_hook_can_say_anything_after_a_merge() {
     assert!(bench.subjects().starts_with("Merge branch 'topic', "));
 }
 
-/// Un altro programma prende lo stage proprio quando git sta per unire: git allora crede che ci siano dei conflitti, ma non
-/// ha scritto nulla.
+/// Un altro programma prende lo stage proprio quando git sta per unire: git allora crede che ci siano dei conflitti, ma
+/// non ha scritto nulla.
 #[tokio::test]
 async fn a_stage_in_use_is_not_a_conflict() {
     let bench = Bench::new(with_two_stories()).await;
-    // Quando git cerca modifiche da conservare, un attimo prima di unire. O, nelle versioni che non le cercano, quando ha
-    // appena scritto i file.
+    // Quando git cerca modifiche da conservare, un attimo prima di unire. O, nelle versioni che non le cercano, quando
+    // ha appena scritto i file.
     let script = r#"case "$GIT_REFLOG_ACTION" in merge*)
         set -C
         if true >.git/index.lock; then
@@ -216,8 +216,8 @@ async fn a_merge_written_by_half_is_not_a_conflict() {
     assert_eq!(bench.status().await["paused"], json!(null));
 }
 
-/// Qualcuno chiude il programma che scrive l'unione. Su Windows git lo crede riuscito, e registra un'unione che scarta tutto
-/// ciò che arrivava.
+/// Qualcuno chiude il programma che scrive l'unione. Su Windows git lo crede riuscito, e registra un'unione che scarta
+/// tutto ciò che arrivava.
 #[tokio::test]
 async fn a_merge_whose_program_is_stopped_changes_nothing() {
     for signal in ["TERM", "SEGV"] {

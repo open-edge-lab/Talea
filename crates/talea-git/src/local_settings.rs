@@ -29,8 +29,8 @@ pub async fn read_local_settings(
 }
 
 impl LocalSettings {
-    /// Per ogni impostazione il nome, un a capo e il valore. Senza un valore vuol dire "sì", e non si può riscrivere uguale:
-    /// vale lo stesso.
+    /// Per ogni impostazione il nome, un a capo e il valore. Senza un valore vuol dire "sì", e non si può riscrivere
+    /// uguale: vale lo stesso.
     fn parse(output: &str) -> Self {
         let mut settings = BTreeMap::<String, Vec<String>>::new();
         for entry in output.split_terminator('\0') {

@@ -63,8 +63,8 @@ pub fn names_a_program(key: &str, value: &str) -> bool {
 
 /// Vero se con un valore vuoto git non avvia nulla, e l'utente non ha nulla da guardare.
 ///
-/// Non vale per tutte: con `remote.<nome>.uploadpack` vuoto resta l'indirizzo del remoto, e git esegue il file che si trova
-/// lì.
+/// Non vale per tutte: con `remote.<nome>.uploadpack` vuoto resta l'indirizzo del remoto, e git esegue il file che si
+/// trova lì.
 pub fn is_off_when_empty(key: &str) -> bool {
     matches!(
         split(key),

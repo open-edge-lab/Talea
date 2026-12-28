@@ -66,9 +66,9 @@ async fn fetch_with(
     }
 }
 
-/// Dimentica i branch di un remoto al cui posto ce n'è un altro: se `a` non c'è più ed è nato `a/b`, finché si ricorda il
-/// primo non c'è posto per il secondo. Gli altri restano, anche se nel remoto non ci sono più: possono essere l'ultima
-/// traccia di qualche commit. Vero se ce n'erano.
+/// Dimentica i branch di un remoto al cui posto ce n'è un altro: se `a` non c'è più ed è nato `a/b`, finché si ricorda
+/// il primo non c'è posto per il secondo. Gli altri restano, anche se nel remoto non ci sono più: possono essere
+/// l'ultima traccia di qualche commit. Vero se ce n'erano.
 async fn forget_replaced(
     git: &ChangingGit,
     repository: &RepositoryLayout,

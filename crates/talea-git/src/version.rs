@@ -20,7 +20,8 @@ impl GitVersion {
         Self::new(2, 37, 5),
     ];
 
-    /// Prima versione senza le falle nel clone corrette a novembre 2026, in ogni ramo che le ha corrette, dal più recente.
+    /// Prima versione senza le falle nel clone corrette a novembre 2026, in ogni ramo che le ha corrette, dal più
+    /// recente.
     const FIRST_SAFE_CLONE: [Self; 7] = [
         Self::new(2, 56, 1),
         Self::new(2, 55, 1),
