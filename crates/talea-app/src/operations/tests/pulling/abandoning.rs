@@ -4,19 +4,17 @@ use serde_json::{Value, json};
 
 use super::choosing::{choice, clash, open_conflicts};
 use super::{Team, lines};
-use crate::operations::tests::bench::{Bench, blocked};
+use crate::operations::tests::bench::{self, Bench, blocked};
 use crate::operations::tests::beside_others::WITHOUT_HOOKS;
 use crate::operations::tests::meanwhile::{WAIT, call_and_act};
 
 /// Risposta di un pull abbandonato.
 fn abandoned(are_choices_stashed: bool) -> Value {
-    json!({
-        "kind": "done",
-        "isWorkStashed": false,
-        "isBranchBack": true,
-        "strayCommits": 0,
-        "areChoicesStashed": are_choices_stashed,
-    })
+    if are_choices_stashed {
+        bench::abandoned_with_choices(false)
+    } else {
+        bench::abandoned(false)
+    }
 }
 
 async fn abandon(bench: &Bench) -> Value {

@@ -12,7 +12,11 @@ use crate::operations::tests::bench::Bench;
 
 /// Un file abbastanza grande da fermare la rete a metà.
 fn large(author: &str) -> String {
-    let numbers = (0..20_000_u32).map(|number| number.wrapping_mul(2_654_435_761).to_string());
+    numbers(author, 20_000)
+}
+
+fn numbers(author: &str, count: u32) -> String {
+    let numbers = (0..count).map(|number| number.wrapping_mul(2_654_435_761).to_string());
     format!("{author}\n{}\n", numbers.collect::<Vec<_>>().join("\n"))
 }
 
@@ -96,8 +100,13 @@ async fn a_connection_that_falls_changes_nothing() {
 async fn a_pull_stopped_while_it_downloads_changes_nothing() {
     let team = busy().await;
     let bench = &team.bench;
+    // Così lunga che non fa in tempo a finire, nemmeno se il computer è occupato.
+    team.colleague_sends("larger.txt", &numbers("theirs", 60_000));
     let before = bench.picture();
-    team.server.misbehave(slow());
+    team.server.misbehave(Mischief::IsSlow {
+        bytes: 4000,
+        pause: Duration::from_millis(100),
+    });
     let stopping = async {
         until_it_moves(bench).await;
         bench.call("network.interrupt", json!({})).await;
