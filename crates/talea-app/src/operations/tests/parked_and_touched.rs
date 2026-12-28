@@ -51,8 +51,7 @@ async fn work_taken_back_as_it_was_needs_nothing_else() {
             assert_eq!(bench.text(name), Some(work()), "{code}, {name}");
         }
         assert_eq!(bench.stashes(), 0, "{code}");
-        let waiting = bench.call("waiting.read", json!({})).await;
-        assert_eq!(waiting, Value::Null, "{code}");
+        assert_eq!(bench.left_behind().await, Value::Null, "{code}");
     }
 }
 

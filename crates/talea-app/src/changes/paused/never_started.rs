@@ -1,7 +1,7 @@
 //! Operazioni che sembrano in pausa, e a cui manca proprio ciò che dovrebbero registrare.
 
 use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
-use talea_git::{is_to_be_retried, would_change};
+use talea_git::{is_to_be_retried, read_last_movement, would_change};
 
 use super::suspended::Suspended;
 use crate::changes::ChangeTurn;
@@ -43,12 +43,15 @@ pub async fn is_emptied(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool
     }
     // Fermo per farlo correggere, come con `edit`: è già nel branch.
     let is_applied = turn.layout().git_dir().join("rebase-merge/amend").exists();
-    match commit {
-        Some(commit) if !is_applied && status.staged.is_empty() => {
-            Ok(!is_to_be_retried(turn.layout(), *commit).await?)
-        }
-        _ => Ok(false),
+    let Some(commit) = commit.filter(|_| !is_applied && status.staged.is_empty()) else {
+        return Ok(false);
+    };
+    if is_to_be_retried(turn.layout(), commit).await? {
+        return Ok(false);
     }
+    // Può averlo concluso l'utente dal terminale, con `git commit`. Se git non se ne ricorda, si va avanti come fa lui.
+    let last = read_last_movement(turn.git().reader(), turn.layout()).await?;
+    Ok(last.is_some_and(|last| last.is_step_of(paused)))
 }
 
 /// Vero se un rebase è rimasto a metà di un abbandono: si è già tornati al branch, e continuando i commit finirebbero lì.

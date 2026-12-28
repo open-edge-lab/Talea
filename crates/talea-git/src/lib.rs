@@ -129,7 +129,7 @@ pub use locate::{GitInstallation, SearchEnvironment};
 pub use maintenance::tidy_up;
 pub use merge::{MergeSource, fast_forward, merge, propose_merge_message, read_merge_bases};
 pub use moved_folders::can_follow_folders;
-pub use movements::{HeadMover, Movement, read_movements, read_movements_of};
+pub use movements::{HeadMover, Movement, read_last_movement, read_movements, read_movements_of};
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
 pub use overwriting::{find_overwritten, find_overwritten_after, find_overwritten_by_first};

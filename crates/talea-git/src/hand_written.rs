@@ -23,6 +23,9 @@ pub async fn find_hand_written(
 ) -> Result<Vec<RepositoryPath>, GitError> {
     let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
     let known = KnownContents::registered(git.reader(), repository, commits, &names).await;
+    let known = known
+        .and_in_conflict(git.reader(), repository, &names)
+        .await?;
     let known = known.among(git, repository, files).await?;
     let mut written = Vec::new();
     for path in files.iter().filter(|path| !known.contains(path)) {

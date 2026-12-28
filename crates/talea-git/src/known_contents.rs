@@ -40,6 +40,22 @@ impl KnownContents {
         self
     }
 
+    /// Anche le versioni fra cui scegliere, dei file indicati che sono in conflitto o che lo erano. Il nome con cui le
+    /// registra un commit può essere un altro.
+    pub async fn and_in_conflict(
+        mut self,
+        git: &Git,
+        repository: &RepositoryLayout,
+        names: &[&str],
+    ) -> Result<Self, GitError> {
+        for list in ["--unmerged", "--resolve-undo"] {
+            let entries = read_entries(git, repository, list, names).await?;
+            let wanted = names.iter().filter_map(|name| entries.get(*name));
+            self.0.extend(wanted.flatten().map(|entry| entry.object));
+        }
+        Ok(self)
+    }
+
     /// Fra i file indicati, quelli che nella cartella e in stage contengono solo questo. Uno che manca non contiene nulla.
     pub async fn among(
         &self,

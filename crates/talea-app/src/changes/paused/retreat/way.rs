@@ -18,7 +18,13 @@ pub enum Way {
 }
 
 impl Way {
-    pub async fn find(turn: &ChangeTurn, suspended: &Suspended) -> Result<Self, OperationError> {
+    /// `has_recreated` è vero se l'utente ha riscritto dei file che un rebase aveva eliminato. Per `git checkout` sono
+    /// d'intralcio anche se dove si torna non ci sono, mentre `git rebase --abort` li lascia lì.
+    pub async fn find(
+        turn: &ChangeTurn,
+        suspended: &Suspended,
+        has_recreated: bool,
+    ) -> Result<Self, OperationError> {
         let (git, layout) = (turn.git().reader(), turn.layout());
         let Suspended {
             paused,
@@ -39,6 +45,7 @@ impl Way {
             Some(start) if *start == status.head => Self::Forget,
             Some(start)
                 if matches!(paused, PausedOperation::Rebase { .. })
+                    && !has_recreated
                     && is_in_place(turn, start).await? =>
             {
                 Self::Leave(start.clone())

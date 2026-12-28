@@ -13,8 +13,8 @@
   <img src="docs/images/graph-light.png" alt="The history of a repository: branches on the left, the graph in the middle, the selected commit on the right">
 </picture>
 
-Talea is open source and still young. **Today it does all the work on a local repository**: cloning, fetching
-and pushing come next. If you would like to help, [you are welcome](#contributing).
+Talea is open source and still young. **Today it does all the work on a repository, including the work you share
+with others**: pull requests come next. If you would like to help, [you are welcome](#contributing).
 
 ## What it does
 
@@ -26,6 +26,9 @@ and pushing come next. If you would like to help, [you are welcome](#contributin
 - Merges, rebases, copies and reverts commits. If two versions of a file clash, you choose one or open your
   editor.
 - Undoes any of these with `Ctrl Z`, bringing back your files exactly as they were.
+- Clones, receives and sends. A pull also works with changes that are not in a commit yet: it puts them aside only
+  if they are in the way, brings them back in their place, and asks only where you and a colleague changed the
+  same lines.
 - Shows the Git commands it runs, as it runs them, with their duration and outcome.
 - Stays up to date by itself: a commit made in the terminal shows up right away.
 - Opens repositories you do not trust without running the programs they configure, such as hooks and
@@ -79,11 +82,11 @@ So far Talea has only been used on Windows 11. On Linux the engine passes its te
 the window yet, and macOS is untested: if you have one of them, telling us what happens is a great help.
 
 > Keep Git up to date. Before 2.37.5, 2.38.3 and 2.39.1, a flaw in Git itself can let a malicious
-> repository run code as soon as it is opened.
+> repository run code as soon as it is opened. Others, fixed since 2.56.1, concern cloning.
 
 ## What comes next
 
-1. Remotes: clone, fetch, push, pull requests on GitHub and merge requests on GitLab
+1. Pull requests on GitHub and merge requests on GitLab
 2. An editor for conflicts
 3. An MCP server, to let an external LLM work on a repository within the limits you set
 4. Signed packages, and a service that starts with your computer

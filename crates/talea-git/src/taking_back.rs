@@ -4,8 +4,10 @@ use std::path::Path;
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
+use crate::authorship::checked_out_from;
 use crate::clearing::take_all;
 use crate::error::GitError;
+use crate::hidden_files::read_skipped_in;
 use crate::moved_files::MovedFiles;
 use crate::registered::read_registered;
 use crate::runner::{ChangingGit, Reach};
@@ -50,7 +52,12 @@ pub async fn take_back(
         taken = Err(GitError::Outdated { reason });
     }
     let written = match taken {
-        Ok(()) => write_from(git, repository, &known, &stage).await,
+        Ok(()) => {
+            let skipped = read_skipped_in(git.reader(), repository, &stage, &names).await?;
+            let known = known.into_iter();
+            let known = known.filter(|path| !skipped.contains(path.as_str()));
+            write_from(git, repository, known.cloned().collect(), &stage).await
+        }
         Err(error) => Err(error),
     };
     if let Err(error) = written {
@@ -64,7 +71,7 @@ pub async fn take_back(
 async fn write_from(
     git: &ChangingGit,
     repository: &RepositoryLayout,
-    files: &[&RepositoryPath],
+    files: Vec<RepositoryPath>,
     stage: &Path,
 ) -> Result<(), GitError> {
     const COMMAND: &str = "checkout-index";
@@ -73,15 +80,20 @@ async fn write_from(
     }
     let change = git.change(repository, COMMAND, ["--index", "-z", "--stdin"]);
     let change = change.with_stage(stage).without_stage();
-    let input = one_per_field(files.iter().copied());
+    let input = one_per_field(&files);
     let answer = change.about(input).answer().await?;
     if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {
         return Ok(());
     }
     // Un filtro può scrivere le stesse parole di git: se è andata male lo dicono i file.
-    let reading = git.reader().reading(repository, "diff-files", ["--quiet"]);
-    match reading.with_stage(stage).of_work_files().output().await {
-        Ok(_) => Ok(()),
-        Err(_) => Err(answer.into_failure(COMMAND)),
+    let count = files.len();
+    if checked_out_from(git, repository, "HEAD", files)
+        .await?
+        .len()
+        == count
+    {
+        Ok(())
+    } else {
+        Err(answer.into_failure(COMMAND))
     }
 }

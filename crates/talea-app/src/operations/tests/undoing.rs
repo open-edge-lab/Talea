@@ -37,7 +37,7 @@ async fn a_choice_is_forgotten_at_the_next_commit_of_a_rebase() {
     bench.call("branch.rename", rename).await;
     bench.call("rebase.start", rebase("keep")).await;
     bench.call("conflict.choose", side("ours")).await;
-    assert_eq!(bench.call("paused.continue", json!({})).await, conflicts());
+    assert_eq!(bench.call("paused.skip", json!({})).await, conflicts());
     assert_eq!(bench.next_undo().await, Value::Null);
     let refused = bench.try_call("undo.last", json!({})).await;
     assert_eq!(refused, Err(ErrorCode::OperationPaused));

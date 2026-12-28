@@ -154,7 +154,9 @@ impl Troubled {
         if !words.is_empty() {
             return Some(format!("{words:?} are LOST"));
         }
-        let has_committed = self.meanwhile.lock().unwrap().has_committed;
+        // In un rebase fermo può essere fra i commit ancora da riapplicare.
+        let is_rebasing = self.folder.join(".git/rebase-merge").exists();
+        let has_committed = self.meanwhile.lock().unwrap().has_committed && !is_rebasing;
         let subjects = bench.subjects();
         (has_committed && !subjects.contains("Terminal"))
             .then(|| format!("the commit of the terminal is LOST: {subjects}"))

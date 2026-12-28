@@ -2,8 +2,18 @@
 
 [Italiano](guide.it.md)
 
-What you can do with Talea today, and what to expect. Clone, fetch and push come with the next version: for
-now use the terminal, and Talea shows the result by itself.
+What you can do with Talea today, and what to expect.
+
+## Cloning
+
+**Clone a repository…** is on the first screen, and in the menu that opens from the name of the repository. It
+takes an address (`https://…`, `git@…` or a folder of this computer) and the folder to put it in. If you
+interrupt it while it downloads, nothing is left on the disk.
+
+The whole history can arrive while some files are missing, for example when the Git LFS server is down. The
+repository stays: the missing files look deleted, and discarding those changes tries again.
+
+If your Git has known flaws in cloning, Talea warns you. They are fixed since version 2.56.1.
 
 ## The first change
 
@@ -38,6 +48,53 @@ If an operation were to overwrite them it does not start, and tells you which on
 If you create commits while you are on no branch and then switch away, the graph no longer shows them: Talea
 tells you, and Undo takes you back there.
 
+## Receiving
+
+**Pull** downloads the new commits and joins them to your branch. Whether it merges or rebases comes from your
+Git configuration, otherwise it merges; the arrow beside it lets you choose, or only download. While it
+downloads you can keep working, or interrupt it.
+
+**Changes that are not in a commit yet** need nothing first. Talea:
+
+1. finds which of your files are in the way, and puts aside only those;
+2. joins the commits that arrived;
+3. puts your changes back in their place, staged or not.
+
+If you and a colleague changed the same lines, a bar on top lists the files: keep your changes, keep what
+arrived, or combine them in your editor. Yours also stay in a stash until you press "Done". "Undo the pull"
+takes everything back, and so does `Ctrl Z` after a pull that went well.
+
+- If a file arrives that you have among the ignored ones, such as `.env`, the pull does not start and tells
+  you which one to move.
+- If somebody rewrote the remote branch, Talea says so before joining: otherwise the commits that were taken out
+  would come back.
+- While you look at it, Talea checks every 5 minutes whether there is something new. It starts after the first
+  time you use the remote in that repository, and you can turn it off from the menu beside Pull.
+
+## Sending
+
+**Push** sends your commits. The first time it asks where to publish the branch, and under which name.
+
+- If the remote has commits you do not have, it sends nothing: it shows them, and offers "Pull, then push".
+- If you corrected commits you had already sent, it offers to overwrite the remote branch and shows what would
+  disappear. If somebody sends something else in the meantime, it stops.
+- Tags are sent from the menu beside Push, or with a right-click on one of them. A right-click on a remote branch
+  lets you delete it for everybody.
+- A push cannot be undone: the commits are already on other people's computers.
+
+## Remotes
+
+In the panel on the left, **Remotes** lists the other places where the repository lives. `+` adds one, a
+right-click renames it, changes its address or removes it. A right-click on a branch of yours lets you choose
+which remote branch it follows.
+
+**Passwords and keys** are the ones Git already uses: Git Credential Manager, the keychain, the SSH agent. If they
+are missing Talea asks for them, and hands them to Git without writing them in an address, in the log or in a
+file. GitHub does not accept the password of your account: you need a [personal token][token]. The first time you
+connect to an SSH server, compare its fingerprint with the one the service publishes.
+
+[token]: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+
 ## Conflicts
 
 When two versions of a file clash, a bar on top says what is missing. For each file:
@@ -46,8 +103,11 @@ When two versions of a file clash, a bar on top says what is missing. For each f
 - or open it in your editor, save it and choose "Mark as resolved".
 
 You can change your mind by pressing the chosen version again. In the end you complete the operation, or you
-abandon it and the branch goes back to how it was before starting: your other local changes stay. This also
-works for a merge you started in the terminal.
+abandon it and the branch goes back to how it was before starting: what you wrote in the conflicting files is in
+Stashes, and your other local changes stay. This also works for a merge you started in the terminal.
+
+If during a rebase you keep only what arrived, nothing is left of your commit. Talea tells you, and you decide
+whether to skip it.
 
 A rebase you started in the terminal can stop between two commits, for example because a check fails. Then fix
 it, create a commit and continue. If you abandon it instead, Undo takes you back to that commit.
@@ -60,7 +120,7 @@ finds.
 `Ctrl Z`, or the button on top, goes one step back: branches, staged files and your files, byte by byte.
 
 - If something changed there in the meantime, Talea refuses instead of overwriting it.
-- It works while Talea stays open, and only for what you did with it.
+- It works while Talea stays open, and only for what you did with it. A push cannot be undone.
 - While a merge or a rebase is paused, it works for the choices on conflicts and for discarded files.
 - New files that you discard also go to the trash. If together they exceed 100 MB, you find them only there.
 

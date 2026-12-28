@@ -42,16 +42,20 @@ pub struct Retreat {
     choices: Option<LocalWork>,
     /// Quando erano stati scritti, prima di guardare che cosa contengono.
     seen: Stamps,
+    /// Vero se l'utente ha riscritto dei file che l'operazione aveva eliminato, e che restano come sono.
+    has_recreated: bool,
 }
 
 impl Retreat {
-    /// `own` sono altri file dell'utente, che ha appena tolto dallo stage chi chiama. Se dopo `suspended` ha salvato o messo
-    /// in stage qualcosa fra quelli dell'operazione, è meglio che la guardi di nuovo.
+    /// `own` sono altri file dell'utente, che ha appena tolto dallo stage chi chiama, e `recreated` quelli che ha riscritto
+    /// dopo che l'operazione li aveva eliminati: restano come sono. Se dopo `suspended` ha salvato o messo in stage qualcosa
+    /// fra quelli dell'operazione, è meglio che la guardi di nuovo.
     pub async fn prepare(
         turn: &ChangeTurn,
         suspended: &Suspended,
         target: Option<CommitId>,
         own: impl Iterator<Item = &str>,
+        recreated: &[String],
         seen: Stamps,
     ) -> Result<Self, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
@@ -62,7 +66,9 @@ impl Retreat {
         known.extend(ready.unstaged.iter().map(|file| file.path.clone()));
         known.extend(ready.untracked.iter().cloned());
         let of_operation = only_staged(&ready);
-        let brought = choose(ChangedFiles::of(&of_operation).tracked)?;
+        let brought = ChangedFiles::of(&of_operation).tracked.into_iter();
+        let brought = brought.filter(|name| !recreated.iter().any(|known| known == name));
+        let brought = choose(brought)?;
         let stage = match &brought {
             Some(files) => StagedFiles::read(git.reader(), layout, files).await?,
             None => StagedFiles::default(),
@@ -88,6 +94,7 @@ impl Retreat {
             edited,
             choices,
             seen,
+            has_recreated: !recreated.is_empty(),
         })
     }
 
@@ -103,7 +110,7 @@ impl Retreat {
             let outcome = resume(git, layout, &suspended.paused, step, &never).await;
             outcome.map_err(OperationError::from)
         };
-        let way = Way::find(turn, suspended).await?;
+        let way = Way::find(turn, suspended, self.has_recreated).await?;
         if let Way::Alone(step) = way {
             // Si rinuncia anche alle modifiche di un file già risolto: git si fermerebbe lì davanti.
             if let Some(edited) = &self.edited {

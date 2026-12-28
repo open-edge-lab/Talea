@@ -184,7 +184,7 @@ async fn advance(
     let retreat = match skipped {
         Some(seen) => {
             let head = suspended.status.head.commit();
-            let retreat = Retreat::prepare(turn, &suspended, head, iter::empty(), seen);
+            let retreat = Retreat::prepare(turn, &suspended, head, iter::empty(), &[], seen);
             Some(retreat.await?)
         }
         None => None,

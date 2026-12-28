@@ -13,8 +13,8 @@
   <img src="docs/images/graph-light.png" alt="La storia di un repository: a sinistra i branch, al centro il grafo, a destra il commit scelto">
 </picture>
 
-Talea è open source ed è ancora giovane. **Oggi fa tutto il lavoro su un repository locale**: clone, fetch e
-push sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
+Talea è open source ed è ancora giovane. **Oggi fa tutto il lavoro su un repository, compreso quello con i
+colleghi**: le pull request sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
 
 ## Che cosa fa
 
@@ -26,6 +26,9 @@ push sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
 - Unisce branch, fa rebase, copia commit e ne crea di contrari. Se due versioni di un file si scontrano,
   ne scegli una o apri il tuo editor.
 - Annulla tutto questo con `Ctrl Z`, e i tuoi file tornano esattamente com'erano.
+- Clona, riceve e invia. Un pull funziona anche con modifiche che non hai ancora in un commit: le mette da parte
+  solo se sono d'intralcio, le rimette al loro posto, e ti chiede solo dove tu e un collega avete cambiato le
+  stesse righe.
 - Mostra i comandi Git che esegue, mentre li esegue, con la durata e l'esito.
 - Si aggiorna da solo: un commit fatto dal terminale compare subito.
 - Apre repository di cui non ti fidi senza avviare i programmi che indicano, come hook e filtri. Prima della
@@ -80,11 +83,12 @@ Finora Talea è stata usata solo su Windows 11. Su Linux il motore supera le sue
 aperto la finestra, e macOS non è mai stato provato: se ne hai uno, raccontarci come va è un grande aiuto.
 
 > Tieni aggiornato Git. Prima delle versioni 2.37.5, 2.38.3 e 2.39.1, un difetto di Git stesso può
-> permettere a un repository malevolo di eseguire codice appena lo si apre.
+> permettere a un repository malevolo di eseguire codice appena lo si apre. Altri, corretti dalla 2.56.1,
+> riguardano il clone.
 
 ## Che cosa arriva
 
-1. Remoti: clone, fetch, push, pull request su GitHub e merge request su GitLab
+1. Pull request su GitHub e merge request su GitLab
 2. Un editor per i conflitti
 3. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
 4. Pacchetti firmati, e un servizio che parte con il computer

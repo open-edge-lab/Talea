@@ -108,34 +108,57 @@ pub async fn read_movements_of(
     reference: &str,
     since: CommitId,
 ) -> Result<Option<Vec<Movement>>, GitError> {
+    let output = list(git, repository, reference, MOST).await?;
+    Ok(movements_since(&output, since))
+}
+
+/// L'ultimo, se git se ne ricorda.
+pub async fn read_last_movement(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<Option<Movement>, GitError> {
+    let output = list(git, repository, "HEAD", "--max-count=1").await?;
+    Ok(output.lines().next().and_then(parse))
+}
+
+/// Una riga per spostamento, dal più recente.
+async fn list(
+    git: &Git,
+    repository: &RepositoryLayout,
+    reference: &str,
+    count: &str,
+) -> Result<String, GitError> {
     // Solo `log` li sa raccontare. Le altre letture non lo usano: con `log.showSignature` avvierebbe `gpg`.
     let arguments = [
         "--walk-reflogs",
         "--no-show-signature",
-        MOST,
+        count,
         "--format=%H %gs",
         reference,
         "--",
     ];
     let output = git.reading(repository, "log", arguments).output().await?;
-    let output = String::from_utf8_lossy(&output);
-    Ok(movements_since(&output, since))
+    Ok(String::from_utf8_lossy(&output).into_owned())
 }
 
-/// Una riga per spostamento, dal più recente.
 fn movements_since(output: &str, since: CommitId) -> Option<Vec<Movement>> {
     let mut movements = Vec::new();
     for line in output.lines() {
-        let (commit, reason) = line.split_once(' ').unwrap_or((line, ""));
-        let to = CommitId::parse(commit)?;
-        if to == since {
+        let movement = parse(line)?;
+        if movement.to == since {
             movements.reverse();
             return Some(movements);
         }
-        let reason = reason.to_owned();
-        movements.push(Movement { to, reason });
+        movements.push(movement);
     }
     None
+}
+
+fn parse(line: &str) -> Option<Movement> {
+    let (commit, reason) = line.split_once(' ').unwrap_or((line, ""));
+    let to = CommitId::parse(commit)?;
+    let reason = reason.to_owned();
+    Some(Movement { to, reason })
 }
 
 #[cfg(test)]

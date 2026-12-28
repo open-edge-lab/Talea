@@ -2,8 +2,18 @@
 
 [English](guide.md)
 
-Che cosa si può fare oggi con Talea, e che cosa aspettarsi. Clone, fetch e push arrivano con la prossima
-versione: per ora usa il terminale, e Talea mostra il risultato da sola.
+Che cosa si può fare oggi con Talea, e che cosa aspettarsi.
+
+## Clonare
+
+**Clona un repository…** è nella schermata iniziale, e nel menu che si apre dal nome del repository. Servono un
+indirizzo (`https://…`, `git@…` o una cartella del PC) e la cartella in cui metterlo. Se interrompi mentre
+scarica, sul disco non resta nulla.
+
+Può arrivare tutta la storia e mancare qualche file, per esempio se il server di Git LFS non risponde. Il
+repository resta: i file che mancano sembrano eliminati, e scartando quelle modifiche si riprova.
+
+Se il tuo Git ha falle note nel clone, Talea ti avvisa. Dalla versione 2.56.1 sono corrette.
 
 ## La prima modifica
 
@@ -38,6 +48,52 @@ Non può mettere da parte i file ignorati, né quelli di cui hai nascosto le mod
 Se crei dei commit senza essere su un branch e poi passi altrove, nel grafo non si vedono più: Talea te lo dice,
 e Annulla ti riporta lì.
 
+## Ricevere
+
+**Pull** scarica i commit nuovi e li unisce al tuo branch. Se fare un'unione o un rebase lo dice la
+configurazione di Git, altrimenti è un'unione; la freccia accanto permette di scegliere, o di scaricare
+soltanto. Mentre scarica puoi continuare a lavorare, o interrompere.
+
+**Le modifiche che non hai ancora in un commit** non richiedono nulla prima. Talea:
+
+1. guarda quali dei tuoi file sono d'intralcio, e mette da parte solo quelli;
+2. unisce i commit arrivati;
+3. rimette le tue modifiche al loro posto, in stage e fuori.
+
+Se tu e un collega avete cambiato le stesse righe, una striscia in alto elenca i file: tieni le tue
+modifiche, quelle arrivate, o uniscile nel tuo editor. Le tue restano anche in uno stash finché non premi
+"Fatto". "Annulla il pull" riporta tutto a prima, e così `Ctrl Z` dopo un pull riuscito.
+
+- Se arriva un file che hai fra gli ignorati, come `.env`, il pull non parte e ti dice quale spostare.
+- Se qualcuno ha riscritto il branch remoto, Talea lo dice prima di unire: altrimenti tornerebbero i commit
+  che erano stati tolti.
+- Finché la guardi, Talea controlla ogni 5 minuti se c'è qualcosa di nuovo. Comincia dopo la prima volta che
+  usi il remoto in quel repository, e si spegne dal menu accanto a Pull.
+
+## Inviare
+
+**Push** invia i tuoi commit. La prima volta chiede dove pubblicare il branch, e con che nome.
+
+- Se nel remoto ci sono commit che non hai, non invia nulla: te li mostra, e propone "Pull, poi Push".
+- Se hai corretto dei commit già inviati, propone di sovrascrivere il branch remoto e mostra che cosa
+  sparirebbe. Se nel frattempo qualcuno invia altro, si ferma.
+- I tag si inviano dal menu accanto a Push, o con il tasto destro su uno di loro. Il tasto destro su un branch
+  remoto permette di eliminarlo per tutti.
+- Un push non si può annullare: i commit sono già sul computer di altri.
+
+## Remoti
+
+Nel pannello a sinistra, **Remoti** elenca gli altri posti in cui si trova il repository. Con `+` ne aggiungi
+uno, con il tasto destro lo rinomini, ne cambi l'indirizzo o lo rimuovi. Il tasto destro su un tuo branch
+permette di scegliere quale branch remoto segue.
+
+**Password e chiavi** sono quelle che Git usa già: Git Credential Manager, il portachiavi, l'agente SSH. Se
+mancano le chiede Talea, e le passa a Git senza scriverle in un indirizzo, nel log o in un file. GitHub non
+accetta la password dell'account: serve un [token personale][token]. La prima volta che ti colleghi a un server
+SSH, confronta l'impronta con quella che il servizio pubblica.
+
+[token]: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+
 ## Conflitti
 
 Quando due versioni di un file si scontrano, una striscia in alto dice che cosa manca. Per ogni file:
@@ -46,8 +102,11 @@ Quando due versioni di un file si scontrano, una striscia in alto dice che cosa 
 - oppure aprilo nel tuo editor, salvalo e scegli "Segna come risolto".
 
 Puoi cambiare idea premendo di nuovo la versione scelta. Alla fine completi l'operazione, oppure la abbandoni
-e il branch torna com'era prima di cominciare: le altre modifiche locali restano. Funziona anche per
-un'unione iniziata dal terminale.
+e il branch torna com'era prima di cominciare: ciò che hai scritto nei file in conflitto lo ritrovi in Stash,
+le altre modifiche locali restano. Funziona anche per un'unione iniziata dal terminale.
+
+Se in un rebase tieni solo ciò che è arrivato, del tuo commit non resta nulla. Talea te lo dice, e scegli tu se
+saltarlo.
 
 Un rebase iniziato dal terminale può fermarsi fra un commit e l'altro, per esempio perché un controllo non
 riesce. Allora correggi, crea un commit e continua. Se invece lo abbandoni, Annulla ti riporta a quel commit.
@@ -59,7 +118,7 @@ L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale
 `Ctrl Z`, o il pulsante in alto, torna indietro di un passo: branch, stage e file, byte per byte.
 
 - Se nel frattempo è cambiato qualcosa proprio lì, Talea si rifiuta invece di sovrascriverlo.
-- Vale finché Talea resta aperta, e solo per ciò che hai fatto con lei.
+- Vale finché Talea resta aperta, e solo per ciò che hai fatto con lei. Un push non si annulla.
 - Durante un'unione o un rebase in pausa vale per le scelte sui conflitti e per i file scartati.
 - I file nuovi che scarti finiscono anche nel cestino. Se insieme superano 100 MB li ritrovi solo lì.
 

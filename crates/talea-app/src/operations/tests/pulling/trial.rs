@@ -207,7 +207,13 @@ impl Trial {
             let gone_on = match chosen {
                 Ok(_) => {
                     tell(&self.bench, &format!("{author:?} chosen"), &chosen);
-                    self.try_call("paused.continue").await
+                    match self.try_call("paused.continue").await {
+                        // Tenendo solo ciò che è arrivato, del mio commit non resta nulla.
+                        Ok(answer) if answer["kind"] == "unchanged" => {
+                            self.try_call("paused.skip").await
+                        }
+                        answer => answer,
+                    }
                 }
                 refused => refused,
             };

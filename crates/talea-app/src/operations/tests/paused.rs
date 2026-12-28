@@ -120,7 +120,7 @@ async fn waiting_changes_survive_a_restart() {
     wait_for_the_end("merge.start", merge("put_aside"), true).await;
 }
 
-/// Un rebase può fermarsi più volte. Un commit che resta vuoto sparisce, uno si può saltare.
+/// Un rebase può fermarsi più volte. Un commit di cui non resta nulla non sparisce da sé: lo si salta.
 #[tokio::test]
 async fn a_rebase_stops_at_every_conflict() {
     let test = with_conflict();
@@ -140,9 +140,12 @@ async fn a_rebase_stops_at_every_conflict() {
     assert_eq!(paused["kind"], "rebase");
     assert_eq!(paused["branch"], "main");
     assert_eq!((&paused["step"], &paused["total"]), (&json!(1), &json!(3)));
-    // La nostra parte è il branch su cui si riparte: il commit resta vuoto.
+    // La nostra parte è il branch su cui si riparte: del commit non resta nulla.
     bench.call("conflict.choose", side("ours")).await;
-    assert_eq!(bench.call("paused.continue", json!({})).await, conflicts());
+    let nothing_left = json!({ "kind": "unchanged" });
+    assert_eq!(bench.call("paused.continue", json!({})).await, nothing_left);
+    assert_eq!(bench.status().await["paused"], paused);
+    assert_eq!(bench.call("paused.skip", json!({})).await, conflicts());
     let status = bench.status().await;
     assert_eq!(status["paused"]["step"], 2);
     assert_eq!(status["resolved"], json!([]), "a choice of the last step");

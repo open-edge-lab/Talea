@@ -2,6 +2,28 @@
 
 Every version of Talea, newest first.
 
+## 0.3.0 — unreleased
+
+Talea now works with remotes. Signing in to GitHub and GitLab, and pull requests, come next.
+
+- Clone a repository from the first screen or from the repository menu. An interrupted clone leaves nothing behind, and
+  Talea warns you if your Git has known flaws in cloning.
+- Pull with changes that are not in a commit yet. Talea puts aside only those in the way, joins what arrived and brings
+  them back, staged or not. Where you and a colleague changed the same lines it asks you, file by file, and your version
+  stays in a stash until you have finished choosing. Undo takes back the whole pull.
+- A pull does not start if it would overwrite an ignored file, such as `.env`, and says so first when the remote branch
+  was rewritten.
+- Push, publish a branch under the name you choose, send and delete tags, delete remote branches. If the remote has
+  commits you do not have, Talea shows them and offers to pull first. It never forces a push by surprise: overwriting a
+  remote branch is a separate step, shows the commits that would disappear, and stops if others have arrived.
+- Fetch, by hand or every 5 minutes while you look at Talea, only for remotes you have already used.
+- Add, rename, move and remove remotes, and choose what a branch follows.
+- Passwords, tokens, SSH keys and unknown servers: Git keeps using its own credentials, and when they are missing Talea
+  asks for them.
+- When you abandon a merge or a rebase, what you wrote in the conflicting files is kept in a stash. Talea no longer
+  lets Git reset the folder there, so a file you save in that very moment stays.
+- If nothing is left of a commit during a rebase, Talea says so instead of letting it disappear.
+
 ## 0.2.0 — unreleased
 
 Talea now changes local repositories. Cloning, fetching and pushing come next.

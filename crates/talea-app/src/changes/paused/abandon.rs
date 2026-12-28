@@ -77,7 +77,7 @@ async fn abandon(turn: &ChangeTurn, suspended: Suspended) -> Result<Abandonment,
         return Ok(Abandonment::Blocked { files });
     }
     let choices = keep_choices(turn, &suspended).await?;
-    let outcome = go_back(turn, &suspended, &own, seen).await;
+    let outcome = go_back(turn, &suspended, &own, &files, seen).await;
     let Some(stash) = choices else {
         return outcome;
     };
@@ -97,6 +97,7 @@ async fn go_back(
     turn: &ChangeTurn,
     suspended: &Suspended,
     own: &OwnChanges,
+    recreated: &[String],
     seen: Stamps,
 ) -> Result<Abandonment, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
@@ -127,13 +128,14 @@ async fn go_back(
     let start = suspended.start.as_ref().and_then(Head::commit);
     // In un rebase aspettano da parte anche queste.
     let in_place = own.names().filter(|_| !is_rebase);
-    let (retreat, outcome) = match Retreat::prepare(turn, suspended, start, in_place, seen).await {
-        Ok(retreat) => {
-            let outcome = retreat.abandon(turn, suspended).await;
-            (Some(retreat), outcome)
-        }
-        Err(error) => (None, Err(error)),
-    };
+    let (retreat, outcome) =
+        match Retreat::prepare(turn, suspended, start, in_place, recreated, seen).await {
+            Ok(retreat) => {
+                let outcome = retreat.abandon(turn, suspended).await;
+                (Some(retreat), outcome)
+            }
+            Err(error) => (None, Err(error)),
+        };
     if let Some(hidden) = &hidden {
         hidden.try_to_put_back(turn).await;
     }

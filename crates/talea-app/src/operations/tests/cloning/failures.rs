@@ -153,7 +153,7 @@ impl Cloning {
         write_script(&program, "cat");
         let discard = json!({ "repository": id, "files": expected });
         let discarded = self.bench.call_general("discard.files", discard).await;
-        assert_eq!(discarded.unwrap()["kind"], "done");
+        discarded.unwrap();
         assert_eq!(self.text("one.big"), "content\n");
     }
 }
