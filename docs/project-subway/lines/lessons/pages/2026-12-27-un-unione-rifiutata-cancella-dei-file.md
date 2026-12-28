@@ -4,7 +4,7 @@ date: 2026-12-27
 categories: [software]
 tags: [git, perdita-di-dati]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-git-sovrascrive-i-file-ignorati] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-git-sovrascrive-i-file-ignorati, lessons/2026-12-28-abbandonando-git-riscrive-cio-che-si-salva] }
 ---
 
 # Con Git recente un'unione che non parte può cancellare dei file

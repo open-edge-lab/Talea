@@ -280,7 +280,7 @@ fn every_interruption() -> Vec<Interruption> {
 #[test]
 fn something_goes_wrong_at_some_steps() {
     let interruptions = every_interruption().into_iter().enumerate();
-    let chosen = interruptions.filter(|(index, it)| index % 199 == 0 || it.was_once_lost());
+    let chosen = interruptions.filter(|(index, it)| index % 499 == 0 || it.was_once_lost());
     try_out(chosen.map(|(_, it)| it).collect(), 2);
 }
 

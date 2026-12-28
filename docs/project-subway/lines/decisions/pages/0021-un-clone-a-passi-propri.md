@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, clone, sicurezza]
 status: accepted
-links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti] }
+links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0021 — Un clone fatto a passi, invece di `git clone`

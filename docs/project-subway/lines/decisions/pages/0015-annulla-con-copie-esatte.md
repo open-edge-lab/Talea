@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [git, annulla]
 status: accepted
-links: { related: [decisions/0017-unioni-calcolate-prima, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [decisions/0017-unioni-calcolate-prima, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-un-unione-rifiutata-cancella-dei-file], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0015 — Annulla torna a copie esatte, o si rifiuta

@@ -180,13 +180,10 @@ fn commit_everything(bench: &Bench, subject: &str) {
             .env("GIT_INDEX_FILE", &other);
         let output = git.output().unwrap();
         assert!(output.status.success(), "{arguments:?}: {output:?}");
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
     };
+    // Pochi comandi: Talea aspetta lo stage solo per qualche secondo, e il PC può essere occupato.
     git(&["add", "--all"]);
-    let tree = git(&["write-tree"]);
-    let commit = git(&["commit-tree", "-p", "HEAD", "-m", subject, &tree]);
-    let reason = format!("commit: {subject}");
-    git(&["update-ref", "-m", &reason, "HEAD", &commit]);
+    git(&["commit", "--quiet", "--message", subject]);
     std::fs::rename(other, stage).unwrap();
 }
 

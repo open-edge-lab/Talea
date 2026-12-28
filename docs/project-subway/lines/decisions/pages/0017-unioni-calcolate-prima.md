@@ -4,7 +4,7 @@ date: 2026-12-27
 deciders: [Andrea]
 tags: [git, conflitti, perdita-di-dati]
 status: accepted
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-27-un-unione-rifiutata-cancella-dei-file, lessons/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-27-un-unione-rifiutata-cancella-dei-file, lessons/2026-12-26-git-porta-i-file-nelle-cartelle-rinominate, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte] }
 ---
 
 # 0017 — Un'unione si calcola prima, e si applica in un passo solo

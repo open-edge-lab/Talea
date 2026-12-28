@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, rete, credenziali, sicurezza]
 status: accepted
-links: { related: [decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, roadmap/2026-12-25-fase-3-remoti] }
+links: { related: [decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, roadmap/2026-12-25-fase-3-remoti, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0018 — La rete ha un turno suo, e le credenziali restano quelle di git

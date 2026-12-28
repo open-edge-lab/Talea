@@ -70,6 +70,8 @@ il piano.**
 - Un comando che si collega a un remoto riceve un `Network` da un `NetworkTurn`: non tiene fermo chi modifica, e si può
   interrompere. Mai `--force`: chi sostituisce o elimina qualcosa in un remoto dice quale commit si aspetta di trovarci,
   in un'operazione distruttiva a parte (decisione 0020).
+- Ciò che risponde un server non è mai un argomento, né una parola di `git`: dall'output di un comando in rete escono
+  solo tipi già controllati, e le righe `remote:` non contano (`Answer::git_says`).
 - Un'impostazione è innocua solo se compare in `talea-git/src/settings/harmless.rs`: tutte le altre si
   mostrano nella domanda sulla fiducia. In un repository dentro il repository non si entra mai: un comando
   nuovo si aggiunge a `programs_of_a_nested_repository_are_not_started`.
@@ -115,6 +117,8 @@ il piano.**
 | commit creati dall'utente durante una pausa | `OwnCommits` |
 | file che un'operazione porterà nella cartella | `Arrival` |
 | conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |
+| versioni scelte dove le due parti si scontrano: ciò che l'altra ha cambiato altrove resta | `ChosenVersions` |
+| file scritti a mano durante una pausa | `find_hand_written` |
 | remoto, suo indirizzo, un branch in un remoto | `Remote`, `RemoteAddress`, `RemotePlace` |
 | turno di chi si collega, posto per uno alla volta, avanzamento | `NetworkTurn`, `NetworkSlot`, `Transfer` |
 | domanda di git o ssh, account per un server | `NetworkQuestion`, `AccountPlace` |

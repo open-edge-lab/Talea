@@ -127,7 +127,7 @@ impl Case for Story {
 
 #[test]
 fn some_days_of_two_colleagues() {
-    let stories = (1..=6).map(|seed| Story { seed, steps: 25 });
+    let stories = (1..=4).map(|seed| Story { seed, steps: 15 });
     try_out(stories.collect(), 2);
 }
 

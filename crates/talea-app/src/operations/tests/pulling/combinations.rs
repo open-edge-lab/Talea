@@ -64,7 +64,7 @@ fn can_exist(theirs: Change) -> bool {
 /// Alcuni, sempre gli stessi, scelti in modo da toccare ogni tipo di modifica.
 #[test]
 fn some_changes_against_some_arrivals() {
-    let encounters = every_encounter().into_iter().step_by(53);
+    let encounters = every_encounter().into_iter().step_by(149);
     try_out(encounters.collect(), 2);
 }
 

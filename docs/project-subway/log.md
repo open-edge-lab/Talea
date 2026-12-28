@@ -92,3 +92,15 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-27] lessons/add | Riprendendo uno stash git riscrive AUTO_MERGE
 ## [2026-12-27] decisions/update | 0017: ciò che ha portato un'operazione in pausa si ricalcola
 ## [2026-12-27] lessons/update | Un'operazione fallita non è sola: lo stash di Talea eliminato per sbaglio
+## [2026-12-28] decisions/capture | 0018: la rete ha un turno suo, che non ferma chi modifica
+## [2026-12-28] decisions/capture | 0019: un pull toglie solo ciò che intralcia, e finisce quando le modifiche sono tornate
+## [2026-12-28] decisions/capture | 0020: un push non forza mai da solo
+## [2026-12-28] decisions/capture | 0021: un clone a passi propri
+## [2026-12-28] features/ingest | Remoti: clone, fetch, pull e push
+## [2026-12-28] lessons/ingest | Una regola sola, provata su migliaia di casi, trova ciò che le revisioni non vedono
+## [2026-12-28] lessons/ingest | Abbandonando un rebase git riscrive ciò che si sta salvando
+## [2026-12-28] decisions/update | 0016: rinunciando e saltando resta ciò che è scritto a mano; scegliendo una versione resta il resto dell'altra
+## [2026-12-28] lessons/ingest | Un valore vuoto non spegne sempre un programma, e le parole di un server non sono un argomento
+## [2026-12-28] lessons/ingest | L'eccezione scritta in una prova nascondeva proprio il difetto peggiore
+## [2026-12-28] decisions/update | 0018 e 0020: chi risponde al posto di un server; dove si invia, detto prima di farlo
+## [2026-12-28] roadmap/update | Fase 3 — Remoti: divisa in due parti, la prima è la versione 0.3.0

@@ -7,7 +7,7 @@ area: [backend, frontend]
 owner: Andrea
 tags: [git, log, trasparenza]
 status: experimental
-links: { related: [features/2026-12-26-modifiche-locali-e-storia, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0008-lettura-sicura-dei-repository-non-fidati] }
+links: { related: [features/2026-12-26-modifiche-locali-e-storia, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0008-lettura-sicura-dei-repository-non-fidati, features/2026-12-28-remoti] }
 ---
 
 # Log dei comandi Git

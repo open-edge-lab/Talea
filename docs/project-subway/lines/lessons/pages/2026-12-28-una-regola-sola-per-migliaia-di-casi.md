@@ -4,7 +4,7 @@ date: 2026-12-28
 categories: [process]
 tags: [prove, perdita-di-dati]
 status: active
-links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste] }
+links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-28-l-eccezione-di-una-prova-nasconde-un-difetto] }
 ---
 
 # Una regola sola, provata su migliaia di casi, trova ciò che le revisioni non vedono
