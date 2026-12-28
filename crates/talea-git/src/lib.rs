@@ -15,6 +15,7 @@ mod discard;
 mod discover;
 mod editor;
 mod error;
+mod exclusive_commits;
 #[cfg(feature = "faults")]
 pub mod faults;
 mod fetch;
@@ -47,10 +48,12 @@ mod paused;
 mod process;
 mod programs;
 mod progress;
+mod push;
 mod received;
 mod references;
 mod registered;
 mod remotes;
+mod replacing;
 mod replay;
 mod resume;
 mod returning;
@@ -98,7 +101,8 @@ pub use discard::{
 pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
-pub use fetch::fetch;
+pub use exclusive_commits::{read_missing_from, read_only_in};
+pub use fetch::{fetch, fetch_branch, is_in_remote};
 pub use filters::uses_filters;
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
@@ -124,12 +128,16 @@ pub use overwriting::{find_overwritten, find_overwritten_after, find_overwritten
 pub use paused::{LastMerged, read_autostashes, read_last_merged, read_paused, read_start};
 pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
+pub use push::{
+    Push, PushAnswer, PushDestination, Sent, forget_remote_branch, is_own_rewrite,
+    keeps_receiving_elsewhere, push, read_destination, remember_destination,
+};
 pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
 pub use registered::registered_names;
 pub use remotes::{
     RemoteBranches, Remotes, add_remote, change_remote_url, follow_branch, read_remote_branches,
-    read_remotes, remove_remote, rename_remote,
+    read_remotes, remove_remote, rename_remote, track_remote_branch,
 };
 pub use replay::{Pick, Replaying, pick, rebase};
 pub use resume::{Step, forget_leftovers, forget_paused, resume};

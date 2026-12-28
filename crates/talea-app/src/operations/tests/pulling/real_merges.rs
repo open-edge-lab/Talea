@@ -115,19 +115,16 @@ fn joined_by_git(test: &TestRepository) -> Option<String> {
     merge.status.success().then(tree)
 }
 
-/// Quante delle mie righe ci sono, in tutti i file.
-fn count_mine(bench: &Bench) -> usize {
-    let mut names = bench.test.git(&["ls-files"]);
-    names.push('\n');
-    names.push_str(NEW_FILE);
-    let texts = names.lines().filter_map(|name| bench.text(name));
-    let mine: BTreeSet<_> = texts
-        .flat_map(|text| {
-            let lines = text.lines().filter(|line| line.starts_with("MINE-"));
-            lines.map(str::to_owned).collect::<Vec<_>>()
-        })
-        .collect();
-    mine.len()
+/// Quali delle mie righe ci sono, in tutti i file.
+fn read_mine(bench: &Bench) -> BTreeSet<String> {
+    // Anche quelli non tracciati: può esserlo un file che il collega ha eliminato, e che ho tenuto.
+    let names = bench.test.git(&["ls-files", "-z", "--cached", "--others"]);
+    let texts = names.split('\0').filter_map(|name| bench.text(name));
+    let mine = texts.flat_map(|text| {
+        let lines = text.lines().filter(|line| line.starts_with("MINE-"));
+        lines.map(str::to_owned).collect::<Vec<_>>()
+    });
+    mine.collect()
 }
 
 /// Righe aggiunte e righe tolte, in tutto. Un file che non è testo conta come una riga tolta.
@@ -149,11 +146,9 @@ impl RealMerge {
         if bench.test.git(&["rev-parse", "HEAD^{tree}"]) != expected {
             problems.push("the commits are not joined as git does".to_owned());
         }
-        let known = count_mine(bench);
-        if known != written {
-            problems.push(format!(
-                "{written} lines were mine, and now there are {known}"
-            ));
+        let known = read_mine(bench);
+        if known.len() != written {
+            problems.push(format!("{written} lines were mine, now {known:?}"));
         }
         if is_settled {
             return problems;

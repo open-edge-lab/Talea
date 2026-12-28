@@ -1,6 +1,13 @@
 import { useMessages } from '../i18n/language';
 import { NetworkQuestion } from '../remotes/NetworkQuestions';
 import {
+  DeleteRemoteBranchQuestion,
+  DeleteRemoteTagQuestion,
+  OverwriteQuestion,
+  PublishQuestion,
+  PullFirstQuestion,
+} from '../remotes/PushQuestions';
+import {
   AddRemoteQuestion,
   FollowBranchQuestion,
   RemoteAddressQuestion,
@@ -90,6 +97,16 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <FollowBranchQuestion question={question} close={close} />;
     case 'remote_rewritten':
       return <RewrittenQuestion question={question} close={close} />;
+    case 'publish':
+      return <PublishQuestion question={question} close={close} />;
+    case 'pull_first':
+      return <PullFirstQuestion question={question} close={close} />;
+    case 'overwrite_remote':
+      return <OverwriteQuestion question={question} close={close} />;
+    case 'delete_remote_branch':
+      return <DeleteRemoteBranchQuestion question={question} close={close} />;
+    case 'delete_remote_tag':
+      return <DeleteRemoteTagQuestion question={question} close={close} />;
     case 'network':
       return <NetworkQuestion question={question} close={close} />;
   }

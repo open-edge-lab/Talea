@@ -6,8 +6,9 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenLines, DifferenceVersion, FileDifference, PartKind, RepositoryPath};
 use talea_git::{
-    ComparedFile, GitError, LineChoice, LineDiscard, read_line_discard, read_staged_difference,
-    read_unstaged_difference, read_untracked_file, stage_lines, unstage_lines, write_work_file,
+    ComparedFile, GitError, LineChoice, LineDiscard, Stamps, read_line_discard,
+    read_staged_difference, read_unstaged_difference, read_untracked_file, stage_lines,
+    unstage_lines, write_work_file,
 };
 use talea_testkit::TestRepository;
 
@@ -117,9 +118,10 @@ impl Lines {
 
     async fn discard(&self, seen: &Seen) -> Result<LineDiscard, GitError> {
         let Workshop { git, layout, .. } = &self.workshop;
+        let stamps = Stamps::of(layout, [&self.path]);
         let discard = read_line_discard(git, layout, self.choice(seen)).await?;
         if let LineDiscard::Rewrite(content) = &discard {
-            write_work_file(layout, &self.path, content)?;
+            write_work_file(layout, &self.path, content, &stamps)?;
         }
         Ok(discard)
     }

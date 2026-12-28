@@ -170,6 +170,14 @@ impl LocalWork {
         }
     }
 
+    /// Rimette solo i file che non ci sono più.
+    pub async fn put_missing_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+        let (_, missing) = self.changed(turn).await?;
+        // Uno che compare adesso lo ha scritto l'utente.
+        let nothing = Stamps::of(turn.layout(), []);
+        self.put_these_back(turn, &missing, &nothing).await
+    }
+
     /// Come [`Self::put_back_over`], dopo un'operazione non riuscita: all'utente interessa perché non è
     /// riuscita, e un altro errore qui finisce solo nei log.
     pub async fn try_to_put_back(&self, turn: &ChangeTurn) {

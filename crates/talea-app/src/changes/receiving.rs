@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{AnyBranch, CommitId, ErrorCode, Head, OperationError, PullWay, WithdrawnCommit};
+use talea_core::{AnyBranch, CommitId, CommitSummary, ErrorCode, Head, OperationError, PullWay};
 use talea_git::{
     Followed, MergeSource, NamedReference, PullSettings, Received, Replaying, Rewritten,
     read_pull_settings, read_received, read_status,
@@ -45,7 +45,7 @@ pub enum PullOutcome {
     /// Non si è unito nulla: qualcuno ha riscritto il branch remoto, e unendo tornerebbero dei commit che ha tolto.
     Rewritten {
         from: AnyBranch,
-        withdrawn: Vec<WithdrawnCommit>,
+        withdrawn: Vec<CommitSummary>,
         /// Commit dell'utente, venuti dopo.
         own: u64,
     },

@@ -2,6 +2,7 @@ import { useMessages } from '../i18n/language';
 import type { MenuEntries } from '../menus/menu-subject';
 import { useChanges, useWorkspaceState } from '../workspace/context';
 import { NetworkPair } from './NetworkPair';
+import { useIsPaused } from './use-head';
 
 /** Riceve ciò che hanno inviato gli altri, e lo unisce al branch corrente. */
 export function PullButton(props: {
@@ -17,11 +18,7 @@ export function PullButton(props: {
     return head?.kind === 'branch' ? (distances.get(head.name)?.behind ?? 0) : 0;
   });
   // Con un'operazione in pausa non si può unire altro. Scaricare sì.
-  const isPaused = useWorkspaceState(
-    ({ status }) =>
-      status?.kind === 'ready' &&
-      (status.value.paused !== null || status.value.conflicted.length > 0),
-  );
+  const isPaused = useIsPaused();
   const joining: MenuEntries = [
     { label: receive.merge, detail: 'pull', run: () => void changes.pull('pull.merge') },
     { label: receive.rebase, detail: 'pull --rebase', run: () => void changes.pull('pull.rebase') },

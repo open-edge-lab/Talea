@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, Head, OperationError};
 use talea_git::{
-    Rewrite, Step, read_status, remove_files, restore_from_stage, resume, written_from,
+    Rewrite, Stamps, Step, read_status, remove_files, restore_from_stage, resume, written_from,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -106,8 +106,9 @@ impl Retreat {
             // cartella. Una cartella nuova invece è un altro repository.
             let new = now.untracked.iter().map(String::as_str);
             let new = parse_all(new.filter(|name| !name.ends_with('/')).filter(is_unknown))?;
+            let seen = Stamps::of(layout, &new);
             let written = written_from(git, layout, &target.to_string(), new).await?;
-            remove_files(layout, &written)?;
+            remove_files(layout, &written, &seen)?;
         }
         let changed = now.unstaged.iter().map(|file| file.path.as_str());
         let changed = parse_all(changed.filter(is_unknown))?;

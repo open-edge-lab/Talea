@@ -1,6 +1,7 @@
 import { useMessages } from '../i18n/language';
 import { QuestionForm } from '../questions/QuestionForm';
 import type { OpenQuestion, Question } from '../questions/question';
+import { CommitList } from './CommitList';
 
 /** Qualcuno ha riscritto il branch remoto: unendo tornerebbero i commit che ha tolto. */
 export function RewrittenQuestion(props: {
@@ -18,16 +19,7 @@ export function RewrittenQuestion(props: {
       onClose={close}
     >
       <p>{rewritten.withdrawn(commits.length)}</p>
-      <ul className="max-h-48 overflow-auto rounded-[5px] bg-panel py-1">
-        {commits.map(({ commit, subject, author }) => (
-          <li key={commit} className="flex gap-3 px-2.5 py-0.75">
-            <span className="min-w-0 grow truncate" title={subject}>
-              {subject}
-            </span>
-            <span className="shrink-0 text-muted">{author}</span>
-          </li>
-        ))}
-      </ul>
+      <CommitList commits={commits} />
       <p className="text-muted">{rewritten.hint(own)}</p>
       <button
         type="button"

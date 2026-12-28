@@ -60,10 +60,18 @@ impl Choices {
         })
     }
 
-    /// Se non riesce, all'utente interessa di più perché non si è potuto abbandonare.
-    pub async fn try_to_put_back(&self, turn: &ChangeTurn) {
-        let seen = Stamps::of(turn.layout(), self.contents.files().iter());
-        if let Err(error) = self.contents.put_back(turn, &seen).await {
+    /// Quando erano stati scritti i file.
+    pub fn stamps(&self) -> &Stamps {
+        self.contents.stamps()
+    }
+
+    /// Dopo un abbandono non riuscito, che ha già rimesso ciò che aveva messo da parte. Restano i file che mancano, e quelli
+    /// che contengono la versione di uno dei commit indicati, fra cui si stava muovendo: gli altri può averli salvati
+    /// l'utente. Se non riesce, a lui interessa di più perché non si è potuto abbandonare.
+    pub async fn try_to_put_back(&self, turn: &ChangeTurn, versions: &[CommitId]) {
+        let versions: Vec<_> = versions.iter().map(CommitId::to_string).collect();
+        self.contents.put_exact_back(turn, &versions).await;
+        if let Err(error) = self.contents.put_missing_back(turn).await {
             tracing::error!(%error, "the choices on the returning changes were not put back");
         }
         if let Err(error) = self.stage.restore(turn.git(), turn.layout()).await {

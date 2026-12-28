@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChosenFiles, CommitId, Head, OperationError, WorkTreeStatus};
+use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
-    Arrival, ReturningStash, Rewrite, drop_stash, find_overwritten_after, read_arriving,
+    Arrival, ReturningStash, Rewrite, Stamps, drop_stash, find_overwritten_after, read_arriving,
     read_commit, read_status, unstage_files,
 };
 
@@ -16,7 +16,7 @@ use crate::changes::parking::{Parked, Reason};
 use crate::changes::paused::Abandonment;
 use crate::changes::stash::apply_on_top;
 use crate::changes::work_return::WorkReturn;
-use crate::undo::{Inverse, go_back_through};
+use crate::undo::{Inverse, Leaving, go_back_through};
 
 /// Torna a prima del pull. Ciò che l'utente ha scritto per risolvere i conflitti resta in uno stash.
 pub async fn abandon_return(
@@ -40,17 +40,24 @@ pub async fn abandon_return(
         forget(turn);
         return Ok(abandoned(false, way.is_none(), false));
     };
+    // Prima la copia, poi si guarda che cosa contengono: ciò che l'utente salva dopo si nota.
+    let choices = Choices::keep(turn, &files).await?;
     let has_choices = match &known {
         Some(known) => has_writing(turn, known).await?,
         // Talea è stata chiusa, e non sa più com'erano tornati.
         None => is_unique(turn, stash, None, files.iter().cloned().collect()).await?,
     };
-    let choices = Choices::keep(turn, &files).await?;
     let is_branch_back = way.is_some();
+    let places = [
+        status.head.commit(),
+        way.as_ref().and_then(|way| way.to.commit()),
+    ];
+    let places: Vec<_> = places.into_iter().flatten().collect();
     let abandoning = Abandoning {
         turn,
         stash,
         files,
+        seen: choices.stamps().clone(),
         has_choices,
     };
     let outcome = match way {
@@ -66,7 +73,7 @@ pub async fn abandon_return(
         }
         Err(error) => {
             // Il pull è ancora lì, e con lui i conflitti: si può riprovare.
-            choices.try_to_put_back(turn).await;
+            choices.try_to_put_back(turn, &places).await;
             Err(error)
         }
     }
@@ -140,6 +147,8 @@ struct Abandoning<'a> {
     stash: CommitId,
     /// Quelli tornati.
     files: ChosenFiles,
+    /// Quando erano stati scritti, prima di guardare che cosa contengono.
+    seen: Stamps,
     /// Vero se fra loro c'è qualcosa che ha scritto l'utente.
     has_choices: bool,
 }
@@ -164,9 +173,15 @@ impl Abandoning<'_> {
         let reason = Reason::undoing(self.has_choices);
         let files = self.changed(&status)?;
         let aside = Parked::put_aside(self.turn, &status, files, Some(reason)).await?;
-        if let Some(aside) = aside {
-            aside.leave_only_choices(self.turn, self.has_choices).await;
+        let Some(aside) = aside else {
+            return Ok(());
+        };
+        if !aside.is_as_seen(&self.seen) {
+            aside.give_back(self.turn).await?;
+            let detail = "a file was saved in the meantime, and would be left behind";
+            return Err(OperationError::new(ErrorCode::FilesChanged, detail));
         }
+        aside.leave_only_choices(self.turn, self.has_choices).await;
         Ok(())
     }
 
@@ -193,8 +208,12 @@ impl Abandoning<'_> {
             actions.push(Inverse::RestoreWork(Box::new(back)));
         }
         actions.sort_by_key(Inverse::is_about_a_name);
-        let derived = self.changed(&status)?;
-        go_back_through(self.turn, &actions, status, derived, self.has_choices).await?;
+        let leaving = Leaving {
+            files: self.changed(&status)?,
+            seen: self.seen.clone(),
+            holds_choices: self.has_choices,
+        };
+        go_back_through(self.turn, &actions, status, leaving).await?;
         // Da qui in poi si è già tornati indietro: ciò che non riesce non deve sembrare un abbandono mancato.
         let is_back = has_copy || self.is_reapplied().await;
         if is_back

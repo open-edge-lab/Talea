@@ -68,7 +68,7 @@ export function historyRow(digit: string, subject: string): HistoryRow {
 
 const ROWS = [historyRow('a', 'Second commit'), historyRow('b', 'First commit')];
 
-const references: References = {
+export const references: References = {
   head: { kind: 'branch', name: 'main', commit: commitId('a') },
   branches: [
     { name: 'main', commit: commitId('a'), upstream: 'origin/main' },
@@ -117,6 +117,13 @@ const PULLED = {
   received: 1,
   withdrawn: 0,
   isWorkStashed: false,
+} as const;
+
+const PUSHED = {
+  kind: 'done',
+  to: { remote: 'origin', name: 'main' },
+  commits: 1,
+  tags: 0,
 } as const;
 
 /** Repository con due commit, un branch in più, un remoto e un tag. */
@@ -197,6 +204,17 @@ const ANSWERS: Answers = {
     current: 'origin',
   }),
   'remote.fetch': () => 'done',
+  'push.branch': () => PUSHED,
+  'push.publish': ({ remote, name }) => ({ ...PUSHED, to: { remote, name }, commits: null }),
+  'push.overwrite': ({ remote, name }) => ({ ...PUSHED, to: { remote, name }, commits: null }),
+  'push.read_overwritten': () => ({ kind: 'nothing_there' }),
+  'push.read_deleted': () => ({
+    commit: commitId('b'),
+    onlyThere: { commits: [], total: 0 },
+  }),
+  'push.delete_branch': () => ({ kind: 'done' }),
+  'push.tag': () => ({ kind: 'done', remote: 'origin' }),
+  'push.delete_tag': () => ({ kind: 'done' }),
   'remote.add': () => null,
   'remote.rename': () => null,
   'remote.change_url': () => null,

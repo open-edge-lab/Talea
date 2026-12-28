@@ -4,7 +4,7 @@ use talea_core::{
     ChosenFiles, ConflictSide, ErrorCode, OperationError, RepositoryPath, Resolution,
 };
 use talea_git::{
-    GitError, StagedFile, choose_side, has_conflict_markers, mark_resolved, read_resolved,
+    GitError, StagedFile, Stamps, choose_side, has_conflict_markers, mark_resolved, read_resolved,
     read_status, reopen_conflict,
 };
 
@@ -20,7 +20,7 @@ pub async fn choose_version(
     path: &RepositoryPath,
     side: ConflictSide,
 ) -> Result<(), OperationError> {
-    let work = choose_side(turn.git(), turn.layout(), path, side);
+    let work = async |seen: &Stamps| choose_side(turn.git(), turn.layout(), path, side, seen).await;
     let label = UndoLabel::ConflictResolved {
         path: path.to_string(),
     };
@@ -38,7 +38,7 @@ pub async fn resolve_as_edited(
         let detail = format!("{path} still shows both versions");
         return Err(OperationError::new(ErrorCode::ConflictMarkersLeft, detail));
     }
-    let work = mark_resolved(turn.git(), turn.layout(), path);
+    let work = async |_: &Stamps| mark_resolved(turn.git(), turn.layout(), path).await;
     let label = UndoLabel::ConflictResolved {
         path: path.to_string(),
     };
@@ -50,7 +50,7 @@ pub async fn reopen_for_editing(
     turn: &ChangeTurn,
     path: &RepositoryPath,
 ) -> Result<(), OperationError> {
-    let work = reopen_conflict(turn.git(), turn.layout(), path);
+    let work = async |seen: &Stamps| reopen_conflict(turn.git(), turn.layout(), path, seen).await;
     let label = UndoLabel::ConflictReopened {
         path: path.to_string(),
     };
@@ -97,18 +97,19 @@ pub async fn refuse_open_conflicts(
     }
 }
 
+/// `work` riceve quando era stato scritto il file di cui c'è una copia.
 async fn change_conflict(
     turn: &ChangeTurn,
     path: &RepositoryPath,
     label: UndoLabel,
-    work: impl Future<Output = Result<(), GitError>>,
+    work: impl AsyncFnOnce(&Stamps) -> Result<(), GitError>,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let files = ChosenFiles::from(path.clone());
     // Il file può già contenere delle correzioni fatte a mano: scegliendo una versione sparirebbero.
     let contents = LocalWork::keep(turn, files, Scope::Files).await?;
     let before = StagedFile::read(git.reader(), layout, path).await?;
-    if let Err(error) = work.await {
+    if let Err(error) = work(contents.stamps()).await {
         contents.try_to_put_back(turn).await;
         if let Err(problem) = before.restore(git, layout).await {
             tracing::error!(%problem, "the conflict could not be put back");

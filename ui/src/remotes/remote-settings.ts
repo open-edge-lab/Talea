@@ -9,8 +9,8 @@ const REFERENCES = { references: true, files: false };
 
 /** Quali remoti conosce il repository, e che cosa seguono i suoi branch. */
 export interface RemoteSettingsActions {
-  /** Chiede nome e indirizzo, poi scarica ciò che c'è. */
-  readonly addRemote: () => Promise<void>;
+  /** Chiede nome e indirizzo, poi scarica ciò che c'è. Vero se l'utente lo ha aggiunto. */
+  readonly addRemote: () => Promise<boolean>;
   readonly renameRemote: (name: string) => Promise<void>;
   readonly changeRemoteUrl: (name: string) => Promise<void>;
   readonly removeRemote: (name: string) => Promise<void>;
@@ -50,16 +50,20 @@ export function createRemoteSettings(
         state.setState({ remotes: known.value.remotes });
       }
       const { remotes } = state.getState();
+      let added: string | null = null;
       const confirm = async (name: string, address: string) => {
         const result = await call('remote.add', { repository, name, address });
         const failure = await explain(result, { kind: 'remote_added', name });
-        if (failure === null) {
-          void fetch(name);
-        }
+        added = result?.ok === true ? name : null;
         return failure;
       };
       const proposal = remotes.length === 0 ? 'origin' : '';
       await ask({ kind: 'add_remote', proposal, check, confirm });
+      if (added === null) {
+        return false;
+      }
+      await fetch(added);
+      return true;
     },
     renameRemote: async (name) => {
       const confirm = async (newName: string) => {

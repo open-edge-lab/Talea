@@ -9,14 +9,17 @@ export function NameField(props: {
   readonly initial?: string;
   /** Problemi che dipendono dagli altri nomi. */
   readonly check: (name: string) => NameProblem | null;
+  /** Che cosa succede con quel nome, se va bene. */
+  readonly hint?: (name: string) => string | null;
 }) {
-  const { label, placeholder, initial = '', check } = props;
+  const { label, placeholder, initial = '', check, hint } = props;
   const { problems } = useMessages().changing.questions;
   const [text, setText] = useState(initial);
   const name = toReferenceName(text);
   const problem = nameProblem(name) ?? check(name);
   // Finché non si è scritto nulla non c'è nulla da correggere.
   const isShown = problem !== null && problem !== 'empty' && text !== initial;
+  const explanation = problem === null ? (hint?.(name) ?? null) : null;
   return (
     <Field label={label}>
       <input
@@ -35,6 +38,7 @@ export function NameField(props: {
         className="field"
       />
       {isShown === true && <span className="text-removed">{problems[problem]}</span>}
+      {explanation !== null && <span className="text-muted">{explanation}</span>}
     </Field>
   );
 }

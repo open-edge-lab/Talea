@@ -3,6 +3,7 @@
 use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::exclusive_commits::count_commits;
 use crate::runner::{Answer, ChangingGit, Git};
 
 const COMMAND: &str = "branch";
@@ -62,17 +63,15 @@ pub async fn count_only_in_branch(
     name: &ReferenceName,
 ) -> Result<u64, GitError> {
     let branch = format!("refs/heads/{name}");
-    let arguments = [
-        "--count",
-        &branch,
+    let series = [
+        branch.as_str(),
         "--not",
         &format!("--exclude={branch}"),
         // Uno stash non è un posto in cui cercare dei commit.
         "--exclude=refs/stash",
         "--all",
-        "--",
     ];
-    count_commits(git, repository, arguments.map(str::to_owned).into()).await
+    count_commits(git, repository, &series).await
 }
 
 /// Quanti commit, fino a quello indicato, non si raggiungono né da dove ci si trova né da un riferimento.
@@ -81,12 +80,15 @@ pub async fn count_unreachable(
     repository: &RepositoryLayout,
     commit: CommitId,
 ) -> Result<u64, GitError> {
-    let commit = commit.to_string();
-    // Un riferimento rotto non impedisce di contare con gli altri.
-    let options = ["--count", "--ignore-missing"];
-    let others = ["--not", "--exclude=refs/stash", "--all", "--"];
-    let arguments = options.into_iter().chain([commit.as_str()]).chain(others);
-    count_commits(git, repository, arguments.map(str::to_owned).collect()).await
+    let series = [
+        // Un riferimento rotto non impedisce di contare con gli altri.
+        "--ignore-missing",
+        &commit.to_string(),
+        "--not",
+        "--exclude=refs/stash",
+        "--all",
+    ];
+    count_commits(git, repository, &series).await
 }
 
 /// Quanti commit del branch corrente, fra quelli che non sono in `since`, si trovano già in un remoto.
@@ -95,31 +97,13 @@ pub async fn count_published(
     repository: &RepositoryLayout,
     since: &str,
 ) -> Result<u64, GitError> {
-    let count = async |options: &[&str]| {
-        let arguments = ["--count", "HEAD", "--not", since];
-        let arguments = arguments.iter().chain(options).chain(&["--"]);
-        let arguments: Vec<_> = arguments.map(|argument| (*argument).to_owned()).collect();
-        count_commits(git, repository, arguments).await
-    };
-    let (all, mine) = tokio::join!(count(&[]), count(&["--remotes"]));
+    let after = ["HEAD", "--not", since];
+    let not_sent = ["HEAD", "--not", since, "--remotes"];
+    let (all, mine) = tokio::join!(
+        count_commits(git, repository, &after),
+        count_commits(git, repository, &not_sent),
+    );
     Ok(all?.saturating_sub(mine?))
-}
-
-async fn count_commits(
-    git: &Git,
-    repository: &RepositoryLayout,
-    arguments: Vec<String>,
-) -> Result<u64, GitError> {
-    const COMMAND: &str = "rev-list";
-    let output = git.reading(repository, COMMAND, arguments).output().await?;
-    let output = String::from_utf8_lossy(&output);
-    output
-        .trim_end()
-        .parse()
-        .map_err(|_| GitError::InvalidOutput {
-            command: COMMAND,
-            reason: format!("unexpected answer {output:?}"),
-        })
 }
 
 /// Impostazioni di un branch, come il remoto che segue: eliminandolo git le dimentica.

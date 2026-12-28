@@ -7,12 +7,12 @@ use talea_git::{
     Clearing, GitError, Rewrite, clear_files, drop_stash, read_references, read_status,
 };
 
-pub use self::applying::{Applied, apply_on_top, is_in_the_folder};
+pub use self::applying::{Applied, apply_on_top, is_in_the_folder, replace_taken_away};
 use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
 use super::local_work::{ChangedFiles, choose};
 use super::moving::ChangeOutcome;
-use super::parking::{self, forget_left_behind};
+use super::parking::{self, forget_left_behind, is_left_behind};
 use super::work_return::WorkReturn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
@@ -64,6 +64,9 @@ pub async fn pop_kept_stash(
     stash: CommitId,
 ) -> Result<ChangeOutcome, OperationError> {
     let message = message_of(turn, stash).await?;
+    if is_left_behind(turn.layout(), stash) {
+        replace_taken_away(turn, stash).await?;
+    }
     let (outcome, mut actions) = apply(turn, stash).await?;
     if outcome == ChangeOutcome::DONE {
         drop_stash(turn.git(), turn.layout(), stash).await?;
@@ -76,6 +79,15 @@ pub async fn pop_kept_stash(
     }
     record(turn, UndoLabel::StashPopped, actions);
     Ok(outcome)
+}
+
+/// Smette di proporre delle modifiche rimaste indietro. Restano nel loro stash.
+pub async fn stop_offering(turn: &ChangeTurn, stash: CommitId) -> Result<(), OperationError> {
+    if is_left_behind(turn.layout(), stash) {
+        replace_taken_away(turn, stash).await?;
+        forget_left_behind(turn.layout(), stash);
+    }
+    Ok(())
 }
 
 pub async fn drop_kept_stash(turn: &ChangeTurn, stash: CommitId) -> Result<(), OperationError> {

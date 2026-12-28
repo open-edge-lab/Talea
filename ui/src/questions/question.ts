@@ -1,17 +1,21 @@
 import type {
   AnyBranch,
   CommitId,
+  CommitSummary,
   Editor,
   IdentityScope,
   KnownEditor,
   KnownIdentity,
+  MissingCommits,
   PausedOperation,
   Program,
   QuestionAbout,
   QuestionAnswer,
   Remote,
   RemoteBranch,
-  WithdrawnCommit,
+  RemoteDifference,
+  RemotePlace,
+  UndecidedPlace,
 } from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { ListedFile } from '../workspace/files';
@@ -124,12 +128,34 @@ export type Question =
   /** Nel branch remoto non ci sono più dei commit che si erano già ricevuti. */
   | {
       readonly kind: 'remote_rewritten';
-      readonly commits: readonly WithdrawnCommit[];
+      readonly commits: readonly CommitSummary[];
       /** Quanti commit suoi ha l'utente, dopo quelli. */
       readonly own: number;
       /** Unisce lo stesso: quei commit tornerebbero. */
       readonly merge: () => void;
     }
+  /** Dove inviare un branch la prima volta. */
+  | {
+      readonly kind: 'publish';
+      readonly choice: UndecidedPlace;
+      readonly known: readonly RemoteBranch[];
+      readonly confirm: Confirm<[to: RemotePlace]>;
+    }
+  /** Nel remoto ci sono dei commit che inviando si perderebbero. */
+  | { readonly kind: 'pull_first'; readonly missing: MissingCommits }
+  | {
+      readonly kind: 'overwrite_remote';
+      readonly difference: RemoteDifference;
+      /** Unisce le due versioni, invece di sceglierne una. */
+      readonly merge: () => void;
+    }
+  | {
+      readonly kind: 'delete_remote_branch';
+      readonly remote: string;
+      readonly name: string;
+      readonly onlyThere: MissingCommits;
+    }
+  | { readonly kind: 'delete_remote_tag'; readonly name: string }
   /** Ciò che serve per collegarsi a un server. */
   | {
       readonly kind: 'network';

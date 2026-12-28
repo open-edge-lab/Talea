@@ -144,10 +144,15 @@ async fn make_way_for(
     let (git, layout) = (turn.git(), turn.layout());
     let mut files = parse_all(files)?;
     let seen = Stamps::of(layout, &files);
-    // In stage può esserci una versione che nello stash manca: allora decide l'utente.
+    // In stage può esserci una versione che nello stash manca: allora decide l'utente. Se invece non ce n'è nessuna, Talea
+    // si è chiusa dopo averlo già ripulito.
     let staged = staged_as_in(git.reader(), layout, &format!("{stash}^2"), &files).await?;
     let announced = announced_files(&status.unstaged);
-    files.retain(|path| staged.contains(path) || announced.contains(path.as_str()));
+    let changed: BTreeSet<_> = status.staged.iter().map(|it| it.path.as_str()).collect();
+    files.retain(|path| {
+        let is_free = !changed.contains(path.as_str()) || announced.contains(path.as_str());
+        is_free || staged.contains(path)
+    });
     let mut same = Vec::new();
     for commit in versions_in(stash) {
         if files.is_empty() {
@@ -162,6 +167,21 @@ async fn make_way_for(
         Ok(same) => Ok(clear_files(git, layout, &same, &seen, Clearing::AllOrNone).await?),
         Err(_) => Ok(()),
     }
+}
+
+/// Completa ciò che Talea stava facendo se si è chiusa mentre metteva da parte delle modifiche: i file che aveva già
+/// spostato tornano come nell'ultimo commit. Se no sembrerebbero eliminati dall'utente, e un commit li toglierebbe a tutti.
+/// Ciò che contenevano è nello stash.
+pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<(), OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let status = read_status(git.reader(), layout).await?;
+    let known = stash_files(git.reader(), layout, stash).await?;
+    let Some(taken) = lost_among(&status, &known, stash, turn).await? else {
+        return Ok(());
+    };
+    // Uno che compare adesso lo ha scritto l'utente.
+    let seen = Stamps::of(layout, taken.iter());
+    Ok(clear_files(git, layout, &taken, &seen, Clearing::WhatIsPossible).await?)
 }
 
 /// File che lo stash doveva rimettere, e che git ha invece tolto. Nessuno, quasi sempre.

@@ -13,6 +13,7 @@ mod operation;
 pub mod operations;
 mod private_folder;
 mod pulling;
+mod pushing;
 mod repo_queue;
 mod settings;
 mod state;

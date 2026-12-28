@@ -7,8 +7,10 @@ use talea_core::{ChosenFiles, CommitId, DifferenceVersion, RepositoryLayout, Rep
 use crate::difference::version_of;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
+use crate::replacing;
 use crate::runner::{ChangingGit, Git, Reach};
 use crate::staged_file::StagedFiles;
+use crate::stamps::Stamps;
 use crate::status::read_status;
 use crate::work_file::{self, WorkFile};
 
@@ -125,10 +127,11 @@ pub async fn as_staged(
 }
 
 /// Toglie dei file di lavoro, e le cartelle che restano vuote. Quelli che non ci sono già più vanno bene
-/// così. Se uno non si può togliere, gli altri se ne vanno comunque.
+/// così. Se uno non si può togliere, o è stato salvato dopo `seen`, gli altri se ne vanno comunque.
 pub fn remove_files<'a>(
     repository: &RepositoryLayout,
     files: impl IntoIterator<Item = &'a RepositoryPath>,
+    seen: &Stamps,
 ) -> Result<(), GitError> {
     let mut outcome = Ok(());
     for path in files {
@@ -137,7 +140,7 @@ pub fn remove_files<'a>(
             WorkFile::File { .. } | WorkFile::Link { .. }
         ) {
             let file = repository.root().join(path.as_str());
-            let removed = work_file::remove(&file).map_err(|error| GitError::file(&file, error));
+            let removed = replacing::remove(&file, seen.of_file(path));
             work_file::remove_empty_folders(repository.root(), &file);
             outcome = outcome.and(removed);
         }

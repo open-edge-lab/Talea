@@ -1,4 +1,13 @@
-import type { NextUndo, PullOutcome, Transfer, UndoLabel, WaitingStashes } from '../generated/api';
+import type {
+  NextUndo,
+  PullOutcome,
+  PushOutcome,
+  RemoteDeletion,
+  TagPushOutcome,
+  Transfer,
+  UndoLabel,
+  WaitingStashes,
+} from '../generated/api';
 import type { OpenQuestion } from '../questions/question';
 import type { NetworkButton } from '../remotes/network';
 import type { Failure } from '../transport/transport';
@@ -75,7 +84,9 @@ export type Notice =
   /** Scaricato, ma nel frattempo l'utente è passato a un altro branch. */
   | { readonly kind: 'pulled_elsewhere' }
   | { readonly kind: 'automatic_fetch'; readonly isOn: boolean }
-  | { readonly kind: 'network_interrupted' }
+  /** Fermato dall'utente. Inviando, il remoto può aver già ricevuto tutto. */
+  | { readonly kind: 'network_interrupted'; readonly button: NetworkButton }
+  | SendingNotice
   /** Il remoto non ha risposto come ci si aspettava: spesso basta riprovare. */
   | {
       readonly kind: 'network_failed';
@@ -83,6 +94,29 @@ export type Notice =
       readonly retry: () => Promise<void>;
     }
   | { readonly kind: 'failed'; readonly failure: Failure };
+
+/** Com'è andato ciò che si è inviato a un remoto. */
+export type SendingNotice =
+  | { readonly kind: 'pushed'; readonly outcome: Extract<PushOutcome, { kind: 'done' }> }
+  /** Nel remoto c'era già tutto. */
+  | { readonly kind: 'nothing_to_push' }
+  | {
+      readonly kind: 'tag_pushed';
+      readonly name: string;
+      readonly remote: string;
+      readonly outcome: Exclude<TagPushOutcome['kind'], 'rejected' | 'refused'>;
+    }
+  | {
+      readonly kind: 'deleted_from_remote';
+      readonly name: string;
+      readonly outcome: Exclude<RemoteDeletion['kind'], 'rejected' | 'refused'>;
+    }
+  /** Un hook ha fermato l'invio, o il server non lo ha accettato. */
+  | {
+      readonly kind: 'push_refused';
+      readonly by: 'hook' | 'server';
+      readonly output: string;
+    };
 
 /** Lavoro in rete chiesto da questa pagina. */
 export interface RunningNetwork {

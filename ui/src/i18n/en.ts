@@ -4,6 +4,7 @@ import { createDates } from './dates';
 import { logEn } from './log/en';
 import type { Messages } from './messages';
 import { remotesEn } from './remotes/en';
+import { sendingEn } from './sending/en';
 
 const integers = new Intl.NumberFormat('en');
 
@@ -167,6 +168,7 @@ export const en: Messages = {
   changing: changingEn,
   log: logEn,
   remotes: remotesEn,
+  sending: sendingEn,
   difference: {
     title: 'Differences',
     back: 'Back to the graph',
@@ -262,7 +264,7 @@ export const en: Messages = {
     undo_not_possible:
       'This cannot be undone: the repository has changed since then, and work could be lost.',
     not_on_branch:
-      'You are on a commit without a branch, where there is nothing to receive. Switch to a branch first.',
+      'You are on a commit without a branch: pulling and pushing need one. Switch to a branch, or create one here.',
     no_upstream: 'This branch is not in the remote yet: there is nothing to receive.',
     remote_branch_missing:
       'The branch you receive is no longer in the remote: somebody may have deleted or renamed it.',

@@ -1,8 +1,9 @@
 //! Che cosa è arrivato da un remoto, rispetto al branch corrente.
 
-use talea_core::{CommitId, RepositoryLayout, WithdrawnCommit};
+use talea_core::{CommitId, CommitSummary, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::exclusive_commits::{count_commits, list_commits};
 use crate::merge::read_merge_bases;
 use crate::runner::Git;
 
@@ -26,11 +27,8 @@ pub struct Rewritten {
     /// Quanti sono quelli dell'utente.
     pub own: u64,
     /// Dal più recente.
-    pub withdrawn: Vec<WithdrawnCommit>,
+    pub withdrawn: Vec<CommitSummary>,
 }
-
-/// Di più non servono per decidere.
-const MOST_WITHDRAWN: usize = 50;
 
 /// `commit` è dove si trova adesso il branch seguito, e `tracking` il riferimento che lo ricorda.
 pub async fn read_received(
@@ -69,14 +67,13 @@ async fn read_rewritten(
     last: CommitId,
     commit: CommitId,
 ) -> Result<Option<Rewritten>, GitError> {
+    let series = format!("{commit}..{last}");
     let after = format!("{last}..HEAD");
-    let after = [after.as_str()];
+    let (series, after) = ([series.as_str()], [after.as_str()]);
     let (withdrawn, own) = tokio::try_join!(
-        read_withdrawn(git, repository, last, commit),
-        count(git, repository, &after),
+        list_commits(git, repository, &series),
+        count_commits(git, repository, &after),
     )?;
-    let own = own.first().copied();
-    let own = own.ok_or_else(|| unexpected_counts(&[]))?;
     let rewritten = Rewritten {
         last,
         own,
@@ -127,40 +124,4 @@ async fn read_fork_point(
         }) => Ok(None),
         Err(error) => Err(error),
     }
-}
-
-async fn read_withdrawn(
-    git: &Git,
-    repository: &RepositoryLayout,
-    last: CommitId,
-    commit: CommitId,
-) -> Result<Vec<WithdrawnCommit>, GitError> {
-    const COMMAND: &str = "log";
-    let arguments = [
-        format!("--max-count={MOST_WITHDRAWN}"),
-        "--no-show-signature".to_owned(),
-        "-z".to_owned(),
-        "--format=%H%n%an%n%s".to_owned(),
-        last.to_string(),
-        format!("^{commit}"),
-        "--".to_owned(),
-    ];
-    let output = git.reading(repository, COMMAND, arguments).output().await?;
-    let output = String::from_utf8_lossy(&output);
-    let commits = output.split_terminator('\0').map(|text| {
-        let mut lines = text.splitn(3, '\n');
-        let commit = lines.next().and_then(CommitId::parse)?;
-        let (author, subject) = (lines.next()?.to_owned(), lines.next()?.to_owned());
-        Some(WithdrawnCommit {
-            commit,
-            author,
-            subject,
-        })
-    });
-    commits
-        .collect::<Option<_>>()
-        .ok_or_else(|| GitError::InvalidOutput {
-            command: COMMAND,
-            reason: "unexpected commit".to_owned(),
-        })
 }

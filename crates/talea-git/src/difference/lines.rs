@@ -14,9 +14,11 @@ use super::parser::{FileMode, Patch, version_of};
 use super::{ComparedFile, NewFile, read_new_file, staged_patch, unstaged_patch};
 use crate::error::GitError;
 use crate::hashing::store_content;
+use crate::replacing::{create_beside, replace};
 use crate::runner::ChangingGit;
 use crate::stage::{stage_files, unstage_files};
-use crate::work_file::{WorkFile, create_beside, replace_with};
+use crate::stamps::Stamps;
+use crate::work_file::WorkFile;
 
 /// Righe scelte in una differenza che l'utente ha davanti.
 #[derive(Debug, Clone, Copy)]
@@ -229,11 +231,13 @@ async fn write_to_stage(
     change.run().await.map(drop)
 }
 
-/// Sostituisce il contenuto di un file di lavoro, o lo ricrea se manca. I permessi non cambiano.
+/// Sostituisce il contenuto di un file di lavoro, o lo ricrea se manca. I permessi non cambiano. `seen` è di prima che lo si
+/// leggesse: se da allora è stato salvato resta com'è.
 pub fn write_work_file(
     repository: &RepositoryLayout,
     path: &RepositoryPath,
     content: &[u8],
+    seen: &Stamps,
 ) -> Result<(), GitError> {
     let file = repository.root().join(path.as_str());
     let permissions = match WorkFile::find(repository.root(), path) {
@@ -246,7 +250,7 @@ pub fn write_work_file(
         }
     };
     let folder = file.parent().unwrap_or(repository.root());
-    let write = || {
+    let prepare = || {
         std::fs::create_dir_all(folder)?;
         // Prima si scrive accanto, poi si sostituisce: il file non resta mai a metà.
         let mut beside = create_beside(folder)?;
@@ -254,7 +258,8 @@ pub fn write_work_file(
         if let Some(permissions) = permissions {
             beside.as_file().set_permissions(permissions)?;
         }
-        replace_with(beside, &file)
+        Ok(beside)
     };
-    write().map_err(|error| GitError::file(&file, error))
+    let new = prepare().map_err(|error| GitError::file(&file, error))?;
+    replace(&file, seen.of_file(path), new)
 }

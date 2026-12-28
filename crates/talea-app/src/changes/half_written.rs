@@ -83,7 +83,7 @@ impl HalfWritten<'_> {
         let (brought, rewritten): (Vec<_>, Vec<_>) = written
             .into_iter()
             .partition(|path| new.contains(path.as_str()));
-        remove_files(layout, &brought)?;
+        remove_files(layout, &brought, &seen)?;
         // Git toglie un file prima di riscriverlo. Gli altri che mancano li ha eliminati l'utente.
         let touched = touched.unwrap_or_default();
         let missing = parse_all(changed)?.into_iter();

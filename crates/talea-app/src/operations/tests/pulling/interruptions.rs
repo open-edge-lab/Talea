@@ -14,7 +14,7 @@ use self::scenes::{Action, SCENES, Scene};
 use super::many::{Case, try_out, try_out_everything};
 use super::shapes::SAME_LINES;
 use super::state::State;
-use super::trial::takes_away_theirs;
+use super::trial::{takes_away_theirs, tell};
 use super::troubles::{Trouble, Troubled};
 use crate::operations::tests::bench::Bench;
 
@@ -57,6 +57,7 @@ impl Case for Interruption {
     async fn run(&self) -> Vec<String> {
         let bench = self.scene.reached(&self.start).await;
         let before = State::of(&bench).await;
+        tell(&bench, "before", &());
         let mut troubled = Troubled::new(&bench, self.untouched.words());
         let faults = Faults::at(self.step, self.after, troubled.fault(self.trouble));
         let action = self.scene.action.perform(&bench, self.scene);
@@ -71,6 +72,7 @@ impl Case for Interruption {
         } else {
             bench
         };
+        tell(&bench, "after", &answer);
         let mut problems = Vec::new();
         let now = State::of(&bench).await;
         let is_known = now.is_waiting() || now.is_like(&before) || now.is_like(&self.complete);
@@ -87,10 +89,12 @@ impl Case for Interruption {
         }
         problems.extend(troubled.lost(&bench).map(|lost| format!("at once: {lost}")));
         let followed = self.follow(&bench).await;
+        tell(&bench, "followed", &followed);
         problems.extend(followed.err());
         if !self.trouble.changes_files() {
             // Se a dare fastidio era un file, un altro pull lo troverebbe d'intralcio.
             problems.extend(self.pull_again(&bench).await);
+            tell(&bench, "pulled again", &());
         }
         problems.extend(troubled.lost(&bench).map(|lost| format!("at last: {lost}")));
         problems

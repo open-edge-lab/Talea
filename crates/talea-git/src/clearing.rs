@@ -89,7 +89,7 @@ fn take_all(
 
 /// Scrive dei file che non ci sono, come sono in stage. Uno che intanto è comparso lo ha scritto l'utente: resta, e
 /// l'operazione non riesce.
-async fn write_missing(
+pub(crate) async fn write_missing(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     files: &ChosenFiles,

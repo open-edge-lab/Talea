@@ -13,10 +13,12 @@ mod slot;
 use std::path::Path;
 use std::sync::Arc;
 
-use talea_core::{ErrorCode, OperationError, RepositoryLayout, Transfer, TransferPhase};
+use talea_core::{
+    CommitId, ErrorCode, OperationError, ReferenceName, RepositoryLayout, Transfer, TransferPhase,
+};
 use talea_git::{
-    Assistant, ChangingGit, GitError, Keychains, Network, Questions, fetch, forget_account,
-    read_silent_ssh, tidy_up,
+    Assistant, ChangingGit, GitError, Keychains, Network, Push, PushAnswer, Questions, fetch,
+    fetch_branch, forget_account, is_in_remote, push, read_silent_ssh, tidy_up,
 };
 
 pub use self::accounts::KnownAccounts;
@@ -90,7 +92,11 @@ impl NetworkTurn {
         }))
     }
 
-    fn layout(&self) -> &RepositoryLayout {
+    pub fn git(&self) -> &ChangingGit {
+        &self.git
+    }
+
+    pub fn layout(&self) -> &RepositoryLayout {
         self.repository.layout()
     }
 
@@ -100,6 +106,27 @@ impl NetworkTurn {
         self.run(fetching).await?;
         self.tidy_up_later();
         Ok(())
+    }
+
+    /// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.
+    pub async fn fetch_branch(
+        &self,
+        remote: &str,
+        name: &ReferenceName,
+    ) -> Result<Option<CommitId>, OperationError> {
+        let fetching = fetch_branch(&self.git, self.layout(), remote, name, &self.network);
+        self.run(fetching).await
+    }
+
+    /// Vero se nel remoto c'è un branch, o un tag, con quel nome completo.
+    pub async fn is_there(&self, remote: &str, name: &str) -> Result<bool, OperationError> {
+        let asking = is_in_remote(&self.git, self.layout(), remote, name, &self.network);
+        self.run(asking).await
+    }
+
+    pub async fn push(&self, remote: &str, change: &Push) -> Result<PushAnswer, OperationError> {
+        let pushing = push(&self.git, self.layout(), remote, change, &self.network);
+        self.run(pushing).await
     }
 
     /// Da qui in poi non si parla più con l'altro computer: si unisce ciò che è arrivato. Il posto resta occupato fino alla

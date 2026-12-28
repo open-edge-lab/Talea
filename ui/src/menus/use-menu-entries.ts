@@ -14,6 +14,7 @@ import { remoteEntries } from './remote-entries';
 export interface MenuTools {
   readonly messages: Messages['changing']['menus'];
   readonly remoteMessages: Messages['remotes'];
+  readonly sendingMessages: Messages['sending'];
   readonly changes: ChangesActions;
   readonly openRepository: (folder: string) => void;
   /** Con un'operazione in pausa si può fare solo ciò che non la tocca. */
@@ -24,6 +25,8 @@ export interface MenuTools {
   readonly localBranches: readonly string[];
   /** Vero se si conosce almeno un branch remoto da seguire. */
   readonly hasRemoteBranches: boolean;
+  /** Vero se c'è un posto a cui inviare. */
+  readonly hasRemotes: boolean;
 }
 
 /** Che cosa si può fare con ciò che è stato indicato. */
@@ -49,12 +52,13 @@ export function useMenuEntries(subject: MenuSubject, relation: Relation): MenuEn
 }
 
 function useMenuTools(): MenuTools {
-  const { changing, remotes: remoteMessages } = useMessages();
+  const { changing, remotes: remoteMessages, sending: sendingMessages } = useMessages();
   const { menus: messages } = changing;
   const { openRepository } = useWorkspace();
   const changes = useChanges();
   const status = useWorkspaceState((state) => state.status);
   const references = useWorkspaceState((state) => state.references);
+  const hasRemotes = useWorkspaceState((state) => state.remotes.length > 0);
   return useMemo(() => {
     const known = references.kind === 'ready' ? references.value : null;
     const head = known?.head ?? null;
@@ -64,6 +68,7 @@ function useMenuTools(): MenuTools {
     return {
       messages,
       remoteMessages,
+      sendingMessages,
       changes,
       openRepository: (folder) => void openRepository(folder),
       isPaused,
@@ -71,6 +76,16 @@ function useMenuTools(): MenuTools {
       headName: head === null ? 'HEAD' : nameOfHead(head),
       localBranches: known?.branches.map(({ name }) => name) ?? [],
       hasRemoteBranches: known !== null && known.remoteBranches.length > 0,
+      hasRemotes,
     };
-  }, [messages, remoteMessages, changes, openRepository, status, references]);
+  }, [
+    messages,
+    remoteMessages,
+    sendingMessages,
+    changes,
+    openRepository,
+    status,
+    references,
+    hasRemotes,
+  ]);
 }

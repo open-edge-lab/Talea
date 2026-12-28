@@ -5,7 +5,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use talea_core::{RepositoryLayout, RepositoryPath};
-use tempfile::{Builder, NamedTempFile};
 
 /// Che cosa c'è in un percorso della cartella di lavoro.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,22 +163,6 @@ pub fn link(target: &Path, path: &Path) -> io::Result<()> {
     } else {
         symlink_file(target, path)
     }
-}
-
-/// File accanto a quello che sostituirà una volta completo. Nasce come uno qualsiasi: su Unix con i permessi che
-/// l'utente ha scelto per i file nuovi, su Windows senza gli attributi di quelli temporanei.
-pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
-    Builder::new().make_in(folder, |path| File::create_new(path))
-}
-
-/// Come `NamedTempFile::persist`, che però su Windows non accetta i percorsi oltre i 260 caratteri.
-pub fn replace_with(file: NamedTempFile<File>, place: &Path) -> io::Result<()> {
-    #[cfg(feature = "faults")]
-    crate::faults::before_writing()?;
-    let (file, path) = file.into_parts();
-    // Su Windows un file aperto non cambia nome.
-    drop(file);
-    std::fs::rename(&path, place)
 }
 
 /// Permessi di un file appena creato, che ha già quelli scelti dall'utente per i file nuovi. Come fa git, uno

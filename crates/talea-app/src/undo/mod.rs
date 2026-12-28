@@ -58,6 +58,10 @@ pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<Undone, Opera
         ));
     }
     let status = read_status(git, layout).await?;
+    let work = step.actions.iter().find_map(Inverse::work);
+    // Prima di guardare se sono come li ha lasciati l'operazione: ciò che l'utente salva dopo si nota.
+    let rewritten = parse_all(work.into_iter().flat_map(WorkReturn::files))?;
+    let seen = Stamps::of(layout, &rewritten);
     // Prima si controlla tutto, poi si comincia: fermarsi a metà sarebbe peggio che non partire.
     for action in &step.actions {
         if !action.is_possible(turn, &status.head).await? {
@@ -67,12 +71,12 @@ pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<Undone, Opera
             ));
         }
     }
-    run(turn, &step.actions, status).await?;
+    let are_choices_stashed = work.is_some_and(WorkReturn::holds_choices);
+    run(turn, &step.actions, status, seen).await?;
     turn.journal().remove_last();
-    let work = step.actions.iter().find_map(Inverse::work);
     Ok(Undone {
-        are_choices_stashed: work.is_some_and(WorkReturn::holds_choices),
         step,
+        are_choices_stashed,
     })
 }
 
@@ -82,6 +86,7 @@ async fn run(
     turn: &ChangeTurn,
     actions: &[Inverse],
     status: WorkTreeStatus,
+    seen: Stamps,
 ) -> Result<(), OperationError> {
     let work = actions.iter().find_map(Inverse::work);
     if actions.iter().all(|action| action.arrival().is_none()) {
@@ -97,27 +102,38 @@ async fn run(
         Some(work) => choose(work.derived(&status))?,
         None => None,
     };
-    let holds_choices = work.is_some_and(WorkReturn::holds_choices);
+    let leaving = Leaving {
+        files: derived,
+        seen,
+        holds_choices: work.is_some_and(WorkReturn::holds_choices),
+    };
     // In un'allocazione a sé: è grande.
-    Box::pin(go_back_through(
-        turn,
-        actions,
-        status,
-        derived,
-        holds_choices,
-    ))
-    .await
+    Box::pin(go_back_through(turn, actions, status, leaving)).await
 }
 
-/// Esegue delle azioni che cambiano commit. `derived` sono i file che devono lasciare il posto: fino alla fine restano
-/// in uno stash, e se Talea si chiude a metà si ritrovano. Ci restano anche dopo, se l'utente ci aveva scritto.
+/// File che lasciano il posto a quelli di prima.
+#[derive(Debug)]
+pub struct Leaving {
+    pub files: Option<ChosenFiles>,
+    /// Quando erano stati scritti, prima di guardare che cosa contengono.
+    pub seen: Stamps,
+    /// Vero se fra loro c'è qualcosa che ha scritto l'utente.
+    pub holds_choices: bool,
+}
+
+/// Esegue delle azioni che cambiano commit. I file che lasciano il posto fino alla fine restano in uno stash, e se Talea si
+/// chiude a metà si ritrovano. Ci restano anche dopo, se l'utente ci aveva scritto.
 pub async fn go_back_through(
     turn: &ChangeTurn,
     actions: &[Inverse],
     status: WorkTreeStatus,
-    derived: Option<ChosenFiles>,
-    holds_choices: bool,
+    leaving: Leaving,
 ) -> Result<(), OperationError> {
+    let Leaving {
+        files: derived,
+        seen,
+        holds_choices,
+    } = leaving;
     let arrivals: Vec<_> = actions.iter().filter_map(Inverse::arrival).collect();
     refuse_overwriting(turn, &arrivals, derived.as_ref()).await?;
     let reason = Reason::undoing(holds_choices);
@@ -127,11 +143,13 @@ pub async fn go_back_through(
         Some(_) => read_status(turn.git().reader(), turn.layout()).await?,
         None => status,
     };
-    if status.head != known {
+    let is_newer = aside.as_ref().is_some_and(|it| !it.is_as_seen(&seen));
+    if status.head != known || is_newer {
         if let Some(aside) = aside {
             aside.give_back(turn).await?;
         }
-        let detail = "a commit was created in the meantime, and would be left behind";
+        let detail =
+            "a commit was created, or a file was saved, in the meantime: it would be left behind";
         return Err(OperationError::new(ErrorCode::FilesChanged, detail));
     }
     let work = async {

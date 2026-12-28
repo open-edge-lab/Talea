@@ -1,9 +1,10 @@
 import { type Changing, isError } from '../changes/changing';
 import { finish, move, showConflicts } from '../changes/moving';
 import type { PullOutcome } from '../generated/api';
-import type { Failure, Result } from '../transport/transport';
+import type { Failure } from '../transport/transport';
 import type { WorkspaceParts } from '../workspace/workspace-state';
-import { createNetwork } from './network';
+import { createNetwork, type NetworkButton } from './network';
+import { createPushActions, type PushActions } from './push-actions';
 import { createRemoteSettings, type RemoteSettingsActions } from './remote-settings';
 
 const REFERENCES = { references: true, files: false };
@@ -12,7 +13,7 @@ const EVERYTHING = { references: true, files: true };
 /** Ricevere e unire: come vuole la configurazione di git, o in un modo scelto apposta. */
 export type Pull = 'pull.start' | 'pull.merge' | 'pull.rebase';
 
-export interface RemoteActions extends RemoteSettingsActions {
+export interface RemoteActions extends RemoteSettingsActions, PushActions {
   /** Scarica ciò che c'è di nuovo, senza unirlo. Senza un nome, dal remoto del branch corrente. */
   readonly fetch: (remote?: string) => Promise<void>;
   /** Lo stesso, ogni tanto e senza che l'utente l'abbia chiesto: non dice nulla, nemmeno se non riesce. */
@@ -30,18 +31,20 @@ export function createRemoteActions(parts: WorkspaceParts, changing: Changing): 
   const { changes, call, settle } = changing;
   const overNetwork = createNetwork(parts, changing);
 
-  /** Racconta un fallimento, e propone di riprovare. Vero se è riuscita. */
-  function report<T>(result: Result<T> | null, retry: () => Promise<void>): boolean {
-    if (result?.ok === false) {
-      const { failure } = result;
+  /** Racconta un fallimento, e propone di riprovare. Niente se l'utente ha preferito lasciar perdere. */
+  function explain(
+    failure: Failure | null,
+    retry: () => Promise<void>,
+    button: NetworkButton = 'receive',
+  ): void {
+    if (failure !== null) {
       const isInterrupted = isError(failure, 'change_interrupted') === true;
       changes.setState({
         notice: isInterrupted
-          ? { kind: 'network_interrupted' }
+          ? { kind: 'network_interrupted', button }
           : { kind: 'network_failed', failure, retry },
       });
     }
-    return result?.ok === true;
   }
 
   async function fetch(remote?: string): Promise<void> {
@@ -50,24 +53,32 @@ export function createRemoteActions(parts: WorkspaceParts, changing: Changing): 
     }
     const input = { repository: repository.id, remote: remote ?? null, isAutomatic: false };
     const result = await overNetwork('receive', () => call('remote.fetch', input));
-    if (report(result, () => fetch(remote)) === true) {
+    if (result?.ok === true) {
       await settle(result, REFERENCES);
       changes.setState({ notice: { kind: 'fetched' } });
+    } else {
+      explain(result?.failure ?? null, () => fetch(remote));
     }
   }
 
-  async function pull(how: Pull = 'pull.start'): Promise<void> {
+  /** Vero se ora il branch contiene tutto ciò che c'è nel remoto. */
+  async function receive(how: Pull = 'pull.start'): Promise<boolean> {
     if (changes.getState().network !== null) {
-      return;
+      return false;
     }
     const result = await overNetwork('receive', () => call(how, { repository: repository.id }));
     if (result?.ok === true) {
       await tell(result.value);
-      return;
+      return result.value.kind === 'done' || result.value.kind === 'up_to_date';
     }
     // Ciò che è stato scaricato resta, anche se poi non si è potuto unire.
     await settle(null, EVERYTHING);
-    report(result, () => pull(how));
+    explain(result?.failure ?? null, () => pull(how));
+    return false;
+  }
+
+  async function pull(how?: Pull): Promise<void> {
+    await receive(how);
   }
 
   async function tell(outcome: PullOutcome): Promise<void> {
@@ -118,8 +129,17 @@ export function createRemoteActions(parts: WorkspaceParts, changing: Changing): 
     }
   }
 
+  const settings = createRemoteSettings(parts, changing, fetch);
+  const pushing = createPushActions(parts, changing, {
+    overNetwork,
+    explain: (failure, retry) => explain(failure, retry, 'send'),
+    pull: receive,
+    addRemote: settings.addRemote,
+  });
+
   return {
-    ...createRemoteSettings(parts, changing, fetch),
+    ...settings,
+    ...pushing,
     fetch,
     pull,
     explainAutomaticFetch: (isOn) =>

@@ -3,6 +3,7 @@ import { FailureNotice } from '../components/FailureNotice';
 import { Icon } from '../components/Icon';
 import { useMessages } from '../i18n/language';
 import type { Messages } from '../i18n/messages';
+import { describeSending, PushRefusal } from '../remotes/sending-notices';
 import { useChanges, useChangesState } from '../workspace/context';
 import type { Notice } from './changes-state';
 import { HookRefusal } from './HookRefusal';
@@ -16,9 +17,15 @@ const SHORT: ReadonlySet<Notice['kind']> = new Set([
   'network_interrupted',
   'fetched',
   'up_to_date',
+  'nothing_to_push',
 ]);
 /** Restano finché non li si chiude: spiegano perché qualcosa non è riuscito. */
-const LASTING: ReadonlySet<Notice['kind']> = new Set(['failed', 'refused', 'network_failed']);
+const LASTING: ReadonlySet<Notice['kind']> = new Set([
+  'failed',
+  'refused',
+  'network_failed',
+  'push_refused',
+]);
 
 /** Avviso su ciò che è appena successo. Un errore resta finché non lo si chiude. */
 export function NoticeBar() {
@@ -37,18 +44,10 @@ export function NoticeBar() {
     return () => clearTimeout(timer);
   }, [notice, changes]);
 
-  if (
-    notice?.kind === 'failed' ||
-    notice?.kind === 'refused' ||
-    notice?.kind === 'network_failed'
-  ) {
+  if (notice !== null && isRefusal(notice) === true) {
     return (
       <div className="toast toast-failure">
-        {notice.kind === 'refused' ? (
-          <HookRefusal output={notice.output} />
-        ) : (
-          <FailureNotice failure={notice.failure} />
-        )}
+        <WhyNot notice={notice} />
         {notice.kind === 'network_failed' && (
           <button type="button" onClick={() => void notice.retry()} className="tool">
             <Icon name="refresh" />
@@ -82,6 +81,28 @@ export function NoticeBar() {
   );
 }
 
+/** Avvisi che spiegano perché qualcosa non è riuscito. */
+type RefusalNotice = Extract<
+  Notice,
+  { kind: 'failed' | 'refused' | 'network_failed' | 'push_refused' }
+>;
+
+function isRefusal(notice: Notice): notice is RefusalNotice {
+  return LASTING.has(notice.kind);
+}
+
+function WhyNot({ notice }: { readonly notice: RefusalNotice }) {
+  switch (notice.kind) {
+    case 'refused':
+      return <HookRefusal output={notice.output} />;
+    case 'push_refused':
+      return <PushRefusal notice={notice} />;
+    case 'failed':
+    case 'network_failed':
+      return <FailureNotice failure={notice.failure} />;
+  }
+}
+
 /** Vero se accanto all'avviso ha senso proporre di tornare indietro. */
 function canBeUndone(notice: Notice): boolean {
   return (
@@ -93,8 +114,8 @@ function canBeUndone(notice: Notice): boolean {
 }
 
 function textOf(
-  notice: Exclude<Notice, { kind: 'failed' | 'refused' | 'network_failed' }>,
-  { changing: { notices }, remotes }: Messages,
+  notice: Exclude<Notice, RefusalNotice>,
+  { changing: { notices }, remotes, sending }: Messages,
 ): string {
   switch (notice.kind) {
     case 'done':
@@ -139,7 +160,12 @@ function textOf(
     case 'interrupted':
       return notices.interrupted;
     case 'network_interrupted':
-      return remotes.notices.interrupted;
+      return notice.button === 'send' ? sending.notices.interrupted : remotes.notices.interrupted;
+    case 'pushed':
+    case 'nothing_to_push':
+    case 'tag_pushed':
+    case 'deleted_from_remote':
+      return describeSending(notice, sending);
     case 'fetched':
       return remotes.notices.fetched;
     case 'pulled': {

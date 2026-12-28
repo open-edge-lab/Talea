@@ -1,8 +1,9 @@
 //! Scaricare ciò che c'è di nuovo in un remoto.
 
-use talea_core::RepositoryLayout;
+use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::named_references::NamedReference;
 use crate::network_failure::network_failure;
 use crate::runner::{ChangingGit, Network};
 
@@ -38,4 +39,53 @@ pub async fn fetch(
     } else {
         Err(network_failure(answer, COMMAND))
     }
+}
+
+/// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.
+pub async fn fetch_branch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    remote: &str,
+    name: &ReferenceName,
+    network: &Network,
+) -> Result<Option<CommitId>, GitError> {
+    let known = format!("refs/remotes/{remote}/{name}");
+    let names = format!("+refs/heads/{name}:{known}");
+    let arguments = [
+        "--progress",
+        "--no-write-fetch-head",
+        "--end-of-options",
+        remote,
+        &names,
+    ];
+    let change = git.change(repository, COMMAND, arguments);
+    let answer = change.over(network).answer().await?;
+    if answer.stderr.contains("couldn't find remote ref") {
+        return Ok(None);
+    }
+    if answer.exit_code != Some(0) {
+        return Err(network_failure(answer, COMMAND));
+    }
+    let known = NamedReference::read(git.reader(), repository, known).await?;
+    Ok(known.commit())
+}
+
+/// Vero se nel remoto c'è un branch, o un tag, con quel nome completo.
+pub async fn is_in_remote(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    remote: &str,
+    name: &str,
+    network: &Network,
+) -> Result<bool, GitError> {
+    const COMMAND: &str = "ls-remote";
+    let change = git.change(repository, COMMAND, ["--end-of-options", remote, name]);
+    let answer = change.over(network).answer().await?;
+    if answer.exit_code != Some(0) {
+        return Err(network_failure(answer, COMMAND));
+    }
+    // Cerca anche i nomi che finiscono così.
+    let output = String::from_utf8_lossy(&answer.stdout);
+    let mut names = output.lines().filter_map(|line| line.split_once('\t'));
+    Ok(names.any(|(_, found)| found == name))
 }

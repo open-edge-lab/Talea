@@ -6,6 +6,7 @@ import { useMessages } from '../i18n/language';
 import type { Messages } from '../i18n/messages';
 import { shortDistance } from '../references/ReferenceRow';
 import { PullButton } from '../remotes/PullButton';
+import { PushButton } from '../remotes/PushButton';
 import { SearchBox } from '../search/SearchBox';
 import { toggleTheme } from '../theme';
 import { useActions, useChanges, useChangesState, useWorkspaceState } from './context';
@@ -33,6 +34,7 @@ export function Toolbar(props: {
       <CurrentBranch />
       <UndoButton />
       <PullButton isAutomatic={props.isFetchingAlone} onAutomatic={props.onFetchAlone} />
+      <PushButton />
       <BranchButton />
       <StashButton />
       <IconButton icon="refresh" label={toolbar.refresh} onClick={() => void actions.refresh()} />

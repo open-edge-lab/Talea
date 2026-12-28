@@ -315,6 +315,15 @@ export interface CommitShowInput {
   readonly repository: RepositoryId;
 }
 
+/**
+ * Ciò che basta per riconoscere un commit.
+ */
+export interface CommitSummary {
+  readonly author: string;
+  readonly commit: CommitId;
+  readonly subject: string;
+}
+
 export interface ConflictChooseInput {
   readonly path: RepositoryPath;
   readonly repository: RepositoryId;
@@ -365,6 +374,17 @@ export type ConflictSide =
 export interface ConflictedFile {
   readonly conflict: ConflictKind;
   readonly path: string;
+}
+
+/**
+ * Un branch di un remoto, per decidere se toglierlo.
+ */
+export interface DeletedBranch {
+  readonly commit: CommitId;
+  /**
+   * Commit che si trovano solo lì.
+   */
+  readonly onlyThere: MissingCommits;
 }
 
 export interface DiffCommitInput {
@@ -909,6 +929,17 @@ export interface MergeStartInput {
 }
 
 /**
+ * Commit che da una parte ci sono, e dall'altra mancano.
+ */
+export interface MissingCommits {
+  /**
+   * I più recenti, se sono molti.
+   */
+  readonly commits: ReadonlyArray<CommitSummary>;
+  readonly total: number;
+}
+
+/**
  * Lavoro in rete in corso.
  */
 export interface NetworkActivity {
@@ -966,6 +997,14 @@ export interface NextUndo {
    */
   readonly step: number;
 }
+
+/**
+ * Che cosa andrebbe perso mettendo il branch corrente al posto di quello del remoto.
+ */
+export type OverwriteForecast =
+  | { readonly difference: RemoteDifference; readonly kind: 'ready' }
+  | { readonly kind: 'nothing_there' }
+  | { readonly choice: UndecidedPlace; readonly kind: 'undecided' };
 
 export type PartKind =
   | 'same'
@@ -1068,7 +1107,7 @@ export type PullOutcome =
   | { readonly kind: 'conflicts' }
   | { readonly kind: 'paused' }
   | { readonly kind: 'refused'; readonly output: string }
-  | { readonly from: AnyBranch; readonly kind: 'rewritten'; readonly own: number; readonly withdrawn: ReadonlyArray<WithdrawnCommit> }
+  | { readonly from: AnyBranch; readonly kind: 'rewritten'; readonly own: number; readonly withdrawn: ReadonlyArray<CommitSummary> }
   | { readonly kind: 'branch_changed' };
 
 export interface PullRebaseInput {
@@ -1076,6 +1115,89 @@ export interface PullRebaseInput {
 }
 
 export interface PullStartInput {
+  readonly repository: RepositoryId;
+}
+
+export interface PushBranchInput {
+  readonly repository: RepositoryId;
+  /**
+   * Vero per inviare anche i tag di quei commit, se hanno un messaggio.
+   */
+  readonly withTags: boolean;
+}
+
+export interface PushDeleteBranchInput {
+  readonly name: ReferenceName;
+  readonly remote: ReferenceName;
+  readonly repository: RepositoryId;
+  /**
+   * Commit a cui si trovava quando l'utente ha deciso.
+   */
+  readonly seen: CommitId;
+}
+
+export interface PushDeleteTagInput {
+  readonly name: ReferenceName;
+  /**
+   * Se manca è quello a cui invia il branch corrente.
+   */
+  readonly remote?: string | null;
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Com'è andato l'invio di un branch.
+ */
+export type PushOutcome =
+  | { readonly commits: number | null; readonly kind: 'done'; readonly tags: number; readonly to: RemotePlace }
+  | { readonly kind: 'up_to_date'; readonly to: RemotePlace }
+  | { readonly difference: RemoteDifference; readonly kind: 'behind' }
+  | { readonly choice: UndecidedPlace; readonly kind: 'undecided' }
+  | { readonly kind: 'rejected'; readonly output: string }
+  | { readonly kind: 'refused'; readonly output: string };
+
+export interface PushOverwriteInput {
+  /**
+   * Branch locale.
+   */
+  readonly branch: ReferenceName;
+  /**
+   * Nome del branch nel remoto.
+   */
+  readonly name: ReferenceName;
+  readonly remote: string;
+  readonly repository: RepositoryId;
+  /**
+   * Commit a cui si trovava quando l'utente ha deciso. Se nel frattempo è cambiato, non si sovrascrive nulla.
+   */
+  readonly seen: CommitId;
+}
+
+export interface PushPublishInput {
+  /**
+   * Nome del branch nel remoto. Può esserci già: allora riceve solo i commit che gli mancano.
+   */
+  readonly name: ReferenceName;
+  readonly remote: string;
+  readonly repository: RepositoryId;
+}
+
+export interface PushReadDeletedInput {
+  readonly name: ReferenceName;
+  readonly remote: ReferenceName;
+  readonly repository: RepositoryId;
+}
+
+export interface PushReadOverwrittenInput {
+  readonly repository: RepositoryId;
+}
+
+export interface PushTagInput {
+  readonly name: ReferenceName;
+  /**
+   * Se manca è quello a cui invia il branch corrente.
+   */
+  readonly remote?: string | null;
   readonly repository: RepositoryId;
 }
 
@@ -1203,6 +1325,36 @@ export interface RemoteChangeUrlInput {
   readonly repository: RepositoryId;
 }
 
+/**
+ * Com'è andata l'eliminazione.
+ */
+export type RemoteDeletion =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'already_gone' }
+  | { readonly kind: 'changed' }
+  | { readonly kind: 'rejected'; readonly output: string }
+  | { readonly kind: 'refused'; readonly output: string };
+
+/**
+ * Che cosa c'è nel remoto, e manca nel branch che andrebbe al suo posto.
+ */
+export interface RemoteDifference {
+  /**
+   * Branch locale.
+   */
+  readonly branch: string;
+  /**
+   * Dove si trova il branch remoto.
+   */
+  readonly commit: CommitId;
+  /**
+   * Vero se sono le versioni di prima di commit dell'utente, che qui li ha riscritti: unendoli tornerebbero doppi.
+   */
+  readonly isOwnRewrite: boolean;
+  readonly missing: MissingCommits;
+  readonly to: RemotePlace;
+}
+
 export interface RemoteFetchInput {
   /**
    * Vero se non l'ha chiesto l'utente: allora non fa domande, e solo dove lui ha già usato il remoto.
@@ -1217,6 +1369,17 @@ export interface RemoteFetchInput {
 
 export interface RemoteListInput {
   readonly repository: RepositoryId;
+}
+
+/**
+ * Branch in un remoto.
+ */
+export interface RemotePlace {
+  /**
+   * Nome senza quello del remoto.
+   */
+  readonly name: ReferenceName;
+  readonly remote: string;
 }
 
 export interface RemoteRemoveInput {
@@ -1452,6 +1615,16 @@ export interface TagDeleteInput {
 }
 
 /**
+ * Com'è andato l'invio di un tag.
+ */
+export type TagPushOutcome =
+  | { readonly kind: 'done'; readonly remote: string }
+  | { readonly kind: 'up_to_date'; readonly remote: string }
+  | { readonly kind: 'taken'; readonly remote: string }
+  | { readonly kind: 'rejected'; readonly output: string }
+  | { readonly kind: 'refused'; readonly output: string };
+
+/**
  * A che punto è.
  */
 export interface Transfer {
@@ -1472,6 +1645,25 @@ export type TransferPhase =
   | 'assembling'
   | 'writing_files'
   | 'joining';
+
+/**
+ * Un branch mai inviato, o che ne segue uno con un altro nome.
+ */
+export interface UndecidedPlace {
+  readonly branch: string;
+  /**
+   * Da dove riceve, se si chiama in un altro modo.
+   */
+  readonly followed: RemotePlace | null;
+  /**
+   * Quello proposto.
+   */
+  readonly remote: string | null;
+  /**
+   * Nomi dei remoti fra cui scegliere.
+   */
+  readonly remotes: ReadonlyArray<string>;
+}
 
 /**
  * L'interfaccia ne ricava una frase nella lingua dell'utente.
@@ -1589,15 +1781,6 @@ export interface WaitingStashes {
 }
 
 /**
- * Commit che si era già ricevuto, e che nel remoto non c'è più.
- */
-export interface WithdrawnCommit {
-  readonly author: string;
-  readonly commit: CommitId;
-  readonly subject: string;
-}
-
-/**
  * Differenze fra ultimo commit, stage e cartella di lavoro.
  *
  * Un file con modifiche sia in stage sia fuori compare in entrambi gli elenchi, come nella
@@ -1699,6 +1882,14 @@ export interface Operations {
   readonly 'pull.merge': { readonly input: PullMergeInput; readonly output: PullOutcome };
   readonly 'pull.rebase': { readonly input: PullRebaseInput; readonly output: PullOutcome };
   readonly 'pull.start': { readonly input: PullStartInput; readonly output: PullOutcome };
+  readonly 'push.branch': { readonly input: PushBranchInput; readonly output: PushOutcome };
+  readonly 'push.publish': { readonly input: PushPublishInput; readonly output: PushOutcome };
+  readonly 'push.tag': { readonly input: PushTagInput; readonly output: TagPushOutcome };
+  readonly 'push.read_overwritten': { readonly input: PushReadOverwrittenInput; readonly output: OverwriteForecast };
+  readonly 'push.overwrite': { readonly input: PushOverwriteInput; readonly output: PushOutcome };
+  readonly 'push.read_deleted': { readonly input: PushReadDeletedInput; readonly output: DeletedBranch };
+  readonly 'push.delete_branch': { readonly input: PushDeleteBranchInput; readonly output: RemoteDeletion };
+  readonly 'push.delete_tag': { readonly input: PushDeleteTagInput; readonly output: RemoteDeletion };
   readonly 'rebase.start': { readonly input: RebaseStartInput; readonly output: ChangeOutcome };
   readonly 'refs.distances': { readonly input: RefsDistancesInput; readonly output: ReadonlyArray<BranchDistance> };
   readonly 'refs.known': { readonly input: RefsKnownInput; readonly output: References };
@@ -1771,6 +1962,12 @@ export type ChangingOperation =
   | 'pull.merge'
   | 'pull.rebase'
   | 'pull.start'
+  | 'push.branch'
+  | 'push.publish'
+  | 'push.tag'
+  | 'push.overwrite'
+  | 'push.delete_branch'
+  | 'push.delete_tag'
   | 'rebase.start'
   | 'remote.add'
   | 'remote.change_url'
@@ -1957,6 +2154,13 @@ export function isCommitOutcome(value: unknown): value is CommitOutcome {
     value.kind === 'nothing_staged'));
 }
 
+export function isCommitSummary(value: unknown): value is CommitSummary {
+  return isRecord(value) &&
+    typeof value.author === 'string' &&
+    isCommitId(value.commit) &&
+    typeof value.subject === 'string';
+}
+
 export function isConflictKind(value: unknown): value is ConflictKind {
   return ((value === 'both_modified') ||
     (value === 'both_added') ||
@@ -1971,6 +2175,12 @@ export function isConflictedFile(value: unknown): value is ConflictedFile {
   return isRecord(value) &&
     isConflictKind(value.conflict) &&
     typeof value.path === 'string';
+}
+
+export function isDeletedBranch(value: unknown): value is DeletedBranch {
+  return isRecord(value) &&
+    isCommitId(value.commit) &&
+    isMissingCommits(value.onlyThere);
 }
 
 export function isDifferencePart(value: unknown): value is DifferencePart {
@@ -2229,6 +2439,12 @@ export function isLoggedCommand(value: unknown): value is LoggedCommand {
     typeof value.startedAt === 'number';
 }
 
+export function isMissingCommits(value: unknown): value is MissingCommits {
+  return isRecord(value) &&
+    Array.isArray(value.commits) && value.commits.every((item: unknown) => isCommitSummary(item)) &&
+    typeof value.total === 'number';
+}
+
 export function isNetworkActivity(value: unknown): value is NetworkActivity {
   return isRecord(value) &&
     typeof value.isAutomatic === 'boolean' &&
@@ -2250,6 +2466,17 @@ export function isNextUndo(value: unknown): value is NextUndo {
   return isRecord(value) &&
     isUndoLabel(value.change) &&
     typeof value.step === 'number';
+}
+
+export function isOverwriteForecast(value: unknown): value is OverwriteForecast {
+  return ((isRecord(value) &&
+    isRemoteDifference(value.difference) &&
+    value.kind === 'ready') ||
+    (isRecord(value) &&
+    value.kind === 'nothing_there') ||
+    (isRecord(value) &&
+    isUndecidedPlace(value.choice) &&
+    value.kind === 'undecided'));
 }
 
 export function isPartKind(value: unknown): value is PartKind {
@@ -2334,9 +2561,33 @@ export function isPullOutcome(value: unknown): value is PullOutcome {
     isAnyBranch(value.from) &&
     value.kind === 'rewritten' &&
     typeof value.own === 'number' &&
-    Array.isArray(value.withdrawn) && value.withdrawn.every((item: unknown) => isWithdrawnCommit(item))) ||
+    Array.isArray(value.withdrawn) && value.withdrawn.every((item: unknown) => isCommitSummary(item))) ||
     (isRecord(value) &&
     value.kind === 'branch_changed'));
+}
+
+export function isPushOutcome(value: unknown): value is PushOutcome {
+  return ((isRecord(value) &&
+    ((typeof value.commits === 'number') ||
+    (value.commits === null)) &&
+    value.kind === 'done' &&
+    typeof value.tags === 'number' &&
+    isRemotePlace(value.to)) ||
+    (isRecord(value) &&
+    value.kind === 'up_to_date' &&
+    isRemotePlace(value.to)) ||
+    (isRecord(value) &&
+    isRemoteDifference(value.difference) &&
+    value.kind === 'behind') ||
+    (isRecord(value) &&
+    isUndecidedPlace(value.choice) &&
+    value.kind === 'undecided') ||
+    (isRecord(value) &&
+    value.kind === 'rejected' &&
+    typeof value.output === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'refused' &&
+    typeof value.output === 'string'));
 }
 
 export function isQuestionAbout(value: unknown): value is QuestionAbout {
@@ -2393,6 +2644,36 @@ export function isRemoteBranch(value: unknown): value is RemoteBranch {
   return isRecord(value) &&
     isCommitId(value.commit) &&
     typeof value.name === 'string' &&
+    typeof value.remote === 'string';
+}
+
+export function isRemoteDeletion(value: unknown): value is RemoteDeletion {
+  return ((isRecord(value) &&
+    value.kind === 'done') ||
+    (isRecord(value) &&
+    value.kind === 'already_gone') ||
+    (isRecord(value) &&
+    value.kind === 'changed') ||
+    (isRecord(value) &&
+    value.kind === 'rejected' &&
+    typeof value.output === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'refused' &&
+    typeof value.output === 'string'));
+}
+
+export function isRemoteDifference(value: unknown): value is RemoteDifference {
+  return isRecord(value) &&
+    typeof value.branch === 'string' &&
+    isCommitId(value.commit) &&
+    typeof value.isOwnRewrite === 'boolean' &&
+    isMissingCommits(value.missing) &&
+    isRemotePlace(value.to);
+}
+
+export function isRemotePlace(value: unknown): value is RemotePlace {
+  return isRecord(value) &&
+    isReferenceName(value.name) &&
     typeof value.remote === 'string';
 }
 
@@ -2467,6 +2748,24 @@ export function isTag(value: unknown): value is Tag {
     typeof value.name === 'string';
 }
 
+export function isTagPushOutcome(value: unknown): value is TagPushOutcome {
+  return ((isRecord(value) &&
+    value.kind === 'done' &&
+    typeof value.remote === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'up_to_date' &&
+    typeof value.remote === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'taken' &&
+    typeof value.remote === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'rejected' &&
+    typeof value.output === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'refused' &&
+    typeof value.output === 'string'));
+}
+
 export function isTransfer(value: unknown): value is Transfer {
   return isRecord(value) &&
     ((typeof value.bytes === 'number') ||
@@ -2482,6 +2781,16 @@ export function isTransferPhase(value: unknown): value is TransferPhase {
     (value === 'assembling') ||
     (value === 'writing_files') ||
     (value === 'joining'));
+}
+
+export function isUndecidedPlace(value: unknown): value is UndecidedPlace {
+  return isRecord(value) &&
+    typeof value.branch === 'string' &&
+    ((isRemotePlace(value.followed)) ||
+    (value.followed === null)) &&
+    ((typeof value.remote === 'string') ||
+    (value.remote === null)) &&
+    Array.isArray(value.remotes) && value.remotes.every((item: unknown) => typeof item === 'string');
 }
 
 export function isUndoLabel(value: unknown): value is UndoLabel {
@@ -2602,13 +2911,6 @@ export function isWaitingStashes(value: unknown): value is WaitingStashes {
     (value.returning === null));
 }
 
-export function isWithdrawnCommit(value: unknown): value is WithdrawnCommit {
-  return isRecord(value) &&
-    typeof value.author === 'string' &&
-    isCommitId(value.commit) &&
-    typeof value.subject === 'string';
-}
-
 export function isWorkTreeStatus(value: unknown): value is WorkTreeStatus {
   return isRecord(value) &&
     Array.isArray(value.conflicted) && value.conflicted.every((item: unknown) => isConflictedFile(item)) &&
@@ -2682,6 +2984,14 @@ export const outputGuards: {
   'pull.merge': isPullOutcome,
   'pull.rebase': isPullOutcome,
   'pull.start': isPullOutcome,
+  'push.branch': isPushOutcome,
+  'push.publish': isPushOutcome,
+  'push.tag': isTagPushOutcome,
+  'push.read_overwritten': isOverwriteForecast,
+  'push.overwrite': isPushOutcome,
+  'push.read_deleted': isDeletedBranch,
+  'push.delete_branch': isRemoteDeletion,
+  'push.delete_tag': isRemoteDeletion,
   'rebase.start': isChangeOutcome,
   'refs.distances': (value): value is ReadonlyArray<BranchDistance> => Array.isArray(value) && value.every((item: unknown) => isBranchDistance(item)),
   'refs.known': isReferences,

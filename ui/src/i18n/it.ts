@@ -4,6 +4,7 @@ import { createDates } from './dates';
 import { logIt } from './log/it';
 import type { Messages } from './messages';
 import { remotesIt } from './remotes/it';
+import { sendingIt } from './sending/it';
 
 const integers = new Intl.NumberFormat('it');
 
@@ -167,6 +168,7 @@ export const it: Messages = {
   changing: changingIt,
   log: logIt,
   remotes: remotesIt,
+  sending: sendingIt,
   difference: {
     title: 'Differenze',
     back: 'Torna al grafo',
@@ -263,7 +265,7 @@ export const it: Messages = {
     undo_not_possible:
       'Non posso annullare: dopo quella modifica il repository è cambiato, e rischierei di perdere lavoro.',
     not_on_branch:
-      'Sei su un commit senza branch, e lì non c’è nulla da ricevere. Prima passa a un branch.',
+      'Sei su un commit senza branch: per ricevere e inviare serve un branch. Passa a uno, o creane uno qui.',
     no_upstream: 'Questo branch non è ancora nel remoto: non c’è nulla da ricevere.',
     remote_branch_missing:
       'Il branch che ricevi non è più nel remoto: qualcuno può averlo eliminato, o rinominato.',

@@ -61,6 +61,10 @@ impl NamedReference {
         self.target.is_some()
     }
 
+    pub(crate) fn target(&self) -> Option<ObjectId> {
+        self.target
+    }
+
     /// Commit a cui porta un branch, se esiste.
     pub fn commit(&self) -> Option<CommitId> {
         self.target.map(ObjectId::as_commit)

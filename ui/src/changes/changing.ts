@@ -50,6 +50,12 @@ const WITH_PROGRESS: ReadonlySet<OperationName> = new Set([
   'pull.start',
   'pull.merge',
   'pull.rebase',
+  'push.branch',
+  'push.publish',
+  'push.overwrite',
+  'push.tag',
+  'push.delete_branch',
+  'push.delete_tag',
 ]);
 
 export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesState>): Changing {

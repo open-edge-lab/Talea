@@ -8,7 +8,7 @@ use talea_core::{Head, Remote, RepositoryLayout};
 
 pub use self::changing::{
     RemoteBranches, add_remote, change_remote_url, follow_branch, read_remote_branches,
-    remove_remote, rename_remote,
+    remove_remote, rename_remote, track_remote_branch,
 };
 use crate::error::GitError;
 use crate::head::read_head;
@@ -21,6 +21,8 @@ pub struct Remotes {
     /// In ordine alfabetico. Mancano quelli senza un indirizzo.
     pub all: Vec<Remote>,
     current: Option<String>,
+    /// A cui invia il branch corrente, se non è lo stesso.
+    sending: Option<String>,
 }
 
 impl Remotes {
@@ -34,6 +36,12 @@ impl Remotes {
         let only = || self.all.first().filter(|_| self.all.len() == 1);
         followed.or_else(only).or_else(|| self.named("origin"))
     }
+
+    /// Quello a cui invia il branch corrente.
+    pub fn for_sending(&self) -> Option<&Remote> {
+        let named = self.sending.as_deref().and_then(|name| self.named(name));
+        named.or_else(|| self.current())
+    }
 }
 
 pub async fn read_remotes(git: &Git, repository: &RepositoryLayout) -> Result<Remotes, GitError> {
@@ -43,13 +51,15 @@ pub async fn read_remotes(git: &Git, repository: &RepositoryLayout) -> Result<Re
         Head::Branch { name, .. } | Head::Unborn { name } => Some(name),
         Head::Detached { .. } => None,
     };
-    let key = branch.map(|branch| format!("branch.{branch}.remote"));
-    let followed = settings
-        .iter()
-        .rfind(|setting| Some(&setting.key) == key.as_ref());
+    let last = |key: &str| {
+        let found = settings.iter().rfind(|setting| setting.key == key);
+        found.map(|setting| setting.value.clone())
+    };
+    let own = |name: &str| last(&format!("branch.{}.{name}", branch?));
     Ok(Remotes {
         all: remotes_in(&settings),
-        current: followed.map(|setting| setting.value.clone()),
+        current: own("remote"),
+        sending: own("pushremote").or_else(|| last("remote.pushdefault")),
     })
 }
 
@@ -159,8 +169,15 @@ mod tests {
             let remotes = Remotes {
                 all: remotes_in(&written(&settings)),
                 current: current.map(str::to_owned),
+                sending: Some("fork".to_owned()),
             };
-            remotes.current().map(|remote| remote.name.clone())
+            let name = |remote: &talea_core::Remote| remote.name.clone();
+            if names.contains(&"fork") {
+                assert_eq!(remotes.for_sending().map(name).unwrap(), "fork");
+            } else {
+                assert_eq!(remotes.for_sending(), remotes.current());
+            }
+            remotes.current().map(name)
         };
         assert_eq!(known(&["origin", "fork"], Some("fork")).unwrap(), "fork");
         assert_eq!(known(&["origin", "fork"], Some(".")).unwrap(), "origin");

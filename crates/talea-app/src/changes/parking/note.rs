@@ -221,6 +221,11 @@ pub async fn read_waiting_stashes(
     })
 }
 
+/// Vero se uno stash aspetta ancora di tornare al suo posto.
+pub fn is_left_behind(layout: &RepositoryLayout, stash: CommitId) -> bool {
+    read_all(layout).iter().any(|note| note.stash == stash)
+}
+
 /// Dimentica che uno stash aspettava di tornare al suo posto.
 pub fn forget_left_behind(layout: &RepositoryLayout, stash: CommitId) {
     let mut notes = read_all(layout);

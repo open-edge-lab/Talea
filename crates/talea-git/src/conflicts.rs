@@ -7,10 +7,13 @@ use talea_core::{
     ChosenFiles, ConflictSide, RepositoryLayout, RepositoryPath, Resolution, ResolvedConflict,
 };
 
+use crate::clearing::write_missing;
 use crate::error::GitError;
+use crate::moved_files::MovedFiles;
 use crate::runner::{ChangingGit, Git, Reach};
 use crate::staged_file::{Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
-use crate::work_file::{self, WorkFile};
+use crate::stamps::Stamps;
+use crate::work_file::WorkFile;
 
 fn number_of(side: ConflictSide) -> u8 {
     match side {
@@ -20,46 +23,47 @@ fn number_of(side: ConflictSide) -> u8 {
 }
 
 /// Risolve un conflitto con una delle due versioni, per intero. Se quella parte aveva eliminato il file,
-/// il file sparisce.
+/// il file sparisce. `seen` è di prima che se ne facesse una copia: se da allora è stato salvato, non cambia nulla.
 pub async fn choose_side(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     path: &RepositoryPath,
     side: ConflictSide,
+    seen: &Stamps,
 ) -> Result<(), GitError> {
     let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
-    if !StagedFile::read(git.reader(), repository, path)
-        .await?
-        .has_conflict()
-    {
-        // Era già risolto: git ritrova le versioni solo in un conflitto aperto.
-        conflict.restore(git, repository).await?;
-    }
     let settled = conflict.settled_on(number_of(side));
     // Prima il file: se un altro programma lo tiene aperto, il conflitto resta com'è.
-    if settled.is_missing() {
-        let file = repository.root().join(path.as_str());
-        if WorkFile::find(repository.root(), path) != WorkFile::Folder {
-            work_file::remove(&file).map_err(|error| GitError::file(&file, error))?;
-            work_file::remove_empty_folders(repository.root(), &file);
+    let mut moved = move_away(repository, path, seen)?;
+    let written = async {
+        settled.restore(git, repository).await?;
+        if settled.is_missing() {
+            moved.remove_empty_folders(repository.root());
+            return Ok(());
         }
-    } else {
-        write_version(git, repository, path, side).await?;
+        write_missing(git, repository, &ChosenFiles::from(path.clone())).await
+    };
+    let written = written.await;
+    if written.is_err() {
+        moved.put_back();
     }
-    settled.restore(git, repository).await
+    written
 }
 
-async fn write_version(
-    git: &ChangingGit,
+/// Toglie dal suo posto il file che si sta per riscrivere.
+fn move_away(
     repository: &RepositoryLayout,
     path: &RepositoryPath,
-    side: ConflictSide,
-) -> Result<(), GitError> {
-    let option = match side {
-        ConflictSide::Ours => "--ours",
-        ConflictSide::Theirs => "--theirs",
-    };
-    write(git, repository, path, option).await
+    seen: &Stamps,
+) -> Result<MovedFiles, GitError> {
+    let mut moved = MovedFiles::default();
+    moved.take(repository, [path])?;
+    if moved.are_as_seen(seen) {
+        return Ok(moved);
+    }
+    moved.put_back();
+    let reason = format!("{path} was saved in the meantime");
+    Err(GitError::Outdated { reason })
 }
 
 async fn write(
@@ -89,21 +93,30 @@ pub(crate) async fn show_both(
 }
 
 /// Riapre un conflitto: nello stage tornano le sue versioni, e nel file i segni con cui git le mostra
-/// insieme.
+/// insieme. `seen` è come per [`choose_side`].
 pub async fn reopen_conflict(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     path: &RepositoryPath,
+    seen: &Stamps,
 ) -> Result<(), GitError> {
     let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
-    conflict.restore(git, repository).await?;
-    match (conflict.version(OURS), conflict.version(THEIRS)) {
-        (Some(_), Some(_)) => show_both(git, repository, path).await,
-        // Una parte lo ha eliminato: git lascia nella cartella la versione dell'altra.
-        (Some(_), None) => write_version(git, repository, path, ConflictSide::Ours).await,
-        (None, Some(_)) => write_version(git, repository, path, ConflictSide::Theirs).await,
-        (None, None) => Ok(()),
+    let mut moved = move_away(repository, path, seen)?;
+    let written = async {
+        conflict.restore(git, repository).await?;
+        match (conflict.version(OURS), conflict.version(THEIRS)) {
+            (Some(_), Some(_)) => show_both(git, repository, path).await,
+            // Una parte lo ha eliminato: git lascia nella cartella la versione dell'altra.
+            (Some(_), None) => write(git, repository, path, "--ours").await,
+            (None, Some(_)) => write(git, repository, path, "--theirs").await,
+            (None, None) => Ok(()),
+        }
+    };
+    let written = written.await;
+    if written.is_err() {
+        moved.put_back();
     }
+    written
 }
 
 /// Vero se un file contiene ancora i segni con cui git mostra insieme le due versioni.

@@ -20,8 +20,6 @@ export interface RemoteMessages {
   readonly receiving: Readonly<Record<TransferPhase, string>>;
   readonly notices: {
     readonly fetched: string;
-    /** Dopo il motivo di un fallimento. */
-    readonly nothingChanged: string;
     readonly interrupted: string;
     readonly retry: string;
     readonly pulled: (from: string, commits: number) => string;

@@ -68,6 +68,16 @@ export function branchEntries(
           },
         ]
       : []),
+    ...(subject.kind === 'remote_branch'
+      ? [
+          {
+            label: tools.sendingMessages.menus.deleteBranch(subject.remote),
+            detail: 'push --delete',
+            isDangerous: true,
+            run: () => void changes.deleteRemoteBranch(subject.remote, name),
+          },
+        ]
+      : []),
   ];
 }
 

@@ -1,6 +1,7 @@
 //! Un pull provato fino in fondo: che cosa c'era prima, che cosa c'è dopo, e che cosa manca.
 
 use std::collections::BTreeSet;
+use std::fmt::Debug;
 use std::process::Command;
 
 use serde_json::{Value, json};
@@ -94,7 +95,7 @@ pub fn takes_away_theirs(bench: &Bench) -> bool {
 }
 
 /// Con `TELL=1` racconta come si è arrivati fin lì.
-fn tell(bench: &Bench, moment: &str, answer: &Result<Value, ErrorCode>) {
+pub fn tell(bench: &Bench, moment: &str, answer: &impl Debug) {
     if std::env::var_os("TELL").is_none() {
         return;
     }
@@ -155,7 +156,7 @@ pub struct Trial {
 impl Trial {
     pub fn new(bench: Bench, operation: &'static str) -> Self {
         let before = Known::of(&bench);
-        tell(&bench, "before", &Ok(Value::Null));
+        tell(&bench, "before", &());
         Self {
             words: my_words(before.lines()),
             before,

@@ -22,7 +22,6 @@ export const remotesEn: RemoteMessages = {
   },
   notices: {
     fetched: 'Downloaded: branches and files did not change.',
-    nothingChanged: 'Nothing changed.',
     interrupted: 'Interrupted: nothing changed.',
     retry: 'Try again',
     pulled: (from, commits) =>

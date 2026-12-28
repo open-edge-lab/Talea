@@ -35,6 +35,21 @@ impl ChosenRemote {
         Ok(Self { repository, remote })
     }
 
+    /// Quello indicato, o quello a cui invia il branch corrente.
+    pub async fn find_for_sending(
+        state: &AppState,
+        id: &RepositoryId,
+        name: Option<&str>,
+    ) -> Result<Self, OperationError> {
+        if name.is_some() {
+            return Self::find(state, id, name).await;
+        }
+        let repository = state.repository(id).await?;
+        let known = read_remotes(state.git().await?, repository.layout()).await?;
+        let usual = known.for_sending().map(|remote| remote.name.clone());
+        Self::find(state, id, usual.as_deref()).await
+    }
+
     pub fn name(&self) -> &str {
         &self.remote.name
     }
@@ -50,6 +65,13 @@ impl ChosenRemote {
         let settings = state.settings();
         let is_used = settings.is_connected(self.repository.layout(), &self.remote.url);
         Ok(!self.remote.updates_branches && is_used.await?)
+    }
+
+    /// L'utente ci ha inviato qualcosa. Se si riceve da un altro indirizzo, quello non l'ha usato.
+    pub async fn remember_sending(&self, state: &AppState) {
+        if self.remote.push_url.is_none() {
+            self.remember(state).await;
+        }
     }
 
     /// L'utente lo sta usando.

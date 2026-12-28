@@ -15,8 +15,9 @@ use self::batch::BatchWriter;
 use crate::error::GitError;
 use crate::hashing::{Purpose, hash_files};
 use crate::object_id::ObjectId;
+use crate::replacing;
 use crate::runner::ChangingGit;
-use crate::stamps::{Stamp, Stamps, is_saved_since};
+use crate::stamps::{Stamp, Stamps};
 use crate::work_file::{self, WorkFile, folded, is_exact_name, is_readable};
 
 /// Alcuni file di lavoro com'erano in un certo momento, compresi quelli che mancavano.
@@ -179,14 +180,10 @@ impl Content {
         writer: &mut BatchWriter,
     ) -> Result<(), GitError> {
         let file = work_tree.join(path.as_str());
-        let failure = |error| GitError::file(&file, error);
         let is_folder = WorkFile::find(work_tree, path) == WorkFile::Folder;
         if is_folder && *self != Self::Absent && std::fs::remove_dir(&file).is_err() {
             let reason = format!("a folder with other files is in the place of {path}");
             return Err(GitError::Outdated { reason });
-        }
-        if !is_folder && is_saved_since(&file, seen) {
-            return Err(saved_meanwhile(&file));
         }
         match self {
             Self::Unreadable => {
@@ -194,15 +191,15 @@ impl Content {
                 Err(GitError::Outdated { reason })
             }
             Self::Absent => {
-                work_file::remove(&file).map_err(failure)?;
+                if !is_folder {
+                    replacing::remove(&file, seen)?;
+                }
                 work_file::remove_empty_folders(work_tree, &file);
                 Ok(())
             }
             Self::Link { target } => {
                 make_folder_for(&file)?;
-                let removed = work_file::remove(&file);
-                let linked = removed.and_then(|()| work_file::link(target, &file));
-                linked.map_err(failure)
+                replacing::replace_with_link(&file, seen, target)
             }
             Self::File {
                 object,
@@ -249,12 +246,6 @@ fn find_all(work_tree: &Path, paths: Vec<RepositoryPath>) -> Vec<(WorkFile, Repo
         (file, path)
     });
     found.collect()
-}
-
-fn saved_meanwhile(file: &Path) -> GitError {
-    GitError::Outdated {
-        reason: format!("{} was saved in the meantime", file.display()),
-    }
 }
 
 fn make_folder_for(file: &Path) -> Result<(), GitError> {

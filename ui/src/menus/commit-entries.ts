@@ -52,11 +52,25 @@ export function commitEntries({ commit, subject }: Of<'commit'>, tools: MenuTool
 }
 
 export function tagEntries({ name, commit }: Of<'tag'>, tools: MenuTools): MenuEntries {
-  const { messages, changes } = tools;
+  const { messages, changes, sendingMessages, hasRemotes } = tools;
+  const { tag, deleteTag } = sendingMessages.menus;
+  const sending: MenuEntries = [
+    { label: tag, detail: 'push', run: () => void changes.pushTag(name) },
+  ];
+  const deleting: MenuEntries = [
+    {
+      label: deleteTag,
+      detail: 'push --delete',
+      isDangerous: true,
+      run: () => void changes.deleteRemoteTag(name),
+    },
+  ];
   return [
     { label: messages.branchHere, run: () => void changes.createBranch(commit) },
+    ...(hasRemotes === true ? sending : []),
     null,
     { label: messages.deleteTag, isDangerous: true, run: () => void changes.deleteTag(name) },
+    ...(hasRemotes === true ? deleting : []),
   ];
 }
 

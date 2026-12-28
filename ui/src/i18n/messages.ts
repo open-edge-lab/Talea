@@ -4,6 +4,7 @@ import type { ChangingMessages } from './changing/messages';
 import type { Dates } from './dates';
 import type { LogMessages } from './log/messages';
 import type { RemoteMessages } from './remotes/messages';
+import type { SendingMessages } from './sending/messages';
 
 /** Tutti i testi dell'interfaccia: una lingua a cui ne manchi uno non compila. */
 export interface Messages {
@@ -131,6 +132,7 @@ export interface Messages {
   readonly changing: ChangingMessages;
   readonly log: LogMessages;
   readonly remotes: RemoteMessages;
+  readonly sending: SendingMessages;
   readonly difference: {
     readonly title: string;
     readonly back: string;

@@ -20,7 +20,9 @@ use talea_git::{
 };
 
 use self::note::Note;
-pub use self::note::{Reason, WaitingStashes, forget_left_behind, read_waiting_stashes};
+pub use self::note::{
+    Reason, WaitingStashes, forget_left_behind, is_left_behind, read_waiting_stashes,
+};
 pub use self::record::stash_files;
 pub use self::restore::{Restored, Returned};
 use super::ChangeTurn;
@@ -114,6 +116,15 @@ impl Parked {
             (Err(error), Ok(false)) => Err(stashed(&error.to_string())),
             (Err(_), Err(error)) => Err(stashed(&error.to_string())),
         }
+    }
+
+    /// Falso se fra le modifiche ce n'è una salvata dopo che si era guardato che cosa contenessero.
+    pub fn is_as_seen(&self, seen: &Stamps) -> bool {
+        let mut files = self.work.iter().flat_map(|work| {
+            let files = work.files().iter();
+            files.map(|path| (path, work.stamps().of_file(path)))
+        });
+        files.all(|(path, stamp)| !seen.knows(path) || seen.of_file(path) == stamp)
     }
 
     /// L'operazione si è fermata: le modifiche torneranno quando finisce.

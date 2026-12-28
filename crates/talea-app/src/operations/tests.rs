@@ -45,6 +45,7 @@ mod partial_discards;
 mod paused;
 mod pausing_around;
 mod pulling;
+mod pushing;
 mod refused_merges;
 mod remote_settings;
 mod renamed_folders;

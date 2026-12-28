@@ -57,6 +57,20 @@ pub async fn remove_remote(
     explain(answer, name)
 }
 
+/// Da qui in poi, scaricando da un remoto si aggiorna anche ciò che si sa di quel branch. Serve se git ne segue solo alcuni,
+/// come dopo `git clone --depth 1`.
+pub async fn track_remote_branch(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    remote: &str,
+    name: &ReferenceName,
+) -> Result<(), GitError> {
+    // Un remoto della configurazione non può sembrare un'opzione: git non lo accetterebbe.
+    let arguments = ["set-branches", "--add", remote, name.as_str()];
+    let change = git.change(repository, COMMAND, arguments);
+    change.without_stage().run().await.map(drop)
+}
+
 /// Fa seguire a un branch locale un branch di un remoto, o nessuno.
 pub async fn follow_branch(
     git: &ChangingGit,

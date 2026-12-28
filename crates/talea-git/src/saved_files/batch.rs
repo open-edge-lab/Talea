@@ -5,11 +5,11 @@ use std::path::PathBuf;
 
 use tempfile::NamedTempFile;
 
-use super::saved_meanwhile;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
-use crate::stamps::{Stamp, is_saved_since};
-use crate::work_file::{create_beside, replace_with, set_permissions};
+use crate::replacing::{create_beside, replace};
+use crate::stamps::Stamp;
+use crate::work_file::set_permissions;
 
 /// Per ogni oggetto git scrive una riga con identificatore, tipo e dimensione, poi il contenuto e un a
 /// capo.
@@ -154,15 +154,11 @@ impl BatchWriter {
         } = complete
         {
             let expected = &self.expected[self.done];
-            // Con molti file possono passare dei secondi da quando si sono guardati.
-            if is_saved_since(&expected.file, expected.seen) {
-                self.failure.get_or_insert(saved_meanwhile(&expected.file));
-            } else {
-                let written = set_permissions(file.as_file(), expected.is_executable)
-                    .and_then(|()| replace_with(file, &expected.file));
-                if let Err(error) = written {
-                    self.fail(error);
-                }
+            let permitted = set_permissions(file.as_file(), expected.is_executable)
+                .map_err(|error| GitError::file(&expected.file, error));
+            let written = permitted.and_then(|()| replace(&expected.file, expected.seen, file));
+            if let Err(error) = written {
+                self.failure.get_or_insert(error);
             }
         }
         self.done += 1;
