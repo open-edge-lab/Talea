@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use talea_core::{OperationError, RepositoryId, Risk};
+use talea_core::{ErrorCode, OperationError, RepositoryId, Risk};
 
 use crate::network::{ChosenRemote, NetworkTask};
 use crate::operation::Operation;
@@ -34,7 +34,12 @@ impl Operation for RemoteFetchInput {
 
     async fn run(self, state: &AppState) -> Result<FetchOutcome, OperationError> {
         let remote = self.remote.as_deref();
-        let remote = ChosenRemote::find(state, &self.repository, remote).await?;
+        let remote = match ChosenRemote::find(state, &self.repository, remote).await {
+            Err(error) if self.is_automatic && is_about_the_remote(error.code) => {
+                return Ok(FetchOutcome::Skipped);
+            }
+            found => found?,
+        };
         if self.is_automatic && !remote.can_be_checked(state).await? {
             return Ok(FetchOutcome::Skipped);
         }
@@ -52,4 +57,15 @@ impl Operation for RemoteFetchInput {
         turn.fetch(remote.name()).await?;
         Ok(FetchOutcome::Done)
     }
+}
+
+/// Vero se il repository non ha remoti, o se quello del branch corrente non si può usare. L'utente non ha chiesto
+/// nulla, e lo saprà se prova a farlo lui.
+fn is_about_the_remote(code: ErrorCode) -> bool {
+    matches!(
+        code,
+        ErrorCode::RemoteUnknown
+            | ErrorCode::PathNotFound
+            | ErrorCode::RepositoryOutsideAllowedRoots
+    )
 }

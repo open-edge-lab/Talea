@@ -67,7 +67,10 @@ test('two people work on the same branch, with uncommitted changes', async ({
   test.slow();
   mine.write('other.txt', 'mine\n');
   theirs.write('shared.txt', lines({ 2: 'THEIRS' }));
-  const [me, colleague] = await Promise.all([openInterface(mine), openForColleague(theirs)]);
+  const [me, colleague] = await Promise.all([
+    openInterface(mine, folder),
+    openForColleague(theirs, folder),
+  ]);
   const errors = [collectErrors(me), collectErrors(colleague)];
   await Promise.all([openRepository(me, mine.path), openRepository(colleague, theirs.path)]);
 
@@ -124,16 +127,16 @@ test('publishes a branch, corrects it, and deletes it for everybody', async ({ o
   mine.write('topic.txt', 'first try\n');
   mine.commit('Topic work');
   mine.git(['tag', 'v1']);
-  const page = await openInterface(mine);
+  const page = await openInterface(mine, folder);
   const errors = collectErrors(page);
   await openRepository(page, mine.path);
   const references = page.getByRole('navigation', { name: 'Riferimenti' });
 
   await button(page, 'Push').click();
-  await trust(page);
   const publishing = page.getByRole('dialog', { name: 'Pubblica topic' });
   await publishing.getByLabel(/^Nome nel remoto/).fill('feature/topic');
   await publishing.getByRole('button', { name: 'Pubblica' }).click();
+  await trust(page);
   await expect(page.getByText('Pubblicato in origin/feature/topic')).toBeVisible();
   expect(branch(mine, 'origin/feature/topic')).toBe(branch(mine, 'topic'));
 
@@ -172,7 +175,7 @@ test('clones the project of the team, and opens it', async ({ openInterface }) =
   mine.write('shared.txt', lines({ 2: 'MINE' }));
   mine.commit('Second commit');
   mine.git(['push', '--quiet']);
-  const page = await openInterface(theirs);
+  const page = await openInterface(theirs, folder);
   const errors = collectErrors(page);
   await page.getByRole('button', { name: 'Clona un repository…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Clona un repository' });

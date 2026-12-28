@@ -3,16 +3,18 @@ import type { TestRepository } from './repository.ts';
 import { TestService } from './service.ts';
 import { TestWindow } from './window.ts';
 
+type Opening = (repository: TestRepository, ...folders: readonly string[]) => Promise<Page>;
+
 interface Shells {
   /** Finestra desktop, chiusa alla fine anche se la prova fallisce. */
   readonly desktopWindow: TestWindow;
   /**
    * Apre l'interfaccia già collegata al motore: nel browser o nella finestra, secondo la
-   * configurazione. Così le stesse prove valgono per entrambe.
+   * configurazione. Così le stesse prove valgono per entrambe. `folders` sono altre cartelle in cui può entrare.
    */
-  readonly openInterface: (repository: TestRepository) => Promise<Page>;
+  readonly openInterface: Opening;
   /** Un'altra copia di Talea, per un collega: sempre nel browser, perché la finestra è una sola. */
-  readonly openForColleague: (repository: TestRepository) => Promise<Page>;
+  readonly openForColleague: Opening;
 }
 
 export const test = base.extend<Shells>({
@@ -29,13 +31,13 @@ export const test = base.extend<Shells>({
   openInterface: async ({ page }, use, testInfo) => {
     const cleanup: (() => Promise<void>)[] = [];
     try {
-      await use(async (repository) => {
+      await use(async (repository, ...folders) => {
         if (testInfo.config.metadata.shell === 'desktop') {
           const window = await TestWindow.open();
           cleanup.push(() => window.close());
           return window.page;
         }
-        const service = await TestService.start(repository.parent);
+        const service = await TestService.start(repository.parent, ...folders);
         cleanup.push(() => service.stop());
         await page.goto(service.signInLink());
         return page;
@@ -49,8 +51,8 @@ export const test = base.extend<Shells>({
   openForColleague: async ({ browser }, use) => {
     const cleanup: (() => Promise<void>)[] = [];
     try {
-      await use(async (repository) => {
-        const service = await TestService.start(repository.parent);
+      await use(async (repository, ...folders) => {
+        const service = await TestService.start(repository.parent, ...folders);
         cleanup.push(() => service.stop());
         const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'it-IT' });
         cleanup.unshift(() => context.close());

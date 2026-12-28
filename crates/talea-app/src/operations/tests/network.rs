@@ -102,6 +102,9 @@ async fn nothing_is_asked_to_a_remote_that_was_never_used() {
         .test
         .git(&["remote", "set-url", "origin", &elsewhere]);
     assert_eq!(fetch_alone().await, "skipped");
+    // Senza remoti non c'è nulla da controllare, e non è un errore.
+    team.bench.test.git(&["remote", "remove", "origin"]);
+    assert_eq!(fetch_alone().await, "skipped");
 }
 
 #[tokio::test]
