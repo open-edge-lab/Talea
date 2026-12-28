@@ -7,8 +7,8 @@ use talea_core::{
 };
 use talea_git::{
     Clearing, KnownContents, Rewrite, Stamps, apply_stash, checked_out_from, clear_files,
-    is_work_file, known_contents, read_commit, read_status, read_touched, registered_names,
-    staged_as_in, stash_files, write_from_stash, written_from,
+    is_work_file, known_contents, read_commit, read_merge_bases, read_registered, read_status,
+    read_touched, registered_names, staged_as_in, stash_files, write_from_stash, written_from,
 };
 
 use crate::changes::ChangeTurn;
@@ -201,10 +201,42 @@ async fn make_way_for(
         files.retain(|path| !known.contains(path));
         same.extend(known);
     }
+    let same = written_again(turn, status, stash, same).await?;
     match ChosenFiles::try_from(same) {
         Ok(same) => Ok(clear_files(git, layout, &same, &seen, Clearing::AllOrNone).await?),
         Err(_) => Ok(()),
     }
+}
+
+/// Fra i file che contengono già ciò che c'è nello stash, quelli che git riscriverà senza perdere nulla. Lo stash può
+/// partire da un commit che poi l'utente ha annullato: le righe di quel commit sono solo nella cartella, e git
+/// rimetterebbe soltanto le altre.
+async fn written_again(
+    turn: &ChangeTurn,
+    status: &WorkTreeStatus,
+    stash: CommitId,
+    mut files: Vec<RepositoryPath>,
+) -> Result<Vec<RepositoryPath>, OperationError> {
+    if files.is_empty() {
+        return Ok(files);
+    }
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let base = read_commit(git, layout, stash).await?.parents;
+    let (Some(base), Some(head)) = (base.first().copied(), status.head.commit()) else {
+        return Ok(Vec::new());
+    };
+    // Da lì il branch è solo andato avanti: ciò che manca lo ha tolto un commit di dopo.
+    if base == head || read_merge_bases(git, layout, base).await? == [base] {
+        return Ok(files);
+    }
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    let base = base.to_string();
+    let (before, now) = tokio::try_join!(
+        read_registered(git, layout, &base, &names),
+        read_registered(git, layout, "HEAD", &names),
+    )?;
+    files.retain(|path| before.get(path.as_str()) == now.get(path.as_str()));
+    Ok(files)
 }
 
 /// Completa ciò che Talea stava facendo se si è chiusa mentre metteva da parte delle modifiche: i file che aveva già

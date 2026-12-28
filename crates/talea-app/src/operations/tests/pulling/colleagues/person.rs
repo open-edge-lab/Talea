@@ -144,12 +144,18 @@ impl Person {
     }
 
     pub async fn pull(&mut self, dice: &mut Dice) -> Outcome {
-        let way = dice.pick(&["pull.merge", "pull.rebase"]).unwrap();
+        let mut way = dice.pick(&["pull.merge", "pull.rebase"]).unwrap();
         // Ciò che si sa del remoto resta anche tornando indietro.
         let fetch = json!({ "remote": null, "isAutomatic": false });
         self.call("remote.fetch", fetch).await?;
         let before = self.bench.picture();
-        let outcome = self.call(way, json!({})).await?;
+        let mut outcome = self.call(way, json!({})).await?;
+        if outcome["kind"] == "rewritten" {
+            // L'altro ha sostituito dei commit che aveva già inviato: come propone l'interfaccia, si riapplicano solo i
+            // propri.
+            way = "pull.rebase";
+            outcome = self.call(way, json!({})).await?;
+        }
         let kind = outcome["kind"].as_str().unwrap().to_owned();
         match kind.as_str() {
             "up_to_date" => return Ok(format!("{way}: up to date")),

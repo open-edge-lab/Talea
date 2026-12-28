@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::{Bench, done, with_topic};
+use super::bench::{Bench, blocked, done, with_topic};
 
 /// Modifiche di ogni tipo, anche con fine riga diversi.
 fn with_changes() -> TestRepository {
@@ -170,4 +170,37 @@ async fn a_staged_version_that_cannot_come_back_stays_in_the_stash() {
     assert_eq!(outcome, done(true));
     let staged = bench.test.git(&["show", "stash@{0}^2:shared.txt"]);
     assert!(staged.ends_with("ready to commit"), "{staged}");
+}
+
+/// Lo stash nasce sopra a un mio commit, che poi annullo dal terminale: le righe del commit sono solo nella cartella.
+#[tokio::test]
+async fn a_stash_does_not_take_away_a_commit_that_was_undone() {
+    let test = TestRepository::with_commit();
+    test.write("shared.txt", "a\nb\nc\nd\ne\nf\n");
+    test.commit("Second");
+    test.write("shared.txt", "a\nCOMMITTED\nb\nc\nd\ne\nf\n");
+    test.commit("Mine");
+    let whole = "a\nCOMMITTED\nb\nc\nd\ne\nLATER\nf\n";
+    test.write("shared.txt", whole);
+    let bench = Bench::new(test).await;
+    bench.call("stash.push", json!({ "message": null })).await;
+    let stash = json!({ "stash": only_stash(&bench).await });
+    for operation in ["stash.apply", "stash.pop"] {
+        // Prima lo riprende tenendolo, poi annulla il commit e lo riprende ancora.
+        let outcome = bench.call(operation, stash.clone()).await;
+        if operation == "stash.apply" {
+            assert_eq!(outcome, done(false));
+            bench.terminal(&["reset", "--quiet", "HEAD~1"]);
+        } else {
+            assert_eq!(outcome, blocked(&["shared.txt"]));
+        }
+        assert_eq!(bench.text("shared.txt").as_deref(), Some(whole));
+        assert_eq!(bench.stashes(), 1);
+    }
+    // Registrate le modifiche, lo stash torna senza togliere nulla.
+    bench.test.commit("Everything");
+    bench.call("stash.pop", stash).await;
+    let back = bench.text("shared.txt").unwrap();
+    assert!(back.contains("COMMITTED"), "{back}");
+    assert!(back.contains("LATER"), "{back}");
 }

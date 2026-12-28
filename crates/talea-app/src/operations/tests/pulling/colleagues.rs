@@ -45,6 +45,13 @@ async fn meet() -> [Person; 2] {
     ]
 }
 
+/// Con `TELL` tutta la storia, e non solo la fine.
+fn tell_all(told: &[String]) {
+    if env::var_os("TELL").is_some() {
+        println!("TELL {}", told.join("\nTELL "));
+    }
+}
+
 struct Story {
     seed: u64,
     steps: usize,
@@ -118,6 +125,7 @@ impl Case for Story {
         match lived.unwrap_or_else(|_| Err("it never ends".to_owned())) {
             Ok(()) => Vec::new(),
             Err(problem) => {
+                tell_all(&told);
                 let last = told.len().saturating_sub(12);
                 vec![format!("{problem} || {}", told[last..].join(" | "))]
             }
