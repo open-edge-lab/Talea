@@ -204,3 +204,28 @@ async fn a_stash_does_not_take_away_a_commit_that_was_undone() {
     assert!(back.contains("COMMITTED"), "{back}");
     assert!(back.contains("LATER"), "{back}");
 }
+
+/// Come sopra, ma nello stash il file ha anche preso un altro nome: git ci unisce ciò che è cambiato con quello di
+/// prima.
+#[tokio::test]
+async fn a_moved_file_in_a_stash_keeps_the_lines_of_a_commit_that_was_undone() {
+    let test = TestRepository::with_commit();
+    test.write("shared.txt", "a\nb\nc\nd\ne\nf\ng\nh\n");
+    test.commit("Second");
+    test.write("shared.txt", "a\nCOMMITTED\nb\nc\nd\ne\nf\ng\nh\n");
+    test.commit("Mine");
+    test.git(&["mv", "shared.txt", "moved.txt"]);
+    let whole = "a\nCOMMITTED\nb\nc\nd\ne\nf\nLATER\ng\nh\n";
+    test.write("moved.txt", whole);
+    test.git(&["add", "moved.txt"]);
+    let bench = Bench::new(test).await;
+    bench.call("stash.push", json!({ "message": null })).await;
+    let stash = json!({ "stash": only_stash(&bench).await });
+    let outcome = bench.call("stash.apply", stash.clone()).await;
+    assert_eq!(outcome, done(false));
+    bench.terminal(&["reset", "--quiet", "HEAD~1"]);
+    let outcome = bench.call("stash.pop", stash).await;
+    assert_eq!(bench.text("moved.txt").as_deref(), Some(whole), "{outcome}");
+    assert_eq!(outcome, blocked(&["moved.txt"]));
+    assert_eq!(bench.stashes(), 1);
+}
