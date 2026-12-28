@@ -14,15 +14,15 @@ cartella dei dati temporanea e non modificano il repository indicato.
 
 ## Fase 2 — 27 dicembre 2026
 
-Stesso PC e stesso repository della Fase 0: `xllama.cpp`, 13.600 commit e 5.259 file modificati. Le modifiche si misurano
-invece in un repository generato, con 5.000 file. Il PC era libero.
+Stesso PC e stesso repository della Fase 0: `xllama.cpp`, 13.600 commit e 5.259 file modificati. Le modifiche si
+misurano invece in un repository generato, con 5.000 file. Il PC era libero.
 
 | Dal clic dell'utente, nella finestra | Misurato | Obiettivo |
 |---|---:|---:|
 | Un file passa in stage | 236 ms | 250 ms |
 | Il commit compare nel grafo, senza hook | 412 ms | 600 ms |
 | Un commit annullato sparisce dal grafo | 338 ms | 400 ms |
-| Un'unione senza conflitti compare nel grafo | 607 ms | 800 ms |
+| Un'unione senza conflitti compare nel grafo | 772 ms | 800 ms |
 | Prime righe del grafo | 240 ms | 300 ms |
 | Storia completa | 603 ms | 1 s |
 | Un commit fatto da un altro programma compare dopo | 339 ms | 1 s |
@@ -47,8 +47,10 @@ invece in un repository generato, con 5.000 file. Il PC era libero.
 | `refs.list` | 69 ms |
 
 Un'unione costa più di quella dal terminale perché prima controlla che cosa andrebbe perso, e perché il tempo finisce
-quando la si vede nel grafo. Annullare un commit leggeva tre volte dove ci si trova: con una sola è passato da 419 a
-338 ms. Si vede nel log dei comandi, che è anche il modo più rapido di cercare i prossimi risparmi.
+quando la si vede nel grafo. Durava 607 ms: gli altri 165 li hanno aggiunti le protezioni della decisione 0017, che
+cerca quali file cambieranno prima di cominciare, e chi ha mosso il branch alla fine. Annullare un commit leggeva tre
+volte dove ci si trova: con una sola è passato da 419 a 338 ms. Si vede nel log dei comandi, che è anche il modo più
+rapido di cercare i prossimi risparmi.
 
 Con molti file la differenza sparisce. Un'unione che ne cambia 2.000 dura 4,6 secondi, contro i 4,4 di `git` da solo, e
 annullarla 4,4 contro 4,2.
