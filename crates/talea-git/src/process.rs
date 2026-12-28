@@ -17,6 +17,7 @@ use tokio::process::ChildStdin;
 
 pub(crate) use self::change::run_change;
 pub use self::starting::stop_starting_programs;
+use crate::text::without_passwords;
 
 /// Quanto basta per un messaggio di errore; il resto viene letto e scartato.
 const STDERR_LIMIT_BYTES: u64 = 64 * 1024;
@@ -265,7 +266,12 @@ async fn read_beginning(mut reader: impl AsyncRead + Unpin) -> Result<String, Pr
     tokio::io::copy(&mut reader, &mut tokio::io::sink())
         .await
         .map_err(ProcessError::Communication)?;
-    Ok(String::from_utf8_lossy(&content).trim_end().to_owned())
+    Ok(errors_in(&content))
+}
+
+/// Ciò che ha scritto un programma fra gli errori. Può nominare l'indirizzo di un remoto: la password non va oltre.
+fn errors_in(content: &[u8]) -> String {
+    without_passwords(String::from_utf8_lossy(content).trim_end())
 }
 
 #[cfg(test)]

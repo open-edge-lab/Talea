@@ -133,10 +133,12 @@ async fn a_failed_fetch_changes_nothing_and_says_why() {
 #[tokio::test]
 async fn a_branch_can_take_the_place_of_a_deleted_one() {
     let team = Team::new().await;
-    team.colleague.git(&["push", "--quiet", "origin", "main:a"]);
+    let names = ["main:a", "main:gone"];
+    team.colleague
+        .git(&[&["push", "--quiet", "origin"], &names[..]].concat());
     team.fetch().await.unwrap();
     team.colleague
-        .git(&["push", "--quiet", "origin", "--delete", "a"]);
+        .git(&["push", "--quiet", "origin", "--delete", "a", "gone"]);
     team.colleague
         .git(&["push", "--quiet", "origin", "main:a/b"]);
     team.fetch().await.unwrap();
@@ -144,7 +146,8 @@ async fn a_branch_can_take_the_place_of_a_deleted_one() {
     let references = read_references(team.git.reader(), &team.layout).await;
     let known = references.unwrap().remote_branches.into_iter();
     let known: Vec<_> = known.map(|branch| branch.name).collect();
-    assert_eq!(known, ["a/b", "main"]);
+    // L'altro nel remoto non c'è più, ma non è d'intralcio: può essere l'ultima traccia dei suoi commit.
+    assert_eq!(known, ["a/b", "gone", "main"]);
 }
 
 #[tokio::test]

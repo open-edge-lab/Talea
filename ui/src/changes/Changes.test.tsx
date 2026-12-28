@@ -269,7 +269,7 @@ describe('Trust', () => {
     const titles = within(question).getAllByRole('heading', { level: 3 });
     expect(titles.map(({ textContent }) => textContent)).toEqual([
       'Programmi che può avviare',
-      'Impostazioni che possono avviarne altri, o farlo lavorare altrove',
+      'Impostazioni che possono avviarne altri, farlo lavorare altrove o toccare il tuo lavoro',
     ]);
   });
 

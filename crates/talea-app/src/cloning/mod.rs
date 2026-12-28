@@ -18,6 +18,7 @@ use talea_git::{
 
 use self::new_folder::NewFolder;
 pub use self::slot::CloneSlot;
+use crate::addresses;
 use crate::changes::ChangeTurn;
 use crate::network::{ChosenRemote, NetworkTask, NetworkTurn};
 use crate::settings::Approvals;
@@ -33,13 +34,15 @@ pub struct Cloned {
 /// Se non arriva in fondo non resta nulla, a meno che nel frattempo qualcuno non abbia messo altro nella cartella.
 pub async fn clone_repository(
     state: &AppState,
-    address: &RemoteAddress,
+    address: RemoteAddress,
     folder: PathBuf,
     operation: &'static str,
 ) -> Result<Cloned, OperationError> {
     let running = state.cloning().begin()?;
     let access = state.folder_access();
-    let folder = NewFolder::prepare(access.resolve_new(folder).await?)?;
+    let folder = access.resolve_new(folder).await?;
+    let address = &addresses::accept(state, address, &folder).await?;
+    let folder = NewFolder::prepare(folder)?;
     let created = create(state, &folder, ObjectFormat::Sha1).await;
     let repository = match created {
         Ok(repository) => repository,
@@ -144,6 +147,8 @@ impl Cloning<'_> {
         let (git, layout) = (turn.git(), turn.layout());
         let name = read_name_for_remote(git.reader(), layout).await?;
         add_remote(git, layout, &name, address).await?;
+        drop(turn);
+        addresses::approve(self.state, self.id, &name, address).await?;
         Ok(name)
     }
 

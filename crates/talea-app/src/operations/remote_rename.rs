@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{OperationError, ReferenceName, RepositoryId, Risk};
 
+use crate::addresses::Renaming;
 use crate::changes::rename_remote;
 use crate::operation::Operation;
 use crate::state::AppState;
@@ -23,7 +24,15 @@ impl Operation for RemoteRenameInput {
     type Output = ();
 
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
-        let turn = state.change(&self.repository).await?;
-        rename_remote(&turn, &self.name, &self.new_name).await
+        let Self {
+            repository,
+            name,
+            new_name,
+        } = self;
+        let renaming = Renaming::prepare(state, &repository, &name, &new_name).await?;
+        let turn = state.change(&repository).await?;
+        rename_remote(&turn, &name, &new_name).await?;
+        drop(turn);
+        renaming.approve(state, &repository).await
     }
 }

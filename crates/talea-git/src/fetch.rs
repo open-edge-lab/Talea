@@ -1,10 +1,14 @@
 //! Scaricare ciò che c'è di nuovo in un remoto.
 
-use talea_core::{CommitId, ReferenceName, RepositoryLayout};
+use std::collections::HashSet;
+
+use talea_core::{AnyBranch, CommitId, ReferenceName, RemoteBranch, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::named_references::NamedReference;
 use crate::network_failure::network_failure;
+use crate::push::forget_remote_branch;
+use crate::references::read_references;
 use crate::runner::{ChangingGit, Network};
 
 const COMMAND: &str = "fetch";
@@ -37,28 +41,77 @@ async fn fetch_with(
     tags: Option<&str>,
     network: &Network,
 ) -> Result<(), GitError> {
-    let run = async |prune: Option<&str>| {
+    let run = async || {
         let fixed = [
             "--progress",
             // Chi lavora anche dal terminale può averci lasciato qualcosa da unire.
             "--no-write-fetch-head",
         ];
         let named = ["--end-of-options", remote];
-        let arguments = fixed.into_iter().chain(tags).chain(prune).chain(named);
+        let arguments = fixed.into_iter().chain(tags).chain(named);
         let change = git.change(repository, COMMAND, arguments);
         change.over(network).answer().await
     };
-    let mut answer = run(None).await?;
-    if answer.exit_code != Some(0) && answer.stderr.contains("git remote prune") {
-        // Al posto del branch `a`, che un collega ha eliminato, ora c'è `a/b`: finché si ricorda il primo non c'è posto
-        // per il secondo.
-        answer = run(Some("--prune")).await?;
+    let mut answer = run().await?;
+    if answer.exit_code != Some(0)
+        && answer.git_says("git remote prune")
+        && forget_replaced(git, repository, remote, network).await?
+    {
+        answer = run().await?;
     }
     if answer.exit_code == Some(0) {
         Ok(())
     } else {
         Err(network_failure(answer, COMMAND))
     }
+}
+
+/// Dimentica i branch di un remoto al cui posto ce n'è un altro: se `a` non c'è più ed è nato `a/b`, finché si ricorda il
+/// primo non c'è posto per il secondo. Gli altri restano, anche se nel remoto non ci sono più: possono essere l'ultima
+/// traccia di qualche commit. Vero se ce n'erano.
+async fn forget_replaced(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    remote: &str,
+    network: &Network,
+) -> Result<bool, GitError> {
+    const COMMAND: &str = "ls-remote";
+    let Some(remote) = ReferenceName::parse(remote) else {
+        return Ok(false);
+    };
+    let arguments = ["--heads", "--end-of-options", remote.as_str()];
+    let answer = git.change(repository, COMMAND, arguments);
+    let answer = answer.over(network).answer().await?;
+    if answer.exit_code != Some(0) {
+        return Err(network_failure(answer, COMMAND));
+    }
+    let output = String::from_utf8_lossy(&answer.stdout);
+    let names = output.lines().filter_map(|line| line.split_once('\t'));
+    let names: HashSet<_> = names
+        .filter_map(|(_, name)| name.strip_prefix("refs/heads/"))
+        .collect();
+    let is_replaced = |name: &str| {
+        let is_inside = |inner: &str, outer: &str| {
+            let rest = inner.strip_prefix(outer);
+            rest.is_some_and(|rest| rest.starts_with('/'))
+        };
+        let mut others = names.iter();
+        !names.contains(name) && others.any(|it| is_inside(it, name) || is_inside(name, it))
+    };
+    let known = read_references(git.reader(), repository).await?;
+    let known = known.remote_branches.into_iter();
+    let known = known.filter(|known| known.remote == remote.as_str() && is_replaced(&known.name));
+    let mut has_forgotten = false;
+    for RemoteBranch { name, commit, .. } in known {
+        let Some(name) = ReferenceName::parse(name) else {
+            continue;
+        };
+        let remote = remote.clone();
+        let branch = AnyBranch::Remote { remote, name };
+        forget_remote_branch(git, repository, &branch, commit).await?;
+        has_forgotten = true;
+    }
+    Ok(has_forgotten)
 }
 
 /// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.
@@ -80,7 +133,7 @@ pub async fn fetch_branch(
     ];
     let change = git.change(repository, COMMAND, arguments);
     let answer = change.over(network).answer().await?;
-    if answer.stderr.contains("couldn't find remote ref") {
+    if answer.git_says("couldn't find remote ref") {
         return Ok(None);
     }
     if answer.exit_code != Some(0) {

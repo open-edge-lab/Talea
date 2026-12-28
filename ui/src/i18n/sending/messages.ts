@@ -7,6 +7,8 @@ export interface SendingMessages {
     readonly nothing: string;
     readonly publish: string;
     readonly ahead: (commits: number, to: string) => string;
+    /** Si invia a un remoto diverso da quello da cui si riceve: quanti commit gli manchino non si sa. */
+    readonly elsewhere: (remote: string) => string;
   };
   readonly more: string;
   readonly push: string;
@@ -48,6 +50,14 @@ export interface SendingMessages {
       /** Nel remoto c'è già un branch con quel nome. */
       readonly exists: string;
       readonly yes: string;
+    };
+    /** Ciò che si invia andrebbe dove l'utente non si aspetta. */
+    readonly destination: {
+      readonly title: string;
+      readonly explanation: (remote: string, addresses: number) => string;
+      readonly hint: string;
+      readonly yes: string;
+      readonly no: string;
     };
     readonly pullFirst: {
       readonly title: (commits: number) => string;

@@ -38,7 +38,7 @@ impl Person {
         test.git(&["config", "user.email", &format!("{name}@example.com")]);
         Self {
             name,
-            bench: Bench::new(test).await,
+            bench: Bench::trusting(test).await,
             written: BTreeSet::new(),
             commits: 0,
         }

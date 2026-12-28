@@ -19,14 +19,27 @@ pub struct Bench {
     app: App,
     id: Value,
     pub test: TestRepository,
+    /// Restano anche chiudendo Talea.
+    settings: Settings,
 }
 
 impl Bench {
     pub async fn new(test: TestRepository) -> Self {
+        Self::with_settings(test, Settings::forgetful()).await
+    }
+
+    /// L'utente ha già visto ciò che il repository può avviare, come gli hook di un remoto che è una cartella.
+    pub async fn trusting(test: TestRepository) -> Self {
+        let bench = Self::new(test).await;
+        bench.trust().await;
+        bench
+    }
+
+    async fn with_settings(test: TestRepository, settings: Settings) -> Self {
         let trash = test.parent().join("trash");
         std::fs::create_dir_all(&trash).unwrap();
         let programs = test.parent().join("programs");
-        let parts = AppParts::of_this_computer(FolderAccess::Everywhere, Settings::forgetful());
+        let parts = AppParts::of_this_computer(FolderAccess::Everywhere, settings.clone());
         let app = App::new(AppParts {
             search: SearchEnvironment {
                 variables: test.variables(),
@@ -43,7 +56,12 @@ impl Bench {
         });
         let input = json!({ "path": test.work_tree() });
         let id = app.call("repo.open", input).await.unwrap()["id"].clone();
-        Self { app, id, test }
+        Self {
+            app,
+            id,
+            test,
+            settings,
+        }
     }
 
     pub async fn try_call(&self, operation: &str, mut input: Value) -> Result<Value, ErrorCode> {
@@ -191,7 +209,7 @@ impl Bench {
 
     /// Come se Talea fosse stata chiusa e riaperta.
     pub async fn restarted(self) -> Self {
-        Self::new(self.test).await
+        Self::with_settings(self.test, self.settings).await
     }
 
     /// Comando dato dal terminale, che può anche non riuscire.

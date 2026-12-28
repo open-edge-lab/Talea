@@ -8,6 +8,7 @@ mod abandoning_renames;
 mod abandoning_replaced;
 mod abandoning_shapes;
 mod abandoning_work;
+mod addresses;
 mod already_undone;
 mod bench;
 mod beside_others;

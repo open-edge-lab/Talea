@@ -232,7 +232,7 @@ fn every_interruption() -> Vec<Interruption> {
         let start = Arc::new(scene.prepared());
         let steps = Faults::default();
         let (untouched, complete) = runtime.block_on(async {
-            let untouched = State::of(&Bench::new(start.duplicate()).await).await;
+            let untouched = State::of(&Bench::trusting(start.duplicate()).await).await;
             let bench = scene.reached(&start).await;
             let action = scene.action.perform(&bench, scene);
             steps.during(action).await.unwrap().unwrap();

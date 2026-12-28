@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use talea_core::{ErrorCode, OperationError, RepositoryLayout};
+use talea_core::{ErrorCode, OperationError, RepositoryLayout, local_folder_in};
 
 /// Limite scelto da chi avvia Talea.
 #[derive(Debug, Clone)]
@@ -65,6 +65,26 @@ impl FolderAccess {
             return Ok(());
         }
         self.resolve(folder.to_owned()).await.map(drop)
+    }
+
+    /// Controlla l'indirizzo di un remoto, se è una cartella di questo PC: da lì si leggerebbe, e ci si scriverebbe, anche
+    /// se non è fra quelle ammesse. `from` è da dove parte un percorso relativo.
+    pub(crate) async fn check_address(
+        &self,
+        address: &str,
+        from: &Path,
+    ) -> Result<(), OperationError> {
+        let Some(folder) = local_folder_in(address) else {
+            return Ok(());
+        };
+        if matches!(self, Self::Everywhere) {
+            return Ok(());
+        }
+        let folder = PathBuf::from(folder);
+        if folder.has_root() {
+            return self.resolve(folder).await.map(drop);
+        }
+        self.require(&canonicalize(from.join(folder)).await?)
     }
 
     /// Come [`Self::resolve`], per tutte le cartelle di un repository.

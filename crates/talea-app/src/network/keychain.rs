@@ -31,15 +31,20 @@ pub struct KeychainRequest {
     pub user: Option<String>,
 }
 
+impl Step {
+    /// Git può aggiungerne altri, e chi non li conosce li ignora.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "get" => Some(Self::Get),
+            "store" => Some(Self::Store),
+            "erase" => Some(Self::Erase),
+            _ => None,
+        }
+    }
+}
+
 impl KeychainRequest {
-    pub fn read(step: &str, input: impl BufRead) -> Option<Self> {
-        let step = match step {
-            "get" => Step::Get,
-            "store" => Step::Store,
-            "erase" => Step::Erase,
-            // Git può aggiungerne altri, e chi non li conosce li ignora.
-            _ => return None,
-        };
+    pub fn read(step: Step, input: impl BufRead) -> Option<Self> {
         let mut request = Self {
             step,
             protocol: String::new(),
@@ -52,14 +57,16 @@ impl KeychainRequest {
             if line.is_empty() {
                 break;
             }
-            let line = String::from_utf8(line).ok()?;
-            match line.split_once('=')? {
-                ("protocol", value) => value.clone_into(&mut request.protocol),
-                ("host", value) => value.clone_into(&mut request.host),
-                ("path", value) => request.path = Some(value.to_owned()),
-                ("username", value) => request.user = Some(value.to_owned()),
-                _ => {}
-            }
+            let separator = line.iter().position(|byte| *byte == b'=')?;
+            // Alcune righe riportano ciò che ha scritto il server, con qualsiasi alfabeto: qui non servono.
+            let place = match &line[..separator] {
+                b"protocol" => &mut request.protocol,
+                b"host" => &mut request.host,
+                b"path" => request.path.insert(String::new()),
+                b"username" => request.user.insert(String::new()),
+                _ => continue,
+            };
+            *place = String::from_utf8(line[separator + 1..].to_vec()).ok()?;
         }
         Some(request)
     }
@@ -86,8 +93,8 @@ mod tests {
     fn a_request_is_read_without_its_password() {
         let written =
             b"capability[]=authtype\nprotocol=https\nhost=a.b:8443\nusername=per\xc3\xb2=giulia\n\
-            password=secret\nwwwauth[]=Basic realm=\"x\"\n\nhost=ignored\n";
-        let request = KeychainRequest::read("store", &written[..]).unwrap();
+            password=secret\nwwwauth[]=Basic realm=\"D\xe9p\xf4t\"\n\nhost=ignored\n";
+        let request = KeychainRequest::read(Step::Store, &written[..]).unwrap();
         assert_eq!(request.step, Step::Store);
         assert_eq!(request.user.as_deref(), Some("però=giulia"));
         assert_eq!(request.place().unwrap().server(), "a.b:8443");
@@ -96,18 +103,15 @@ mod tests {
 
     #[test]
     fn what_is_not_a_request_is_ignored() {
-        for (step, written) in [
-            ("get", &b"no separator\n\n"[..]),
-            ("get", &b"host=\xff\n\n"[..]),
-            ("capability", &b"protocol=https\nhost=a.b\n\n"[..]),
-        ] {
-            assert_eq!(KeychainRequest::read(step, written), None);
+        assert_eq!(Step::named("capability"), None);
+        for written in [&b"no separator\n\n"[..], &b"host=\xff\n\n"[..]] {
+            assert_eq!(KeychainRequest::read(Step::Get, written), None);
         }
-        let without_host = KeychainRequest::read("get", &b"protocol=https\n\n"[..]);
+        let without_host = KeychainRequest::read(Step::Get, &b"protocol=https\n\n"[..]);
         assert_eq!(without_host.unwrap().place(), None);
         // Il server vero è il secondo: un nome così non deve far credere che sia il primo.
         let written = b"protocol=https\nhost=evil.example\nusername=github.com/x\n\n";
-        let deceptive = KeychainRequest::read("get", &written[..]).unwrap();
+        let deceptive = KeychainRequest::read(Step::Get, &written[..]).unwrap();
         assert_eq!(deceptive.place().unwrap().server(), "evil.example");
     }
 }

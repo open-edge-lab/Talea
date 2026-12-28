@@ -1,9 +1,11 @@
 import type { Changing } from '../changes/changing';
 import type {
   PushOutcome,
+  Remote,
   RemoteDeletion,
   RemoteDifference,
   RemotePlace,
+  TagPushOutcome,
   UndecidedPlace,
 } from '../generated/api';
 import type { Failure, Result } from '../transport/transport';
@@ -11,6 +13,9 @@ import type { WorkspaceParts } from '../workspace/workspace-state';
 import type { OverNetwork } from './network';
 
 const REFERENCES = { references: true, files: false };
+
+/** Non è stato inviato nulla: prima l'utente deve vedere dove. */
+type Unconfirmed = Extract<PushOutcome, { kind: 'unconfirmed' }>;
 
 /** Inviare a un remoto. Non si può annullare: ciò che arriva lì può essere già sul computer di altri. */
 export interface PushActions {
@@ -42,9 +47,12 @@ export function createPushActions(
   const repository = parts.repository.id;
   const { changes, ask, call, settle } = changing;
 
-  /** Risultato di un lavoro in rete, se è riuscito. Se non lo è lo racconta. */
-  async function send<T>(
-    work: () => Promise<Result<T> | null>,
+  /**
+   * Risultato di un lavoro in rete, se è riuscito. Se non lo è lo racconta, e se finirebbe dove l'utente non si
+   * aspetta glielo chiede.
+   */
+  async function send<T extends { readonly kind: string }>(
+    work: () => Promise<Result<T | Unconfirmed> | null>,
     retry: () => Promise<void>,
   ): Promise<T | null> {
     if (changes.getState().network !== null) {
@@ -53,11 +61,24 @@ export function createPushActions(
     const result = await overNetwork('send', work);
     // Anche se la connessione è caduta: il remoto può aver ricevuto tutto.
     await settle(null, REFERENCES);
-    if (result?.ok === true) {
-      return result.value;
+    if (result?.ok !== true) {
+      explain(result?.failure ?? null, retry);
+      return null;
     }
-    explain(result?.failure ?? null, retry);
-    return null;
+    const outcome = result.value;
+    if (isUnconfirmed(outcome) === false) {
+      return outcome;
+    }
+    return (await askDestination(outcome.remote)) === true ? send(work, retry) : null;
+  }
+
+  function askDestination(remote: Remote): Promise<boolean> {
+    const { name, sendsTo } = remote;
+    const confirm = async () => {
+      const confirmed = await call('remote.confirm', { repository, name, sendsTo });
+      return confirmed?.ok === false ? confirmed.failure : null;
+    };
+    return ask({ kind: 'destination', remote, confirm });
   }
 
   /** Invia un branch, e se non si può chiede che cosa fare. `onBehind` decide che cosa, se nel remoto c'è altro. */
@@ -65,7 +86,8 @@ export function createPushActions(
     work: () => Promise<Result<PushOutcome> | null>,
     onBehind: (difference: RemoteDifference) => Promise<void> = askWhatToDo,
   ): Promise<void> {
-    const outcome = await send(work, () => sendBranch(work, onBehind));
+    const retry = () => sendBranch(work, onBehind);
+    const outcome = await send<Exclude<PushOutcome, Unconfirmed>>(work, retry);
     if (outcome === null) {
       return;
     }
@@ -146,7 +168,7 @@ export function createPushActions(
     }
   }
 
-  function tellDeletion(name: string, outcome: RemoteDeletion): void {
+  function tellDeletion(name: string, outcome: Exclude<RemoteDeletion, Unconfirmed>): void {
     switch (outcome.kind) {
       case 'rejected':
       case 'refused':
@@ -163,7 +185,8 @@ export function createPushActions(
     name: string,
     work: () => Promise<Result<RemoteDeletion> | null>,
   ): Promise<void> {
-    const outcome = await send(work, () => sendDeletion(name, work));
+    const retry = () => sendDeletion(name, work);
+    const outcome = await send<Exclude<RemoteDeletion, Unconfirmed>>(work, retry);
     if (outcome !== null) {
       tellDeletion(name, outcome);
     }
@@ -171,7 +194,7 @@ export function createPushActions(
 
   async function pushTag(name: string): Promise<void> {
     const work = () => call('push.tag', { repository, remote: null, name });
-    const outcome = await send(work, () => pushTag(name));
+    const outcome = await send<Exclude<TagPushOutcome, Unconfirmed>>(work, () => pushTag(name));
     if (outcome === null) {
       return;
     }
@@ -227,4 +250,8 @@ export function createPushActions(
       }
     },
   };
+}
+
+function isUnconfirmed(outcome: { readonly kind: string }): outcome is Unconfirmed {
+  return outcome.kind === 'unconfirmed';
 }

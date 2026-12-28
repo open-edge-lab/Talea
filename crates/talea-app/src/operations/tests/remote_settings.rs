@@ -6,8 +6,9 @@ use talea_testkit::TestRepository;
 
 use super::bench::Bench;
 
-/// Un repository con un remoto, `origin`, in cui ci sono già `main` e `topic`.
-fn with_team() -> TestRepository {
+/// Un repository con un remoto, `origin`, in cui ci sono già `main` e `topic`. È una cartella accanto, e l'utente ha già
+/// visto che inviando partirebbero i suoi hook.
+async fn with_team() -> Bench {
     let test = TestRepository::with_commit();
     test.git(&["branch", "topic"]);
     test.git(&["clone", "--quiet", "--bare", ".", "../team.git"]);
@@ -15,7 +16,9 @@ fn with_team() -> TestRepository {
     test.git(&["fetch", "--quiet", "origin"]);
     test.git(&["remote", "set-head", "origin", "main"]);
     test.git(&["branch", "--quiet", "--set-upstream-to=origin/main", "main"]);
-    test
+    let bench = Bench::new(test).await;
+    bench.trust().await;
+    bench
 }
 
 /// Riferimenti e configurazione, che le altre prove non guardano.
@@ -43,7 +46,7 @@ async fn names(bench: &Bench) -> Vec<String> {
 
 #[tokio::test]
 async fn every_change_can_be_undone() {
-    let bench = Bench::new(with_team()).await;
+    let bench = with_team().await;
     let before = settings(&bench);
     let changes = [
         (
@@ -82,7 +85,7 @@ async fn every_change_can_be_undone() {
 /// Aggiungere un remoto e scaricarne i branch sono due momenti: tornando indietro spariscono anche quelli.
 #[tokio::test]
 async fn undoing_an_addition_takes_its_branches_away() {
-    let bench = Bench::new(with_team()).await;
+    let bench = with_team().await;
     let before = settings(&bench);
     let input = json!({ "name": "copy", "address": "../team.git" });
     bench.call("remote.add", input).await;
@@ -95,7 +98,7 @@ async fn undoing_an_addition_takes_its_branches_away() {
 /// Ciò che qualcun altro cambia nel frattempo non si perde.
 #[tokio::test]
 async fn an_address_changed_again_stays() {
-    let bench = Bench::new(with_team()).await;
+    let bench = with_team().await;
     let input = origin(json!({ "address": "https://example.com/a.git" }));
     bench.call("remote.change_url", input).await;
     bench.terminal(&["remote", "set-url", "origin", "https://example.com/b.git"]);
@@ -106,7 +109,7 @@ async fn an_address_changed_again_stays() {
 
 #[tokio::test]
 async fn names_that_would_be_confused_are_refused() {
-    let bench = Bench::new(with_team()).await;
+    let bench = with_team().await;
     for name in ["origin", "Origin", "origin/fork"] {
         let input = json!({ "name": name, "address": "../fork.git" });
         let refused = bench.refused("remote.add", input).await;
@@ -124,7 +127,7 @@ async fn names_that_would_be_confused_are_refused() {
 /// Un indirizzo può essere un comando per git: non deve nemmeno finire nella configurazione.
 #[tokio::test]
 async fn an_address_that_is_a_command_is_refused() {
-    let bench = Bench::new(with_team()).await;
+    let bench = with_team().await;
     let before = settings(&bench);
     for address in ["ext::sh -c touch% marker", "--upload-pack=x", "", "a\nb"] {
         for (operation, name) in [("remote.add", "bad"), ("remote.change_url", "origin")] {
@@ -136,14 +139,15 @@ async fn an_address_that_is_a_command_is_refused() {
     assert_eq!(settings(&bench), before);
 }
 
-/// Una password scritta nell'indirizzo resta nella configurazione, e basta.
+/// Una password scritta nell'indirizzo dal terminale resta nella configurazione, e basta.
 #[tokio::test]
 async fn a_password_in_an_address_is_never_shown() {
-    let bench = Bench::new(with_team()).await;
+    let bench = with_team().await;
     let address = "https://me:secret-word@example.com/a.git";
-    let input = origin(json!({ "address": address }));
-    bench.call("remote.change_url", input).await;
-    let stored = bench.test.git(&["config", "remote.origin.url"]);
+    bench.terminal(&["remote", "set-url", "origin", address]);
+    let input = origin(json!({ "newName": "other" }));
+    bench.call("remote.rename", input).await;
+    let stored = bench.test.git(&["config", "remote.other.url"]);
     assert_eq!(stored, address);
     let log = bench.call("commands.read", json!({ "after": 0 })).await;
     let shown = bench.call("remote.list", json!({})).await;

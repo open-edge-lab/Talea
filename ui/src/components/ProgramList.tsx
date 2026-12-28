@@ -24,7 +24,8 @@ export function ProgramList(props: { readonly programs: readonly Program[] }) {
 /** Comandi così come sono scritti: chi li ha scelti potrebbe volerne nascondere una parte. */
 function Commands(props: { readonly title: string; readonly programs: readonly Program[] }) {
   const { title, programs } = props;
-  const { moments } = useMessages().changing.questions.trust;
+  const { trust } = useMessages().changing.questions;
+  const { moments } = trust;
   if (programs.length === 0) {
     return null;
   }
@@ -42,7 +43,7 @@ function Commands(props: { readonly title: string; readonly programs: readonly P
                 {moment ?? <Revealed text={origin} />}
               </span>
               <code className="block rounded-sm bg-surface px-2 py-1 font-mono text-xs break-all whitespace-pre-wrap">
-                <Revealed text={command} />
+                {command === '' ? trust.empty : <Revealed text={command} />}
               </code>
             </li>
           );

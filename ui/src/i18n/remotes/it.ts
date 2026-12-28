@@ -57,7 +57,8 @@ export const remotesIt: RemoteMessages = {
       menu: 'Cambia indirizzo…',
       title: (name) => `Indirizzo di ${name}`,
       explanation: 'Da lì ricevi, e lì invii. Dove si trovava prima non cambia nulla.',
-      onlyReceives: (pushUrl) => `Da lì ricevi. Continui a inviare a ${pushUrl}.`,
+      onlyReceives: (others) => `Da lì ricevi. Continui a inviare a ${others}.`,
+      alsoSends: (others) => `Da lì ricevi, e lì invii. Continui a inviare anche a ${others}.`,
       hidden:
         'Quello di prima conteneva una password: qui non la mostro. Se serve ancora, scrivila.',
       label: 'Indirizzo',

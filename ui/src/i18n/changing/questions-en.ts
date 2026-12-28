@@ -29,7 +29,8 @@ export const questionsEn: QuestionMessages = {
     explanation:
       'So far Talea has only read it. When changing it, Git also does what was chosen by whoever prepared it.',
     programs: 'Programs it can run',
-    settings: 'Settings that can run others, or make it work elsewhere',
+    settings: 'Settings that can run others, make it work elsewhere, or affect your work',
+    empty: '(no value)',
     areChanged: 'They have changed in the meantime: check them again before deciding.',
     hint: 'You will be asked only once, and again if something changes.',
     moments: {

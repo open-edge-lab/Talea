@@ -1,7 +1,7 @@
 //! Un invio verso un remoto, e che cosa fare se non lo accetta.
 
 use talea_core::{
-    CommitId, ErrorCode, OperationError, RemoteDifference, RemotePlace, RepositoryId,
+    CommitId, ErrorCode, OperationError, Remote, RemoteDifference, RemotePlace, RepositoryId,
     RepositoryLayout,
 };
 use talea_git::{
@@ -10,7 +10,7 @@ use talea_git::{
 };
 
 use super::PushOutcome;
-use crate::network::{ChosenRemote, NetworkTask, NetworkTurn};
+use crate::network::{ChosenRemote, NamedBy, NetworkTask, NetworkTurn};
 use crate::state::AppState;
 
 /// Che cosa si invia, e dove.
@@ -28,15 +28,27 @@ pub struct Connection {
     remote: String,
 }
 
+/// Un remoto a cui si vuole inviare.
+#[derive(Debug)]
+pub enum Destination {
+    Open(Box<Connection>),
+    /// Prima l'utente deve vedere a quali indirizzi va ciò che invia.
+    Unconfirmed(Remote),
+}
+
 impl Connection {
     /// `operation` è il nome di quella che l'utente ha chiesto.
     pub async fn open(
         state: &AppState,
         id: &RepositoryId,
         remote: &str,
+        named_by: NamedBy,
         operation: &'static str,
-    ) -> Result<Self, OperationError> {
+    ) -> Result<Destination, OperationError> {
         let remote = ChosenRemote::find(state, id, Some(remote)).await?;
+        if let Some(remote) = remote.unconfirmed(state, named_by).await? {
+            return Ok(Destination::Unconfirmed(remote));
+        }
         let task = NetworkTask {
             operation,
             remote: remote.name().to_owned(),
@@ -47,10 +59,10 @@ impl Connection {
             OperationError::new(ErrorCode::RepositoryBusy, detail)
         })?;
         remote.remember_sending(state).await;
-        Ok(Self {
+        Ok(Destination::Open(Box::new(Self {
             network,
             remote: remote.name().to_owned(),
-        })
+        })))
     }
 
     pub fn network(&self) -> &NetworkTurn {

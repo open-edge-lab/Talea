@@ -13,6 +13,9 @@ import type { NetworkButton } from '../remotes/network';
 import type { Failure } from '../transport/transport';
 import type { MessageParts } from './commit-message';
 
+/** Esiti che si raccontano in un altro modo: chi non ha voluto, o che cosa va deciso prima. */
+type NotDone = 'rejected' | 'refused' | 'unconfirmed';
+
 /** Testo del prossimo commit, finché non viene creato. */
 export interface CommitDraft extends MessageParts {
   /** Se il commit sostituirà l'ultimo, il testo che c'era prima di deciderlo. */
@@ -104,12 +107,12 @@ export type SendingNotice =
       readonly kind: 'tag_pushed';
       readonly name: string;
       readonly remote: string;
-      readonly outcome: Exclude<TagPushOutcome['kind'], 'rejected' | 'refused'>;
+      readonly outcome: Exclude<TagPushOutcome['kind'], NotDone>;
     }
   | {
       readonly kind: 'deleted_from_remote';
       readonly name: string;
-      readonly outcome: Exclude<RemoteDeletion['kind'], 'rejected' | 'refused'>;
+      readonly outcome: Exclude<RemoteDeletion['kind'], NotDone>;
     }
   /** Un hook ha fermato l'invio, o il server non lo ha accettato. */
   | {

@@ -21,9 +21,16 @@ impl From<OsString> for Address {
 
 #[cfg(windows)]
 mod platform {
+    use std::time::{Duration, Instant};
+
     use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 
     use super::{Address, io};
+
+    /// `ERROR_PIPE_BUSY`.
+    const PIPE_BUSY: i32 = 231;
+    const PATIENCE: Duration = Duration::from_secs(10);
+    const NEXT_TRY: Duration = Duration::from_millis(20);
 
     #[derive(Debug)]
     pub struct Listener {
@@ -58,10 +65,21 @@ mod platform {
 
     impl Address {
         pub fn connect(&self) -> io::Result<std::fs::File> {
-            std::fs::File::options()
-                .read(true)
-                .write(true)
-                .open(&self.0)
+            let mut options = std::fs::File::options();
+            let options = options.read(true).write(true);
+            let started = Instant::now();
+            loop {
+                match options.open(&self.0) {
+                    // Un altro è arrivato un attimo prima, e chi risponde non è ancora pronto per il prossimo.
+                    Err(error)
+                        if error.raw_os_error() == Some(PIPE_BUSY)
+                            && started.elapsed() < PATIENCE =>
+                    {
+                        std::thread::sleep(NEXT_TRY);
+                    }
+                    opened => return opened,
+                }
+            }
         }
     }
 }

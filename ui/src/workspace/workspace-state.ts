@@ -49,6 +49,8 @@ export interface WorkspaceState {
   readonly references: Loadable<References>;
   /** Altri posti in cui si trova il repository, anche se non se n'è ancora scaricato nulla. */
   readonly remotes: readonly Remote[];
+  /** Remoto a cui si invia, se non è quello da cui si riceve. */
+  readonly sendingTo: string | null;
   /** Distanza di ogni branch locale da quello che segue. */
   readonly distances: ReadonlyMap<string, BranchDistance>;
   /** Aumenta a ogni rilettura dei file: le differenze aperte vanno rilette. */
@@ -88,6 +90,7 @@ export function initialState(repository: Repository): WorkspaceState {
     status: repository.layout.kind === 'work_tree' ? LOADING : null,
     references: LOADING,
     remotes: [],
+    sendingTo: null,
     distances: new Map(),
     refreshes: 0,
     trustChanges: 0,

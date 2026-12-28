@@ -194,7 +194,7 @@ impl Case for RealMerge {
         let expected = joined_by_git(&self.prepared());
         let test = self.prepared();
         let written = self.work(&test);
-        let bench = Bench::new(test).await;
+        let bench = Bench::trusting(test).await;
         let before = bench.picture();
         let outcome = match bench.try_call("pull.merge", json!({})).await {
             Ok(outcome) => outcome,

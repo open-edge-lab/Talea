@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-use crate::text::without_terminal_codes;
+use crate::text::{without_passwords, without_terminal_codes};
 
 /// Lunghezza totale degli argomenti, e altrettanto per i nomi dei file. Alcuni comandi ne ricevono molti di più.
 const LONGEST_LIST: usize = 2000;
@@ -80,67 +80,11 @@ pub fn readable(answer: &str) -> String {
     }
 }
 
-/// Nasconde nome e password dagli indirizzi, come `https://nome:password@server`. Un token può stare anche da solo, al
-/// posto del nome; quello di `ssh://git@server` invece non è un segreto.
-pub fn without_passwords(text: &str) -> String {
-    const SCHEME_END: &str = "://";
-    let mut safe = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(found) = rest.find(SCHEME_END) {
-        let (before, after) = rest.split_at(found + SCHEME_END.len());
-        safe.push_str(before);
-        // Una password può contenere anche delle virgolette.
-        let is_end = |character: char| character.is_whitespace() || character == '/';
-        let address = &after[..after.find(is_end).unwrap_or(after.len())];
-        rest = after;
-        if let Some((user, _)) = address.rsplit_once('@') {
-            let is_secret = user.contains(':') || !before.ends_with("ssh://");
-            if is_secret {
-                safe.push_str("***");
-                rest = &after[user.len()..];
-            }
-        }
-    }
-    safe.push_str(rest);
-    safe
-}
-
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
 
-    use super::{FileNames, LONGEST_ANSWER, file_names, readable, without_passwords};
-
-    #[test]
-    fn passwords_and_tokens_are_hidden() {
-        for (text, safe) in [
-            (
-                "https://me:secret@example.com/a.git",
-                "https://***@example.com/a.git",
-            ),
-            (
-                "https://ghp_token@example.com/a",
-                "https://***@example.com/a",
-            ),
-            ("https://me:p@ss@example.com", "https://***@example.com"),
-            (
-                "'https://me:it's\\\"<>@example.com'",
-                "'https://***@example.com'",
-            ),
-            ("ssh://git@example.com/a.git", "ssh://git@example.com/a.git"),
-            ("ssh://git:secret@example.com/a", "ssh://***@example.com/a"),
-            ("https://example.com/@me", "https://example.com/@me"),
-            ("git@example.com:me/a.git", "git@example.com:me/a.git"),
-            (
-                "unable to access 'https://a:b@c/': 403, see http://x:y@z",
-                "unable to access 'https://***@c/': 403, see http://***@z",
-            ),
-            ("topic", "topic"),
-            ("://", "://"),
-        ] {
-            assert_eq!(without_passwords(text), safe);
-        }
-    }
+    use super::{FileNames, LONGEST_ANSWER, file_names, readable};
 
     #[test]
     fn files_received_apart_are_told_from_the_options() {

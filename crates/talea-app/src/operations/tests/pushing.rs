@@ -4,6 +4,7 @@ mod deleting;
 mod destinations;
 mod overwriting;
 mod refusals;
+mod unexpected;
 
 use serde_json::{Value, json};
 use talea_testkit::TestRepository;

@@ -247,6 +247,15 @@ impl AppState {
         })
     }
 
+    /// Vero se git può chiedere a Talea ciò che gli serve per collegarsi.
+    pub(crate) fn can_answer_git(&self) -> bool {
+        self.askpass.is_some()
+    }
+
+    pub(crate) fn accounts(&self) -> &KnownAccounts {
+        &self.accounts
+    }
+
     pub(crate) fn cloning(&self) -> &CloneSlot {
         &self.cloning
     }

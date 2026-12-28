@@ -57,7 +57,9 @@ export const remotesEn: RemoteMessages = {
       menu: 'Change address…',
       title: (name) => `Address of ${name}`,
       explanation: 'You receive from there, and send there. Nothing changes where it was before.',
-      onlyReceives: (pushUrl) => `You receive from there. You keep sending to ${pushUrl}.`,
+      onlyReceives: (others) => `You receive from there. You keep sending to ${others}.`,
+      alsoSends: (others) =>
+        `You receive from there, and send there. You also keep sending to ${others}.`,
       hidden:
         'The previous one contained a password, which is not shown here. Write it if you still need it.',
       label: 'Address',

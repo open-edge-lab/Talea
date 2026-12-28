@@ -6,6 +6,7 @@ export const sendingEn: SendingMessages = {
     nothing: 'Nothing to push',
     publish: 'Publish this branch',
     ahead: (commits, to) => `${commits === 1 ? '1 commit' : `${commits} commits`} to push to ${to}`,
+    elsewhere: (remote) => `Push to ${remote}, not where you receive from`,
   },
   more: 'Other ways to push',
   push: 'Push your commits',
@@ -56,6 +57,16 @@ export const sendingEn: SendingMessages = {
       name: 'Name in the remote',
       exists: 'It is already there: it will receive the commits it lacks.',
       yes: 'Publish',
+    },
+    destination: {
+      title: 'Check where this goes',
+      explanation: (remote, addresses) =>
+        addresses === 1
+          ? `This repository is set to push to ${remote}, which is here:`
+          : `This repository is set to push to ${remote}, which means all of these addresses:`,
+      hint: 'If you do not recognize them do not push: whoever prepared the repository could receive your work.',
+      yes: 'They are right, push',
+      no: 'Do not push',
     },
     pullFirst: {
       title: (commits) =>

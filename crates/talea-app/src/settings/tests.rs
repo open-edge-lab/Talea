@@ -128,3 +128,34 @@ async fn unknown_entries_survive_and_invalid_files_are_set_aside() {
     let invalid = std::fs::read_to_string(folder.path().join(INVALID)).unwrap();
     assert_eq!(invalid, "not JSON");
 }
+
+/// Fra le impostazioni di un repository può esserci un token, che chi legge questo file non deve trovare.
+#[tokio::test]
+async fn what_was_approved_is_not_written_in_the_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = Settings::in_folder(folder.path().to_owned());
+    std::fs::create_dir(folder.path().join(".git")).unwrap();
+    let layout = repository(folder.path()).layout;
+    let header = Approvals::needed_for(&[Program {
+        kind: ProgramKind::Setting,
+        origin: "http.https://example.com/.extraheader".to_owned(),
+        command: "AUTHORIZATION: basic secret-token".to_owned(),
+        version: None,
+        is_from_repository: true,
+    }]);
+    settings.trust(&layout, header.clone()).await.unwrap();
+    let written = std::fs::read_to_string(folder.path().join(FILE)).unwrap();
+    assert!(!written.contains("secret-token") && !written.contains("extraheader"));
+    let approvals = settings.approvals(&layout).await.unwrap().unwrap();
+    assert!(approvals.cover(&header));
+
+    // Una versione precedente scriveva i comandi: il resto del file vale ancora, e ai programmi si torna a chiedere.
+    let old = written.replace(
+        "\"approved\":",
+        "\"approvals\": { \"x\": [\"y\"] }, \"other\":",
+    );
+    assert_ne!(old, written);
+    std::fs::write(folder.path().join(FILE), old).unwrap();
+    let approvals = settings.approvals(&layout).await.unwrap().unwrap();
+    assert!(!approvals.cover(&header));
+}

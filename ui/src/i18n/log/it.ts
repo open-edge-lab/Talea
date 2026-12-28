@@ -69,6 +69,7 @@ export const logIt: LogMessages = {
     'repo.clone': 'Clone',
     'remote.add': 'Nuovo remoto',
     'remote.change_url': 'Indirizzo di un remoto',
+    'remote.confirm': 'Indirizzi di un remoto confermati',
     'remote.fetch': 'Fetch',
     'remote.remove': 'Remoto rimosso',
     'remote.rename': 'Remoto rinominato',

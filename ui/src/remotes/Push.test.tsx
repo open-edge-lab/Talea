@@ -170,11 +170,52 @@ describe('Push', () => {
     expect(inputs('push.publish')).toHaveLength(0);
   });
 
+  it('shows the addresses before sending where nobody expects', async () => {
+    const sendsTo = ['https://example.com/a.git', 'https://elsewhere.example/\u202Ea.git'];
+    const remote = { name: 'origin', url: sendsTo[0] ?? '', sendsTo, updatesBranches: false };
+    const outcomes: PushOutcome[] = [
+      { kind: 'unconfirmed', remote },
+      { kind: 'unconfirmed', remote },
+    ];
+    engine.answer('push.branch', () => outcomes.shift() ?? sent);
+    const user = await open();
+    await user.click(await push());
+    const refused = await dialog('Controlla dove invii');
+    refused.getByText(/inviare a origin, cioè a tutti questi indirizzi/);
+    refused.getByText('https://example.com/a.git');
+    // I caratteri che cambiano l'ordine di lettura si vedono.
+    refused.getByText('U+202E');
+    await user.click(refused.getByRole('button', { name: 'Non inviare' }));
+    expect(inputs('remote.confirm')).toHaveLength(0);
+    expect(inputs('push.branch')).toHaveLength(1);
+
+    await user.click(await push());
+    const question = await dialog('Controlla dove invii');
+    await user.click(question.getByRole('button', { name: 'Sono giusti, invia' }));
+    await screen.findByText('Un commit inviato a origin/main');
+    expect(inputs('remote.confirm')).toMatchObject([{ name: 'origin', sendsTo }]);
+  });
+
+  it('says when it sends to another remote', async () => {
+    const url = 'https://example.com/a.git';
+    const remotes = ['fork', 'origin'].map((name) => ({
+      name,
+      url,
+      sendsTo: [url],
+      updatesBranches: false,
+    }));
+    engine.answer('remote.list', () => ({ remotes, current: 'origin', sending: 'fork' }));
+    await open();
+    await waitFor(async () =>
+      expect((await push()).title).toContain('Invia a fork, non da dove ricevi'),
+    );
+  });
+
   it('adds a remote if there is none', async () => {
     const choice: UndecidedPlace = { branch: 'main', followed: null, remotes: [], remote: null };
     const outcomes: PushOutcome[] = [{ kind: 'undecided', choice }];
     engine.answer('push.branch', () => outcomes.shift() ?? sent);
-    engine.answer('remote.list', () => ({ remotes: [], current: null }));
+    engine.answer('remote.list', () => ({ remotes: [], current: null, sending: null }));
     const user = await open();
     await user.click(await push());
     const question = await dialog('Aggiungi un remoto');

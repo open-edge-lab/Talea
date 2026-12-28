@@ -12,8 +12,9 @@ pub use self::changing::{
 };
 use crate::error::GitError;
 use crate::head::read_head;
-use crate::runner::{Git, without_passwords};
+use crate::runner::Git;
 use crate::settings::{Setting, read_settings, split};
+use crate::text::without_passwords;
 
 /// Remoti di un repository, e quale usa il branch corrente.
 #[derive(Debug, Clone, Default)]
@@ -66,8 +67,8 @@ pub async fn read_remotes(git: &Git, repository: &RepositoryLayout) -> Result<Re
 /// Impostazioni di un remoto.
 #[derive(Default)]
 struct Written<'a> {
-    url: Option<&'a str>,
-    push_url: Option<&'a str>,
+    urls: Vec<&'a str>,
+    push_urls: Vec<&'a str>,
     updates_branches: bool,
 }
 
@@ -78,10 +79,9 @@ fn remotes_in(settings: &[Setting]) -> Vec<Remote> {
             continue;
         };
         let remote = remotes.entry(name).or_default();
-        // Di più indirizzi git usa il primo, per ricevere.
-        let place = match key {
-            "url" => &mut remote.url,
-            "pushurl" => &mut remote.push_url,
+        let places = match key {
+            "url" => &mut remote.urls,
+            "pushurl" => &mut remote.push_urls,
             "fetch" => {
                 remote.updates_branches |= writes_branches(&setting.value);
                 continue;
@@ -89,25 +89,35 @@ fn remotes_in(settings: &[Setting]) -> Vec<Remote> {
             _ => continue,
         };
         // Uno vuoto cancella quelli scritti prima, per esempio per tutti i repository.
-        *place = match (setting.value.as_str(), *place) {
-            ("", _) => None,
-            (_, Some(first)) => Some(first),
-            (url, None) => Some(url),
-        };
+        match setting.value.as_str() {
+            "" => places.clear(),
+            url => places.push(url),
+        }
     }
     let known = remotes.into_iter().filter_map(|(name, remote)| {
+        let Written {
+            urls,
+            push_urls,
+            updates_branches,
+        } = remote;
+        // Per ricevere git usa il primo, per inviare tutti: quelli fatti apposta, se ce ne sono.
+        let sends_to = if push_urls.is_empty() {
+            &urls
+        } else {
+            &push_urls
+        };
         Some(Remote {
             name: name.to_owned(),
-            url: without_passwords(remote.url?),
-            push_url: remote.push_url.map(without_passwords),
-            updates_branches: remote.updates_branches,
+            url: without_passwords(urls.first()?),
+            sends_to: sends_to.iter().map(|url| without_passwords(url)).collect(),
+            updates_branches,
         })
     });
     known.collect()
 }
 
 /// Vero per una regola come `+refs/*:refs/*`, che non tiene da parte ciò che arriva.
-fn writes_branches(rule: &str) -> bool {
+pub(crate) fn writes_branches(rule: &str) -> bool {
     let place = rule.split_once(':').map(|(_, place)| place);
     let is_apart = |place: &str| {
         let apart = ["refs/remotes/", "refs/tags/"];
@@ -145,17 +155,17 @@ mod tests {
             ("remote.pushdefault", "origin"),
         ]);
         let remotes = remotes_in(&settings).into_iter().map(|remote| {
-            let push_url = remote.push_url.unwrap_or_default();
+            let sends_to = remote.sends_to.join(" ");
             format!(
-                "{} {} {push_url} {}",
+                "{} {} [{sends_to}] {}",
                 remote.name, remote.url, remote.updates_branches
             )
         });
         assert_eq!(
             remotes.collect::<Vec<_>>(),
             [
-                "a.b/c git@example.com:a.git /srv/a.git true",
-                "origin https://***@example.com/a.git  false",
+                "a.b/c git@example.com:a.git [/srv/a.git] true",
+                "origin https://***@example.com/a.git [https://***@example.com/a.git https://second.example.com/a.git] false",
             ]
         );
     }

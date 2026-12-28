@@ -11,7 +11,7 @@ describe('addresses', () => {
     ]) {
       expect(addressProblem(address)).toBeNull();
     }
-    for (const address of ['ext::sh -c x', '--upload-pack=x', 'a\nb']) {
+    for (const address of ['ext::sh -c x', '::x', '--upload-pack=x', 'a\nb']) {
       expect(addressProblem(address)).toBe('invalid');
     }
     expect(addressProblem('  ')).toBe('empty');
@@ -26,7 +26,7 @@ describe('addresses', () => {
   });
 
   it('knows which names would be confused', () => {
-    const known = { url: 'a', pushUrl: null, updatesBranches: false };
+    const known = { url: 'a', sendsTo: ['a'], updatesBranches: false };
     const remotes = [{ name: 'team/fork', ...known }];
     expect(['team', 'Team/Fork', 'team/fork/x'].every((name) => isRemoteTaken(name, remotes))).toBe(
       true,

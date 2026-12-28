@@ -32,7 +32,6 @@ pub use self::locks::wait_for_stage;
 pub(crate) use self::locks::{GIVEN_UP, index_lock};
 pub use self::network::{Assistant, Network, Questions};
 use self::protections::{Protections, REPOSITORY_VARIABLES};
-pub(crate) use self::readable::without_passwords;
 pub use self::reading::Reading;
 pub use self::watch::Consent;
 use self::watch::Watch;

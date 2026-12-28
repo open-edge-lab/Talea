@@ -3,6 +3,7 @@ import { NetworkQuestion } from '../remotes/NetworkQuestions';
 import {
   DeleteRemoteBranchQuestion,
   DeleteRemoteTagQuestion,
+  DestinationQuestion,
   OverwriteQuestion,
   PublishQuestion,
   PullFirstQuestion,
@@ -97,6 +98,8 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <FollowBranchQuestion question={question} close={close} />;
     case 'remote_rewritten':
       return <RewrittenQuestion question={question} close={close} />;
+    case 'destination':
+      return <DestinationQuestion question={question} close={close} />;
     case 'publish':
       return <PublishQuestion question={question} close={close} />;
     case 'pull_first':

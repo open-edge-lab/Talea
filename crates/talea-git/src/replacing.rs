@@ -78,6 +78,8 @@ fn exchange(
 }
 
 /// Nelle prove, qui può succedere qualcosa.
+// Nel prodotto invece riesce sempre.
+#[cfg_attr(not(feature = "faults"), expect(clippy::unnecessary_wraps))]
 fn pause() -> io::Result<()> {
     #[cfg(feature = "faults")]
     crate::faults::before_writing()?;

@@ -69,6 +69,7 @@ export const logEn: LogMessages = {
     'repo.clone': 'Clone',
     'remote.add': 'New remote',
     'remote.change_url': 'Address of a remote',
+    'remote.confirm': 'Addresses of a remote confirmed',
     'remote.fetch': 'Fetch',
     'remote.remove': 'Remote removed',
     'remote.rename': 'Remote renamed',

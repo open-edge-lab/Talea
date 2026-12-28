@@ -1,4 +1,6 @@
 //! `network.answer`: risponde a ciò che git, o ssh, ha chiesto per collegarsi a un server.
+//!
+//! Come `repo.trust`, la decisione è dell'utente: non va mai offerta a un LLM (decisione 0006).
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -19,7 +21,7 @@ pub struct NetworkAnswerInput {
 
 impl Operation for NetworkAnswerInput {
     const NAME: &'static str = "network.answer";
-    const RISK: Risk = Risk::LocalWrite;
+    const RISK: Risk = Risk::Destructive;
 
     /// Falso se la domanda non c'è più.
     type Output = bool;

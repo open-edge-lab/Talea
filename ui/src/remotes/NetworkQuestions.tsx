@@ -1,3 +1,4 @@
+import { Revealed } from '../components/Revealed';
 import type { QuestionAbout } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { QuestionForm } from '../questions/QuestionForm';
@@ -121,7 +122,7 @@ function UnknownServerQuestion({ about, confirm, close }: Asked<'unknown_server'
     >
       <p>{unknownServer.explanation}</p>
       <code className="select-all rounded-[5px] bg-panel px-2.5 py-1.5 wrap-anywhere">
-        {about.fingerprint}
+        <Revealed text={about.fingerprint} />
       </code>
       <p className="text-muted">{unknownServer.hint}</p>
     </QuestionForm>
@@ -139,7 +140,7 @@ function OtherQuestion({ about, confirm, close }: Asked<'other'>) {
       onClose={close}
     >
       <code className="rounded-[5px] bg-panel px-2.5 py-1.5 whitespace-pre-wrap wrap-anywhere">
-        {about.text}
+        <Revealed text={about.text} />
       </code>
       <label className="grid gap-1">
         {other.label}

@@ -2,11 +2,11 @@
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{OperationError, ReferenceName, RepositoryId};
+use talea_core::{OperationError, ReferenceName, Remote, RepositoryId};
 use talea_git::{Push, PushAnswer};
 
-use super::connection::Connection;
-use crate::network::ChosenRemote;
+use super::connection::{Connection, Destination};
+use crate::network::{ChosenRemote, NamedBy};
 use crate::state::AppState;
 
 /// Com'è andato l'invio di un tag.
@@ -24,6 +24,10 @@ pub enum TagPushOutcome {
     Taken {
         remote: String,
     },
+    /// Non è stato inviato nulla: prima l'utente deve vedere a quali indirizzi invia quel remoto.
+    Unconfirmed {
+        remote: Remote,
+    },
     Rejected {
         output: String,
     },
@@ -40,8 +44,11 @@ pub async fn push_tag(
     name: &ReferenceName,
     operation: &'static str,
 ) -> Result<TagPushOutcome, OperationError> {
-    let remote = usual_remote(state, id, remote).await?;
-    let connection = Connection::open(state, id, &remote, operation).await?;
+    let (remote, named_by) = usual_remote(state, id, remote).await?;
+    let connection = match Connection::open(state, id, &remote, named_by, operation).await? {
+        Destination::Open(connection) => connection,
+        Destination::Unconfirmed(remote) => return Ok(TagPushOutcome::Unconfirmed { remote }),
+    };
     Ok(match connection.push(&Push::tag(name)).await? {
         PushAnswer::Sent(_) => TagPushOutcome::Done { remote },
         PushAnswer::UpToDate => TagPushOutcome::UpToDate { remote },
@@ -51,12 +58,16 @@ pub async fn push_tag(
     })
 }
 
-/// Nome del remoto indicato, o di quello a cui invia il branch corrente.
+/// Nome del remoto indicato, o di quello a cui invia il branch corrente, e chi lo ha detto.
 pub async fn usual_remote(
     state: &AppState,
     id: &RepositoryId,
     name: Option<&str>,
-) -> Result<String, OperationError> {
+) -> Result<(String, NamedBy), OperationError> {
     let remote = ChosenRemote::find_for_sending(state, id, name).await?;
-    Ok(remote.name().to_owned())
+    let named_by = match name {
+        Some(_) => NamedBy::User,
+        None => NamedBy::Settings,
+    };
+    Ok((remote.name().to_owned(), named_by))
 }

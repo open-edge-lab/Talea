@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use talea_core::{QuestionAbout, QuestionAnswer, SecretText};
 
-use super::{Address, Asked, CHANNEL, Question, QuestionChannel, SECRET, ask};
+use super::{Address, Asked, CHANNEL, Call, Question, QuestionChannel, SECRET, ask, read_call};
 use crate::network::desk::QuestionDesk;
-use crate::network::keychain::KeychainRequest;
+use crate::network::keychain::{KeychainRequest, Step};
 
 fn found(channel: &QuestionChannel, name: &str) -> OsString {
     let mut variables = channel.variables().into_iter();
@@ -22,7 +22,7 @@ fn secret_of(channel: &QuestionChannel) -> String {
 
 fn account_question() -> Question {
     let written = b"protocol=https\nhost=example.com\n\n";
-    Question::Git(KeychainRequest::read("get", &written[..]).unwrap())
+    Question::Git(KeychainRequest::read(Step::Get, &written[..]).unwrap())
 }
 
 /// Come farebbe il programma avviato da git.
@@ -105,4 +105,32 @@ async fn strangers_get_no_answer_and_ask_nothing() {
     let received = ask_with(&channel, "guessed".to_owned(), account_question()).await;
     assert_eq!(received, None);
     assert!(desk.waiting().is_none());
+}
+
+#[test]
+fn a_question_never_opens_talea_instead() {
+    let call = |arguments: &[&str], input: &[u8]| {
+        let arguments: Vec<_> = arguments.iter().map(ToString::to_string).collect();
+        read_call(&arguments, input)
+    };
+    let account = &b"protocol=https\nhost=example.com\n\n"[..];
+    let asked = call(&["git-credential", "get"], account);
+    assert_eq!(asked, Call::Question(account_question()));
+    let unreadable = call(&["git-credential", "get"], b"host=\xff\n\n");
+    assert_eq!(unreadable, Call::Unreadable);
+    assert_eq!(call(&["git-credential", "capability"], b""), Call::Ignored);
+    // La domanda può averla scritta il server, anche senza spazi.
+    for text in ["Password:", "Enter passphrase for key 'x': "] {
+        let question = Question::Ssh(text.to_owned());
+        assert_eq!(call(&[text], b""), Call::Question(question));
+    }
+    // Un hook può avviare Talea per altro.
+    for arguments in [
+        &["open"][..],
+        &["--version"],
+        &["serve", "--root", "x"],
+        &[],
+    ] {
+        assert_eq!(call(arguments, b""), Call::Other, "{arguments:?}");
+    }
 }

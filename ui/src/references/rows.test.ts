@@ -15,8 +15,8 @@ const references: References = {
   workTrees: [],
 };
 const remotes: readonly Remote[] = [
-  { name: 'empty', url: 'https://example.com/a.git', pushUrl: null, updatesBranches: false },
-  { name: 'origin', url: '../a.git', pushUrl: null, updatesBranches: false },
+  { name: 'empty', url: 'https://example.com/a.git', sendsTo: [], updatesBranches: false },
+  { name: 'origin', url: '../a.git', sendsTo: ['../a.git'], updatesBranches: false },
 ];
 const distances = new Map([['feature/graph', { branch: 'feature/graph', ahead: 2, behind: 0 }]]);
 

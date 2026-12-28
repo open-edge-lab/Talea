@@ -22,10 +22,10 @@ use talea_git::{
     fetch_branch, forget_account, is_in_remote, push, read_silent_ssh, tidy_up,
 };
 
-pub use self::accounts::KnownAccounts;
+pub use self::accounts::{Account, KnownAccounts};
 use self::askpass::QuestionChannel;
 pub use self::askpass::ask_for_git;
-pub use self::chosen_remote::ChosenRemote;
+pub use self::chosen_remote::{ChosenRemote, NamedBy};
 use self::desk::QuestionDesk;
 use self::slot::Occupied;
 pub use self::slot::{NetworkActivity, NetworkSlot, NetworkTask};

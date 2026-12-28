@@ -3,13 +3,14 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{
-    AnyBranch, CommitId, ErrorCode, MissingCommits, OperationError, ReferenceName, RepositoryId,
-    Risk,
+    AnyBranch, CommitId, ErrorCode, MissingCommits, OperationError, ReferenceName, Remote,
+    RepositoryId, Risk,
 };
 use talea_git::{NamedReference, Push, PushAnswer, forget_remote_branch, read_only_in};
 
-use super::connection::Connection;
+use super::connection::{Connection, Destination};
 use super::tags::usual_remote;
+use crate::network::NamedBy;
 use crate::state::AppState;
 
 /// Com'è andata l'eliminazione.
@@ -21,6 +22,10 @@ pub enum RemoteDeletion {
     AlreadyGone,
     /// Non è stato tolto nulla: nel remoto non è più quello che ha visto l'utente.
     Changed,
+    /// Non è stato tolto nulla: prima l'utente deve vedere a quali indirizzi invia quel remoto.
+    Unconfirmed {
+        remote: Remote,
+    },
     /// Il server non lo permette, per esempio perché è il branch principale.
     Rejected {
         output: String,
@@ -69,7 +74,12 @@ pub async fn delete_branch(
     seen: CommitId,
     operation: &'static str,
 ) -> Result<RemoteDeletion, OperationError> {
-    let connection = Connection::open(state, id, remote.as_str(), operation).await?;
+    let named_by = NamedBy::User;
+    let connection = match Connection::open(state, id, remote.as_str(), named_by, operation).await?
+    {
+        Destination::Open(connection) => connection,
+        Destination::Unconfirmed(remote) => return Ok(RemoteDeletion::Unconfirmed { remote }),
+    };
     let answer = connection.push(&Push::branch_deletion(&name, seen)).await?;
     let (network, from) = (connection.network(), remote.as_str());
     if let Some(outcome) = described(answer) {
@@ -91,8 +101,11 @@ pub async fn delete_tag(
     name: &ReferenceName,
     operation: &'static str,
 ) -> Result<RemoteDeletion, OperationError> {
-    let remote = usual_remote(state, id, remote).await?;
-    let connection = Connection::open(state, id, &remote, operation).await?;
+    let (remote, named_by) = usual_remote(state, id, remote).await?;
+    let connection = match Connection::open(state, id, &remote, named_by, operation).await? {
+        Destination::Open(connection) => connection,
+        Destination::Unconfirmed(remote) => return Ok(RemoteDeletion::Unconfirmed { remote }),
+    };
     let network = connection.network();
     let (git, layout) = (network.git().reader(), network.layout());
     let tag = NamedReference::read(git, layout, NamedReference::tag(name)).await?;

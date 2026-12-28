@@ -148,7 +148,7 @@ impl Scene {
 
     /// Il momento prima, in una copia tutta sua.
     pub async fn reached(&self, start: &TestRepository) -> Bench {
-        let bench = Bench::new(start.duplicate()).await;
+        let bench = Bench::trusting(start.duplicate()).await;
         for action in self.before {
             action.perform(&bench, self).await.unwrap();
         }

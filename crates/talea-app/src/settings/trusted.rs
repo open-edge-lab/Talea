@@ -1,34 +1,28 @@
 //! Fiducia che l'utente ha dato a un repository.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use data_encoding::HEXLOWER;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use talea_core::{Program, RepositoryLayout};
 use talea_git::Consent;
 
 use super::milliseconds;
 
-/// Ciò che il repository può avviare: che cosa lo indica, e i comandi. Un hook si riconosce anche dal
-/// contenuto: con un altro è un altro programma.
+/// Ciò che il repository può avviare, riconosciuto dall'impronta: di un hook conta anche il contenuto, perché con un altro è
+/// un altro programma. Fra i comandi e le impostazioni può esserci un token, che in questo file non deve finire.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Approvals(BTreeMap<String, BTreeSet<String>>);
+pub struct Approvals(BTreeSet<String>);
 
 impl Approvals {
     /// Fra i programmi che potrebbero partire, quelli scelti dal repository: gli altri li ha già scelti
     /// l'utente.
     pub fn needed_for(programs: &[Program]) -> Self {
-        let mut needed = Self::default();
-        for program in programs.iter().filter(|program| program.is_from_repository) {
-            let mut command = program.command.clone();
-            if let Some(version) = &program.version {
-                command = format!("{command}\n{version}");
-            }
-            let commands = needed.0.entry(program.origin.clone()).or_default();
-            commands.insert(command);
-        }
-        needed
+        let chosen = programs.iter().filter(|program| program.is_from_repository);
+        Self(chosen.map(fingerprint).collect())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -37,17 +31,23 @@ impl Approvals {
 
     /// Vero se comprende tutto ciò che serve.
     pub fn cover(&self, needed: &Self) -> bool {
-        needed.0.iter().all(|(origin, commands)| {
-            let known = self.0.get(origin);
-            known.is_some_and(|known| commands.is_subset(known))
-        })
+        needed.0.is_subset(&self.0)
     }
 
     fn add(&mut self, others: Self) {
-        for (origin, commands) in others.0 {
-            self.0.entry(origin).or_default().extend(commands);
-        }
+        self.0.extend(others.0);
     }
+}
+
+fn fingerprint(program: &Program) -> String {
+    let version = program.version.as_deref().unwrap_or_default();
+    let mut hasher = Sha256::new();
+    // La lunghezza separa i pezzi: due programmi diversi non danno mai lo stesso testo.
+    for part in [&program.origin, &program.command, version] {
+        hasher.update(part.len().to_le_bytes());
+        hasher.update(part);
+    }
+    HEXLOWER.encode(&hasher.finalize())
 }
 
 impl Consent for Approvals {
@@ -62,9 +62,9 @@ impl Consent for Approvals {
 #[serde(rename_all = "camelCase")]
 pub(super) struct TrustedRepository {
     place: TrustedPlace,
-    /// Manca in ciò che ha scritto la 0.1.0, che conosceva solo i filtri: si torna a chiedere.
+    /// Manca in ciò che hanno scritto le versioni prima della 0.3.0, che conservavano i comandi: si torna a chiedere.
     #[serde(default)]
-    approvals: Approvals,
+    approved: Approvals,
 }
 
 /// Cartella a cui vale la fiducia. Un altro repository messo allo stesso posto non la eredita, e
@@ -107,8 +107,8 @@ impl TrustedPlace {
 
 impl TrustedRepository {
     pub fn new(place: TrustedPlace) -> Self {
-        let approvals = Approvals::default();
-        Self { place, approvals }
+        let approved = Approvals::default();
+        Self { place, approved }
     }
 
     pub fn is_at(&self, place: &TrustedPlace) -> bool {
@@ -116,10 +116,10 @@ impl TrustedRepository {
     }
 
     pub fn approve(&mut self, approvals: Approvals) {
-        self.approvals.add(approvals);
+        self.approved.add(approvals);
     }
 
     pub fn approvals(&self) -> &Approvals {
-        &self.approvals
+        &self.approved
     }
 }

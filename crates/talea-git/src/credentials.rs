@@ -25,11 +25,9 @@ impl AccountPlace {
     /// Niente se non è un posto a cui ci si possa collegare: l'indirizzo può averlo scritto chi vuole far credere di
     /// essere un altro.
     pub fn new(protocol: &str, host: &str, path: Option<&str>) -> Option<Self> {
-        let is_plain = |character: char| {
-            !character.is_control()
-                && !character.is_whitespace()
-                && !r#"/\@?#'"<>%"#.contains(character)
-        };
+        // Con altri alfabeti un nome può sembrare quello di un altro: chi ne ha uno così lo scrive come `xn--…`.
+        let is_plain =
+            |character: char| character.is_ascii_graphic() && !r#"/\@?#'"<>%"#.contains(character);
         let is_known = ["http", "https"].contains(&protocol);
         let is_valid = is_known && !host.is_empty() && host.chars().all(is_plain);
         let path = path.filter(|path| !path.is_empty());
@@ -49,6 +47,14 @@ impl AccountPlace {
         }
     }
 
+    /// Quello di un indirizzo come `https://me@example.com:8443/app.git`.
+    fn of(url: &str) -> Option<Self> {
+        let (protocol, rest) = url.split_once("://")?;
+        let host = rest.split(['/', '?', '#']).next()?;
+        let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+        Self::new(protocol, host, None)
+    }
+
     /// Vero se la password passerebbe in chiaro da una rete.
     pub fn is_exposed(&self) -> bool {
         let name = match self.host.rsplit_once(':') {
@@ -60,6 +66,11 @@ impl AccountPlace {
         let is_here = name == "localhost" || address.is_ok_and(|address| address.is_loopback());
         self.protocol != "https" && !is_here
     }
+}
+
+/// Vero se collegandosi a un indirizzo una password passerebbe in chiaro da una rete.
+pub fn would_expose_account(url: &str) -> bool {
+    url.starts_with("http://") && AccountPlace::of(url).is_none_or(|place| place.is_exposed())
 }
 
 /// Portachiavi in cui git conserva gli account che hanno funzionato. Possono essere diversi da un server all'altro.

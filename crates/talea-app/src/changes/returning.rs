@@ -12,8 +12,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath};
 use talea_git::{
-    ReturningStash, drop_stash, forget_returning, read_head, read_returning, read_status,
-    settle_choices, stash_files, write_returning,
+    ReturningStash, drop_stash, find_hand_written, forget_returning, is_work_file, known_contents,
+    read_head, read_returning, read_status, settle_choices, stash_files, write_returning,
 };
 
 pub use self::abandon::abandon_return;
@@ -92,7 +92,7 @@ pub async fn pause_return(
         return Err(OperationError::new(ErrorCode::LocalChangesStashed, detail));
     };
     let left = match files {
-        Some(files) => Some(LocalWork::look(turn, files).await?),
+        Some(files) => Some(look_at(turn, files).await?),
         None => None,
     };
     let returning = ReturningStash {
@@ -110,6 +110,22 @@ pub async fn pause_return(
         left,
     });
     Ok(())
+}
+
+/// I file come li ha lasciati git. Mancano quelli in cui l'utente ha scritto mentre tornavano: guardandoli adesso
+/// sembrerebbe che ce li abbia messi lui, e abbandonando sparirebbe ciò che ha scritto.
+async fn look_at(turn: &ChangeTurn, files: ChosenFiles) -> Result<LocalWork, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    // Prima si guarda, poi si controlla: ciò che si salva nel mezzo risulta scritto dall'utente.
+    let mut left = LocalWork::look(turn, files.clone()).await?;
+    let present = files.iter().filter(|path| is_work_file(layout, path));
+    let present: Vec<_> = present.cloned().collect();
+    let known = known_contents(git, layout, present.clone()).await?;
+    let unknown = present.into_iter().filter(|path| !known.contains(path));
+    let unknown: Vec<_> = unknown.collect();
+    let written = find_hand_written(git, layout, &unknown, &[]).await?;
+    left.remember_only(|path| !written.contains(path));
+    Ok(left)
 }
 
 /// Da chiamare quando in un file Talea ha scritto la versione che l'utente ha scelto: non l'ha scritta lui, e per tornare

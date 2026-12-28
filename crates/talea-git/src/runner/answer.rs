@@ -2,6 +2,7 @@
 
 use crate::error::{GitError, is_about_a_file};
 use crate::process::ProcessOutput;
+use crate::text::without_passwords;
 
 /// Com'è andata, anche quando git ha rifiutato.
 #[derive(Debug)]
@@ -22,12 +23,19 @@ impl From<ProcessOutput> for Answer {
 }
 
 impl Answer {
-    /// Tutto ciò che hanno scritto git e i programmi che ha avviato.
+    /// Tutto ciò che hanno scritto git e i programmi che ha avviato, senza le password degli indirizzi: un hook conosce
+    /// quello a cui si sta inviando.
     pub(crate) fn everything_said(&self) -> String {
         let stdout = String::from_utf8_lossy(&self.stdout);
         let parts = [stdout.trim_end(), &self.stderr];
         let parts = parts.into_iter().filter(|part| !part.is_empty());
-        parts.collect::<Vec<_>>().join("\n")
+        without_passwords(&parts.collect::<Vec<_>>().join("\n"))
+    }
+
+    /// Vero se lo ha scritto git. Le righe del server, che può scriverci qualsiasi cosa, cominciano con `remote: `.
+    pub(crate) fn git_says(&self, text: &str) -> bool {
+        let mut lines = self.stderr.lines();
+        lines.any(|line| !line.starts_with("remote:") && line.contains(text))
     }
 
     /// Vero se un branch o un tag con quel nome esiste già, o se ne esiste uno che lo impedisce: `a` e

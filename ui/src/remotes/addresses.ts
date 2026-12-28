@@ -3,7 +3,7 @@ import type { Remote } from '../generated/api';
 export type AddressProblem = 'empty' | 'invalid';
 
 /** Per git `programma::indirizzo` è un comando da avviare. */
-const PROGRAM = /^[\w.+-]+::/;
+const PROGRAM = /^[\w.+-]*::/;
 
 /** Le regole di `RemoteAddress` nel motore: qui servono a rispondere subito. */
 export function addressProblem(text: string): AddressProblem | null {

@@ -52,8 +52,10 @@ export interface RemoteMessages {
       readonly menu: string;
       readonly title: (name: string) => string;
       readonly explanation: string;
-      /** Si invia a un altro indirizzo, che resta. */
-      readonly onlyReceives: (pushUrl: string) => string;
+      /** Si invia a degli altri indirizzi, che restano. */
+      readonly onlyReceives: (others: string) => string;
+      /** Si invia lì, e anche a degli altri indirizzi. */
+      readonly alsoSends: (others: string) => string;
       readonly hidden: string;
       readonly label: string;
       readonly example: string;

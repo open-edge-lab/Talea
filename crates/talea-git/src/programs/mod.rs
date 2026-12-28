@@ -17,7 +17,7 @@ pub(crate) use self::sources::{Affected, Picture, ProgramSources};
 use crate::error::GitError;
 use crate::runner::Git;
 use crate::settings::{
-    PossibleSettings, Setting, delegates_merges, is_harmless, names_a_program,
+    PossibleSettings, Setting, delegates_merges, is_harmless, is_off_when_empty, names_a_program,
     read_possible_settings,
 };
 
@@ -75,10 +75,9 @@ pub async fn read_programs(
         .chain(hooks.list)
         .chain(paused)
         .chain(inherited.into_values().map(from_setting));
-    // Un valore vuoto spegne il programma.
-    let is_active =
-        |program: &Program| program.kind == ProgramKind::Setting || !program.command.is_empty();
-    let list: Vec<_> = programs.filter(is_active).collect();
+    let is_off =
+        |program: &Program| program.command.is_empty() && is_off_when_empty(&program.origin);
+    let list: Vec<_> = programs.filter(|program| !is_off(program)).collect();
     Ok(RepositoryPrograms {
         has_hooks: hooks.is_own_folder || list.iter().any(Program::is_hook),
         list,

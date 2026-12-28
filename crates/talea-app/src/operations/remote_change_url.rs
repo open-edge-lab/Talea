@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{OperationError, ReferenceName, RemoteAddress, RepositoryId, Risk};
 
+use crate::addresses;
 use crate::changes::change_remote_url;
 use crate::operation::Operation;
 use crate::state::AppState;
@@ -24,7 +25,15 @@ impl Operation for RemoteChangeUrlInput {
     type Output = ();
 
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
-        let turn = state.change(&self.repository).await?;
-        change_remote_url(&turn, &self.name, &self.address).await
+        let Self {
+            repository,
+            name,
+            address,
+        } = self;
+        let turn = state.change(&repository).await?;
+        let address = addresses::accept(state, address, turn.layout().root()).await?;
+        change_remote_url(&turn, &name, &address).await?;
+        drop(turn);
+        addresses::approve(state, &repository, &name, &address).await
     }
 }

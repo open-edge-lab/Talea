@@ -25,6 +25,6 @@ impl Operation for RepoCloneInput {
     type Output = Cloned;
 
     async fn run(self, state: &AppState) -> Result<Cloned, OperationError> {
-        clone_repository(state, &self.address, self.folder, Self::NAME).await
+        clone_repository(state, self.address, self.folder, Self::NAME).await
     }
 }

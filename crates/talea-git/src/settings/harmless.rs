@@ -5,12 +5,16 @@
 
 use std::path::Path;
 
+use talea_core::local_folder_in;
+
 use super::harmless_names::{CORE, REMOTE, SECTIONS};
 use super::{delegates_merges, split};
+use crate::remotes::writes_branches;
 use crate::work_trees::is_on_another_computer;
 
-/// Vero se l'impostazione non avvia nulla, non porta git a lavorare altrove e non cambia ciò che Talea
-/// mostra. `key` è scritta come la elenca git: sezione e nome in minuscolo.
+/// Vero se l'impostazione non avvia nulla, non porta git a lavorare altrove, non cambia ciò che Talea mostra e non decide
+/// che cosa fare del lavoro dell'utente: inviarne di più, o togliere dei branch o dei tag. `key` è scritta come la elenca
+/// git: sezione e nome in minuscolo.
 pub fn is_harmless(key: &str, value: &str) -> bool {
     let (section, subsection, name) = split(key);
     let has_subsection = subsection.is_some();
@@ -27,7 +31,11 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
         }
         ("branch", false) => ["autosetupmerge", "autosetuprebase", "sort"].contains(&name),
         ("remote", false) => name == "pushdefault",
-        ("remote", true) if ["url", "pushurl"].contains(&name) => return is_ordinary(value),
+        // Inviando a una cartella di questo PC partono i suoi hook, e li ha scelti chi l'ha preparata.
+        ("remote", true) if ["url", "pushurl"].contains(&name) => {
+            return is_ordinary(value) && local_folder_in(value).is_none();
+        }
+        ("remote", true) if name == "fetch" => !writes_branches(value),
         ("remote", true) => REMOTE.contains(&name),
         ("submodule", false) => ["active", "fetchjobs", "recurse"].contains(&name),
         ("submodule", true) if name == "url" => return is_ordinary(value),
@@ -66,9 +74,7 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
             "xfuncname",
         ]
         .contains(&name),
-        ("fetch", false) => {
-            ["all", "parallel", "prune", "prunetags", "writecommitgraph"].contains(&name)
-        }
+        ("fetch", false) => ["all", "parallel", "prune", "writecommitgraph"].contains(&name),
         ("filter", true) => name == "required",
         ("gc", _) => name != "recentobjectshook",
         ("gpg", false) => ["format", "mintrustlevel"].contains(&name),
@@ -77,6 +83,7 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
         ("merge", false) => true,
         ("merge", true) => ["name", "recursive"].contains(&name),
         ("pull", _) => !delegates_merges(key, value),
+        ("push", _) => !["followtags", "pushoption"].contains(&name),
         ("rebase", false) => name != "instructionformat",
         ("receive", false) => name != "procreceiverefs",
         ("tag", false) => ["forcesignannotated", "gpgsign", "sort"].contains(&name),
@@ -126,10 +133,9 @@ mod tests {
             ("remote.origin.url", "git@github.com:me/project.git"),
             ("remote.origin.url", "ssh://git@[::1]:22/project"),
             ("remote.origin.url", "me@[::1]:project"),
-            ("remote.origin.url", "C:/work/project"),
-            ("remote.origin.url", "//server/share/project"),
             ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
             ("remote.origin.gh-resolved", "base"),
+            ("push.default", "current"),
             ("branch.feature/a.b.merge", "refs/heads/main"),
             ("branch.main.vscode-merge-base", "origin/main"),
             ("submodule.active", "."),
@@ -164,7 +170,15 @@ mod tests {
             ("remote.origin.url", "anything::x"),
             ("remote.origin.url", "::x"),
             ("remote.origin.url", "evil://x"),
+            ("remote.origin.url", ".git/upstream.git"),
+            ("remote.origin.url", "file:///srv/project"),
+            ("remote.origin.pushurl", "//server/share/project"),
             ("remote.origin.uploadpack", "evil"),
+            ("remote.origin.fetch", "+refs/heads/fea*:refs/heads/fea*"),
+            ("remote.origin.prunetags", "true"),
+            ("fetch.prunetags", "true"),
+            ("push.followtags", "true"),
+            ("push.pushoption", "merge_request.create"),
             ("remote.origin.proxy", "http://evil"),
             ("branch.main.mergeoptions", "--file=/home/me/.ssh/id"),
             ("rebase.instructionformat", "%s%nexec evil"),

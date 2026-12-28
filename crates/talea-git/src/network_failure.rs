@@ -51,13 +51,7 @@ const UNREACHABLE: &[&str] = &[
 
 /// Fallimento di un comando in rete.
 pub(crate) fn network_failure(answer: Answer, command: &str) -> GitError {
-    // Ciò che scrive il server può dire qualsiasi cosa.
-    let said: Vec<_> = answer.stderr.lines().collect();
-    let said = said.iter().filter(|line| !line.starts_with("remote: "));
-    let said = |reasons: &[&str]| {
-        let mut lines = said.clone();
-        lines.any(|line| reasons.iter().any(|reason| line.contains(reason)))
-    };
+    let said = |reasons: &[&str]| reasons.iter().any(|reason| answer.git_says(reason));
     let (is_untrusted, is_unknown) = (said(NOT_TRUSTED), said(NOT_RECOGNIZED));
     let (is_missing, is_unreachable) = (said(MISSING), said(UNREACHABLE));
     let reason = answer.stderr.clone();

@@ -31,7 +31,6 @@ pub const SECTIONS: &[&str] = &[
     "pack",
     "pager",
     "pretty",
-    "push",
     "repack",
     "rerere",
     "revert",
@@ -93,14 +92,12 @@ pub const CORE: &[&str] = &[
 
 /// Nomi delle sezioni `remote.<nome>`.
 ///
-/// Mancano `promisor` e `partialclonefilter`, come `extensions.partialclone`: con quelli git scarica da sé ciò
+/// `fetch` dipende da dove mette ciò che arriva. Mancano `promisor` e `partialclonefilter`, come `extensions.partialclone`: con quelli git scarica da sé ciò
 /// che non trova, da un indirizzo scelto dal repository.
 pub const REMOTE: &[&str] = &[
-    "fetch",
     "followremotehead",
     "mirror",
     "prune",
-    "prunetags",
     "push",
     "skipdefaultupdate",
     "skipfetchall",

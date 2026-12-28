@@ -30,6 +30,8 @@ export interface QuestionMessages {
     /** Titoli dei due elenchi. */
     readonly programs: string;
     readonly settings: string;
+    /** Al posto di un comando vuoto, che non sempre vuol dire "nessuno". */
+    readonly empty: string;
     readonly areChanged: string;
     readonly hint: string;
     /** Quando partono gli hook più comuni e gli altri programmi, per nome. */

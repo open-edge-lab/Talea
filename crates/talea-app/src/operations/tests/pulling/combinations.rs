@@ -15,7 +15,7 @@ impl Case for Encounter {
     }
 
     async fn run(&self) -> Vec<String> {
-        let bench = Bench::new(self.prepared()).await;
+        let bench = Bench::trusting(self.prepared()).await;
         // Ciò che si sa del remoto resta anche tornando indietro.
         let input = json!({ "remote": null, "isAutomatic": false });
         bench.call("remote.fetch", input).await;

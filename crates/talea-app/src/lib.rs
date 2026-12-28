@@ -1,5 +1,6 @@
 //! Le operazioni di Talea e tutto ciò che serve a eseguirle, qualunque sia l'interfaccia.
 
+mod addresses;
 mod app;
 mod changes;
 mod cloning;

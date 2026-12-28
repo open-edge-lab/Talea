@@ -843,6 +843,10 @@ export interface KnownRemotes {
    */
   readonly current: string | null;
   readonly remotes: ReadonlyArray<Remote>;
+  /**
+   * Nome di quello a cui invia, se non è lo stesso.
+   */
+  readonly sending: string | null;
 }
 
 /**
@@ -1180,6 +1184,7 @@ export type PushOutcome =
   | { readonly kind: 'up_to_date'; readonly to: RemotePlace }
   | { readonly difference: RemoteDifference; readonly kind: 'behind' }
   | { readonly choice: UndecidedPlace; readonly kind: 'undecided' }
+  | { readonly kind: 'unconfirmed'; readonly remote: Remote }
   | { readonly kind: 'rejected'; readonly output: string }
   | { readonly kind: 'refused'; readonly output: string };
 
@@ -1318,9 +1323,9 @@ export interface RefsRelationInput {
 export interface Remote {
   readonly name: string;
   /**
-   * Dove si invia, se è un altro posto.
+   * Dove si invia. Di solito è lo stesso indirizzo, ma può essere un altro, o più di uno: git invia a tutti.
    */
-  readonly pushUrl: string | null;
+  readonly sendsTo: ReadonlyArray<string>;
   /**
    * Vero per una copia speculare: scaricando cambiano anche i branch locali.
    */
@@ -1360,6 +1365,15 @@ export interface RemoteChangeUrlInput {
   readonly repository: RepositoryId;
 }
 
+export interface RemoteConfirmInput {
+  readonly name: ReferenceName;
+  readonly repository: RepositoryId;
+  /**
+   * Gli indirizzi mostrati all'utente, come li ha descritti `remote.list`.
+   */
+  readonly sendsTo: ReadonlyArray<string>;
+}
+
 /**
  * Com'è andata l'eliminazione.
  */
@@ -1367,6 +1381,7 @@ export type RemoteDeletion =
   | { readonly kind: 'done' }
   | { readonly kind: 'already_gone' }
   | { readonly kind: 'changed' }
+  | { readonly kind: 'unconfirmed'; readonly remote: Remote }
   | { readonly kind: 'rejected'; readonly output: string }
   | { readonly kind: 'refused'; readonly output: string };
 
@@ -1664,6 +1679,7 @@ export type TagPushOutcome =
   | { readonly kind: 'done'; readonly remote: string }
   | { readonly kind: 'up_to_date'; readonly remote: string }
   | { readonly kind: 'taken'; readonly remote: string }
+  | { readonly kind: 'unconfirmed'; readonly remote: Remote }
   | { readonly kind: 'rejected'; readonly output: string }
   | { readonly kind: 'refused'; readonly output: string };
 
@@ -1940,6 +1956,7 @@ export interface Operations {
   readonly 'refs.relation': { readonly input: RefsRelationInput; readonly output: BranchRelation | null };
   readonly 'remote.add': { readonly input: RemoteAddInput; readonly output: null };
   readonly 'remote.change_url': { readonly input: RemoteChangeUrlInput; readonly output: null };
+  readonly 'remote.confirm': { readonly input: RemoteConfirmInput; readonly output: null };
   readonly 'remote.fetch': { readonly input: RemoteFetchInput; readonly output: FetchOutcome };
   readonly 'remote.list': { readonly input: RemoteListInput; readonly output: KnownRemotes };
   readonly 'remote.remove': { readonly input: RemoteRemoveInput; readonly output: null };
@@ -2015,6 +2032,7 @@ export type ChangingOperation =
   | 'rebase.start'
   | 'remote.add'
   | 'remote.change_url'
+  | 'remote.confirm'
   | 'remote.fetch'
   | 'remote.remove'
   | 'remote.rename'
@@ -2455,7 +2473,9 @@ export function isKnownRemotes(value: unknown): value is KnownRemotes {
   return isRecord(value) &&
     ((typeof value.current === 'string') ||
     (value.current === null)) &&
-    Array.isArray(value.remotes) && value.remotes.every((item: unknown) => isRemote(item));
+    Array.isArray(value.remotes) && value.remotes.every((item: unknown) => isRemote(item)) &&
+    ((typeof value.sending === 'string') ||
+    (value.sending === null));
 }
 
 export function isLineCount(value: unknown): value is LineCount {
@@ -2644,6 +2664,9 @@ export function isPushOutcome(value: unknown): value is PushOutcome {
     isUndecidedPlace(value.choice) &&
     value.kind === 'undecided') ||
     (isRecord(value) &&
+    value.kind === 'unconfirmed' &&
+    isRemote(value.remote)) ||
+    (isRecord(value) &&
     value.kind === 'rejected' &&
     typeof value.output === 'string') ||
     (isRecord(value) &&
@@ -2695,8 +2718,7 @@ export function isReferences(value: unknown): value is References {
 export function isRemote(value: unknown): value is Remote {
   return isRecord(value) &&
     typeof value.name === 'string' &&
-    ((typeof value.pushUrl === 'string') ||
-    (value.pushUrl === null)) &&
+    Array.isArray(value.sendsTo) && value.sendsTo.every((item: unknown) => typeof item === 'string') &&
     typeof value.updatesBranches === 'boolean' &&
     typeof value.url === 'string';
 }
@@ -2715,6 +2737,9 @@ export function isRemoteDeletion(value: unknown): value is RemoteDeletion {
     value.kind === 'already_gone') ||
     (isRecord(value) &&
     value.kind === 'changed') ||
+    (isRecord(value) &&
+    value.kind === 'unconfirmed' &&
+    isRemote(value.remote)) ||
     (isRecord(value) &&
     value.kind === 'rejected' &&
     typeof value.output === 'string') ||
@@ -2819,6 +2844,9 @@ export function isTagPushOutcome(value: unknown): value is TagPushOutcome {
     (isRecord(value) &&
     value.kind === 'taken' &&
     typeof value.remote === 'string') ||
+    (isRecord(value) &&
+    value.kind === 'unconfirmed' &&
+    isRemote(value.remote)) ||
     (isRecord(value) &&
     value.kind === 'rejected' &&
     typeof value.output === 'string') ||
@@ -3061,6 +3089,7 @@ export const outputGuards: {
     (value === null)),
   'remote.add': (value): value is null => value === null,
   'remote.change_url': (value): value is null => value === null,
+  'remote.confirm': (value): value is null => value === null,
   'remote.fetch': isFetchOutcome,
   'remote.list': isKnownRemotes,
   'remote.remove': (value): value is null => value === null,

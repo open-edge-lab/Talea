@@ -134,6 +134,8 @@ export type Question =
       /** Unisce lo stesso: quei commit tornerebbero. */
       readonly merge: () => void;
     }
+  /** Ciò che si invia andrebbe a degli indirizzi che l'utente non ha ancora visto. */
+  | { readonly kind: 'destination'; readonly remote: Remote; readonly confirm: Confirm }
   /** Dove inviare un branch la prima volta. */
   | {
       readonly kind: 'publish';

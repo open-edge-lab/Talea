@@ -40,7 +40,7 @@ struct Asked {
     question: Question,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Question {
     Git(KeychainRequest),
@@ -165,7 +165,16 @@ async fn reply_to(question: Question, desk: &QuestionDesk) -> Reply {
 pub fn ask_for_git() -> Option<ExitCode> {
     let channel = env::var_os(CHANNEL)?;
     let secret = env::var(SECRET).ok()?;
-    let question = question_in(env::args_os().skip(1))?;
+    let arguments = env::args_os().skip(1);
+    let arguments: Vec<_> = arguments
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    let question = match read_call(&arguments, io::stdin().lock()) {
+        Call::Question(question) => question,
+        Call::Other => return None,
+        Call::Ignored => return Some(ExitCode::SUCCESS),
+        Call::Unreadable => return Some(ExitCode::FAILURE),
+    };
     let reply = ask(&Address::from(channel), &Asked { secret, question });
     let written = match reply {
         Ok(Some(lines)) => lines
@@ -180,20 +189,35 @@ pub fn ask_for_git() -> Option<ExitCode> {
     })
 }
 
-/// Domanda contenuta negli argomenti. Le stesse variabili arrivano agli hook, che possono avviare Talea per altro: allora
-/// non ce n'è nessuna.
-fn question_in(arguments: impl Iterator<Item = OsString>) -> Option<Question> {
-    let arguments: Vec<_> = arguments
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
-    match arguments.as_slice() {
-        [name, step] if name == Assistant::FOR_GIT => {
-            KeychainRequest::read(step, io::stdin().lock()).map(Question::Git)
-        }
-        // I comandi di Talea sono una parola sola.
-        [text] if text.trim().contains(' ') => Some(Question::Ssh(text.clone())),
-        _ => None,
+/// Perché Talea è stata avviata, se intorno c'è un comando in rete.
+#[derive(Debug, PartialEq, Eq)]
+enum Call {
+    Question(Question),
+    /// Git chiede a un portachiavi qualcosa che questo non sa fare.
+    Ignored,
+    /// Una domanda che non si capisce: non deve sembrare un modo di aprire Talea.
+    Unreadable,
+    /// Le stesse variabili arrivano agli hook, che possono avviarla per altro.
+    Other,
+}
+
+fn read_call(arguments: &[String], input: impl BufRead) -> Call {
+    match arguments {
+        [name, step] if name == Assistant::FOR_GIT => match Step::named(step) {
+            Some(step) => {
+                let request = KeychainRequest::read(step, input).map(Question::Git);
+                request.map_or(Call::Unreadable, Call::Question)
+            }
+            None => Call::Ignored,
+        },
+        [text] if !is_command(text) => Call::Question(Question::Ssh(text.clone())),
+        _ => Call::Other,
     }
+}
+
+/// I comandi di Talea sono una parola sola, tutta minuscola, e le opzioni cominciano con un trattino.
+fn is_command(text: &str) -> bool {
+    text.starts_with('-') || text.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
 fn ask(address: &Address, asked: &Asked) -> io::Result<Reply> {

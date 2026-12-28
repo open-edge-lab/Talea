@@ -1,4 +1,9 @@
-//! Testi e date che chi scrive un commit può scegliere a piacere.
+//! Testi che arrivano da fuori: da chi scrive un commit, da un hook, da un server.
+
+use talea_core::end_of_account;
+
+/// Al posto di un segreto.
+const HIDDEN: &str = "***";
 
 /// Primo istante dell'anno 10000: oltre, una data è di sicuro un errore.
 const YEAR_10000: i64 = 253_402_300_800;
@@ -37,9 +42,44 @@ pub fn without_terminal_codes(text: &str) -> String {
     plain
 }
 
+/// Nasconde nome e password dagli indirizzi, come `https://nome:password@server`, e ciò che segue un punto interrogativo:
+/// lì certi servizi vogliono un token. Un token può stare anche da solo, al posto del nome; quello di `ssh://git@server`
+/// invece non è un segreto.
+pub fn without_passwords(text: &str) -> String {
+    const SCHEME_END: &str = "://";
+    let mut safe = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(found) = rest.find(SCHEME_END) {
+        let (before, after) = rest.split_at(found + SCHEME_END.len());
+        safe.push_str(before);
+        // Una password può contenere anche delle virgolette.
+        let address = &after[..after.find(char::is_whitespace).unwrap_or(after.len())];
+        rest = after;
+        if let Some(end) = end_of_account(address) {
+            let is_secret = address[..end].contains(':') || !before.ends_with("ssh://");
+            if is_secret {
+                safe.push_str(HIDDEN);
+                rest = &after[end..];
+            }
+        }
+        let is_end = |character: char| character.is_whitespace() || "'\"".contains(character);
+        let address = &rest[..rest.find(is_end).unwrap_or(rest.len())];
+        if let Some((place, query)) = address.split_once('?')
+            && !query.is_empty()
+        {
+            safe.push_str(place);
+            safe.push('?');
+            safe.push_str(HIDDEN);
+            rest = &rest[address.len()..];
+        }
+    }
+    safe.push_str(rest);
+    safe
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{parse_time, shorten, without_terminal_codes};
+    use super::{parse_time, shorten, without_passwords, without_terminal_codes};
 
     #[test]
     fn impossible_dates_become_the_first_one() {
@@ -65,5 +105,53 @@ mod tests {
         let titled = "a\u{1b}]0;title\u{7}b\u{1b}(Bc";
         assert_eq!(without_terminal_codes(titled), "abBc");
         assert_eq!(without_terminal_codes("cut \u{1b}[3"), "cut ");
+    }
+
+    #[test]
+    fn passwords_and_tokens_are_hidden() {
+        for (text, safe) in [
+            (
+                "https://me:secret@example.com/a.git",
+                "https://***@example.com/a.git",
+            ),
+            (
+                "https://ghp_token@example.com/a",
+                "https://***@example.com/a",
+            ),
+            ("https://me:p@ss@example.com", "https://***@example.com"),
+            (
+                "'https://me:it's\\\"<>@example.com'",
+                "'https://***@example.com'",
+            ),
+            ("ssh://git@example.com/a.git", "ssh://git@example.com/a.git"),
+            ("ssh://git:secret@example.com/a", "ssh://***@example.com/a"),
+            ("https://example.com/@me", "https://example.com/@me"),
+            ("git@example.com:me/a.git", "git@example.com:me/a.git"),
+            (
+                "unable to access 'https://a:b@c/': 403, see http://x:y@z",
+                "unable to access 'https://***@c/': 403, see http://***@z",
+            ),
+            // Incollata così com'è, senza scrivere la barra come `%2F`.
+            (
+                "https://me:sec/ret@example.com/@team",
+                "https://***@example.com/@team",
+            ),
+            (
+                "'https://example.com/a.git?private_token=secret': 403",
+                "'https://example.com/a.git?***': 403",
+            ),
+            (
+                "https://example.com:8443/a@b",
+                "https://example.com:8443/a@b",
+            ),
+            (
+                "is it https://example.com/a?",
+                "is it https://example.com/a?",
+            ),
+            ("topic", "topic"),
+            ("://", "://"),
+        ] {
+            assert_eq!(without_passwords(text), safe);
+        }
     }
 }

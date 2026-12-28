@@ -48,8 +48,10 @@ export function RenameRemoteQuestion({ question, close }: Asked<'rename_remote'>
 
 export function RemoteAddressQuestion({ question, close }: Asked<'remote_address'>) {
   const { address, no } = useMessages().remotes.settings;
-  const { name, url, pushUrl } = question.remote;
+  const { name, url, sendsTo } = question.remote;
   const { text, wasHidden } = editableAddress(url);
+  const others = sendsTo.filter((place) => place !== url);
+  const describe = others.length < sendsTo.length ? address.alsoSends : address.onlyReceives;
   return (
     <QuestionForm
       title={address.title(name)}
@@ -59,7 +61,7 @@ export function RemoteAddressQuestion({ question, close }: Asked<'remote_address
       onClose={close}
     >
       <p className="text-muted">
-        {pushUrl === null ? address.explanation : address.onlyReceives(pushUrl)}
+        {others.length === 0 ? address.explanation : describe(others.join(', '))}
       </p>
       <AddressField initial={text} />
       {wasHidden === true && <p className="text-muted">{address.hidden}</p>}

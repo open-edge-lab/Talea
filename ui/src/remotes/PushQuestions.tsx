@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Revealed } from '../components/Revealed';
 import type { MissingCommits } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { Field, NameField, textOf } from '../questions/NameField';
@@ -11,6 +12,34 @@ type Asked<K extends Question['kind']> = {
   readonly question: Extract<Question, { kind: K }>;
   readonly close: OpenQuestion['close'];
 };
+
+/** Prima di inviare dove l'utente non si aspetta. Gli indirizzi li ha scritti chi ha preparato il repository. */
+export function DestinationQuestion({ question, close }: Asked<'destination'>) {
+  const { destination } = useMessages().sending.questions;
+  const { name, sendsTo } = question.remote;
+  return (
+    <QuestionForm
+      title={destination.title}
+      yes={destination.yes}
+      no={destination.no}
+      isFinal
+      onConfirm={question.confirm}
+      onClose={close}
+    >
+      <p>{destination.explanation(name, sendsTo.length)}</p>
+      <ul className="grid gap-1.5">
+        {sendsTo.map((address) => (
+          <li key={address}>
+            <code className="block rounded-[5px] bg-panel px-2.5 py-1.5 break-all">
+              <Revealed text={address} />
+            </code>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted">{destination.hint}</p>
+    </QuestionForm>
+  );
+}
 
 /** Il primo invio di un branch, o di uno che riceve da un altro con un nome diverso. */
 export function PublishQuestion({ question, close }: Asked<'publish'>) {

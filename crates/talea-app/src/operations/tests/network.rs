@@ -27,7 +27,7 @@ async fn until(bench: &Bench, is_reached: impl Fn(&Value) -> bool) -> Value {
 async fn remotes_are_listed_without_passwords() {
     let test = TestRepository::with_commit();
     let bench = Bench::new(test).await;
-    let none = json!({ "remotes": [], "current": null });
+    let none = json!({ "remotes": [], "current": null, "sending": null });
     assert_eq!(bench.call("remote.list", json!({})).await, none);
     let refused = bench.try_call(
         "remote.fetch",
@@ -43,6 +43,14 @@ async fn remotes_are_listed_without_passwords() {
     assert_eq!(known["current"], "fork");
     assert_eq!(known["remotes"][1]["url"], "https://***@example.com/a.git");
     assert_eq!(known["remotes"].as_array().unwrap().len(), 2);
+    assert_eq!(known["sending"], Value::Null);
+    let send_elsewhere = ["config", "branch.main.pushRemote", "origin"];
+    bench.test.git(&send_elsewhere);
+    let known = bench.call("remote.list", json!({})).await;
+    assert_eq!(
+        (&known["current"], &known["sending"]),
+        (&json!("fork"), &json!("origin"))
+    );
 }
 
 /// Finché un hook lavora il commit occupa il repository, ma non la rete.
@@ -143,6 +151,7 @@ async fn programs_of_the_repository_do_not_see_the_network_before_the_user_trust
     let team = Team::sharing(TestRepository::with_commit()).await;
     let started = team.bench.test.parent().join("started");
     let url = team.bench.test.git(&["config", "remote.origin.url"]);
+    let rule = team.bench.test.git(&["config", "remote.origin.fetch"]);
     let requests = team.server.requests().len();
     for (key, value) in [
         ("credential.helper", "!touch ../started; true"),
@@ -156,9 +165,14 @@ async fn programs_of_the_repository_do_not_see_the_network_before_the_user_trust
             "remote.origin.receivepack",
             "touch ../started; git-receive-pack",
         ),
+        // Con un programma vuoto git avvierebbe il file che si trova all'indirizzo del remoto.
+        ("remote.origin.uploadpack", ""),
+        ("remote.origin.receivepack", ""),
         ("remote.origin.vcs", "evil"),
         ("remote.origin.url", "ext::touch ../started"),
         ("remote.origin.pushurl", "ext::touch ../started"),
+        ("remote.origin.fetch", "+refs/heads/*:refs/heads/*"),
+        ("push.pushOption", "merge_request.create"),
         ("http.proxy", "http://127.0.0.1:9"),
         ("http.sslVerify", "false"),
         ("url.http://127.0.0.1:9/.insteadOf", "http://"),
@@ -173,16 +187,20 @@ async fn programs_of_the_repository_do_not_see_the_network_before_the_user_trust
             ("pull.start", json!({})),
             ("push.branch", json!({ "withTags": false })),
         ] {
-            let refused = team.bench.try_call(operation, input).await;
-            let expected = Err(ErrorCode::ProgramsNotTrusted);
-            assert_eq!(refused, expected, "{key}, {operation}");
+            match team.bench.try_call(operation, input).await {
+                Err(ErrorCode::ProgramsNotTrusted) => {}
+                // Prima ancora di collegarsi, non si sa dove inviare.
+                Ok(answer) if answer["kind"] == "undecided" => {}
+                Ok(answer) if answer["kind"] == "unconfirmed" => {}
+                other => panic!("{key}, {operation}: {other:?}"),
+            }
         }
         assert_eq!(team.server.requests().len(), requests, "{key}");
         assert!(!started.exists(), "{key}");
-        if key == "remote.origin.url" {
-            team.bench.test.git(&["config", key, url.trim()]);
-        } else {
-            team.bench.test.git(&["config", "--unset", key]);
-        }
+        match key {
+            "remote.origin.url" => team.bench.test.git(&["config", key, url.trim()]),
+            "remote.origin.fetch" => team.bench.test.git(&["config", key, rule.trim()]),
+            _ => team.bench.test.git(&["config", "--unset", key]),
+        };
     }
 }

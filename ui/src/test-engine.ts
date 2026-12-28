@@ -115,9 +115,15 @@ const ANSWERS: Answers = {
   'rebase.start': () => DONE,
   'remote.list': () => ({
     remotes: [
-      { name: 'origin', url: 'https://example.com/a.git', pushUrl: null, updatesBranches: false },
+      {
+        name: 'origin',
+        url: 'https://example.com/a.git',
+        sendsTo: ['https://example.com/a.git'],
+        updatesBranches: false,
+      },
     ],
     current: 'origin',
+    sending: null,
   }),
   'remote.fetch': () => 'done',
   'push.branch': () => PUSHED,
@@ -134,6 +140,7 @@ const ANSWERS: Answers = {
   'remote.add': () => null,
   'remote.rename': () => null,
   'remote.change_url': () => null,
+  'remote.confirm': () => null,
   'remote.remove': () => null,
   'pull.start': () => PULLED,
   'pull.merge': () => PULLED,

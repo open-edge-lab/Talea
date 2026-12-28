@@ -7,7 +7,7 @@ mod tags;
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{
-    CommitId, ErrorCode, Head, OperationError, RemoteDifference, RemotePlace, RepositoryId,
+    CommitId, ErrorCode, Head, OperationError, Remote, RemoteDifference, RemotePlace, RepositoryId,
     RepositoryLayout, Risk,
 };
 use talea_git::{
@@ -16,9 +16,10 @@ use talea_git::{
 };
 
 pub use self::connection::Sending;
-use self::connection::{Connection, read_difference};
+use self::connection::{Connection, Destination, read_difference};
 pub use self::deleting::{DeletedBranch, RemoteDeletion, delete_branch, delete_tag, read_deleted};
 pub use self::tags::{TagPushOutcome, push_tag};
+use crate::network::NamedBy;
 use crate::state::AppState;
 
 /// Com'è andato l'invio di un branch.
@@ -42,6 +43,8 @@ pub enum PushOutcome {
     Behind { difference: RemoteDifference },
     /// Non è stato inviato nulla: prima l'utente decide dove.
     Undecided { choice: UndecidedPlace },
+    /// Non è stato inviato nulla: prima l'utente deve vedere a quali indirizzi invia quel remoto.
+    Unconfirmed { remote: Remote },
     /// Il server non lo permette. Può essere solo per un tag, inviato insieme ai commit.
     Rejected { output: String },
     /// Un hook di questo repository ha fermato tutto prima di inviare.
@@ -72,8 +75,11 @@ pub async fn push_branch(
         Place::Undecided(choice) => return Ok(PushOutcome::Undecided { choice }),
     };
     let push = Push::branch(&branch, &to.name).with_tags(with_tags);
-    let connection = Connection::open(state, id, &to.remote, operation).await?;
-    connection.send(Sending { branch, to }, push).await
+    let named_by = NamedBy::Settings;
+    match Connection::open(state, id, &to.remote, named_by, operation).await? {
+        Destination::Open(connection) => connection.send(Sending { branch, to }, push).await,
+        Destination::Unconfirmed(remote) => Ok(PushOutcome::Unconfirmed { remote }),
+    }
 }
 
 /// Invia il branch corrente dove dice l'utente, e lo ricorda per le volte dopo.
@@ -92,7 +98,11 @@ pub async fn publish(
     };
     let (branch, keeps) = repository.queue().run(Risk::Read, reading).await?;
     let push = Push::branch(&branch, &to.name).followed(!keeps);
-    let connection = Connection::open(state, id, &to.remote, operation).await?;
+    let named_by = NamedBy::User;
+    let connection = match Connection::open(state, id, &to.remote, named_by, operation).await? {
+        Destination::Open(connection) => connection,
+        Destination::Unconfirmed(remote) => return Ok(PushOutcome::Unconfirmed { remote }),
+    };
     let sending = Sending { branch, to };
     let outcome = connection.send(sending.clone(), push).await?;
     if matches!(
@@ -113,8 +123,11 @@ pub async fn overwrite(
     operation: &'static str,
 ) -> Result<PushOutcome, OperationError> {
     let push = Push::branch(&sending.branch, &sending.to.name).replacing(seen);
-    let connection = Connection::open(state, id, &sending.to.remote, operation).await?;
-    connection.send(sending, push).await
+    let named_by = NamedBy::Settings;
+    match Connection::open(state, id, &sending.to.remote, named_by, operation).await? {
+        Destination::Open(connection) => connection.send(sending, push).await,
+        Destination::Unconfirmed(remote) => Ok(PushOutcome::Unconfirmed { remote }),
+    }
 }
 
 /// Che cosa andrebbe perso mettendo il branch corrente al posto di quello del remoto.

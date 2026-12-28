@@ -105,9 +105,21 @@ impl Report {
     }
 
     /// Commit inviati, come `558eba5..112a9d3`, se il branch è solo avanzato.
+    ///
+    /// Quella riga la compone git, ma il server può metterci del suo: se non è fatta proprio così, per un altro comando
+    /// potrebbe essere un'opzione.
     pub(super) fn advanced(&self) -> Option<&str> {
+        let is_object = |name: &str| {
+            (4..=64).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+        };
+        let is_range = |range: &str| {
+            let ends = range.split_once("..");
+            ends.is_some_and(|(from, to)| is_object(from) && is_object(to))
+        };
         match self {
-            Self::Answered { own, .. } if own.flag == ' ' => Some(&own.summary),
+            Self::Answered { own, .. } if own.flag == ' ' && is_range(&own.summary) => {
+                Some(&own.summary)
+            }
             _ => None,
         }
     }
@@ -212,9 +224,9 @@ mod tests {
         let sent = |commits, tags| PushAnswer::Sent(Sent { commits, tags });
         let names = "refs/heads/main:refs/heads/main";
         for (line, expected) in [
-            (format!(" \t{names}\ta..b"), sent(Some(2), 0)),
+            (format!(" \t{names}\t558eba5..112a9d3"), sent(Some(2), 0)),
             (
-                format!(" \t{names}\ta..b\n*\trefs/tags/v1:refs/tags/v1\t[new tag]"),
+                format!(" \t{names}\t558eba5..112a9d3\n*\trefs/tags/v1:refs/tags/v1\t[new tag]"),
                 sent(Some(2), 1),
             ),
             (format!("=\t{names}\t[up to date]"), PushAnswer::UpToDate),
@@ -237,10 +249,19 @@ mod tests {
         ] {
             assert_eq!(told(&line, ""), expected, "{line}");
         }
-        let main = report(0, &format!(" \t{names}\ta..b"), "").unwrap();
-        assert_eq!(main.advanced(), Some("a..b"));
-        let main = report(0, &format!("+\t{names}\ta...b (forced update)"), "").unwrap();
-        assert_eq!(main.advanced(), None);
+        let main = report(0, &format!(" \t{names}\t558eba5..112a9d3"), "").unwrap();
+        assert_eq!(main.advanced(), Some("558eba5..112a9d3"));
+        // Un server può mettere del suo in questa riga, che poi indica dei commit a un altro comando.
+        for (flag, summary) in [
+            ("+", "558eba5...112a9d3 (forced update)"),
+            (" ", "--output=victim.txt"),
+            (" ", "558eba5..--output=victim.txt"),
+            (" ", "558eba5..112a9d3 --all"),
+            (" ", ".."),
+        ] {
+            let main = report(0, &format!("{flag}\t{names}\t{summary}"), "").unwrap();
+            assert_eq!(main.advanced(), None, "{summary}");
+        }
     }
 
     /// Spiega più il server che git.
@@ -254,7 +275,7 @@ mod tests {
         let output = expected.to_owned();
         assert_eq!(told(line, stderr), PushAnswer::Rejected { output });
         // I commit sono arrivati, un loro tag no: bisogna saperlo.
-        let lines = " \trefs/heads/main:refs/heads/main\ta..b\n\
+        let lines = " \trefs/heads/main:refs/heads/main\t558eba5..112a9d3\n\
             !\trefs/tags/v1:refs/tags/v1\t[remote rejected] (hook declined)";
         let output = "refs/tags/v1: [remote rejected] (hook declined)".to_owned();
         assert_eq!(told(lines, ""), PushAnswer::Rejected { output });

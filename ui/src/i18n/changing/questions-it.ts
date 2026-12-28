@@ -32,7 +32,9 @@ export const questionsIt: QuestionMessages = {
     explanation:
       'Finora Talea lo ha solo letto. Modificandolo, Git farà anche ciò che ha scelto chi lo ha preparato.',
     programs: 'Programmi che può avviare',
-    settings: 'Impostazioni che possono avviarne altri, o farlo lavorare altrove',
+    settings:
+      'Impostazioni che possono avviarne altri, farlo lavorare altrove o toccare il tuo lavoro',
+    empty: '(nessun valore)',
     areChanged: 'Nel frattempo sono cambiati: ricontrollali prima di decidere.',
     hint: 'Te lo chiedo una volta sola, e di nuovo se qualcosa cambia.',
     moments: {

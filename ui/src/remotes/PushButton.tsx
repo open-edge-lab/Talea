@@ -13,9 +13,11 @@ export function PushButton() {
     const head = references.kind === 'ready' ? references.value.head : null;
     return head?.kind === 'branch' ? (distances.get(head.name)?.ahead ?? 0) : 0;
   });
+  const sendingTo = useWorkspaceState((state) => state.sendingTo);
   const isPaused = useIsPaused();
   const { hints } = sending;
-  const hint = ahead === 0 ? hints.nothing : hints.ahead(ahead, upstream ?? '');
+  const toUpstream = ahead === 0 ? hints.nothing : hints.ahead(ahead, upstream ?? '');
+  const hint = sendingTo === null ? toUpstream : hints.elsewhere(sendingTo);
   const entries: MenuEntries = [
     { label: sending.push, detail: 'push', run: () => void changes.push() },
     { label: sending.withTags, detail: 'push --follow-tags', run: () => void changes.push(true) },

@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     Companion, ProcessError, ProcessOutput, ProcessRequest, READ_BUFFER_BYTES, RunningProcess,
-    write_input,
+    errors_in, write_input,
 };
 use crate::progress::ProgressSieve;
 
@@ -125,16 +125,24 @@ impl Tail {
 
     fn push(&mut self, part: &[u8]) {
         self.0.extend_from_slice(part);
+        // Non a ogni byte: ogni volta si sposta tutto il resto, e l'altro computer può scriverne quanti ne vuole.
+        if self.0.len() > 2 * LARGEST_OUTPUT_BYTES {
+            self.shorten();
+        }
+    }
+
+    fn shorten(&mut self) {
         let excess = self.0.len().saturating_sub(LARGEST_OUTPUT_BYTES);
         self.0.drain(..excess);
     }
 
-    fn into_bytes(self) -> Vec<u8> {
+    fn into_bytes(mut self) -> Vec<u8> {
+        self.shorten();
         self.0
     }
 
     fn into_text(self) -> String {
-        String::from_utf8_lossy(&self.0).trim_end().to_owned()
+        errors_in(&self.into_bytes())
     }
 }
 

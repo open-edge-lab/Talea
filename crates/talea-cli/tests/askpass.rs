@@ -195,6 +195,27 @@ async fn the_keychain_keeps_only_what_the_user_wants() {
     assert_eq!(protected.fetch().await, Ok(json!("done")));
 }
 
+/// Una password scritta nell'indirizzo vale come risposta alla domanda, e non finisce da nessuna parte.
+#[tokio::test]
+async fn a_password_in_an_address_answers_the_question() {
+    let protected = Protected::new().await;
+    let real = protected.server.url("team.git");
+    let encoded = PASSWORD.bytes().map(|byte| format!("%{byte:02X}"));
+    let encoded = encoded.collect::<Vec<_>>().concat();
+    let address = real.replace("http://", &format!("http://{USER}:{encoded}@"));
+    let change = json!({ "repository": protected.id, "name": "origin", "address": address });
+    let changed = protected.app.call("remote.change_url", change).await;
+    changed.unwrap();
+    let written = protected.test.git(&["config", "remote.origin.url"]);
+    assert_eq!(written, real.replace("http://", &format!("http://{USER}@")));
+    protected.a_colleague_sends_a_commit();
+    assert_eq!(protected.fetch().await, Ok(json!("done")));
+    for text in ["sesame", &encoded] {
+        let written = files_with(protected.test.parent(), text);
+        assert_eq!(written, Vec::<PathBuf>::new());
+    }
+}
+
 /// Chi ha scritto l'indirizzo vuole far credere che il server sia un altro.
 #[tokio::test]
 async fn the_question_names_the_server_that_receives_the_answer() {

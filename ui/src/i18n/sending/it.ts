@@ -6,6 +6,7 @@ export const sendingIt: SendingMessages = {
     nothing: 'Niente da inviare',
     publish: 'Pubblica questo branch',
     ahead: (commits, to) => `${commits} commit da inviare a ${to}`,
+    elsewhere: (remote) => `Invia a ${remote}, non da dove ricevi`,
   },
   more: 'Altri modi di inviare',
   push: 'Invia i tuoi commit',
@@ -58,6 +59,16 @@ export const sendingIt: SendingMessages = {
       name: 'Nome nel remoto',
       exists: 'C’è già: riceverà i commit che gli mancano.',
       yes: 'Pubblica',
+    },
+    destination: {
+      title: 'Controlla dove invii',
+      explanation: (remote, addresses) =>
+        addresses === 1
+          ? `Il repository è configurato per inviare a ${remote}, che si trova qui:`
+          : `Il repository è configurato per inviare a ${remote}, cioè a tutti questi indirizzi:`,
+      hint: 'Se non li riconosci non inviare: chi ha preparato il repository potrebbe ricevere il tuo lavoro.',
+      yes: 'Sono giusti, invia',
+      no: 'Non inviare',
     },
     pullFirst: {
       title: (commits) =>
