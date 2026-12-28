@@ -3,8 +3,13 @@
 use std::env;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use tokio::runtime::Runtime;
+use tokio::time::timeout;
+
+/// Quanto può durare un caso, anche con il PC occupato.
+const LONGEST: Duration = Duration::from_mins(5);
 
 pub trait Case: Send {
     fn name(&self) -> String;
@@ -26,10 +31,16 @@ pub fn try_out<C: Case>(cases: Vec<C>, together: usize) {
                     let Some(case) = queue.lock().unwrap().pop() else {
                         break;
                     };
-                    let run = AssertUnwindSafe(|| runtime.block_on(case.run()));
-                    let failed = |_| vec!["the test itself failed".to_owned()];
-                    let found = catch_unwind(run).unwrap_or_else(failed);
+                    let ended = async { timeout(LONGEST, case.run()).await };
+                    let run = AssertUnwindSafe(|| runtime.block_on(ended));
+                    let found = match catch_unwind(run) {
+                        Ok(Ok(found)) => found,
+                        Ok(Err(_)) => vec!["it never ends".to_owned()],
+                        Err(_) => vec!["the test itself failed".to_owned()],
+                    };
                     let name = case.name();
+                    // Subito: con migliaia di casi la fine è lontana.
+                    println!("DONE {name}: {found:?}");
                     let named = found.iter().map(|problem| format!("{name}: {problem}"));
                     problems.lock().unwrap().extend(named);
                 }

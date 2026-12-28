@@ -10,6 +10,7 @@ use talea_git::{
 
 use super::ChangeTurn;
 use super::local_work::{LocalWork, Scope};
+use super::returning::remember_choice;
 use super::work_return::WorkReturn;
 use crate::undo::{Inverse, Moment, UndoLabel, UndoStep};
 
@@ -23,7 +24,9 @@ pub async fn choose_version(
     let label = UndoLabel::ConflictResolved {
         path: path.to_string(),
     };
-    change_conflict(turn, path, label, work).await
+    change_conflict(turn, path, label, work).await?;
+    remember_choice(turn, path).await;
+    Ok(())
 }
 
 /// Segna come risolto un file modificato a mano, con ciò che contiene adesso.
@@ -51,7 +54,9 @@ pub async fn reopen_for_editing(
     let label = UndoLabel::ConflictReopened {
         path: path.to_string(),
     };
-    change_conflict(turn, path, label, work).await
+    change_conflict(turn, path, label, work).await?;
+    remember_choice(turn, path).await;
+    Ok(())
 }
 
 /// Come [`reopen_for_editing`], ma solo se era stata scelta una delle due versioni. Un conflitto ancora

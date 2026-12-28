@@ -72,6 +72,11 @@ impl SavedFiles {
         )
     }
 
+    /// Per i file che ci sono anche in una copia più recente, vale quella.
+    pub fn update(&mut self, newer: Self) {
+        self.0.extend(newer.0);
+    }
+
     /// File che in un altro momento hanno un contenuto diverso, o non ci sono.
     pub fn changed_in(&self, other: &Self) -> Vec<RepositoryPath> {
         let changed = self.0.iter();

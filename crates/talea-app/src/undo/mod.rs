@@ -98,7 +98,15 @@ async fn run(
         None => None,
     };
     let holds_choices = work.is_some_and(WorkReturn::holds_choices);
-    go_back_through(turn, actions, status, derived, holds_choices).await
+    // In un'allocazione a sé: è grande.
+    Box::pin(go_back_through(
+        turn,
+        actions,
+        status,
+        derived,
+        holds_choices,
+    ))
+    .await
 }
 
 /// Esegue delle azioni che cambiano commit. `derived` sono i file che devono lasciare il posto: fino alla fine restano

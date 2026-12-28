@@ -2,6 +2,7 @@
 
 mod abandoning;
 mod choosing;
+mod colleagues;
 mod combinations;
 mod details;
 mod encounter;

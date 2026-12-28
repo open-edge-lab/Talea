@@ -10,7 +10,7 @@ mod choices;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError};
+use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath};
 use talea_git::{
     ReturningStash, drop_stash, forget_returning, read_head, read_returning, read_status,
     settle_choices, stash_files, write_returning,
@@ -51,6 +51,19 @@ impl ReturningWork {
 
     fn remember(&self, returning: Returning) {
         *self.lock() = Some(returning);
+    }
+
+    fn update(&self, newer: LocalWork) {
+        if let Some(Returning {
+            left: Some(left), ..
+        }) = &mut *self.lock()
+        {
+            left.update(newer);
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.lock().is_none()
     }
 
     fn forget(&self) {
@@ -97,6 +110,21 @@ pub async fn pause_return(
         left,
     });
     Ok(())
+}
+
+/// Da chiamare quando in un file Talea ha scritto la versione che l'utente ha scelto: non l'ha scritta lui, e per tornare
+/// indietro non serve conservarla.
+pub async fn remember_choice(turn: &ChangeTurn, path: &RepositoryPath) {
+    let returning = turn.repository().returning();
+    // Quasi sempre il conflitto è di un'altra operazione.
+    if returning.is_empty() {
+        return;
+    }
+    match LocalWork::look(turn, ChosenFiles::from(path.clone())).await {
+        Ok(now) => returning.update(now),
+        // Al più la versione resterà in uno stash.
+        Err(error) => tracing::warn!(%error, "a chosen version will look written by hand"),
+    }
 }
 
 /// Commit a cui è arrivata un'operazione.

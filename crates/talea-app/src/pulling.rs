@@ -23,7 +23,7 @@ pub async fn pull(
     let Some(remote) = &followed.remote else {
         // Segue un branch di questo stesso repository: non c'è nulla da scaricare.
         let turn = state.change(id).await?;
-        return receive(&turn, &name, &followed, None, way).await;
+        return Box::pin(receive(&turn, &name, &followed, None, way)).await;
     };
     let remote = ChosenRemote::find(state, id, Some(remote)).await?;
     let task = NetworkTask {
@@ -40,7 +40,8 @@ pub async fn pull(
     network.start_joining();
     let turn = state.change(id).await?;
     let url = Some(remote.url().to_owned());
-    receive(&turn, &name, &followed, url, way).await
+    // In un'allocazione a sé: è grande.
+    Box::pin(receive(&turn, &name, &followed, url, way)).await
 }
 
 /// Il branch corrente e quello che segue. Si guarda prima di scaricare: se non si può unire nulla, è inutile.

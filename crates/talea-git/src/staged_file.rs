@@ -169,6 +169,11 @@ impl StagedFiles {
         Self(known.collect())
     }
 
+    /// Per i file che ci sono anche in uno stage più recente, vale quello.
+    pub fn update(&mut self, newer: Self) {
+        self.0.extend(newer.0);
+    }
+
     /// Contenuti di tutte le voci, versioni di un conflitto comprese.
     pub(crate) fn objects(&self) -> impl Iterator<Item = ObjectId> {
         self.0.values().flatten().map(|entry| entry.object)

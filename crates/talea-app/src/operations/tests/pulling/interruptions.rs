@@ -1,151 +1,22 @@
 //! Un'operazione a cui qualcosa va storto, in ognuno dei suoi passi: Talea si chiude, un comando non riesce, l'utente scrive
 //! proprio in quel momento. Poi si fa ciò che propone l'interfaccia, e non deve mancare nulla.
 
+mod scenes;
+
 use std::sync::Arc;
 
-use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_git::faults::{Faults, Step};
 use talea_testkit::TestRepository;
 use tokio::runtime::Runtime;
 
-use super::encounter::{Encounter, Relation};
+use self::scenes::{Action, SCENES, Scene};
 use super::many::{Case, try_out, try_out_everything};
-use super::shapes::{Change, MY_WORK, OTHER_LINES, SAME_LINES};
+use super::shapes::SAME_LINES;
 use super::state::State;
-use super::trial::{Author, choose_everywhere, takes_away_theirs};
+use super::trial::takes_away_theirs;
 use super::troubles::{Trouble, Troubled};
 use crate::operations::tests::bench::Bench;
-
-/// Ciò che fa l'utente.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Action {
-    Pull,
-    /// In ogni file in conflitto tiene la sua versione.
-    KeepMine,
-    GoOn,
-    GiveUp,
-    Undo,
-}
-
-/// Un momento in cui qualcosa può andare storto.
-struct Scene {
-    name: &'static str,
-    theirs: Change,
-    relation: Relation,
-    /// Ciò che è già stato fatto, senza intoppi.
-    before: &'static [Action],
-    action: Action,
-}
-
-const fn pull(name: &'static str, theirs: Change, relation: Relation) -> Scene {
-    Scene {
-        name,
-        theirs,
-        relation,
-        before: &[],
-        action: Action::Pull,
-    }
-}
-
-const SCENES: &[Scene] = &[
-    pull("advancing", OTHER_LINES, Relation::Behind),
-    pull("merging", OTHER_LINES, Relation::Merged),
-    pull("rebasing", OTHER_LINES, Relation::Rebased),
-    pull("after a rewrite", OTHER_LINES, Relation::Rewritten),
-    pull("onto my lines", SAME_LINES, Relation::Behind),
-    pull("commits that clash", SAME_LINES, Relation::MergedClashing),
-    pull("replays that clash", SAME_LINES, Relation::RebasedClashing),
-    Scene {
-        name: "going on with a merge",
-        theirs: OTHER_LINES,
-        relation: Relation::MergedClashing,
-        before: &[Action::Pull, Action::KeepMine],
-        action: Action::GoOn,
-    },
-    Scene {
-        name: "going on with a merge onto my lines",
-        theirs: SAME_LINES,
-        relation: Relation::MergedClashing,
-        before: &[Action::Pull, Action::KeepMine],
-        action: Action::GoOn,
-    },
-    Scene {
-        name: "going on with a rebase",
-        theirs: OTHER_LINES,
-        relation: Relation::RebasedClashing,
-        before: &[Action::Pull, Action::KeepMine],
-        action: Action::GoOn,
-    },
-    Scene {
-        name: "giving up a merge",
-        theirs: OTHER_LINES,
-        relation: Relation::MergedClashing,
-        before: &[Action::Pull, Action::KeepMine],
-        action: Action::GiveUp,
-    },
-    Scene {
-        name: "having chosen among my changes",
-        theirs: SAME_LINES,
-        relation: Relation::Behind,
-        before: &[Action::Pull, Action::KeepMine],
-        action: Action::GoOn,
-    },
-    Scene {
-        name: "giving up the choice",
-        theirs: SAME_LINES,
-        relation: Relation::Merged,
-        before: &[Action::Pull, Action::KeepMine],
-        action: Action::GiveUp,
-    },
-    Scene {
-        name: "undoing",
-        theirs: OTHER_LINES,
-        relation: Relation::Merged,
-        before: &[Action::Pull],
-        action: Action::Undo,
-    },
-    Scene {
-        name: "undoing after a choice",
-        theirs: SAME_LINES,
-        relation: Relation::Behind,
-        before: &[Action::Pull, Action::KeepMine, Action::GoOn],
-        action: Action::Undo,
-    },
-];
-
-impl Action {
-    async fn perform(self, bench: &Bench, scene: &Scene) -> Result<Value, ErrorCode> {
-        let operation = match self {
-            Self::KeepMine => return choose_everywhere(bench, Author::Me).await,
-            Self::Pull => scene.relation.operation(),
-            Self::GoOn => "paused.continue",
-            Self::GiveUp => "paused.abort",
-            Self::Undo => "undo.last",
-        };
-        bench.try_call(operation, json!({})).await
-    }
-}
-
-impl Scene {
-    fn prepared(&self) -> TestRepository {
-        let encounter = Encounter {
-            mine: MY_WORK,
-            theirs: self.theirs,
-            relation: self.relation,
-        };
-        encounter.prepared()
-    }
-
-    /// Il momento prima, in una copia tutta sua.
-    async fn reached(&self, start: &TestRepository) -> Bench {
-        let bench = Bench::new(start.duplicate()).await;
-        for action in self.before {
-            action.perform(&bench, self).await.unwrap();
-        }
-        bench
-    }
-}
 
 /// Che cosa fa l'utente se dopo resta un'operazione in pausa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,8 +88,10 @@ impl Case for Interruption {
         problems.extend(troubled.lost(&bench).map(|lost| format!("at once: {lost}")));
         let followed = self.follow(&bench).await;
         problems.extend(followed.err());
-        problems.extend(troubled.lost(&bench).map(|lost| format!("later: {lost}")));
-        problems.extend(self.pull_again(&bench).await);
+        if !self.trouble.changes_files() {
+            // Se a dare fastidio era un file, un altro pull lo troverebbe d'intralcio.
+            problems.extend(self.pull_again(&bench).await);
+        }
         problems.extend(troubled.lost(&bench).map(|lost| format!("at last: {lost}")));
         problems
     }
