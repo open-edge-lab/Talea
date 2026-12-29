@@ -47,4 +47,16 @@ e accodare in `log.md`:
 
 ## Risolte
 
+### 2026-12-28 — Il pull può perdere del lavoro non ancora in un commit?
+
+- **area**: backend
+- **tag**: pull, prove, perdita-di-dati
+- **stato**: risolta
+- **segnalata da**: Andrea
+- **sintomo**: "verificare eventuali problematiche di perdita di lavoro nelle operazioni di pull quando c'è del lavoro
+  non committato locale"
+- **esito**: sì, in casi che `git` dà per riusciti. Alla fine 6.210 casi, nessuna riga persa. Lungo la strada 131 con un
+  problema, da una quindicina di cause, tutte corrette. Restano dei limiti, scritti nella pagina
+- **rif**: [prove del pull](pages/2026-12-28-prove-del-pull.md), decisioni 0016 e 0019
+
 ## Non risolvibili / duplicate

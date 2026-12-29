@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, pull, conflitti, perdita-di-dati]
 status: accepted
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0020-un-push-non-forza-mai-da-solo, lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi], enables: [features/2026-12-28-remoti] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0020-un-push-non-forza-mai-da-solo, lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi, reports/2026-12-28-prove-del-pull], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0019 — Un pull toglie solo ciò che intralcia, e finisce quando le modifiche sono tornate

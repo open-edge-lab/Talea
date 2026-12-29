@@ -4,7 +4,7 @@ date: 2026-12-28
 categories: [process]
 tags: [prove, revisione, perdita-di-dati]
 status: active
-links: { related: [lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi, decisions/0016-operazioni-in-pausa-lette-dal-repository] }
+links: { related: [lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi, decisions/0016-operazioni-in-pausa-lette-dal-repository, reports/2026-12-28-prove-del-pull] }
 ---
 
 # L'eccezione scritta in una prova nascondeva proprio il difetto peggiore

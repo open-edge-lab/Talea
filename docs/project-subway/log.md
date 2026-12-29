@@ -107,3 +107,7 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-28] lessons/ingest | Nascondendo la password di un indirizzo si può mostrare un server che non è quello vero
 ## [2026-12-28] lessons/update | Quindici correzioni provate una per una hanno creato sette problemi nuovi: è successo di nuovo
 ## [2026-12-28] decisions/update | 0016, 0018, 0019 e 0020: abbandono a metà, server chiaro, stash ancora utile, prima volta con più remoti
+## [2026-12-29] decisions/update | 0019: le modifiche locali si uniscono sempre riga per riga, anche dove il repository usa un programma suo
+## [2026-12-29] lessons/update | Una regola sola, provata su migliaia di casi: numeri nuovi a ogni giro, e il risultato si controlla dopo
+## [2026-12-29] reports/ingest | Il pull può perdere del lavoro non ancora in un commit?
+## [2026-12-29] roadmap/update | Fase 3 — Remoti: la prima parte è completa

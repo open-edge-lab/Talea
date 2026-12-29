@@ -39,6 +39,9 @@ il piano.**
   (`talea-git/src/{moved_files,replacing,taking_back}.rs`). `git` torna indietro con `--abort` e `--skip` riscrivendo
   tutto: per rinunciare a un'operazione in pausa si passa da `changes/paused/retreat.rs`. Com'è andata si legge dal
   repository, non dal testo di `git` o dal suo codice di uscita: lì può metterci del suo anche un hook.
+- Riprendendo uno stash non si prevede che cosa scriverà `git`, si controlla dopo: ogni file tolto per fargli posto
+  dev'essere tornato identico, se no si rimette tutto (`changes/stash/making_way.rs`). Ciò che non è ancora in un commit
+  si unisce sempre riga per riga, mai con un programma del repository (`talea-git/src/merging_by_line.rs`).
 - Commit piccoli e autonomi: a ogni commit la build e i test passano.
 
 ### 3. Errori e log

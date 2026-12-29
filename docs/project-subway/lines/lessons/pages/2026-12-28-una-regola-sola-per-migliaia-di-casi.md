@@ -4,7 +4,7 @@ date: 2026-12-28
 categories: [process]
 tags: [prove, perdita-di-dati]
 status: active
-links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-28-l-eccezione-di-una-prova-nasconde-un-difetto] }
+links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-28-l-eccezione-di-una-prova-nasconde-un-difetto, reports/2026-12-28-prove-del-pull] }
 ---
 
 # Una regola sola, provata su migliaia di casi, trova ciò che le revisioni non vedono
@@ -31,6 +31,29 @@ Un'operazione con tre o più dimensioni indipendenti, e una regola che deve vale
   a ognuno dei suoi passi.
 - **I guasti nascono dentro il prodotto** (`talea-git/src/faults.rs`), non attorno: si sa a quale passo accadono, e il
   passo dopo è un altro caso.
+
+**Ripetere gli stessi numeri non basta.** Le sequenze casuali erano passate tutte, due volte. Al terzo giro, con numeri
+mai usati, una su novanta ha perso tre righe: uno stash nato sopra a un commit, il commit annullato, lo stesso stash
+ripreso. Tre revisioni avevano letto quel codice. I numeri di prima dicono se qualcosa si è rotto, quelli nuovi trovano
+ciò che non andava già: a ogni giro servono tutti e due.
+
+**Un difetto dice anche che cosa manca alle prove.** Quella correzione era incompleta: con un file rinominato dentro lo
+stash le righe sparivano ancora. Le prove non potevano accorgersene, perché nessuno dei due colleghi rinominava un file
+senza registrarlo. Dopo ogni difetto ci si chiede quale azione lo ha reso possibile, quali le somigliano, e si
+aggiungono quelle.
+
+**Prevedere che cosa farà un altro programma non basta: si controlla dopo.** La prima correzione elencava i casi in cui
+git avrebbe riscritto un file senza perdere nulla. Ne mancava uno, e poi un altro. Adesso si guarda il risultato: se un
+file tolto per fare posto non è tornato identico si rimette tutto com'era. Il codice è più corto, e copre anche i casi a
+cui nessuno ha pensato.
+
+**Un controllo vale per ciò che guarda.** I file fuori da uno sparse checkout sono sfuggiti lo stesso: Talea non li
+aveva tolti, quindi non si chiedeva se fossero tornati. Per tre letture di fila il revisore ha trovato un caso in più,
+finché si è guardato il posto dove ogni file deve arrivare invece di quello da cui parte.
+
+**Chi corregge ripete tutte le prove, non quelle vicine.** Due controlli nuovi scambiavano per estranei dei file che lo
+stash rimetteva: uno che cambia solo le maiuscole, uno dentro una cartella nata al posto di un file. Le trenta prove
+attorno passavano tutte. Li ha trovati la suite intera, e su Windows: su Linux il primo non può succedere.
 
 Tre errori da non ripetere, tutti della prova e non del prodotto:
 

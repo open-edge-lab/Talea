@@ -28,7 +28,8 @@ Talea now works with remotes. Signing in to GitHub and GitLab, and pull requests
 - If nothing is left of a commit during a rebase, Talea says so instead of letting it disappear.
 - Taking back a stash no longer removes the lines of a commit that you had undone in the meantime, and stops before
   covering an ignored file, such as `.env`, that you have written since. If a file that Talea took out of the way does
-  not come back exactly as it was, everything returns to its place and Talea says which file it was.
+  not come back exactly as it was, everything returns to its place and Talea says which file it was. Changed files
+  outside a sparse checkout, which Git sometimes leaves behind without a word, come back too.
 - What is not in a commit yet is always joined line by line, even in the files your team merges with a program of its
   own. With `merge=ours`, often used for lock files, Git drops those changes without a word.
 
