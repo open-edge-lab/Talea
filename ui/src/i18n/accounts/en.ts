@@ -8,6 +8,9 @@ export const accountsEn: AccountMessages = {
   withToken: 'With a personal token…',
   disconnect: 'Disconnect',
   disconnectFrom: (login, server) => `Disconnect ${login} from ${server}`,
+  forgotten: (service) =>
+    `Talea has forgotten it. On ${service} the permission lasts until you remove it.`,
+  permissions: (service) => `Open the permissions on ${service}`,
   states: {
     until_closed: 'Lasts until Talea closes: this computer has no keychain to keep it in.',
     not_accepted: 'The service does not accept it any more.',
@@ -20,7 +23,7 @@ export const accountsEn: AccountMessages = {
     waiting: 'Waiting for you to write the code',
     confirming: (service) => `Waiting for ${service} to confirm`,
     privacy: (service) =>
-      `Talea never sees your password. It receives a permission that you can remove at any time, from here or from ${service}, and keeps it in the keychain of the computer.`,
+      `Talea never sees your password. It receives a permission, which it keeps in the keychain of the computer and which you can remove at any time on ${service}.`,
     open: (service) => `Copy the code and open ${service}`,
     copyFailed: 'It could not be copied: write it by hand.',
     no: 'Not now',

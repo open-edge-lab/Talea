@@ -10,6 +10,9 @@ export interface AccountMessages {
   readonly disconnect: string;
   /** Descrive il pulsante che scollega un account preciso. */
   readonly disconnectFrom: (login: string, server: string) => string;
+  /** Scollegando Talea dimentica il permesso, ma solo il servizio può toglierlo. */
+  readonly forgotten: (service: string) => string;
+  readonly permissions: (service: string) => string;
   readonly states: Readonly<Record<Exclude<AccountState, 'valid'>, string>>;
   readonly signIn: {
     readonly title: (service: string) => string;

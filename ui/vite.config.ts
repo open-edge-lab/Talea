@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
-import { compressedCopy } from './compressed-copy';
+import { compressedCopy } from './compressed-copy.ts';
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), compressedCopy('dist-compressed')],

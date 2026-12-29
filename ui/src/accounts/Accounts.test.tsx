@@ -158,6 +158,10 @@ describe('Accounts', () => {
     engine.answer('account.list', () => []);
     await user.click(screen.getByTitle('Scollega giulia-ferri da github.com'));
     expect(inputs('account.disconnect')).toEqual([{ server: 'https://github.com' }]);
+    // Talea dimentica il permesso, ma toglierlo può solo l'utente sul sito.
+    await user.click(await screen.findByRole('button', { name: 'Apri i permessi su github.com' }));
+    const page = { kind: 'permissions', server: 'https://github.com' };
+    expect(inputs('page.open')).toEqual([{ page }]);
     expect(await screen.findByRole('button', { name: 'Nessun account collegato' })).toBeDefined();
   });
 });
