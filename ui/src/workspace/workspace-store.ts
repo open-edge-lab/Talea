@@ -134,12 +134,14 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
   async function readRemotes(): Promise<void> {
     const result = await transport.call('remote.list', { repository: repository.id });
     if (result.ok === false) {
+      state.setState({ areRemotesKnown: true });
       return;
     }
     const { remotes, sending: sendingTo } = result.value;
     const known = state.getState();
-    if (isSame(known.remotes, remotes) === false || known.sendingTo !== sendingTo) {
-      state.setState({ remotes, sendingTo });
+    const isAsKnown = isSame(known.remotes, remotes) && known.sendingTo === sendingTo;
+    if (known.areRemotesKnown === false || isAsKnown === false) {
+      state.setState({ remotes, sendingTo, areRemotesKnown: true });
     }
   }
 

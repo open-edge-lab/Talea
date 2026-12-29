@@ -15,8 +15,9 @@ const LOOK_MS = 15_000;
 export function useFreshRequests(isAutomatic: boolean): void {
   const changes = useChanges();
   const { version } = useAccounts();
-  // Le righe del grafo e i file di lavoro vengono prima.
-  const isReady = useWorkspaceState((state) => state.refreshes > 0);
+  // Le righe del grafo e i file di lavoro vengono prima. I remoti si aspettano: quando si conoscono sembrerebbero
+  // cambiati, e si chiederebbe tutto due volte.
+  const isReady = useWorkspaceState((state) => state.refreshes > 0 && state.areRemotesKnown);
   const remotes = useWorkspaceState((state) => state.remotes);
   const references = useWorkspaceState((state) => state.references);
   const received = useMemo(

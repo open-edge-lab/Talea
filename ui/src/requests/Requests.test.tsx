@@ -38,6 +38,14 @@ describe('Requests', () => {
     expect(screen.queryByRole('region', { name: 'Pull request' })).toBeNull();
   });
 
+  it('are asked for once when the repository opens', async () => {
+    engine.answer('change_request.list', () => foundRequests([listed]));
+    await openRepository(engine);
+    await section();
+    expect(inputs('remote.list')).not.toEqual([]);
+    expect(inputs('change_request.list')).toHaveLength(1);
+  });
+
   it('invite to connect an account', async () => {
     const server = 'https://gitlab.com';
     engine.answer('change_request.list', () => ({ kind: 'no_account', service: 'gitlab', server }));
