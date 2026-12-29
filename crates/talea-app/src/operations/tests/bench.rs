@@ -61,6 +61,7 @@ impl Bench {
             services,
             vault: Vault::forgetful(),
             browser: Browser::Memory(opened),
+            pictures: Some(test.parent().join("pictures")),
             ..Self::parts(&test, &settings)
         };
         let (app, id) = Self::open_with(&test, parts).await;

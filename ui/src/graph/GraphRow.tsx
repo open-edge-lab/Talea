@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { AuthorPicture } from '../accounts/AuthorPicture';
 import { Highlighted } from '../components/Highlighted';
 import { Icon } from '../components/Icon';
 import { ShortenedName } from '../components/ShortenedName';
@@ -55,8 +56,13 @@ export const GraphRow = memo(function GraphRow(props: GraphRowProps) {
       <span className={row.kind === 'merge' ? 'text-muted' : undefined}>
         <Highlighted text={row.subject} words={words} />
       </span>
-      <span className="graph-detail graph-author">
-        <Highlighted text={row.author} words={words} />
+      <span className="graph-detail graph-author" title={row.author}>
+        {row.author !== '' && (
+          <AuthorPicture name={row.author} email={row.authorEmail} commit={row.id} />
+        )}
+        <span className="truncate">
+          <Highlighted text={row.author} words={words} />
+        </span>
       </span>
       <span className="graph-detail graph-date" title={messages.dates.full(row.committedAt)}>
         {messages.dates.short(row.committedAt, now)}

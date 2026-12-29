@@ -553,6 +553,17 @@ export type CommitOutcome =
   | { readonly kind: 'refused'; readonly output: string }
   | { readonly kind: 'nothing_staged' };
 
+/**
+ * Immagine di chi ha scritto un commit.
+ */
+export interface CommitPicture {
+  readonly commit: CommitId;
+  /**
+   * Manca se chi l'ha scritto non ha un account, o se il suo non ha un'immagine.
+   */
+  readonly picture: PictureId | null;
+}
+
 export interface CommitRevertInput {
   readonly commit: CommitId;
   /**
@@ -1013,6 +1024,10 @@ export interface HistoryRow {
    */
   readonly author: string;
   /**
+   * Con cui un servizio riconosce chi l'ha scritto.
+   */
+  readonly authorEmail: string;
+  /**
    * 0 per la storia del branch corrente, da 1 a 5 per le altre linee.
    */
   readonly color: number;
@@ -1454,6 +1469,27 @@ export interface Person {
 export type PictureId = string;
 
 /**
+ * I formati che un browser sa mostrare. I disegni no: possono contenere altro.
+ */
+export type PictureKind =
+  | 'png'
+  | 'jpeg'
+  | 'gif'
+  | 'webp';
+
+export interface PictureOfAuthorsInput {
+  /**
+   * Ne basta uno per autore. Contano i primi 120.
+   */
+  readonly commits: ReadonlyArray<CommitId>;
+  readonly repository: RepositoryId;
+}
+
+export interface PictureReadInput {
+  readonly picture: PictureId;
+}
+
+/**
  * Programma che può partire mentre git lavora su un repository, o impostazione che può farne partire.
  */
 export interface Program {
@@ -1688,6 +1724,14 @@ export type QuestionAnswer =
   | { readonly kind: 'text'; readonly text: SecretText }
   | { readonly kind: 'confirmed' }
   | { readonly kind: 'refused' };
+
+export interface ReadPicture {
+  /**
+   * In base64.
+   */
+  readonly content: string;
+  readonly kind: PictureKind;
+}
 
 export interface ReadRequest {
   /**
@@ -2437,6 +2481,8 @@ export interface Operations {
   readonly 'change_request.read_target': { readonly input: ChangeRequestReadTargetInput; readonly output: RequestTarget };
   readonly 'change_request.review': { readonly input: ChangeRequestReviewInput; readonly output: null };
   readonly 'page.open': { readonly input: PageOpenInput; readonly output: null };
+  readonly 'picture.of_authors': { readonly input: PictureOfAuthorsInput; readonly output: ReadonlyArray<CommitPicture> | null };
+  readonly 'picture.read': { readonly input: PictureReadInput; readonly output: ReadPicture };
   readonly 'project.list': { readonly input: ProjectListInput; readonly output: ProjectPage };
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
   readonly 'branch.create': { readonly input: BranchCreateInput; readonly output: ChangeOutcome };
@@ -2847,6 +2893,13 @@ export function isCommitOutcome(value: unknown): value is CommitOutcome {
     value.kind === 'nothing_staged'));
 }
 
+export function isCommitPicture(value: unknown): value is CommitPicture {
+  return isRecord(value) &&
+    isCommitId(value.commit) &&
+    ((isPictureId(value.picture)) ||
+    (value.picture === null));
+}
+
 export function isCommitSummary(value: unknown): value is CommitSummary {
   return isRecord(value) &&
     typeof value.author === 'string' &&
@@ -3085,6 +3138,7 @@ export function isHistoryPlace(value: unknown): value is HistoryPlace {
 export function isHistoryRow(value: unknown): value is HistoryRow {
   return isRecord(value) &&
     typeof value.author === 'string' &&
+    typeof value.authorEmail === 'string' &&
     typeof value.color === 'number' &&
     typeof value.committedAt === 'number' &&
     Array.isArray(value.edges) && value.edges.every((item: unknown) => isEdge(item)) &&
@@ -3335,6 +3389,13 @@ export function isPictureId(value: unknown): value is PictureId {
   return typeof value === 'string';
 }
 
+export function isPictureKind(value: unknown): value is PictureKind {
+  return ((value === 'png') ||
+    (value === 'jpeg') ||
+    (value === 'gif') ||
+    (value === 'webp'));
+}
+
 export function isProgram(value: unknown): value is Program {
   return isRecord(value) &&
     typeof value.command === 'string' &&
@@ -3462,6 +3523,12 @@ export function isQuestionAbout(value: unknown): value is QuestionAbout {
     (isRecord(value) &&
     value.kind === 'other' &&
     typeof value.text === 'string'));
+}
+
+export function isReadPicture(value: unknown): value is ReadPicture {
+  return isRecord(value) &&
+    typeof value.content === 'string' &&
+    isPictureKind(value.kind);
 }
 
 export function isReadRequest(value: unknown): value is ReadRequest {
@@ -3875,6 +3942,9 @@ export const outputGuards: {
   'change_request.read_target': isRequestTarget,
   'change_request.review': (value): value is null => value === null,
   'page.open': (value): value is null => value === null,
+  'picture.of_authors': (value): value is ReadonlyArray<CommitPicture> | null => ((Array.isArray(value) && value.every((item: unknown) => isCommitPicture(item))) ||
+    (value === null)),
+  'picture.read': isReadPicture,
   'project.list': isProjectPage,
   'app.info': isAppInfo,
   'branch.create': isChangeOutcome,

@@ -55,7 +55,8 @@ async fn merges_name_all_their_parents() {
     };
     assert_eq!(merge.parents, [root.id, side.id]);
     assert_eq!(root.parents, []);
-    assert_eq!(&*side.author, "Test User");
+    assert_eq!(&*side.author.name, "Test User");
+    assert_eq!(&*side.author.email, "test@example.com");
 }
 
 #[tokio::test]

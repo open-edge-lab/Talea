@@ -9,7 +9,7 @@ use talea_git::{
 };
 use tokio::sync::OnceCell;
 
-use crate::accounts::{Accounts, HostingServices, Vault};
+use crate::accounts::{Accounts, HostingServices, PictureShelf, Vault};
 use crate::browser::Browser;
 use crate::changes::{ChangeTurn, TrashCan};
 use crate::cloning::CloneSlot;
@@ -31,6 +31,8 @@ pub struct AppParts {
     pub services: HostingServices,
     pub vault: Vault,
     pub browser: Browser,
+    /// Cartella in cui tenere le immagini scaricate. Se manca si scaricano ogni volta.
+    pub pictures: Option<PathBuf>,
     /// Programma con cui git fa le sue domande. Se manca non gli risponde nessuno.
     pub askpass: Option<PathBuf>,
 }
@@ -53,7 +55,16 @@ impl AppParts {
             services,
             vault,
             browser,
+            pictures: None,
             askpass: None,
+        }
+    }
+
+    #[must_use]
+    pub fn keeping_pictures_in(self, folder: PathBuf) -> Self {
+        Self {
+            pictures: Some(folder),
+            ..self
         }
     }
 
@@ -93,9 +104,15 @@ impl AppState {
             services,
             vault,
             browser,
+            pictures,
             askpass,
         } = parts;
-        let connected = Accounts::new(services, vault, settings.clone());
+        let connected = Accounts::new(
+            services,
+            vault,
+            settings.clone(),
+            PictureShelf::new(pictures),
+        );
         Self {
             search,
             git: OnceCell::new(),

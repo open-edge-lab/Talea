@@ -35,7 +35,8 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
                 FolderAccess::Everywhere,
                 Settings::in_folder(folders.settings()),
             )
-            .asking_for_git(),
+            .asking_for_git()
+            .keeping_pictures_in(folders.pictures()),
         ))
         .manage(watching::CurrentWatch::default())
         .invoke_handler(tauri::generate_handler![

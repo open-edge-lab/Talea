@@ -104,6 +104,8 @@ const ANSWERS: Answers = {
   'commit.interrupt': () => null,
   'identity.read': () => ({ name: 'Test User', email: 'test@example.com' }),
   'identity.save': () => null,
+  'picture.of_authors': () => null,
+  'picture.read': () => ({ kind: 'png', content: 'iVBORw0KGgo=' }),
   'branch.create': () => DONE,
   'branch.switch': () => DONE,
   'branch.track': () => DONE,

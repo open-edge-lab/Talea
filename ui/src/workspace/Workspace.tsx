@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useStore } from 'zustand';
 import { AccountsProvider } from '../accounts/accounts';
+import { AuthorsProvider } from '../accounts/authors';
 import { createRepositoryStore } from '../state/repository-store';
 import type { Shell } from '../transport/session';
 import type { Transport } from '../transport/transport';
@@ -25,7 +26,9 @@ export function Workspace(props: { readonly transport: Transport; readonly shell
       ) : (
         // La chiave fa ripartire la schermata da zero quando si apre un altro repository.
         <WorkspaceProvider key={context.repository.id} value={context}>
-          <RepositoryScreen opener={opener} />
+          <AuthorsProvider repository={context.repository.id}>
+            <RepositoryScreen opener={opener} />
+          </AuthorsProvider>
         </WorkspaceProvider>
       )}
     </AccountsProvider>

@@ -75,6 +75,18 @@ impl Asked {
         written.or_else(|| u32::try_from(value.as_u64()?).ok())
     }
 
+    /// Valori che accompagnano la domanda, con un nome che comincia così.
+    pub fn texts_named(&self, start: &str) -> Vec<(String, String)> {
+        let values = self.variables.as_object().into_iter().flatten();
+        let named = values.filter(|(name, _)| {
+            let number = name.strip_prefix(start);
+            number.is_some_and(|number| number.parse::<u32>().is_ok())
+        });
+        let texts =
+            named.filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())));
+        texts.collect()
+    }
+
     /// Elenco di testi che accompagna la domanda.
     pub fn texts(&self, name: &str) -> Vec<String> {
         let values = self.variables[name].as_array().into_iter().flatten();

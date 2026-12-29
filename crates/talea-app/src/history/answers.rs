@@ -63,7 +63,7 @@ impl Loaded {
         let (store, lanes) = self.view(&HistoryView::default(), 0)?;
         let mut commits: HashMap<&str, usize> = HashMap::new();
         for row in lanes.rows() {
-            let author = store.get(row.position).map(|commit| &*commit.author);
+            let author = store.get(row.position).map(|commit| &*commit.author.name);
             if let Some(author) = author.filter(|author| !author.is_empty()) {
                 *commits.entry(author).or_default() += 1;
             }

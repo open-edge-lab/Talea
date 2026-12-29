@@ -7,7 +7,7 @@ use talea_hosting::{HostingSite, ReadViewer};
 use talea_testkit::{HostingKind, HostingServer};
 use tempfile::TempDir;
 
-use super::{Accounts, HostingServices, SignInOutcome, Vault};
+use super::{Accounts, HostingServices, PictureShelf, SignInOutcome, Vault};
 use crate::settings::Settings;
 
 /// Un computer con due servizi finti e un portachiavi.
@@ -41,6 +41,7 @@ impl Computer {
             services.unwrap(),
             self.vault.clone(),
             settings,
+            PictureShelf::new(None),
         ))
     }
 

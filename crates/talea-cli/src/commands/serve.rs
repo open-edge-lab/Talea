@@ -50,7 +50,8 @@ async fn serve(arguments: ServeArguments, folders: &AppFolders) -> Result<(), Cl
     };
     let access = FolderAccess::within(roots).await.map_err(CliError::Root)?;
     let settings = Settings::in_folder(folders.settings());
-    let app = App::new(AppParts::of_this_computer(access, settings).asking_for_git());
+    let parts = AppParts::of_this_computer(access, settings).asking_for_git();
+    let app = App::new(parts.keeping_pictures_in(folders.pictures()));
     let certificate =
         LocalCertificate::load_or_create(&folders.certificate(), OffsetDateTime::now_utc())?;
     let login_codes = LoginCodes::in_folder(folders.login_codes());

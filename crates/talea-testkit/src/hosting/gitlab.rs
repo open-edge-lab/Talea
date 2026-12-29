@@ -58,6 +58,12 @@ impl Site {
                     })),
                 }))
             }
+            "Authors" => {
+                let describe = |author: Option<&TestPerson>| json!({ "author": author.map(user) });
+                let commits = self.authors(project, asked, describe);
+                let commits = commits.map(|commits| json!({ "repository": commits }));
+                Ok(json!({ "project": commits }))
+            }
             "ProjectId" => {
                 let place = self.projects.iter().position(|known| known.path == project);
                 let id =
@@ -91,22 +97,16 @@ impl Site {
             }
             "Projects" => {
                 let projects = self.page_of_projects(asked.text("after"), |project| {
-                    let visibility = if project.is_private {
-                        "private"
-                    } else {
-                        "public"
-                    };
                     json!({
                         "fullPath": project.path,
                         "description": project.description,
-                        "visibility": visibility,
+                        "visibility": if project.is_private { "private" } else { "public" },
                         "lastActivityAt": "2026-12-29T12:57:29.123+01:00",
                     })
                 });
                 Ok(json!({ "projects": projects }))
             }
             "ChangeRequests" => {
-                let project = asked.text("project").unwrap_or_default();
                 let requests = self.requests_of(project).filter(|request| request.is_open);
                 let requests = requests.filter_map(|request| self.merge_request(request, login));
                 let requests: Vec<Value> = requests.collect();
@@ -120,8 +120,6 @@ impl Site {
                 }))
             }
             "ChangeRequest" => {
-                let project = asked.text("project").unwrap_or_default();
-                let number = asked.number("number").unwrap_or_default();
                 let request = self.request(project, number);
                 Ok(json!({
                     "currentUser": { "username": login },

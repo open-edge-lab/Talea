@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
+import { AuthorPicture } from '../accounts/AuthorPicture';
 import { Icon } from '../components/Icon';
 import { useNow } from '../components/use-now';
 import type { CommitDetails, CommitId, Signature } from '../generated/api';
@@ -88,7 +89,10 @@ function Facts(props: { readonly details: CommitDetails }) {
   return (
     <dl className="mt-3.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3.5 gap-y-1.25">
       <Fact name={details.author}>
-        <Person signature={author} />
+        <span className="flex items-center gap-1.75">
+          <AuthorPicture name={author.name} email={author.email} commit={id} />
+          <Person signature={author} />
+        </span>
       </Fact>
       {committer.name !== author.name && (
         <Fact name={details.committer}>

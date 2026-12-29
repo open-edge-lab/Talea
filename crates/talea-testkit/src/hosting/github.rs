@@ -56,6 +56,12 @@ impl Site {
                     })),
                 }))
             }
+            "Authors" => {
+                let commits = self.authors(&asked_project(asked), asked, |author| {
+                    json!({ "__typename": "Commit", "author": { "user": author.map(actor) } })
+                });
+                Ok(json!({ "repository": commits }))
+            }
             "RequestId" => {
                 let project = asked_project(asked);
                 let number = asked.number("number").unwrap_or_default();

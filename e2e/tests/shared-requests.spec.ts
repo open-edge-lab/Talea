@@ -52,7 +52,15 @@ test('a request is read, tried and merged', async ({ hosting, openInterface }) =
   await connect(page, hosting, 'github');
   await clone(page);
 
-  await page.getByRole('button', { name: /^Bruno Conti.*|Group notifications/ }).click(LONG);
+  // Le immagini arrivano dal servizio, e la pagina riesce a mostrarle. Bruno ha scritto tutti e quattro i commit.
+  const request = page.getByRole('button', { name: /Group notifications/ });
+  const picture = request.locator('img');
+  await expect(picture).toBeVisible(LONG);
+  const width = await picture.evaluate((image: HTMLImageElement) => image.naturalWidth);
+  expect(width).toBeGreaterThan(0);
+  await expect(page.locator('.graph-author img')).toHaveCount(4);
+
+  await request.click();
   const details = detailsOf(page);
   await expect(
     details.getByText('With more than one greenhouse the phone kept ringing.'),

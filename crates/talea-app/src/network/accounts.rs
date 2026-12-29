@@ -32,11 +32,16 @@ pub struct AccountSources {
 impl AccountSources {
     /// Nessun account collegato.
     pub fn written(known: Arc<KnownAccounts>) -> Self {
-        use crate::accounts::{HostingServices, Vault};
+        use crate::accounts::{HostingServices, PictureShelf, Vault};
         use crate::settings::Settings;
 
         let services = HostingServices::public();
-        let connected = Accounts::new(services, Vault::Missing, Settings::forgetful());
+        let connected = Accounts::new(
+            services,
+            Vault::Missing,
+            Settings::forgetful(),
+            PictureShelf::new(None),
+        );
         let connected = Arc::new(connected);
         Self { known, connected }
     }

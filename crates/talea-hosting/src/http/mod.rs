@@ -48,6 +48,7 @@ pub struct Question {
     address: String,
     headers: HeaderMap,
     content: Bytes,
+    largest_answer: usize,
 }
 
 #[derive(Debug)]
@@ -96,6 +97,7 @@ impl HttpClient {
             address,
             headers,
             content,
+            largest_answer,
         } = question;
         let invalid = |reason: String| HostingError::InvalidAnswer {
             server: address.clone(),
@@ -115,12 +117,12 @@ impl HttpClient {
             let answer = self.client.request(request).await;
             let answer = answer.map_err(|error| failure::of_connection(&server, &error))?;
             let (head, body) = answer.into_parts();
-            let content = Limited::new(body, LARGEST_ANSWER).collect().await;
+            let content = Limited::new(body, largest_answer).collect().await;
             let content = content.map_err(|error| {
                 if error.downcast_ref::<LengthLimitError>().is_some() {
                     HostingError::InvalidAnswer {
                         server: server.clone(),
-                        reason: format!("it is longer than {LARGEST_ANSWER} bytes"),
+                        reason: format!("it is longer than {largest_answer} bytes"),
                     }
                 } else {
                     failure::of_connection(&server, &*error)
@@ -169,6 +171,16 @@ impl Question {
             address,
             headers,
             content: Bytes::new(),
+            largest_answer: LARGEST_ANSWER,
+        }
+    }
+
+    /// Per ciò che pesa molto meno di un elenco.
+    #[must_use]
+    pub fn answered_within(self, largest_answer: usize) -> Self {
+        Self {
+            largest_answer,
+            ..self
         }
     }
 

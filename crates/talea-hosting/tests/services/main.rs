@@ -5,6 +5,7 @@
 
 mod change_requests;
 mod conversation;
+mod pictures;
 mod projects;
 mod sign_in;
 mod writing_requests;

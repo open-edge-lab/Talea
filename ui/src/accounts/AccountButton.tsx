@@ -33,7 +33,7 @@ export function AccountButton() {
           first === undefined ? (
             <Icon name="person" />
           ) : (
-            <PersonPicture name={nameOf(first.person)} />
+            <PersonPicture name={nameOf(first.person)} picture={first.person.picture} />
           )
         }
         className="tool"
@@ -93,7 +93,7 @@ function AccountRow(props: {
   return (
     <div className="grid gap-1 px-2 py-1.5">
       <div className="flex items-center gap-2.5">
-        <PersonPicture name={nameOf(person)} size="large" />
+        <PersonPicture name={nameOf(person)} picture={person.picture} size="large" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-[650]">{nameOf(person)}</p>
           <p className="truncate text-muted">{`${person.login}, ${serverName(server)}`}</p>

@@ -1,7 +1,11 @@
 //! I progetti di un servizio finto. Ognuno ha un repository vero, che si clona dallo stesso indirizzo.
 
-use serde_json::{Value, json};
+use std::collections::HashMap;
 
+use serde_json::{Map, Value, json};
+
+use super::graphql::Asked;
+use super::people::TestPerson;
 use super::{HostingServer, Site};
 use crate::git_server::GitServer;
 use crate::http::Request;
@@ -52,6 +56,31 @@ impl Site {
         let arguments = ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"];
         let names = self.git.git(&format!("{project}.git"), &arguments);
         names.lines().map(str::to_owned).collect()
+    }
+
+    /// Chi ha scritto i commit chiesti, con il nome che ognuno ha nella domanda: vuoto per quelli che il progetto non
+    /// ha. `describe` riceve l'autore, se è iscritto.
+    pub(super) fn authors(
+        &self,
+        project: &str,
+        asked: &Asked,
+        describe: impl Fn(Option<&TestPerson>) -> Value,
+    ) -> Option<Map<String, Value>> {
+        if !self.knows(project) {
+            return None;
+        }
+        let arguments = ["log", "--all", "--format=%H %ae"];
+        let known = self.git.git(&format!("{project}.git"), &arguments);
+        let emails: HashMap<&str, &str> = known
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .collect();
+        let commits = asked.texts_named("c").into_iter().map(|(name, commit)| {
+            let email = emails.get(commit.as_str());
+            let author = email.map(|email| describe(self.people.with_email(email)));
+            (name, author.unwrap_or_default())
+        });
+        Some(commits.collect())
     }
 
     /// Ultimo commit di un branch.

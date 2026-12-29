@@ -42,6 +42,9 @@ fn started(kind: HostingKind) -> HostingServer {
     ] {
         server.add_person(login, name);
     }
+    // Sara resta con le iniziali.
+    server.add_picture("giulia");
+    server.add_picture("bruno");
     server.add_project("serra/firmware", true);
     server.commit("serra/firmware", "main", "alerts.txt", "one\ntwo\nthree\n");
     let topic = ("serra/firmware", "feature/alerts");

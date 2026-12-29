@@ -27,6 +27,8 @@ fn visit_services(visitor: &mut impl OperationVisitor) {
     visitor.visit::<super::ChangeRequestReadTargetInput>();
     visitor.visit::<super::ChangeRequestReviewInput>();
     visitor.visit::<super::PageOpenInput>();
+    visitor.visit::<super::PictureOfAuthorsInput>();
+    visitor.visit::<super::PictureReadInput>();
     visitor.visit::<super::ProjectListInput>();
 }
 

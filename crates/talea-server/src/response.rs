@@ -118,7 +118,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
 
 /// Solo contenuti del servizio stesso, nessun codice in linea, mai dentro un'altra pagina.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-     img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; \
+     img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; \
      frame-ancestors 'none'";
 
 /// Intestazioni comuni a tutte le risposte.

@@ -3,9 +3,12 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
+use hyper::Method;
 use sha2::{Digest, Sha256};
-use talea_core::{HostingService, PictureId};
+use talea_core::{HostingService, Picture, PictureId};
 
+use crate::error::HostingError;
+use crate::http::{HttpClient, Question};
 use crate::site::HostingSite;
 
 /// Lato in pixel: il doppio di quanto si vede, per gli schermi più fitti.
@@ -25,11 +28,8 @@ impl Pictures {
     /// persone incontra l'utente.
     pub(crate) fn recognize(&self, site: &HostingSite, address: &str) -> Option<PictureId> {
         let address = own_address(site, address)?;
-        let id = Sha256::digest(address.as_bytes())
-            .iter()
-            .take(16)
-            .fold(String::new(), |id, byte| format!("{id}{byte:02x}"));
-        let id = PictureId(id);
+        let digest = Sha256::digest(address.as_bytes());
+        let id = PictureId::of(digest.first_chunk()?);
         let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if known.len() >= MOST {
             known.clear();
@@ -62,10 +62,26 @@ fn own_address(site: &HostingSite, address: &str) -> Option<String> {
         _ => &origin,
     };
     let rest = address.strip_prefix(home)?;
+    // GitHub la dà già della misura chiesta. GitLab, senza, dà l'originale: può pesare dieci volte tanto.
     rest.starts_with('/').then(|| match site.service {
-        HostingService::GitLab if !address.contains('?') => format!("{address}?width={SIZE}"),
-        _ => address,
+        HostingService::GitLab if address.contains('?') => format!("{address}&width={SIZE}"),
+        HostingService::GitLab => format!("{address}?width={SIZE}"),
+        HostingService::GitHub => address,
     })
+}
+
+/// Quanto può pesare un'immagine. Di quella misura stanno in pochi KB.
+const LARGEST_PICTURE: usize = 1024 * 1024;
+
+/// Scarica un'immagine. È pubblica: il permesso dell'account non serve, e quindi non si manda.
+pub async fn download_picture(http: &HttpClient, address: String) -> Result<Picture, HostingError> {
+    let question = Question::new(Method::GET, address).answered_within(LARGEST_PICTURE);
+    let answer = http.ask(question).await?;
+    if !answer.status.is_success() {
+        return Err(answer.invalid("there is no picture"));
+    }
+    let not_a_picture = answer.invalid("it is not a picture");
+    Picture::of(answer.content.to_vec()).ok_or(not_a_picture)
 }
 
 #[cfg(test)]
@@ -93,6 +109,9 @@ mod tests {
             .unwrap();
         let expected = "https://example.com/gitlab/uploads/1.png?width=64";
         assert_eq!(pictures.address_of(&id).as_deref(), Some(expected));
+        let id = pictures.recognize(&gitlab, "/gitlab/uploads/1.png?v=2");
+        let expected = "https://example.com/gitlab/uploads/1.png?v=2&width=64";
+        assert_eq!(pictures.address_of(&id.unwrap()).as_deref(), Some(expected));
 
         for (site, refused) in [
             (&github, "https://secure.gravatar.com/avatar/1"),

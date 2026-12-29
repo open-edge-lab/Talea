@@ -5,6 +5,7 @@
 
 mod calling;
 mod for_git;
+mod pictures;
 mod renewing;
 mod services;
 mod signing_in;
@@ -23,6 +24,7 @@ use talea_hosting::{
     ask_sign_in_code, await_sign_in,
 };
 
+pub use self::pictures::PictureShelf;
 pub use self::services::HostingServices;
 use self::signing_in::SignInSlot;
 pub use self::vault::Vault;
@@ -36,6 +38,7 @@ pub struct Accounts {
     permits: Permits,
     http: Mutex<Option<HttpClient>>,
     pictures: Pictures,
+    shelf: PictureShelf,
     /// Token che un server non ha più accettato.
     refused: Mutex<Vec<SecretText>>,
     renewing: tokio::sync::Mutex<()>,
@@ -65,13 +68,19 @@ pub enum SignInOutcome {
 }
 
 impl Accounts {
-    pub fn new(services: HostingServices, vault: Vault, settings: Settings) -> Self {
+    pub fn new(
+        services: HostingServices,
+        vault: Vault,
+        settings: Settings,
+        shelf: PictureShelf,
+    ) -> Self {
         Self {
             services,
             settings,
             permits: Permits::new(vault),
             http: Mutex::default(),
             pictures: Pictures::default(),
+            shelf,
             refused: Mutex::default(),
             renewing: tokio::sync::Mutex::default(),
             signing_in: SignInSlot::default(),

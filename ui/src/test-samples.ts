@@ -55,6 +55,7 @@ export function historyRow(digit: string, subject: string): HistoryRow {
     kind: 'commit',
     subject,
     author: 'Test User',
+    authorEmail: 'test@example.com',
     committedAt: 0,
     lane: 0,
     color: 0,

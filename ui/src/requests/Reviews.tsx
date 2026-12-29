@@ -59,10 +59,11 @@ function Given({ review }: { readonly review: Review }) {
   const { reviewer, opinion, text, isOwn } = review;
   const { requests: messages } = useMessages();
   const name = reviewer.kind === 'person' ? nameOf(reviewer.person) : reviewer.name;
+  const picture = reviewer.kind === 'person' ? reviewer.person.picture : null;
   const opinions = isOwn === true ? messages.ownOpinions : messages.opinions;
   return (
     <li>
-      <PersonPicture name={name} size="small" />
+      <PersonPicture name={name} picture={picture} size="small" />
       <span className="min-w-0 flex-1 wrap-anywhere">
         {isOwn === true ? messages.detail.you : name}
       </span>

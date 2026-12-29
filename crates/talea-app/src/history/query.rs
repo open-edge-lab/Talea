@@ -61,7 +61,7 @@ impl Matcher<'_> {
         };
         let author = self.query.author.as_deref();
         let since = self.query.since;
-        if author.is_some_and(|author| author != &*commit.author)
+        if author.is_some_and(|author| author != &*commit.author.name)
             || since.is_some_and(|since| commit.committed_at < since)
             || self
                 .changing
@@ -73,7 +73,7 @@ impl Matcher<'_> {
             return true;
         }
         let subject = commit.subject.to_lowercase();
-        let author = commit.author.to_lowercase();
+        let author = commit.author.name.to_lowercase();
         let id = store.id(position).to_string();
         self.words.iter().all(|word| {
             let is_id = word.len() >= SHORTEST_ID && id.starts_with(word.as_str());

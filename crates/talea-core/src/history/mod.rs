@@ -9,7 +9,7 @@ mod open_lanes;
 mod order;
 mod reach;
 
-pub use commit_store::{CommitKind, CommitStore, LoggedCommit, Position, StoredCommit};
+pub use commit_store::{Author, CommitKind, CommitStore, LoggedCommit, Position, StoredCommit};
 pub use lanes::{Edge, EdgeStyle, LaneCommit, LaneRow, Lanes, Link};
 pub use narrow::keep_only;
 pub use open_lanes::TRUNK_COLOR;

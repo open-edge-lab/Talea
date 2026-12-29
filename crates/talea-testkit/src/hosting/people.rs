@@ -26,6 +26,11 @@ impl People {
         self.known.iter().find(|person| person.login == login)
     }
 
+    /// Chi ha confermato un indirizzo di posta: qui ognuno ha il suo login su `example.com`.
+    pub fn with_email(&self, email: &str) -> Option<&TestPerson> {
+        self.of(email.strip_suffix("@example.com")?)
+    }
+
     pub fn all(&self) -> impl Iterator<Item = &TestPerson> {
         self.known.iter()
     }
@@ -39,6 +44,15 @@ impl super::HostingServer {
     /// Da qui in poi una persona può solo leggere.
     pub fn let_only_read(&self, login: &str) {
         self.site().people.readers.push(login.to_owned());
+    }
+
+    /// Dà un'immagine a una persona. Chiunque la può scaricare, e nessuno deve farsi riconoscere.
+    pub fn add_picture(&self, login: &str) {
+        let address = format!("{}/pictures/{login}.png?v=1", self.address());
+        let mut site = self.site();
+        let mut known = site.people.known.iter_mut();
+        let person = known.find(|person| person.login == login);
+        person.expect("a person").picture = Some(address);
     }
 
     /// Iscrive una persona, senza immagine.

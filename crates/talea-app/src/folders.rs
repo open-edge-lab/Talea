@@ -52,6 +52,11 @@ impl AppFolders {
         self.data.join("logs")
     }
 
+    /// Immagini delle persone già scaricate. Si può eliminare: tornano da sole.
+    pub fn pictures(&self) -> PathBuf {
+        self.data.join("pictures")
+    }
+
     /// Certificato e chiave del servizio web.
     pub fn certificate(&self) -> PathBuf {
         self.data.join("certificate")

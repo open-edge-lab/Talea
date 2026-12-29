@@ -179,7 +179,7 @@ function Row(props: { readonly listed: ListedRequest; readonly service: HostingS
         data-draft={request.isDraft}
         onClick={() => void changes.openRequest(listed)}
       >
-        <PersonPicture name={author} size="small" />
+        <PersonPicture name={author} picture={request.author?.picture ?? null} size="small" />
         <span className="min-w-0 flex-1 truncate">{request.title}</span>
         {request.isWaitingForMe === true && (
           <span title={messages.list.isWaitingForMe} className="requests-waiting">

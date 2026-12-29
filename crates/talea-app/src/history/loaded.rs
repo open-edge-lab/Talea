@@ -97,7 +97,7 @@ impl Loaded {
             self.store.insert(LoggedCommit {
                 id: stash.commit,
                 parents: vec![stash.base],
-                author: "".into(),
+                author: Arc::default(),
                 committed_at: stash.created_at,
                 subject: stash.message.as_str().into(),
                 kind: CommitKind::Stash,

@@ -106,7 +106,7 @@ export function NewRequestQuestion({ question, close }: Asked<'new_request'>) {
                 value={person.login}
                 defaultChecked={initial.reviewers.includes(person.login)}
               />
-              <PersonPicture name={nameOf(person)} size="small" />
+              <PersonPicture name={nameOf(person)} picture={person.picture} size="small" />
               <span className="truncate">{nameOf(person)}</span>
             </label>
           ))}

@@ -1,10 +1,10 @@
 //! Lettura della storia.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use talea_core::history::{CommitKind, LoggedCommit};
+use talea_core::history::{Author, CommitKind, LoggedCommit};
 use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
@@ -15,9 +15,10 @@ use crate::text::parse_time;
 /// potrebbero avviare un programma per verificare le firme.
 const COMMAND: &str = "rev-list";
 
-const FIELDS: usize = 5;
+const FIELDS: usize = 6;
 const AUTHOR: usize = 2;
-const SUBJECT: usize = 4;
+const EMAIL: usize = 3;
+const SUBJECT: usize = 5;
 
 /// Byte che si conservano di un titolo e di un autore. In un elenco non serve di più, e un titolo
 /// enorme occuperebbe memoria e schermo a ogni commit.
@@ -25,7 +26,7 @@ const LONGEST_TEXT: usize = 1_000;
 
 const ARGUMENTS: &[&str] = &[
     "--no-commit-header",
-    "--format=%H%x00%P%x00%an%x00%ct%x00%s%x00",
+    "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%s%x00",
     "--stdin",
 ];
 
@@ -87,8 +88,10 @@ struct HistoryParser {
     fields: [Vec<u8>; FIELDS],
     /// Quale campo sta arrivando.
     current: usize,
-    /// Gli stessi autori tornano di continuo: ogni nome si tiene una volta sola.
-    authors: HashSet<Arc<str>>,
+    /// Gli stessi autori tornano di continuo: ognuno si tiene una volta sola. Si ritrovano da ciò che scrive git.
+    authors: HashMap<Vec<u8>, Arc<Author>>,
+    /// Nome ed email dell'autore in arrivo.
+    author: Vec<u8>,
 }
 
 impl HistoryParser {
@@ -119,7 +122,7 @@ impl HistoryParser {
     fn extend_field(&mut self, part: &[u8]) {
         let field = &mut self.fields[self.current];
         let room = match self.current {
-            AUTHOR | SUBJECT => LONGEST_TEXT.saturating_sub(field.len()),
+            AUTHOR | EMAIL | SUBJECT => LONGEST_TEXT.saturating_sub(field.len()),
             _ => part.len(),
         };
         field.extend_from_slice(&part[..part.len().min(room)]);
@@ -127,7 +130,8 @@ impl HistoryParser {
 
     fn take_commit(&mut self) -> Result<LoggedCommit, GitError> {
         self.current = 0;
-        let [id, parents, author, committed_at, subject] = self.fields.each_ref();
+        let author = self.take_author();
+        let [id, parents, _, _, committed_at, subject] = self.fields.each_ref();
         let parents = text(parents);
         let commit = LoggedCommit {
             id: parse_id(text(id).trim_start())?,
@@ -135,7 +139,7 @@ impl HistoryParser {
                 .split_ascii_whitespace()
                 .map(parse_id)
                 .collect::<Result<_, _>>()?,
-            author: shared(&mut self.authors, &text(author)),
+            author,
             committed_at: parse_time(&text(committed_at)),
             subject: text(subject).into(),
             kind: CommitKind::Ordinary,
@@ -147,6 +151,26 @@ impl HistoryParser {
     }
 }
 
+impl HistoryParser {
+    fn take_author(&mut self) -> Arc<Author> {
+        let (name, email) = (&self.fields[AUTHOR], &self.fields[EMAIL]);
+        self.author.clear();
+        self.author.extend_from_slice(name);
+        self.author.push(0);
+        self.author.extend_from_slice(email);
+        if let Some(author) = self.authors.get(self.author.as_slice()) {
+            return Arc::clone(author);
+        }
+        let author = Arc::new(Author {
+            name: text(name).into(),
+            email: text(email).into(),
+        });
+        self.authors
+            .insert(self.author.clone(), Arc::clone(&author));
+        author
+    }
+}
+
 /// Testo di un campo. Se è stato accorciato a metà di un carattere, ne toglie il pezzo rimasto.
 fn text(field: &[u8]) -> Cow<'_, str> {
     let mut text = String::from_utf8_lossy(field);
@@ -154,15 +178,6 @@ fn text(field: &[u8]) -> Cow<'_, str> {
         text.to_mut().pop();
     }
     text
-}
-
-fn shared(authors: &mut HashSet<Arc<str>>, name: &str) -> Arc<str> {
-    if let Some(author) = authors.get(name) {
-        return Arc::clone(author);
-    }
-    let author: Arc<str> = name.into();
-    authors.insert(Arc::clone(&author));
-    author
 }
 
 fn parse_id(text: &str) -> Result<CommitId, GitError> {
@@ -178,6 +193,8 @@ fn unexpected(reason: &str) -> GitError {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::HistoryParser;
 
     const FIRST: &str = "1111111111111111111111111111111111111111";
@@ -185,7 +202,7 @@ mod tests {
 
     fn output() -> String {
         format!(
-            "{SECOND}\0{FIRST} {SECOND}\0Zoë\0200\0Perché è così 🌱\0\n{FIRST}\0\0Zoë\0100\0\0\n"
+            "{SECOND}\0{FIRST} {SECOND}\0Zoë\0zoe@example.com\0200\0Perché è così 🌱\0\n{FIRST}\0\0Zoë\0zoe@example.com\0100\0\0\n"
         )
     }
 
@@ -209,7 +226,9 @@ mod tests {
             assert_eq!(merge.committed_at, 200);
             assert_eq!(root.parents, []);
             assert_eq!(&*root.subject, "");
-            assert_eq!(root.author, merge.author);
+            assert_eq!(&*root.author.email, "zoe@example.com");
+            // Lo stesso autore si tiene una volta sola.
+            assert!(Arc::ptr_eq(&root.author, &merge.author));
         }
     }
 
@@ -217,7 +236,7 @@ mod tests {
     #[test]
     fn absurd_commits_are_shortened_and_not_refused() {
         let subject = "però ".repeat(10_000);
-        let output = format!("{FIRST}\0\0Zoë\0\0{subject}\0\n{SECOND}\0\0Zoë\0200\0Next\0\n");
+        let output = format!("{FIRST}\0\0Zoë\0\0\0{subject}\0\n{SECOND}\0\0Zoë\0\0200\0Next\0\n");
         let mut parser = HistoryParser::default();
         let mut commits = Vec::new();
         for part in output.as_bytes().chunks(7) {

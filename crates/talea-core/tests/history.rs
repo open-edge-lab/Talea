@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use proptest::prelude::*;
 use talea_core::CommitId;
@@ -50,7 +51,7 @@ fn build(sketch: &[Sketch]) -> (CommitStore, Vec<Position>) {
             store.insert(LoggedCommit {
                 id: id(number),
                 parents: parents.into_iter().map(id).collect(),
-                author: "Someone".into(),
+                author: Arc::default(),
                 committed_at: i64::try_from(number).unwrap() * 100 + clock_error,
                 subject: format!("Commit {number}").into(),
                 kind: CommitKind::Ordinary,
@@ -127,7 +128,7 @@ proptest! {
             positions.push(store.insert(LoggedCommit {
                 id: id(number),
                 parents: parents.iter().copied().map(id).collect(),
-                author: "Someone".into(),
+                author: Arc::default(),
                 committed_at: 0,
                 subject: "Commit".into(),
                 kind: CommitKind::Ordinary,
@@ -284,7 +285,7 @@ fn a_parent_that_was_never_read_is_ignored() {
     let position = store.insert(LoggedCommit {
         id: id(1),
         parents: vec![id(0)],
-        author: "Someone".into(),
+        author: Arc::default(),
         committed_at: 0,
         subject: "Oldest known commit".into(),
         kind: CommitKind::Ordinary,

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::{HostingKind, TestObstacle, TestRequest};
 
-use super::Team;
+use super::super::hosted::Team;
 
 impl Team {
     async fn try_call(&self, operation: &str, input: Value) -> Result<Value, ErrorCode> {

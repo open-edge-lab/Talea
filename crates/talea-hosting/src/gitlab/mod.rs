@@ -5,9 +5,10 @@ pub mod projects;
 
 use serde::Deserialize;
 use serde_json::json;
-use talea_core::Person;
+use talea_core::{CommitId, Person};
 
 use crate::error::HostingError;
+use crate::people::Repeated;
 use crate::talk::Talk;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -42,4 +43,19 @@ pub async fn read_viewer(talk: Talk<'_>) -> Result<Person, HostingError> {
         server: talk.site.server.host().to_owned(),
     })?;
     Ok(user.person(talk))
+}
+
+/// Chi ha scritto dei commit. Nella risposta ognuno ha il nome che gli dà `commits`.
+pub fn question_about_authors(commits: &[(String, CommitId)]) -> String {
+    let question = Repeated {
+        start: "query Authors($project: ID!",
+        kind: "String!",
+        around: [
+            "  project(fullPath: $project) {\n    repository {\n",
+            "    }\n  }\n",
+        ],
+    };
+    question.about(commits, |name| {
+        format!("      {name}: commit(ref: ${name}) {{ author {{ avatarUrl }} }}\n")
+    })
 }

@@ -7,12 +7,19 @@ use smallvec::SmallVec;
 
 use crate::commit_id::CommitId;
 
+/// Chi ha scritto un commit, come si è presentato a git. Per un servizio a riconoscerlo è l'email.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Author {
+    pub name: Box<str>,
+    pub email: Box<str>,
+}
+
 /// Commit come lo descrive git, con ciò che serve a mostrarlo in una riga.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoggedCommit {
     pub id: CommitId,
     pub parents: Vec<CommitId>,
-    pub author: Arc<str>,
+    pub author: Arc<Author>,
     /// Momento in cui è entrato nella storia, in secondi dal 1970.
     pub committed_at: i64,
     pub subject: Box<str>,
@@ -44,7 +51,7 @@ pub struct CommitStore {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredCommit {
     pub parents: SmallVec<[Position; 2]>,
-    pub author: Arc<str>,
+    pub author: Arc<Author>,
     pub committed_at: i64,
     pub subject: Box<str>,
     pub kind: CommitKind,

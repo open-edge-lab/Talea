@@ -34,6 +34,8 @@ pub struct HistoryRow {
     pub subject: Box<str>,
     /// Vuoto per le modifiche messe da parte.
     pub author: Box<str>,
+    /// Con cui un servizio riconosce chi l'ha scritto.
+    pub author_email: Box<str>,
     /// Secondi dal 1970.
     pub committed_at: i64,
     pub lane: u32,
@@ -91,7 +93,8 @@ fn describe(store: &CommitStore, lanes: &Lanes, row: &LaneRow) -> Option<History
             CommitKind::Ordinary => RowKind::Commit,
         },
         subject: commit.subject.clone(),
-        author: (*commit.author).into(),
+        author: commit.author.name.clone(),
+        author_email: commit.author.email.clone(),
         committed_at: commit.committed_at,
         lane: row.lane,
         color: row.color,

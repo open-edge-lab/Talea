@@ -2,6 +2,7 @@
 
 mod change_request;
 mod new_request;
+mod picture;
 mod project;
 mod project_path;
 mod server_address;
@@ -14,6 +15,7 @@ pub use self::change_request::{
     MergeObstacle, MergeWay, Opinion, RequestSource, RequestState, Review, Reviewer,
 };
 pub use self::new_request::{CreatedRequest, RequestTarget, Verdict};
+pub use self::picture::{CommitPicture, InvalidPictureId, Picture, PictureId, PictureKind};
 pub use self::project::{Project, ProjectPage, ProjectPlace};
 pub use self::project_path::{InvalidProjectPath, ProjectPath};
 pub use self::server_address::{InvalidServerAddress, ServerAddress};
@@ -36,11 +38,6 @@ pub struct Person {
     /// Manca se non ne ha una, o se sta su un server che non è del servizio.
     pub picture: Option<PictureId>,
 }
-
-/// Immagine di una persona. È un'impronta, non un indirizzo: chi la chiede non sceglie da dove scaricarla.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(transparent)]
-pub struct PictureId(pub String);
 
 /// Account con cui l'utente si è fatto riconoscere da un server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -4,6 +4,10 @@
     color: light-dark(oklch(35% 0.07 var(--hue)), oklch(90% 0.05 var(--hue)));
     background: light-dark(oklch(88% 0.05 var(--hue)), oklch(38% 0.06 var(--hue)));
 
+    > img {
+      @apply size-full object-cover;
+    }
+
     &[data-size="small"] {
       @apply size-4.75 text-[8.5px] tracking-tight;
     }

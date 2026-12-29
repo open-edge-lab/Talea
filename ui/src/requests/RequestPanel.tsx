@@ -82,7 +82,7 @@ function Heading(props: { readonly opened: OpenedRequest }) {
     <div className="px-4 pb-3">
       <h1 className="mt-0.5 mb-2 text-[17px] leading-[1.3] font-[650] wrap-anywhere">{title}</h1>
       <div className="flex items-center gap-2.5">
-        <PersonPicture name={name} />
+        <PersonPicture name={name} picture={author?.picture ?? null} />
         <p className="min-w-0 wrap-anywhere">
           <strong className="font-[650]">{name}</strong>
           {createdAt !== null && (

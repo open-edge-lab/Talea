@@ -5,9 +5,11 @@ pub mod projects;
 
 use serde::Deserialize;
 use serde_json::json;
-use talea_core::Person;
+use talea_core::{CommitId, Person};
 
 use crate::error::HostingError;
+use crate::people::Repeated;
+use crate::pictures::SIZE;
 use crate::talk::Talk;
 
 /// Chi ha un account. Di un'app o di un'organizzazione non si conosce il nome.
@@ -39,4 +41,17 @@ pub async fn read_viewer(talk: Talk<'_>) -> Result<Person, HostingError> {
     let query = include_str!("viewer.graphql");
     let Data { viewer } = talk.ask(query, json!({})).await?;
     Ok(viewer.person(talk))
+}
+
+/// Chi ha scritto dei commit. Nella risposta ognuno ha il nome che gli dà `commits`.
+pub fn question_about_authors(commits: &[(String, CommitId)]) -> String {
+    let question = Repeated {
+        start: "query Authors($owner: String!, $name: String!",
+        kind: "GitObjectID!",
+        around: ["  repository(owner: $owner, name: $name) {\n", "  }\n"],
+    };
+    question.about(commits, |name| {
+        let author = format!("author {{ user {{ avatarUrl(size: {SIZE}) }} }}");
+        format!("    {name}: object(oid: ${name}) {{ __typename ... on Commit {{ {author} }} }}\n")
+    })
 }

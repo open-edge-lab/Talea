@@ -213,8 +213,22 @@ fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
     }
 }
 
+/// Un'immagine vera, di un punto solo.
+const PICTURE: &[u8] = include_bytes!("picture.png");
+
 impl Site {
     fn answer(&mut self, request: &Request) -> Reply {
+        if request.path.starts_with("/pictures/") {
+            assert!(
+                request.header("authorization").is_none(),
+                "a picture does not need a token"
+            );
+            return Reply {
+                code: 200,
+                headers: "Content-Type: image/png\r\n".to_owned(),
+                content: PICTURE.to_vec(),
+            };
+        }
         match self.kind {
             HostingKind::GitHub => self.answer_as_github(request),
             HostingKind::GitLab => self.answer_as_gitlab(request),
