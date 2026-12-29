@@ -2,6 +2,7 @@
 
 mod applying;
 mod completing;
+mod in_the_folder;
 mod making_way;
 
 use talea_core::{CommitId, ErrorCode, OperationError};
@@ -9,7 +10,8 @@ use talea_git::{
     Clearing, GitError, Rewrite, clear_files, drop_stash, read_references, read_status,
 };
 
-pub use self::applying::{Applied, KnownStash, apply_on_top, is_in_the_folder, replace_taken_away};
+pub use self::applying::{Applied, KnownStash, apply_on_top};
+pub use self::in_the_folder::{is_in_the_folder, replace_taken_away};
 use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
 use super::local_work::{ChangedFiles, choose};
