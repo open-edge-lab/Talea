@@ -121,14 +121,19 @@ async fn a_staged_move_comes_back_over_itself() {
     assert_eq!(bench.picture(), before);
 }
 
-/// Un filtro toglie da ciò che si registra i risultati di un notebook: per git il file resta com'è nello stash, anche
-/// quando ce ne sono di nuovi.
-async fn with_results() -> (Bench, serde_json::Value) {
+/// Un filtro toglie da ciò che si registra i risultati di un notebook.
+fn with_filter() -> TestRepository {
     let test = with_file();
     test.write(".gitattributes", "shared.txt filter=results\n");
     test.commit("Results");
     test.git(&["config", "filter.results.clean", "sed -e /^result/d"]);
     test.git(&["config", "filter.results.smudge", "cat"]);
+    test
+}
+
+/// Per git il file resta com'è nello stash, anche quando ci sono dei risultati nuovi.
+async fn with_results() -> (Bench, serde_json::Value) {
+    let test = with_filter();
     test.write(NAME, &results_of("first"));
     let bench = Bench::trusting(test).await;
     let stash = json!({ "stash": put_aside_and_back(&bench).await });
@@ -168,6 +173,28 @@ async fn what_a_filter_leaves_out_stays_even_if_it_is_saved_right_then() {
     );
     assert_eq!(outcome, Some(Err(ErrorCode::FilesChanged)));
     assert_eq!(bench.stashes(), 1);
+}
+
+/// Il codice dello stash è un altro, e intanto si è rilanciato quello registrato: cambiano solo i risultati. Per lo stato
+/// il file è modificato, ma git non lo difende sempre.
+#[tokio::test]
+async fn new_results_of_the_registered_code_are_not_covered() {
+    for is_staged in [false, true] {
+        let test = with_filter();
+        test.write(NAME, &results_of("first"));
+        if is_staged {
+            test.git(&["add", NAME]);
+        }
+        let bench = Bench::trusting(test).await;
+        bench.call("stash.push", json!({ "message": null })).await;
+        let stash = bench.test.git(&["rev-parse", "stash@{0}"]);
+        let newest = lines(&[]) + "result of the second night\n";
+        bench.test.write(NAME, &newest);
+        let outcome = bench.call("stash.pop", json!({ "stash": stash })).await;
+        assert_eq!(bench.text(NAME), Some(newest), "staged: {is_staged}");
+        assert_eq!(outcome, blocked(&[NAME]), "staged: {is_staged}");
+        assert_eq!(bench.stashes(), 1, "staged: {is_staged}");
+    }
 }
 
 /// Una parte delle modifiche è già in un commit: il resto torna.

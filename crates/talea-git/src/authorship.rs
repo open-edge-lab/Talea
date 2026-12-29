@@ -79,6 +79,10 @@ pub async fn same_as_staged(
     repository: &RepositoryLayout,
     files: Vec<RepositoryPath>,
 ) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    // Senza nomi si leggerebbe tutto lo stage.
+    if files.is_empty() {
+        return Ok(BTreeSet::new());
+    }
     let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
     let staged = read_entries(git.reader(), repository, "--stage", &names).await?;
     let contents = read_contents(git, repository, files).await?;

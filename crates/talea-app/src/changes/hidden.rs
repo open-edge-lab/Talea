@@ -57,10 +57,8 @@ async fn changed_among(
     turn: &ChangeTurn,
     mut files: Vec<RepositoryPath>,
 ) -> Result<Vec<RepositoryPath>, OperationError> {
-    if !files.is_empty() {
-        let same = same_as_staged(turn.git(), turn.layout(), files.clone()).await?;
-        files.retain(|path| !same.contains(path));
-    }
+    let same = same_as_staged(turn.git(), turn.layout(), files.clone()).await?;
+    files.retain(|path| !same.contains(path));
     Ok(files)
 }
 

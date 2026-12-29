@@ -12,7 +12,7 @@ use talea_git::{
 };
 
 use super::completing::JustApplied;
-use super::making_way::{find_covered, find_unlisted, make_way_for};
+use super::making_way::{find_covered, find_unlisted, find_unregistered, make_way_for};
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
 use crate::changes::work_return::changed_since;
@@ -57,7 +57,8 @@ pub async fn apply_on_top(
     let made = async {
         let seen = before.as_ref().map(LocalWork::stamps);
         let cleared = make_way_for(turn, status, stash, both, seen).await?;
-        let covered = find_covered(turn, stash, &unlisted, &cleared).await?;
+        let mut covered = find_covered(turn, stash, &unlisted, &cleared).await?;
+        covered.extend(find_unregistered(turn, status, &incoming, &cleared).await?);
         Ok((cleared, covered))
     };
     let (cleared, covered) = match made.await {
