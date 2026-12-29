@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/atkinson-hyperlegible-next";
 @import "@fontsource-variable/atkinson-hyperlegible-mono";
+@import "./accounts/accounts.css";
 @import "./workspace/workspace.css";
 @import "./references/references.css";
 @import "./graph/graph.css";

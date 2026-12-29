@@ -1,3 +1,4 @@
+import { accountsEn } from './accounts/en';
 import { createBytes } from './bytes';
 import { changingEn } from './changing/en';
 import { cloningEn } from './cloning/en';
@@ -168,6 +169,7 @@ export const en: Messages = {
   renamedFrom: (path) => `from ${path}`,
   changing: changingEn,
   log: logEn,
+  accounts: accountsEn,
   remotes: remotesEn,
   cloning: cloningEn,
   sending: sendingEn,

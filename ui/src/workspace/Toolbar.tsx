@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import { AccountButton } from '../accounts/AccountButton';
 import { Icon } from '../components/Icon';
 import { ShortenedName } from '../components/ShortenedName';
 import type { Head } from '../generated/api';
@@ -39,6 +40,7 @@ export function Toolbar(props: {
       <StashButton />
       <IconButton icon="refresh" label={toolbar.refresh} onClick={() => void actions.refresh()} />
       <SearchBox input={props.searchInput} />
+      <AccountButton />
       <IconButton icon="theme" label={toolbar.theme} onClick={toggleTheme} />
     </header>
   );

@@ -1,3 +1,4 @@
+import { accountsIt } from './accounts/it';
 import { createBytes } from './bytes';
 import { changingIt } from './changing/it';
 import { cloningIt } from './cloning/it';
@@ -168,6 +169,7 @@ export const it: Messages = {
   renamedFrom: (path) => `da ${path}`,
   changing: changingIt,
   log: logIt,
+  accounts: accountsIt,
   remotes: remotesIt,
   cloning: cloningIt,
   sending: sendingIt,

@@ -6,6 +6,22 @@ export interface CloningMessages {
   readonly title: string;
   readonly danger: (version: string) => string;
   readonly address: string;
+  /** Al posto di `address`, se si può anche scegliere un progetto. */
+  readonly projectOrAddress: string;
+  readonly searchExample: string;
+  /** I progetti degli account collegati. */
+  readonly projects: {
+    readonly title: string;
+    readonly private: string;
+    readonly loading: string;
+    readonly none: string;
+    readonly missing: string;
+    readonly askApproval: string;
+    /** `connect` GitHub `or` GitLab `toChoose`. */
+    readonly connect: string;
+    readonly or: string;
+    readonly toChoose: string;
+  };
   readonly parent: string;
   readonly parentExample: string;
   readonly choose: string;

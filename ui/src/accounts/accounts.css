@@ -1,0 +1,37 @@
+@layer components {
+  .picture {
+    @apply inline-grid shrink-0 place-items-center overflow-hidden rounded-full font-[650];
+    color: light-dark(oklch(35% 0.07 var(--hue)), oklch(90% 0.05 var(--hue)));
+    background: light-dark(oklch(88% 0.05 var(--hue)), oklch(38% 0.06 var(--hue)));
+
+    &[data-size="small"] {
+      @apply size-4.75 text-[8.5px] tracking-tight;
+    }
+
+    &[data-size="medium"] {
+      @apply size-6 text-[10px];
+    }
+
+    &[data-size="large"] {
+      @apply size-8 text-[12.5px];
+    }
+  }
+
+  /* I progetti fra cui scegliere, uno per riga. */
+  .own-projects {
+    @apply grid max-h-59 content-start gap-px overflow-y-auto rounded-[5px];
+
+    > button {
+      @apply bg-surface hover:bg-selected grid grid-cols-[minmax(0,1fr)_auto] gap-x-3.5 px-2.5 py-1.5 text-left;
+
+      &[aria-selected="true"] {
+        @apply bg-selected;
+      }
+    }
+  }
+
+  /* Da leggere e ricopiare lettera per lettera. */
+  .sign-in-code {
+    @apply bg-surface justify-self-center rounded-md px-5.5 py-2.5 font-mono text-[27px] leading-tight font-semibold tracking-[0.06em] select-all;
+  }
+}

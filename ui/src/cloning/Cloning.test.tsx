@@ -1,10 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Cloned, NetworkActivity } from '../generated/api';
+import type { Cloned, NetworkActivity, Project } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
 import { startEngine, type TestEngine } from '../test-engine';
-import { appInfo, workTree } from '../test-samples';
+import { account, appInfo, workTree } from '../test-samples';
 import { Workspace } from '../workspace/Workspace';
 
 const ADDRESS = 'https://example.com/team/app.git';
@@ -36,6 +36,14 @@ async function ask(user: UserEvent) {
   await user.type(form.getByLabelText('Indirizzo'), ADDRESS);
   return form;
 }
+
+const project = (path: string, changedAt: number, description = ''): Project => ({
+  path,
+  description,
+  isPrivate: false,
+  changedAt,
+  address: `https://github.com/${path}.git`,
+});
 
 const writtenIn = (field: HTMLElement) => (field instanceof HTMLInputElement ? field.value : null);
 const inputs = (name: string) =>
@@ -73,6 +81,64 @@ describe('Cloning', () => {
     expect(inputs('repo.clone')).toEqual([{ address: ADDRESS, folder: '/work/app' }]);
     expect(inputs('repo.open')).toEqual([{ path: '/work/app' }]);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('chooses among the projects of the connected accounts', async () => {
+    engine.answer('account.list', () => [account]);
+    engine.answer('project.list', ({ after }) =>
+      after === null
+        ? { projects: [project('serra/firmware', 1), project('serra/sito', 3)], next: '2' }
+        : { projects: [project('serra/ordini', 2, 'Ordini e consegne')], next: null },
+    );
+    const user = show();
+    await user.click(screen.getByRole('button', { name: 'Clona un repository…' }));
+    const form = await dialog();
+    await form.findByRole('option', { name: /^serra\/ordini/ });
+    const names = () => form.getAllByRole('option').map((option) => option.textContent);
+    expect(names().map((name) => name?.split(' ')[0])).toEqual([
+      expect.stringContaining('serra/sito'),
+      expect.stringContaining('serra/ordini'),
+      expect.stringContaining('serra/firmware'),
+    ]);
+    // Cercare non basta: va scelto uno.
+    const field = form.getByLabelText('Un tuo progetto, o un indirizzo');
+    await user.type(field, 'consegne');
+    expect(names()).toHaveLength(1);
+    const submit = form.getByRole('button', { name: 'Clona' });
+    expect(submit.matches(':disabled')).toBe(true);
+    await user.click(form.getByRole('option', { name: /^serra\/ordini/ }));
+    expect(form.getByText('Finirà in /work/ordini')).toBeDefined();
+    await user.click(form.getByRole('button', { name: 'Chiedi l’approvazione' }));
+    const page = { kind: 'permissions', server: 'https://github.com' };
+    expect(inputs('page.open')).toEqual([{ page }]);
+    await user.click(submit);
+    await screen.findByTestId('head');
+    const address = 'https://github.com/serra/ordini.git';
+    expect(inputs('repo.clone')).toEqual([{ address, folder: '/work/ordini' }]);
+  });
+
+  it('still accepts an address when there are projects', async () => {
+    engine.answer('account.list', () => [account]);
+    const user = show();
+    await user.click(screen.getByRole('button', { name: 'Clona un repository…' }));
+    const form = await dialog();
+    expect(await form.findByText('Nessun tuo progetto con questo nome.')).toBeDefined();
+    await user.type(form.getByLabelText('Un tuo progetto, o un indirizzo'), ADDRESS);
+    expect(form.queryByRole('listbox')).toBeNull();
+    await waitFor(() => expect(form.getByText('Finirà in /work/app')).toBeDefined());
+    await user.click(form.getByRole('button', { name: 'Clona' }));
+    await screen.findByTestId('head');
+    expect(inputs('repo.clone')).toEqual([{ address: ADDRESS, folder: '/work/app' }]);
+  });
+
+  it('proposes to connect an account', async () => {
+    const user = show();
+    const form = await ask(user);
+    await user.click(form.getByRole('button', { name: 'GitLab' }));
+    const signIn = await screen.findByRole('dialog', { name: 'Collega GitLab' });
+    await user.click(within(signIn).getByRole('button', { name: 'Non ora' }));
+    // Ciò che era scritto resta.
+    expect(writtenIn(form.getByLabelText('Indirizzo'))).toBe(ADDRESS);
   });
 
   it('keeps the names written by hand', async () => {

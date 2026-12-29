@@ -6,6 +6,20 @@ export const cloningEn: CloningMessages = {
   danger: (version) =>
     `Git ${version} has known flaws in cloning itself. Update it, or clone only from servers you trust.`,
   address: 'Address',
+  projectOrAddress: 'One of your projects, or an address',
+  searchExample: 'Search, or paste an address',
+  projects: {
+    title: 'Your projects',
+    private: 'private',
+    loading: 'Asking for the list of your projects…',
+    none: 'None of your projects has this name.',
+    missing:
+      'Is a project of an organization missing? Whoever manages it must approve Talea first.',
+    askApproval: 'Ask for the approval',
+    connect: 'Connect',
+    or: 'or',
+    toChoose: 'to choose among your projects.',
+  },
   parent: 'Inside the folder',
   parentExample: 'Full path of a folder that already exists',
   choose: 'Choose…',

@@ -1,5 +1,6 @@
 import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
 import { type ReactNode, useCallback, useState } from 'react';
+import { useKnownAccounts } from '../accounts/accounts';
 import { FailureNotice } from '../components/FailureNotice';
 import { Refusal } from '../components/Refusal';
 import { useMessages } from '../i18n/language';
@@ -9,6 +10,8 @@ import { folderAround, insideFolder, nameFromAddress } from '../state/folders';
 import { useLoaded } from '../state/use-loaded';
 import type { Shell } from '../transport/session';
 import type { Failure, Transport } from '../transport/transport';
+import { ConnectToChoose, ProjectList } from './ProjectList';
+import { looksLikeAddress, matching, type OwnProject, useProjects } from './use-projects';
 
 /** Che cosa clonare, e dove. */
 export function CloneForm(props: {
@@ -25,7 +28,14 @@ export function CloneForm(props: {
   const { titleId, transport, shell, isRunning, failure, onStart, onLeave, children } = props;
   const { cloning, remotes } = useMessages();
   const { address: addresses } = remotes.settings;
-  const [address, setAddress] = useState('');
+  const accounts = useKnownAccounts();
+  const own = useProjects();
+  const [written, setWritten] = useState('');
+  const [chosen, setChosen] = useState<OwnProject | null>(null);
+  // Con un account collegato ciò che si scrive può essere il nome di un progetto da cercare.
+  const isSearching = accounts.length > 0 && looksLikeAddress(written) === false;
+  const typedAddress = isSearching === true ? '' : written;
+  const address = chosen?.address ?? typedAddress;
   // Finché l'utente non li scrive, la cartella è quella dell'ultimo repository e il nome quello del progetto.
   const [writtenParent, setParent] = useState<string | null>(null);
   const [writtenName, setName] = useState<string | null>(null);
@@ -56,18 +66,21 @@ export function CloneForm(props: {
       </h2>
       <GitWarning transport={transport} />
       <fieldset disabled={isRunning} className="contents">
-        <Field label={cloning.address}>
+        <Field label={accounts.length > 0 ? cloning.projectOrAddress : cloning.address}>
           <input
             name="address"
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            value={written}
+            onChange={(event) => {
+              setWritten(event.target.value);
+              setChosen(null);
+            }}
             ref={(input) =>
               input?.setCustomValidity(isShown === true ? addresses.problems.invalid : '')
             }
             // biome-ignore lint/a11y/noAutofocus: il dialogo si apre per scrivere qui
             autoFocus
-            required
-            placeholder={addresses.example}
+            required={chosen === null}
+            placeholder={accounts.length > 0 ? cloning.searchExample : addresses.example}
             aria-invalid={isShown}
             autoComplete="off"
             spellCheck={false}
@@ -75,6 +88,15 @@ export function CloneForm(props: {
           />
           {isShown === true && <span className="text-removed">{addresses.problems.invalid}</span>}
         </Field>
+        {accounts.length === 0 && <ConnectToChoose />}
+        {isSearching === true && (
+          <ProjectList
+            own={own}
+            found={matching(own.projects, written)}
+            chosen={chosen}
+            onChoose={setChosen}
+          />
+        )}
         <div className="grid grid-cols-[2fr_1fr] gap-2">
           <Field label={cloning.parent}>
             <input
@@ -117,7 +139,11 @@ export function CloneForm(props: {
         <button type="button" onClick={onLeave} className="button">
           {isRunning === true ? cloning.interrupt : cloning.no}
         </button>
-        <button type="submit" disabled={isRunning} className="button button-primary">
+        <button
+          type="submit"
+          disabled={isRunning === true || (isSearching === true && chosen === null)}
+          className="button button-primary"
+        >
           {cloning.yes}
         </button>
       </div>

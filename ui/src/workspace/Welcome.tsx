@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { AccountButton } from '../accounts/AccountButton';
 import { CloneButton } from '../cloning/CloneButton';
 import { FailureNotice } from '../components/FailureNotice';
 import { OpenRepositoryForm } from '../components/OpenRepositoryForm';
@@ -26,7 +27,10 @@ export function Welcome(props: {
           <h1 className="text-xl leading-tight font-[650]">Talea</h1>
           <p className="text-muted">{messages.tagline}</p>
         </div>
-        {info.kind === 'ready' && <Versions info={info.value} />}
+        <div className="ml-auto flex items-center gap-3">
+          {info.kind === 'ready' && <Versions info={info.value} />}
+          <AccountButton />
+        </div>
       </header>
       {info.kind === 'failed' && <FailureNotice failure={info.failure} />}
       {info.kind === 'ready' && <GitNotice info={info.value} />}
@@ -49,7 +53,7 @@ function Versions(props: { readonly info: AppInfo }) {
   const messages = useMessages();
   const { version, git } = props.info;
   return (
-    <p className="ml-auto text-right text-xs text-muted">
+    <p className="text-right text-xs text-muted">
       {version}
       {git.kind === 'available' && (
         <>

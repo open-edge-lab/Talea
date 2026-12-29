@@ -81,6 +81,13 @@ const SHAPES = {
       <path d="m4.6 6 2.2 2-2.2 2M8.4 10.4h3" />
     </>
   ),
+  person: (
+    <>
+      <circle cx="8" cy="5.4" r="2.6" />
+      <path d="M2.9 13.4a5.2 5.2 0 0 1 10.2 0" />
+    </>
+  ),
+  external: <path d="M9.2 2.8h4v4M13 3 7.6 8.4M11.4 9.6v3.6H2.8V4.6h3.6" />,
   refresh: <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.6v2.8h-2.8" />,
 } satisfies Readonly<Record<string, ReactNode>>;
 

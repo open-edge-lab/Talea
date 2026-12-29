@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useStore } from 'zustand';
+import { AccountsProvider } from '../accounts/accounts';
 import { createRepositoryStore } from '../state/repository-store';
 import type { Shell } from '../transport/session';
 import type { Transport } from '../transport/transport';
@@ -17,13 +18,16 @@ export function Workspace(props: { readonly transport: Transport; readonly shell
     () => (current === null ? null : { transport, openRepository: store.open, ...current }),
     [transport, store, current],
   );
-  if (context === null) {
-    return <Welcome transport={transport} opener={opener} />;
-  }
   return (
-    // La chiave fa ripartire la schermata da zero quando si apre un altro repository.
-    <WorkspaceProvider key={context.repository.id} value={context}>
-      <RepositoryScreen opener={opener} />
-    </WorkspaceProvider>
+    <AccountsProvider transport={transport}>
+      {context === null ? (
+        <Welcome transport={transport} opener={opener} />
+      ) : (
+        // La chiave fa ripartire la schermata da zero quando si apre un altro repository.
+        <WorkspaceProvider key={context.repository.id} value={context}>
+          <RepositoryScreen opener={opener} />
+        </WorkspaceProvider>
+      )}
+    </AccountsProvider>
   );
 }
