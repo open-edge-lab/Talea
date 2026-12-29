@@ -74,6 +74,8 @@ pub enum ErrorCode {
     AccountNotAllowed,
     OrganizationNotApproved,
     ProjectNotFound,
+    ChangeRequestChanged,
+    ChangeRequestNotMergeable,
     TooManyRequests,
     BrowserNotOpened,
     SettingsNotSaved,

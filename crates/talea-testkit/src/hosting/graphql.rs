@@ -75,6 +75,13 @@ impl Asked {
         written.or_else(|| u32::try_from(value.as_u64()?).ok())
     }
 
+    /// Elenco di testi che accompagna la domanda.
+    pub fn texts(&self, name: &str) -> Vec<String> {
+        let values = self.variables[name].as_array().into_iter().flatten();
+        let texts = values.filter_map(Value::as_str);
+        texts.map(str::to_owned).collect()
+    }
+
     /// Valore che accompagna la domanda, se è un testo.
     pub fn text(&self, name: &str) -> Option<&str> {
         self.variables[name].as_str()

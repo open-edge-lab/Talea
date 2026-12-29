@@ -1,0 +1,5 @@
+mutation RequestChanges($project: ID!, $number: String!) {
+  mergeRequestRequestChanges(input: { projectPath: $project, iid: $number }) {
+    errors
+  }
+}

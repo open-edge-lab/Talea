@@ -17,6 +17,7 @@ mod projects;
 mod sign_in;
 mod site;
 mod talk;
+mod writing_requests;
 
 pub use self::access::{Access, renew};
 pub use self::change_requests::{ListChangeRequests, ReadChangeRequest};
@@ -28,3 +29,7 @@ pub use self::projects::ListProjects;
 pub use self::sign_in::{SignInAnswer, SignInCode, ask_sign_in_code, await_sign_in};
 pub use self::site::HostingSite;
 pub use self::talk::{ServiceCall, Talk};
+pub use self::writing_requests::{
+    CreateChangeRequest, MarkRequestReady, MergeChangeRequest, ReadRequestTarget,
+    ReviewChangeRequest,
+};

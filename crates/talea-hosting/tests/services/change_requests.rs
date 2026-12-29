@@ -11,7 +11,7 @@ use crate::Bench;
 
 impl Bench {
     /// Un progetto con un branch da unire, visto da Giulia.
-    fn with_project(&self) -> (ProjectPath, SecretText) {
+    pub fn with_project(&self) -> (ProjectPath, SecretText) {
         self.server.add_person("bruno", "Bruno Conti");
         self.server.add_person("sara", "");
         self.server.add_project("team/app", true);
@@ -29,7 +29,12 @@ impl Bench {
         listing.make(self.talk(token)).await.unwrap()
     }
 
-    async fn read(&self, project: &ProjectPath, token: &SecretText, number: u32) -> ChangeRequest {
+    pub async fn read(
+        &self,
+        project: &ProjectPath,
+        token: &SecretText,
+        number: u32,
+    ) -> ChangeRequest {
         let project = project.clone();
         let reading = ReadChangeRequest { project, number };
         reading.make(self.talk(token)).await.unwrap()

@@ -224,6 +224,7 @@ export interface ChangeRequest {
    */
   readonly obstacle: MergeObstacle | null;
   readonly reviews: ReadonlyArray<Review>;
+  readonly state: RequestState;
   readonly summary: ChangeRequestSummary;
 }
 
@@ -235,6 +236,33 @@ export interface ChangeRequestCheckOutInput {
   readonly number: number;
   readonly place: ProjectPlace;
   readonly repository: RepositoryId;
+}
+
+export interface ChangeRequestCreateInput {
+  readonly body: string;
+  /**
+   * Nome del branch in quel remoto.
+   */
+  readonly branch: ReferenceName;
+  /**
+   * Branch del progetto in cui unirlo.
+   */
+  readonly into: ReferenceName;
+  readonly isDraft: boolean;
+  /**
+   * Progetto in cui aprirla.
+   */
+  readonly place: ProjectPlace;
+  /**
+   * Remoto con il branch da unire. Può essere quello di un fork.
+   */
+  readonly remote: ReferenceName;
+  readonly repository: RepositoryId;
+  /**
+   * Account a cui chiedere una revisione.
+   */
+  readonly reviewers: ReadonlyArray<string>;
+  readonly title: string;
 }
 
 export interface ChangeRequestFetchInput {
@@ -255,10 +283,59 @@ export interface ChangeRequestListInput {
   readonly repository: RepositoryId;
 }
 
+export interface ChangeRequestMarkReadyInput {
+  readonly number: number;
+  readonly place: ProjectPlace;
+}
+
+export interface ChangeRequestMergeInput {
+  /**
+   * Ultimo commit che l'utente ha guardato: se ne è arrivato un altro non si unisce nulla.
+   */
+  readonly head: CommitId;
+  readonly number: number;
+  readonly place: ProjectPlace;
+  readonly way: MergeWay;
+}
+
+export interface ChangeRequestProposeInput {
+  /**
+   * Branch locale da proporre.
+   */
+  readonly branch: ReferenceName;
+  /**
+   * Branch del progetto in cui andrebbe unito.
+   */
+  readonly into: ReferenceName;
+  /**
+   * Progetto in cui aprirla.
+   */
+  readonly place: ProjectPlace;
+  readonly repository: RepositoryId;
+}
+
 export interface ChangeRequestReadInput {
   readonly number: number;
   readonly place: ProjectPlace;
   readonly repository: RepositoryId;
+}
+
+export interface ChangeRequestReadTargetInput {
+  readonly place: ProjectPlace;
+}
+
+export interface ChangeRequestReviewInput {
+  /**
+   * Ultimo commit che l'utente ha guardato.
+   */
+  readonly head: CommitId;
+  readonly number: number;
+  readonly place: ProjectPlace;
+  /**
+   * Lo legge chiunque può vedere la richiesta. Può essere vuoto solo approvando.
+   */
+  readonly text: string;
+  readonly verdict: Verdict;
 }
 
 /**
@@ -562,6 +639,17 @@ export interface ConnectedAccount {
 }
 
 /**
+ * Una richiesta appena aperta.
+ */
+export interface CreatedRequest {
+  /**
+   * Falso se il servizio non ha voluto chiedere la revisione a tutti: la richiesta c'è comunque.
+   */
+  readonly areReviewersAsked: boolean;
+  readonly number: number;
+}
+
+/**
  * Un branch di un remoto, per decidere se toglierlo.
  */
 export interface DeletedBranch {
@@ -760,6 +848,8 @@ export type ErrorCode =
   | 'account_not_allowed'
   | 'organization_not_approved'
   | 'project_not_found'
+  | 'change_request_changed'
+  | 'change_request_not_mergeable'
   | 'too_many_requests'
   | 'browser_not_opened'
   | 'settings_not_saved'
@@ -1464,6 +1554,15 @@ export interface ProjectPlace {
   readonly server: ServerAddress;
 }
 
+export interface Proposal {
+  readonly body: string;
+  /**
+   * Quanti commit porta. Manca se qui non si conosce il branch in cui va unita.
+   */
+  readonly commits: number | null;
+  readonly title: string;
+}
+
 export interface PullMergeInput {
   readonly repository: RepositoryId;
 }
@@ -1897,6 +1996,31 @@ export type RequestSource =
   | { readonly kind: 'unknown' };
 
 /**
+ * Che fine ha fatto una richiesta.
+ */
+export type RequestState =
+  | 'open' | 'merged'
+  | 'closed';
+
+/**
+ * Ciò che serve sapere di un progetto per aprirci una richiesta.
+ */
+export interface RequestTarget {
+  /**
+   * Possono essercene altri.
+   */
+  readonly branches: ReadonlyArray<ReferenceName>;
+  /**
+   * A chi si può chiedere una revisione. Nessuno, se chi guarda non può chiederla.
+   */
+  readonly reviewers: ReadonlyArray<Person>;
+  /**
+   * Branch in cui di solito si uniscono. Manca se il progetto è vuoto.
+   */
+  readonly usual: ReferenceName | null;
+}
+
+/**
  * Come è stato risolto un conflitto.
  */
 export type Resolution =
@@ -2216,6 +2340,13 @@ export type Upstream =
   | { readonly ahead: number; readonly behind: number; readonly kind: 'tracked'; readonly name: string }
   | { readonly kind: 'gone'; readonly name: string };
 
+/**
+ * Che cosa dice chi rivede una richiesta.
+ */
+export type Verdict =
+  | 'approve' | 'request_changes'
+  | 'comment';
+
 export interface WaitingForgetInput {
   readonly repository: RepositoryId;
   readonly stash: CommitId;
@@ -2296,9 +2427,15 @@ export interface Operations {
   readonly 'account.interrupt': { readonly input: AccountInterruptInput; readonly output: null };
   readonly 'account.list': { readonly input: AccountListInput; readonly output: ReadonlyArray<ConnectedAccount> };
   readonly 'change_request.check_out': { readonly input: ChangeRequestCheckOutInput; readonly output: ChangeOutcome };
+  readonly 'change_request.create': { readonly input: ChangeRequestCreateInput; readonly output: CreatedRequest };
   readonly 'change_request.fetch': { readonly input: ChangeRequestFetchInput; readonly output: FetchedRequest };
   readonly 'change_request.list': { readonly input: ChangeRequestListInput; readonly output: OpenRequests };
+  readonly 'change_request.mark_ready': { readonly input: ChangeRequestMarkReadyInput; readonly output: null };
+  readonly 'change_request.merge': { readonly input: ChangeRequestMergeInput; readonly output: null };
+  readonly 'change_request.propose': { readonly input: ChangeRequestProposeInput; readonly output: Proposal };
   readonly 'change_request.read': { readonly input: ChangeRequestReadInput; readonly output: ReadRequest };
+  readonly 'change_request.read_target': { readonly input: ChangeRequestReadTargetInput; readonly output: RequestTarget };
+  readonly 'change_request.review': { readonly input: ChangeRequestReviewInput; readonly output: null };
   readonly 'page.open': { readonly input: PageOpenInput; readonly output: null };
   readonly 'project.list': { readonly input: ProjectListInput; readonly output: ProjectPage };
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
@@ -2408,7 +2545,11 @@ export type ChangingOperation =
   | 'account.disconnect'
   | 'account.interrupt'
   | 'change_request.check_out'
+  | 'change_request.create'
   | 'change_request.fetch'
+  | 'change_request.mark_ready'
+  | 'change_request.merge'
+  | 'change_request.review'
   | 'page.open'
   | 'branch.create'
   | 'branch.delete'
@@ -2598,6 +2739,7 @@ export function isChangeRequest(value: unknown): value is ChangeRequest {
     ((isMergeObstacle(value.obstacle)) ||
     (value.obstacle === null)) &&
     Array.isArray(value.reviews) && value.reviews.every((item: unknown) => isReview(item)) &&
+    isRequestState(value.state) &&
     isChangeRequestSummary(value.summary);
 }
 
@@ -2736,6 +2878,12 @@ export function isConnectedAccount(value: unknown): value is ConnectedAccount {
     isAccountState(value.state);
 }
 
+export function isCreatedRequest(value: unknown): value is CreatedRequest {
+  return isRecord(value) &&
+    typeof value.areReviewersAsked === 'boolean' &&
+    typeof value.number === 'number';
+}
+
 export function isDeletedBranch(value: unknown): value is DeletedBranch {
   return isRecord(value) &&
     isCommitId(value.commit) &&
@@ -2835,6 +2983,8 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'account_not_allowed') ||
     (value === 'organization_not_approved') ||
     (value === 'project_not_found') ||
+    (value === 'change_request_changed') ||
+    (value === 'change_request_not_mergeable') ||
     (value === 'too_many_requests') ||
     (value === 'browser_not_opened') ||
     (value === 'settings_not_saved') ||
@@ -3232,6 +3382,14 @@ export function isProjectPlace(value: unknown): value is ProjectPlace {
     isServerAddress(value.server);
 }
 
+export function isProposal(value: unknown): value is Proposal {
+  return isRecord(value) &&
+    typeof value.body === 'string' &&
+    ((typeof value.commits === 'number') ||
+    (value.commits === null)) &&
+    typeof value.title === 'string';
+}
+
 export function isPullOutcome(value: unknown): value is PullOutcome {
   return ((isRecord(value) &&
     value.kind === 'up_to_date') ||
@@ -3419,6 +3577,20 @@ export function isRequestSource(value: unknown): value is RequestSource {
     isProjectPath(value.project)) ||
     (isRecord(value) &&
     value.kind === 'unknown'));
+}
+
+export function isRequestState(value: unknown): value is RequestState {
+  return ((((value === 'open') ||
+    (value === 'merged'))) ||
+    (value === 'closed'));
+}
+
+export function isRequestTarget(value: unknown): value is RequestTarget {
+  return isRecord(value) &&
+    Array.isArray(value.branches) && value.branches.every((item: unknown) => isReferenceName(item)) &&
+    Array.isArray(value.reviewers) && value.reviewers.every((item: unknown) => isPerson(item)) &&
+    ((isReferenceName(value.usual)) ||
+    (value.usual === null));
 }
 
 export function isResolution(value: unknown): value is Resolution {
@@ -3691,9 +3863,15 @@ export const outputGuards: {
   'account.interrupt': (value): value is null => value === null,
   'account.list': (value): value is ReadonlyArray<ConnectedAccount> => Array.isArray(value) && value.every((item: unknown) => isConnectedAccount(item)),
   'change_request.check_out': isChangeOutcome,
+  'change_request.create': isCreatedRequest,
   'change_request.fetch': isFetchedRequest,
   'change_request.list': isOpenRequests,
+  'change_request.mark_ready': (value): value is null => value === null,
+  'change_request.merge': (value): value is null => value === null,
+  'change_request.propose': isProposal,
   'change_request.read': isReadRequest,
+  'change_request.read_target': isRequestTarget,
+  'change_request.review': (value): value is null => value === null,
   'page.open': (value): value is null => value === null,
   'project.list': isProjectPage,
   'app.info': isAppInfo,

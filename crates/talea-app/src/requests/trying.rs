@@ -33,7 +33,7 @@ pub async fn try_request(
     let request = accounts.call(&place.server, &reading).await?.summary;
     let projects = HostedProjects::read(state, id).await?;
     let hosted = projects.at(site.service, place);
-    let trial = projects.trial_branch(&hosted, &request);
+    let trial = projects.trial_branch(&hosted, &request).await?;
     let (trial, commit) = bring_branch(state, id, (&hosted, &request), trial, operation).await?;
     // La rete e le modifiche hanno due turni, sempre in quest'ordine.
     let turn = state.change(id).await?;

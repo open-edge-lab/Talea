@@ -1,0 +1,20 @@
+query RequestTarget($project: ID!) {
+  currentUser {
+    username
+  }
+  project(fullPath: $project) {
+    repository {
+      rootRef
+      branchNames(searchPattern: "*", offset: 0, limit: 100)
+    }
+    projectMembers(first: 100) {
+      nodes {
+        user {
+          username
+          name
+          avatarUrl
+        }
+      }
+    }
+  }
+}

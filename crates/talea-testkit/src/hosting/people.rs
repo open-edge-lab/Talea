@@ -10,20 +10,37 @@ pub struct TestPerson {
 }
 
 #[derive(Debug, Default)]
-pub struct People(Vec<TestPerson>);
+pub struct People {
+    known: Vec<TestPerson>,
+    /// Chi può leggere, ma non cambiare nulla.
+    readers: Vec<String>,
+}
 
 impl People {
     pub fn add(&mut self, person: TestPerson) {
-        self.0.retain(|known| known.login != person.login);
-        self.0.push(person);
+        self.known.retain(|known| known.login != person.login);
+        self.known.push(person);
     }
 
     pub fn of(&self, login: &str) -> Option<&TestPerson> {
-        self.0.iter().find(|person| person.login == login)
+        self.known.iter().find(|person| person.login == login)
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &TestPerson> {
+        self.known.iter()
+    }
+
+    pub fn can_write(&self, login: &str) -> bool {
+        !self.readers.iter().any(|reader| reader == login)
     }
 }
 
 impl super::HostingServer {
+    /// Da qui in poi una persona può solo leggere.
+    pub fn let_only_read(&self, login: &str) {
+        self.site().people.readers.push(login.to_owned());
+    }
+
     /// Iscrive una persona, senza immagine.
     pub fn add_person(&self, login: &str, name: &str) {
         self.site().people.add(TestPerson {

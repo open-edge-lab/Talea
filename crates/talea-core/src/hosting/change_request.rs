@@ -72,6 +72,7 @@ pub struct ChangeRequestList {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeRequest {
     pub summary: ChangeRequestSummary,
+    pub state: RequestState,
     /// Commit del branch in cui va unita con cui confrontarla: ciò che porta comincia dall'ultimo in comune.
     pub base: CommitId,
     pub body: String,
@@ -86,6 +87,16 @@ pub struct ChangeRequest {
     pub obstacle: Option<MergeObstacle>,
     /// Vero se di solito il progetto elimina il branch dopo averlo unito.
     pub deletes_branch: bool,
+}
+
+/// Che fine ha fatto una richiesta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestState {
+    Open,
+    Merged,
+    /// Chiusa senza unirla.
+    Closed,
 }
 
 /// Un controllo: la compilazione, le prove, …

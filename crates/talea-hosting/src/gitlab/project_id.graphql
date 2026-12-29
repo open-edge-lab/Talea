@@ -1,0 +1,5 @@
+query ProjectId($project: ID!) {
+  project(fullPath: $project) {
+    id
+  }
+}

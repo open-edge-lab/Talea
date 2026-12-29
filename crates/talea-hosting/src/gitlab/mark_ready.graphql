@@ -1,0 +1,5 @@
+mutation MarkReady($project: ID!, $number: String!) {
+  mergeRequestSetDraft(input: { projectPath: $project, iid: $number, draft: false }) {
+    errors
+  }
+}

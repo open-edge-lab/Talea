@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::graphql::Asked;
 use super::people::TestPerson;
+use super::writing::No;
 use super::{Reply, Site, TestCheck, TestObstacle, TestOpinion, TestRequest};
 use crate::http::Request;
 
@@ -20,7 +21,8 @@ impl Site {
             return Reply::json(401, &json!({ "message": "401 Unauthorized" }));
         };
         let Some(asked) = Asked::by(request) else {
-            return Reply::not_found();
+            let written = self.write_as_gitlab(request, &login);
+            return written.unwrap_or_else(Reply::not_found);
         };
         let answered = self
             .gitlab_data(&asked, &login)
@@ -31,8 +33,58 @@ impl Site {
         }
     }
 
-    fn gitlab_data(&self, asked: &Asked, login: &str) -> Result<Value, String> {
+    fn gitlab_data(&mut self, asked: &Asked, login: &str) -> Result<Value, String> {
+        let project = asked.text("project").unwrap_or_default();
+        let number = asked.number("number").unwrap_or_default();
+        // Di una modifica che non riesce GitLab dice perché nella risposta.
+        let changed = |name: &str, done: Result<(), No>| {
+            let errors: Vec<_> = done.err().into_iter().map(|no| no.reason).collect();
+            Ok(json!({ name: { "errors": errors } }))
+        };
         match asked.name.as_str() {
+            "RequestTarget" => {
+                let people = self
+                    .people
+                    .all()
+                    .map(|person| json!({ "user": user(person) }));
+                Ok(json!({
+                    "currentUser": { "username": login },
+                    "project": self.knows(project).then(|| json!({
+                        "repository": {
+                            "rootRef": "main",
+                            "branchNames": self.branches_of(project),
+                        },
+                        "projectMembers": { "nodes": people.collect::<Vec<_>>() },
+                    })),
+                }))
+            }
+            "ProjectId" => {
+                let place = self.projects.iter().position(|known| known.path == project);
+                let id =
+                    place.map(|place| json!({ "id": format!("gid://gitlab/Project/{place}") }));
+                Ok(json!({ "project": id }))
+            }
+            "SetReviewers" => {
+                let people = asked.texts("people");
+                let done = self.ask_reviewers((project, number), &people);
+                changed("mergeRequestSetReviewers", done)
+            }
+            "RequestChanges" => {
+                let request = self.request(project, number);
+                let is_reviewer = request.is_some_and(|request| request.is_reviewed_by(login));
+                let done = if is_reviewer {
+                    let review = (login, TestOpinion::ChangesRequested, "");
+                    self.review_request((project, number), review)
+                } else {
+                    Err(No::because(422, "Reviewer not found"))
+                };
+                changed("mergeRequestRequestChanges", done)
+            }
+            "MarkReady" => {
+                let request = self.request_mut(project, number);
+                let done = request.map(|request| request.is_draft = false);
+                changed("mergeRequestSetDraft", done)
+            }
             "Viewer" => {
                 let person = self.people.of(login).ok_or("nobody has this login")?;
                 Ok(json!({ "currentUser": user(person) }))
@@ -56,7 +108,7 @@ impl Site {
             "ChangeRequests" => {
                 let project = asked.text("project").unwrap_or_default();
                 let requests = self.requests_of(project).filter(|request| request.is_open);
-                let requests = requests.filter_map(|request| self.merge_request(request));
+                let requests = requests.filter_map(|request| self.merge_request(request, login));
                 let requests: Vec<Value> = requests.collect();
                 Ok(json!({
                     "currentUser": { "username": login },
@@ -73,7 +125,7 @@ impl Site {
                 Ok(json!({
                     "currentUser": { "username": login },
                     "project": self.knows(project).then(|| json!({
-                        "mergeRequest": request.and_then(|request| self.merge_request(request)),
+                        "mergeRequest": request.and_then(|request| self.merge_request(request, login)),
                     })),
                 }))
             }
@@ -84,7 +136,7 @@ impl Site {
 
 impl Site {
     /// Niente se non ha più nemmeno un commit.
-    fn merge_request(&self, request: &TestRequest) -> Option<Value> {
+    fn merge_request(&self, request: &TestRequest, login: &str) -> Option<Value> {
         let jobs = request.checks.iter().map(|(name, check)| {
             let status = match check {
                 TestCheck::Running => "RUNNING",
@@ -135,6 +187,7 @@ impl Site {
         let source = request.fork.as_ref().unwrap_or(&request.project);
         Some(json!({
             "iid": request.number.to_string(),
+            "state": if request.is_open { "opened" } else { "merged" },
             "title": title,
             "description": request.body,
             "draft": request.is_draft,
@@ -154,7 +207,7 @@ impl Site {
             "squashReadOnly": false,
             "shouldRemoveSourceBranch": null,
             "forceRemoveSourceBranch": true,
-            "userPermissions": { "canMerge": true },
+            "userPermissions": { "canMerge": self.people.can_write(login) },
         }))
     }
 }

@@ -45,6 +45,15 @@ impl Site {
         known.parent.as_deref()
     }
 
+    pub(super) fn branches_of(&self, project: &str) -> Vec<String> {
+        if !self.knows(project) {
+            return Vec::new();
+        }
+        let arguments = ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"];
+        let names = self.git.git(&format!("{project}.git"), &arguments);
+        names.lines().map(str::to_owned).collect()
+    }
+
     /// Ultimo commit di un branch.
     pub(super) fn tip(&self, project: &str, branch: &str) -> Option<String> {
         let name = format!("refs/heads/{branch}");

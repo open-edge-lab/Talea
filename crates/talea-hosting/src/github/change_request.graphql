@@ -11,6 +11,7 @@ query ChangeRequest($owner: String!, $name: String!, $number: Int!) {
     viewerPermission
     pullRequest(number: $number) {
       ...Summary
+      state
       baseRefOid
       body
       mergeable

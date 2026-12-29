@@ -122,7 +122,7 @@ pub use discard::{
 pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
-pub use exclusive_commits::{read_missing_from, read_only_in};
+pub use exclusive_commits::{read_added_since, read_missing_from, read_only_in};
 pub use fetch::{fetch, fetch_branch, fetch_commits, fetch_everything, is_in_remote};
 pub use filters::{read_filtered, uses_filters};
 pub use first_commit::read_first_change;

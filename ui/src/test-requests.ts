@@ -23,6 +23,7 @@ export const requestSummary: ChangeRequestSummary = {
 
 export const changeRequest: ChangeRequest = {
   summary: requestSummary,
+  state: 'open',
   base: commitId('a'),
   body: 'The phone kept ringing.',
   isOwn: false,

@@ -1,6 +1,7 @@
 //! I servizi che ospitano i progetti di un team, come GitHub e GitLab, e chi ci lavora.
 
 mod change_request;
+mod new_request;
 mod project;
 mod project_path;
 mod server_address;
@@ -10,8 +11,9 @@ use serde::{Deserialize, Serialize};
 
 pub use self::change_request::{
     ChangeRequest, ChangeRequestList, ChangeRequestSummary, Check, CheckState, ChecksState,
-    MergeObstacle, MergeWay, Opinion, RequestSource, Review, Reviewer,
+    MergeObstacle, MergeWay, Opinion, RequestSource, RequestState, Review, Reviewer,
 };
+pub use self::new_request::{CreatedRequest, RequestTarget, Verdict};
 pub use self::project::{Project, ProjectPage, ProjectPlace};
 pub use self::project_path::{InvalidProjectPath, ProjectPath};
 pub use self::server_address::{InvalidServerAddress, ServerAddress};

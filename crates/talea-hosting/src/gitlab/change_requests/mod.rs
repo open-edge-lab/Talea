@@ -3,6 +3,8 @@
 mod details;
 mod pipeline;
 mod request;
+mod target;
+mod writing;
 
 use serde::Deserialize;
 use serde_json::json;
@@ -10,6 +12,8 @@ use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath};
 
 use self::details::Details;
 use self::request::{MergeRequest, Placed};
+pub use self::target::read_target;
+pub use self::writing::{create, mark_ready, merge, review};
 use crate::error::HostingError;
 use crate::page::Page;
 use crate::talk::Talk;

@@ -15,11 +15,12 @@ impl Site {
             "/login/oauth/access_token" => return self.give_token(request),
             _ => {}
         }
-        let Some(asked) = Asked::by(request) else {
-            return Reply::not_found();
-        };
         let Some(login) = self.caller(request) else {
             return Reply::json(401, &json!({ "message": "Bad credentials" }));
+        };
+        let Some(asked) = Asked::by(request) else {
+            let written = self.write_as_github(request, &login);
+            return written.unwrap_or_else(Reply::not_found);
         };
         let answered = self
             .github_data(&asked, &login)
@@ -33,8 +34,43 @@ impl Site {
         }
     }
 
-    fn github_data(&self, asked: &Asked, login: &str) -> Result<Value, String> {
+    fn github_data(&mut self, asked: &Asked, login: &str) -> Result<Value, String> {
         match asked.name.as_str() {
+            "RequestTarget" => {
+                let project = asked_project(asked);
+                let branches = self.branches_of(&project).into_iter();
+                let branches = branches.map(|name| json!({ "name": name }));
+                let people = self.people.all().map(actor);
+                let permission = if self.people.can_write(login) {
+                    "WRITE"
+                } else {
+                    "READ"
+                };
+                Ok(json!({
+                    "viewer": { "login": login },
+                    "repository": self.knows(&project).then(|| json!({
+                        "viewerPermission": permission,
+                        "defaultBranchRef": { "name": "main" },
+                        "refs": { "nodes": branches.collect::<Vec<_>>() },
+                        "assignableUsers": { "nodes": people.collect::<Vec<_>>() },
+                    })),
+                }))
+            }
+            "RequestId" => {
+                let project = asked_project(asked);
+                let number = asked.number("number").unwrap_or_default();
+                let request = self.request(&project, number);
+                let id = request.map(|request| json!({ "id": id_of(request) }));
+                Ok(json!({ "repository": { "pullRequest": id } }))
+            }
+            "MarkReady" => {
+                let id = asked.text("request").unwrap_or_default().to_owned();
+                let mut requests = self.change_requests.iter_mut();
+                let request = requests.find(|request| id_of(request) == id);
+                request.ok_or("no such request")?.is_draft = false;
+                let changed = json!({ "pullRequest": { "isDraft": false } });
+                Ok(json!({ "markPullRequestReadyForReview": changed }))
+            }
             "Viewer" => {
                 let person = self.people.of(login).ok_or("nobody has this login")?;
                 Ok(json!({ "viewer": actor(person) }))
@@ -75,7 +111,7 @@ impl Site {
                         "rebaseMergeAllowed": false,
                         "viewerDefaultMergeMethod": "SQUASH",
                         "deleteBranchOnMerge": true,
-                        "viewerPermission": "WRITE",
+                        "viewerPermission": if self.people.can_write(login) { "WRITE" } else { "READ" },
                         "pullRequest": request.and_then(|request| self.pull_request(request)),
                     })),
                 }))
@@ -140,7 +176,8 @@ impl Site {
         });
         let source = request.fork.as_ref().unwrap_or(&request.project);
         Some(json!({
-            "id": format!("PR_{}", request.number),
+            "id": id_of(request),
+            "state": if request.is_open { "OPEN" } else { "MERGED" },
             "number": request.number,
             "title": request.title,
             "body": request.body,
@@ -163,6 +200,15 @@ impl Site {
             "reviewThreads": { "totalCount": 0 },
         }))
     }
+}
+
+/// Con cui GitHub lo riconosce. Il numero vale solo nel suo progetto.
+fn id_of(request: &TestRequest) -> String {
+    format!(
+        "PR_{}_{}",
+        request.project.replace('/', "_"),
+        request.number
+    )
 }
 
 fn asked_project(asked: &Asked) -> String {

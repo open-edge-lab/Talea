@@ -27,6 +27,16 @@ pub async fn read_missing_from(
     read(git, repository, &series).await
 }
 
+/// Commit che `commit` porta in più rispetto a `base`.
+pub async fn read_added_since(
+    git: &Git,
+    repository: &RepositoryLayout,
+    base: CommitId,
+    commit: CommitId,
+) -> Result<MissingCommits, GitError> {
+    read(git, repository, &[&format!("{base}..{commit}")]).await
+}
+
 /// Commit di un branch remoto che non si raggiungono da nessun'altra parte.
 pub async fn read_only_in(
     git: &Git,

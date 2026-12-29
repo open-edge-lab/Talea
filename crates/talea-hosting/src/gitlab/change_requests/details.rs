@@ -2,7 +2,8 @@
 
 use serde::Deserialize;
 use talea_core::{
-    ChangeRequest, Check, CommitId, MergeObstacle, MergeWay, Opinion, ProjectPath, Review, Reviewer,
+    ChangeRequest, Check, CommitId, MergeObstacle, MergeWay, Opinion, ProjectPath, RequestState,
+    Review, Reviewer,
 };
 
 use super::pipeline::Job;
@@ -16,6 +17,7 @@ use crate::talk::Talk;
 pub struct Details {
     #[serde(flatten)]
     summary: MergeRequest,
+    state: State,
     /// Manca finché GitLab non ha preparato la richiesta.
     diff_refs: Option<DiffRefs>,
     description: Option<String>,
@@ -27,6 +29,17 @@ pub struct Details {
     force_remove_source_branch: Option<bool>,
     user_permissions: Permissions,
     approved_by: Option<Page<User>>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum State {
+    Opened,
+    Merged,
+    Closed,
+    /// Bloccata per un attimo, mentre si unisce.
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +97,11 @@ impl Details {
         };
         Some(ChangeRequest {
             summary: self.summary.summary(talk, project, viewer)?,
+            state: match self.state {
+                State::Merged => RequestState::Merged,
+                State::Closed => RequestState::Closed,
+                State::Opened | State::Other => RequestState::Open,
+            },
             base: CommitId::parse(&self.diff_refs?.start_sha)?,
             body: self.description.unwrap_or_default(),
             is_own,

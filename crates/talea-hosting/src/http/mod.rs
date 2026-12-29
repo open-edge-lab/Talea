@@ -21,6 +21,7 @@ use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use rustls::ClientConfig;
 use rustls_platform_verifier::BuilderVerifierExt;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talea_core::{SecretText, product};
 
@@ -212,6 +213,11 @@ pub fn encoded(text: &str) -> String {
 }
 
 impl Answer {
+    /// Il contenuto, se è come ci si aspetta.
+    pub fn read<T: DeserializeOwned>(&self) -> Result<T, HostingError> {
+        serde_json::from_value(self.json()?).map_err(|error| self.invalid(error))
+    }
+
     pub fn json(&self) -> Result<Value, HostingError> {
         serde_json::from_slice(&self.content).map_err(|_| {
             // Di solito è una pagina: quella di una rete che chiede di accedere, o di un server in manutenzione.

@@ -86,12 +86,16 @@ impl Operation for ChangeRequestListInput {
             add(&mut choices, parent);
         }
         add(&mut choices, current.clone());
-        let requests = list.requests.into_iter().map(|request| ListedRequest {
-            local_branch: projects.trial_branch(&current, &request).name,
-            request,
-        });
+        let mut requests = Vec::new();
+        for request in list.requests {
+            let trial = projects.trial_branch(&current, &request).await?;
+            requests.push(ListedRequest {
+                local_branch: trial.name,
+                request,
+            });
+        }
         Ok(OpenRequests::Found {
-            requests: requests.collect(),
+            requests,
             total: list.total,
             projects: choices,
             current,

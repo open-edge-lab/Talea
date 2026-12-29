@@ -114,7 +114,10 @@ pub async fn renew(
         Some(refusal) if ["bad_refresh_token", "invalid_grant"].contains(&&*refusal.code) => {
             Ok(None)
         }
-        Some(Refusal { reason, .. }) => Err(HostingError::Refused { reason }),
+        Some(Refusal { reason, .. }) => Err(HostingError::Refused {
+            status: answer.status,
+            reason,
+        }),
     }
 }
 

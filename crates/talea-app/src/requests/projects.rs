@@ -1,16 +1,18 @@
 //! A quali progetti di GitHub e GitLab portano i remoti di un repository.
 
 use std::slice;
+use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{
-    ChangeRequestSummary, HostingService, LocalBranch, OperationError, ProjectPath, ProjectPlace,
-    ReferenceName, Remote, RepositoryId, RequestSource, Risk,
+    ChangeRequestSummary, CommitId, HostingService, LocalBranch, OperationError, ProjectPath,
+    ProjectPlace, ReferenceName, Remote, RemoteBranch, RepositoryId, RequestSource, Risk,
 };
-use talea_git::{read_references, read_remotes};
+use talea_git::{Git, PushDestination, read_destination, read_references, read_remotes};
 use talea_hosting::HostingSite;
 
+use crate::open_repositories::OpenRepository;
 use crate::state::AppState;
 
 /// Nome che si dà al remoto del progetto da cui nasce il proprio fork.
@@ -32,8 +34,11 @@ pub struct HostedProjects {
     pub known: Vec<HostedProject>,
     /// Servizio a cui porta un remoto, se l'utente non ha un account per nessuno.
     pub without_account: Option<HostingSite>,
+    repository: Arc<OpenRepository>,
+    git: Git,
     remotes: Vec<Remote>,
     branches: Vec<LocalBranch>,
+    remote_branches: Vec<RemoteBranch>,
 }
 
 /// Branch locale in cui provare una richiesta.
@@ -65,8 +70,11 @@ impl HostedProjects {
         let mut projects = Self {
             known: Vec::new(),
             without_account: None,
+            git: git.clone(),
+            repository: Arc::clone(&repository),
             remotes,
             branches: references.branches,
+            remote_branches: references.remote_branches,
         };
         projects.known = projects.reached_from(&sites);
         if projects.known.is_empty() {
@@ -119,13 +127,13 @@ impl HostedProjects {
 
     /// Branch locale in cui provare una richiesta: quello che già segue il suo, uno con lo stesso nome, oppure uno con
     /// il suo numero se il nome è già preso o non c'è nulla da seguire.
-    pub fn trial_branch(
+    pub async fn trial_branch(
         &self,
         hosted: &HostedProject,
         request: &ChangeRequestSummary,
-    ) -> TrialBranch {
+    ) -> Result<TrialBranch, OperationError> {
         let Some(remote) = self.remote_of(hosted, request) else {
-            return numbered_branch(hosted.service, request);
+            return Ok(numbered_branch(hosted.service, request));
         };
         let followed = format!("{remote}/{}", request.branch);
         let is_named = |branch: &&LocalBranch| branch.name == request.branch.as_str();
@@ -136,15 +144,53 @@ impl HostedProjects {
             .find(|branch| follows(branch) && is_named(branch))
             .or_else(|| branches.clone().find(follows))
             .and_then(|branch| ReferenceName::parse(branch.name.as_str()));
-        let name = match following {
-            Some(name) => name,
-            None if branches.clone().any(|branch| is_named(&branch)) => {
-                return numbered_branch(hosted.service, request);
+        let name = match (following, branches.clone().find(is_named)) {
+            (Some(name), _) => name,
+            (None, Some(same)) if !self.is_sent_as(same, &remote, request).await? => {
+                return Ok(numbered_branch(hosted.service, request));
             }
-            None => request.branch.clone(),
+            _ => request.branch.clone(),
         };
         let remote = Some(remote);
-        TrialBranch { name, remote }
+        Ok(TrialBranch { name, remote })
+    }
+
+    /// Vero se un branch locale con lo stesso nome è proprio quello della richiesta: chi lavora partendo da
+    /// `origin/main` può continuare a seguire quello, e inviare altrove.
+    async fn is_sent_as(
+        &self,
+        branch: &LocalBranch,
+        remote: &ReferenceName,
+        request: &ChangeRequestSummary,
+    ) -> Result<bool, OperationError> {
+        if branch.commit == request.head {
+            return Ok(true);
+        }
+        let (git, layout) = (&self.git, self.repository.layout());
+        let reading = read_destination(git, layout, &branch.name);
+        let destination = self.repository.queue().run(Risk::Read, reading).await?;
+        Ok(match destination {
+            PushDestination::Known(to) => to.remote == remote.as_str() && to.name == request.branch,
+            PushDestination::Undecided { .. } => false,
+        })
+    }
+
+    /// Progetto a cui porta un remoto, se sta su un certo servizio.
+    pub fn project_of(&self, remote: &str, site: &HostingSite) -> Option<ProjectPath> {
+        let remote = self.remotes.iter().find(|known| known.name == remote)?;
+        ProjectPath::of_remote(site.service, &site.server, &remote.url)
+    }
+
+    /// Dove si trova qui un branch di un progetto. Se nessun remoto ci porta, vale quello di un altro remoto: di solito
+    /// è la sua copia.
+    pub fn known_tip(&self, hosted: &HostedProject, branch: &ReferenceName) -> Option<CommitId> {
+        let known = || self.remote_branches.iter();
+        let named = known().filter(|known| known.name == branch.as_str());
+        let own = named
+            .clone()
+            .find(|known| Some(&known.remote) == hosted.remote.as_ref());
+        own.or_else(|| named.clone().next())
+            .map(|known| known.commit)
     }
 
     /// Remoto con il branch di una richiesta. Può essere quello di un collega.

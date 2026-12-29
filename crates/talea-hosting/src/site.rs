@@ -32,6 +32,17 @@ impl HostingSite {
         }
     }
 
+    /// Da dove cominciano gli indirizzi in REST.
+    pub(crate) fn rest(&self) -> String {
+        match self.service {
+            HostingService::GitHub if self.server.as_str() == PUBLIC_GITHUB => {
+                "https://api.github.com".to_owned()
+            }
+            HostingService::GitHub => format!("{}/api/v3", self.server),
+            HostingService::GitLab => format!("{}/api/v4", self.server),
+        }
+    }
+
     pub(crate) fn sign_in_codes(&self) -> String {
         match self.service {
             HostingService::GitHub => format!("{}/login/device/code", self.server),

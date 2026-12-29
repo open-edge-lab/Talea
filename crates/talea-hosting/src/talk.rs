@@ -57,6 +57,18 @@ impl Talk<'_> {
         serde_json::from_value(data).map_err(|error| answer.invalid(error))
     }
 
+    /// Una richiesta in REST, per ciò che in GraphQL non c'è. `path` viene dopo l'indirizzo comune a tutte.
+    pub(crate) async fn write(
+        &self,
+        method: Method,
+        path: &str,
+        content: &Value,
+    ) -> Result<Answer, HostingError> {
+        let address = format!("{}/{path}", self.site.rest());
+        self.send(Question::new(method, address).about(content))
+            .await
+    }
+
     /// Manda una domanda con il permesso dell'account, e capisce perché viene rifiutata.
     pub(crate) async fn send(&self, question: Question) -> Result<Answer, HostingError> {
         let server = || self.site.server.host().to_owned();
@@ -81,7 +93,7 @@ impl Talk<'_> {
             | StatusCode::NOT_ACCEPTABLE
             | StatusCode::CONFLICT
             | StatusCode::UNPROCESSABLE_ENTITY => match reason {
-                Some(reason) => HostingError::Refused { reason },
+                Some(reason) => HostingError::Refused { status, reason },
                 None => answer.invalid("refused without a reason"),
             },
             _ => answer.invalid(reason.unwrap_or_else(|| "no reason".to_owned())),
@@ -106,6 +118,10 @@ fn message_in(answer: &Answer) -> Option<String> {
         .find(|value| !value.is_null())?;
     let mut texts = Vec::new();
     collect_texts(found, &mut texts);
+    // GitHub dice prima che qualcosa non va, e poi che cosa.
+    let details = content["errors"].as_array().into_iter().flatten();
+    let details = details.filter_map(|detail| detail["message"].as_str().or(detail.as_str()));
+    texts.extend(details.map(str::to_owned));
     (!texts.is_empty()).then(|| texts.join("\n"))
 }
 
@@ -126,7 +142,10 @@ fn failure_in(error: &Value) -> HostingError {
         Some("NOT_FOUND") => HostingError::NotFound { what: reason },
         Some("FORBIDDEN" | "INSUFFICIENT_SCOPES") => not_allowed(reason),
         Some("RATE_LIMITED") => HostingError::TooManyRequests,
-        _ => HostingError::Refused { reason },
+        _ => HostingError::Refused {
+            status: StatusCode::OK,
+            reason,
+        },
     }
 }
 

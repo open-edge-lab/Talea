@@ -4,7 +4,9 @@
 //! chiesto, la prova fallisce.
 
 mod github;
+mod github_rest;
 mod gitlab;
+mod gitlab_rest;
 mod graphql;
 mod people;
 mod projects;
@@ -12,6 +14,7 @@ mod requests;
 mod sign_in;
 #[cfg(test)]
 mod tests;
+mod writing;
 
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};

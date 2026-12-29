@@ -97,6 +97,8 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::GitOutputInvalid
         | ErrorCode::OrganizationNotApproved
         | ErrorCode::ProjectNotFound
+        | ErrorCode::ChangeRequestChanged
+        | ErrorCode::ChangeRequestNotMergeable
         | ErrorCode::RemoteNotFound
         | ErrorCode::RemoteUnreachable
         | ErrorCode::ServerNotTrusted

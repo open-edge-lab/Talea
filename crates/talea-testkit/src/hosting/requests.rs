@@ -46,6 +46,8 @@ pub struct TestRequest {
     pub asked: Vec<String>,
     pub obstacle: Option<TestObstacle>,
     pub comments: u32,
+    /// Chi ha scritto qualcosa, e che cosa.
+    pub notes: Vec<(String, String)>,
     pub is_open: bool,
 }
 
@@ -66,6 +68,7 @@ impl Default for TestRequest {
             asked: Vec::new(),
             obstacle: None,
             comments: 0,
+            notes: Vec::new(),
             is_open: true,
         }
     }
@@ -75,6 +78,12 @@ impl TestRequest {
     fn source(&self) -> String {
         let project = self.fork.as_ref().unwrap_or(&self.project);
         format!("{project}.git")
+    }
+
+    /// Vero se è fra i revisori, che abbia già risposto o no.
+    pub(super) fn is_reviewed_by(&self, login: &str) -> bool {
+        let given = self.reviews.iter().any(|(reviewer, ..)| reviewer == login);
+        given || self.asked.iter().any(|asked| asked == login)
     }
 
     /// Ultimo commit del branch da unire. Se nel frattempo è stato eliminato, quello che si ricorda.

@@ -42,8 +42,9 @@ impl Operation for ChangeRequestReadInput {
             accounts.call(&place.server, &reading),
         )?;
         let hosted = projects.at(site.service, &place);
+        let trial = projects.trial_branch(&hosted, &request.summary).await?;
         Ok(ReadRequest {
-            local_branch: projects.trial_branch(&hosted, &request.summary).name,
+            local_branch: trial.name,
             request,
         })
     }

@@ -1,0 +1,8 @@
+fragment Someone on Actor {
+  __typename
+  login
+  avatarUrl(size: 64)
+  ... on User {
+    name
+  }
+}

@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use talea_core::{
     ChangeRequest, ChangeRequestSummary, Check, ChecksState, CommitId, MergeObstacle, MergeWay,
-    Opinion, ProjectPath, Review, Reviewer,
+    Opinion, ProjectPath, RequestState, Review, Reviewer,
 };
 
 use super::checks::Context;
@@ -47,6 +47,7 @@ enum Method {
 pub struct Details {
     #[serde(flatten)]
     summary: PullRequest,
+    state: State,
     base_ref_oid: String,
     body: String,
     mergeable: String,
@@ -55,6 +56,14 @@ pub struct Details {
     comments: Count,
     review_threads: Count,
     latest_reviews: Option<Page<Given>>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum State {
+    Open,
+    Merged,
+    Closed,
 }
 
 #[derive(Debug, Deserialize)]
@@ -133,6 +142,11 @@ impl Details {
         );
         Some(ChangeRequest {
             summary,
+            state: match self.state {
+                State::Open => RequestState::Open,
+                State::Merged => RequestState::Merged,
+                State::Closed => RequestState::Closed,
+            },
             base: CommitId::parse(&self.base_ref_oid)?,
             body: self.body,
             is_own,

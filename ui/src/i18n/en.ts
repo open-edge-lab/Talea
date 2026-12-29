@@ -298,6 +298,10 @@ export const en: Messages = {
     organization_not_approved:
       'The organization has not approved Talea yet. Whoever manages it can do so on GitHub. Or you can connect with a personal token.',
     project_not_found: 'The project does not exist, or this account cannot see it.',
+    change_request_changed:
+      'More commits have arrived in the meantime: look at them, then try again.',
+    change_request_not_mergeable:
+      'The service does not allow it to be merged for now: the reason is in the details.',
     too_many_requests: 'Too many requests in a short time. Try again in a few minutes.',
     browser_not_opened: 'The browser could not be opened.',
     settings_not_saved: 'Talea could not save its settings.',

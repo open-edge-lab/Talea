@@ -1,0 +1,21 @@
+query RequestTarget($owner: String!, $name: String!) {
+  viewer {
+    login
+  }
+  repository(owner: $owner, name: $name) {
+    viewerPermission
+    defaultBranchRef {
+      name
+    }
+    refs(refPrefix: "refs/heads/", first: 100) {
+      nodes {
+        name
+      }
+    }
+    assignableUsers(first: 100) {
+      nodes {
+        ...Someone
+      }
+    }
+  }
+}

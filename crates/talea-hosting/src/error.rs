@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use hyper::StatusCode;
 use talea_core::{ErrorCode, OperationError};
 use thiserror::Error;
 
@@ -29,7 +30,13 @@ pub enum HostingError {
     TooManyRequests,
     /// Ha capito, ma non vuole farlo. Il motivo è scritto per l'utente.
     #[error("the service refused: {reason}")]
-    Refused { reason: String },
+    Refused { status: StatusCode, reason: String },
+    /// Da quando l'utente ha guardato una richiesta sono arrivati altri commit.
+    #[error("the request has changed in the meantime: {reason}")]
+    Changed { reason: String },
+    /// Per una regola del progetto, un conflitto, o un controllo non riuscito.
+    #[error("the request cannot be merged: {reason}")]
+    NotMergeable { reason: String },
     #[error("unexpected answer from {server}: {reason}")]
     InvalidAnswer { server: String, reason: String },
 }
@@ -47,6 +54,8 @@ impl From<HostingError> for OperationError {
             HostingError::NotFound { .. } => ErrorCode::ProjectNotFound,
             HostingError::TooManyRequests => ErrorCode::TooManyRequests,
             HostingError::Refused { .. } => ErrorCode::ServiceRefused,
+            HostingError::Changed { .. } => ErrorCode::ChangeRequestChanged,
+            HostingError::NotMergeable { .. } => ErrorCode::ChangeRequestNotMergeable,
             HostingError::InvalidAnswer { .. } => ErrorCode::ServiceAnswerInvalid,
         };
         Self::new(code, error.to_string())

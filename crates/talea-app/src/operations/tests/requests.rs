@@ -1,5 +1,7 @@
 //! Le richieste di unione viste da un repository: quali sono, che cosa portano, e in che branch si provano.
 
+mod writing;
+
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};

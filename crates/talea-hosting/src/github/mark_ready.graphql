@@ -1,0 +1,7 @@
+mutation MarkReady($request: ID!) {
+  markPullRequestReadyForReview(input: { pullRequestId: $request }) {
+    pullRequest {
+      isDraft
+    }
+  }
+}

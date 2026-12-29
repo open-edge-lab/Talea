@@ -59,6 +59,7 @@ pub async fn ask_sign_in_code(
     let answer = http.ask(question).await?;
     if let Some(refusal) = refusal_in(&answer)? {
         return Err(HostingError::Refused {
+            status: answer.status,
             reason: refusal.reason,
         });
     }
@@ -128,6 +129,7 @@ pub async fn await_sign_in(
             "access_denied" => return Ok(SignInAnswer::Refused),
             _ => {
                 return Err(HostingError::Refused {
+                    status: answer.status,
                     reason: refusal.reason,
                 });
             }

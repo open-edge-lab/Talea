@@ -3,6 +3,8 @@
 mod checks;
 mod details;
 mod request;
+mod target;
+mod writing;
 
 use serde::Deserialize;
 use serde_json::json;
@@ -10,11 +12,16 @@ use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath};
 
 use self::details::Rules;
 use self::request::{Named, PullRequest};
+pub use self::target::read_target;
+pub use self::writing::{create, mark_ready, merge, review};
 use crate::error::HostingError;
 use crate::page::Page;
 use crate::talk::Talk;
 
-const SUMMARY: &str = include_str!("../summary.graphql");
+const SUMMARY: &str = concat!(
+    include_str!("../summary.graphql"),
+    include_str!("../someone.graphql")
+);
 
 #[derive(Debug, Deserialize)]
 struct Viewer {
