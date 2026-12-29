@@ -64,7 +64,7 @@ export const changingIt: ChangingMessages = {
         ? 'Un commit è rimasto senza branch: per tornarci premi Annulla.'
         : `${count} commit sono rimasti senza branch: per tornarci premi Annulla.`,
     blocked: (files) =>
-      `Non è cambiato nulla, perché si perderebbero ${changesTo(files)}. Registrale in un commit o mettile da parte, poi riprova.`,
+      `Non è cambiato nulla, perché si perderebbero ${changesTo(files)}. Registrale in un commit, mettile da parte o sposta i file altrove, poi riprova.`,
     stillPaused: (files) =>
       files.length === 0
         ? 'L’operazione è ancora in pausa: prima metti in stage o scarta le modifiche locali.'

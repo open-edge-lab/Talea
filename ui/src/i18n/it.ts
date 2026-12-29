@@ -267,7 +267,7 @@ export const it: Messages = {
     no_commits: 'Il branch corrente non ha ancora commit.',
     nothing_to_stash: 'Non ci sono modifiche da mettere da parte.',
     undo_blocked:
-      'Per tornare indietro si perderebbero delle modifiche locali. Registrale in un commit o mettile da parte, poi riprova.',
+      'Per tornare indietro si perderebbero delle modifiche locali. Registrale in un commit, mettile da parte o sposta i file altrove, poi riprova.',
     undo_not_possible:
       'Non posso annullare: dopo quella modifica il repository è cambiato, e rischierei di perdere lavoro.',
     not_on_branch:

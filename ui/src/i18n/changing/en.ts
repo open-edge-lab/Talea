@@ -62,7 +62,7 @@ export const changingEn: ChangingMessages = {
         ? 'One commit was left without a branch: press Undo to go back to it.'
         : `${count} commits were left without a branch: press Undo to go back to them.`,
     blocked: (files) =>
-      `Nothing changed, because ${changesTo(files)} would be lost. Commit them or put them aside, then try again.`,
+      `Nothing changed, because ${changesTo(files)} would be lost. Commit them, put them aside or move the files elsewhere, then try again.`,
     stillPaused: (files) =>
       files.length === 0
         ? 'The operation is still paused: first stage or discard the local changes.'

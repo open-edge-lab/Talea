@@ -266,7 +266,7 @@ export const en: Messages = {
     no_commits: 'The current branch has no commits yet.',
     nothing_to_stash: 'There are no changes to put aside.',
     undo_blocked:
-      'Going back would lose local changes. Commit them or put them aside, then try again.',
+      'Going back would lose local changes. Commit them, put them aside or move the files elsewhere, then try again.',
     undo_not_possible:
       'This cannot be undone: the repository has changed since then, and work could be lost.',
     not_on_branch:
