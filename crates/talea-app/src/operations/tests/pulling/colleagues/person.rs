@@ -107,15 +107,19 @@ impl Person {
         format!("creates {name} with {new}")
     }
 
-    /// Nomi dei file di una parte dello stato.
+    /// Nomi dei file di una parte dello stato. Come nell'interfaccia, di uno spostato ci sono tutti e due: togliendo
+    /// dallo stage solo quello nuovo ci resterebbe l'eliminazione.
     pub async fn names(&self, parts: &[&str]) -> Vec<String> {
         let status = self.bench.status().await;
         let files = parts
             .iter()
             .flat_map(|part| status[part].as_array().unwrap().clone());
-        // Di quelli nuovi c'è solo il nome.
-        let name = |file: Value| file["path"].as_str().or(file.as_str()).unwrap().to_owned();
-        let names: BTreeSet<_> = files.map(name).collect();
+        let mut names = BTreeSet::new();
+        for file in files {
+            // Di quelli nuovi c'è solo il nome.
+            names.insert(file["path"].as_str().or(file.as_str()).unwrap().to_owned());
+            names.extend(file["change"]["from"].as_str().map(str::to_owned));
+        }
         names.into_iter().collect()
     }
 
@@ -172,7 +176,13 @@ impl Person {
         }
         let before = self.bench.picture();
         match self.call("undo.last", json!({})).await {
-            Ok(_) => Ok(format!("undoes {next}")),
+            Ok(_) => {
+                // Se annulla la scelta fatta su un conflitto, il conflitto torna.
+                if !self.names(&["conflicted"]).await.is_empty() {
+                    self.settle().await?;
+                }
+                Ok(format!("undoes {next}"))
+            }
             Err(refusal) if self.bench.picture() == before => Ok(format!("{refusal} for {next}")),
             Err(refusal) => Err(format!("{refusal} for {next}, and something changed")),
         }
