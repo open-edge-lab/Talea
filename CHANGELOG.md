@@ -26,7 +26,9 @@ Talea now works with remotes. Signing in to GitHub and GitLab, and pull requests
 - When you abandon a merge or a rebase, or skip a commit, what you wrote in the conflicting files is kept in a stash.
   Talea no longer lets Git reset the folder there, so a file you save in that very moment stays.
 - If nothing is left of a commit during a rebase, Talea says so instead of letting it disappear.
-- Taking back a stash no longer removes the lines of a commit that you had undone in the meantime.
+- Taking back a stash no longer removes the lines of a commit that you had undone in the meantime, and stops before
+  covering an ignored file, such as `.env`, that you have written since. If a file that Talea took out of the way does
+  not come back exactly as it was, everything returns to its place and Talea says which file it was.
 - What is not in a commit yet is always joined line by line, even in the files your team merges with a program of its
   own. With `merge=ours`, often used for lock files, Git drops those changes without a word.
 

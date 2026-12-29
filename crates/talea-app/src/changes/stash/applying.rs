@@ -3,15 +3,15 @@
 use std::collections::BTreeSet;
 
 use talea_core::{
-    ChangeKind, ChosenFiles, CommitId, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus,
+    ChosenFiles, CommitId, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    Clearing, KnownContents, Rewrite, Stamps, apply_stash, checked_out_from, clear_files,
-    is_work_file, known_contents, read_commit, read_status, read_touched, registered_names,
-    stash_files, write_from_stash,
+    Clearing, KnownContents, Rewrite, StagedFiles, Stamps, apply_stash, checked_out_from,
+    clear_files, is_missing, is_work_file, known_contents, read_commit, read_status, read_touched,
+    registered_names, stash_files, write_from_stash,
 };
 
-use super::making_way::make_way_for;
+use super::making_way::{find_covered, find_unlisted, make_way_for};
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
 use crate::changes::work_return::changed_since;
@@ -43,15 +43,33 @@ pub async fn apply_on_top(
     let incoming = stash_files(git.reader(), layout, stash).await?;
     let changed = ChangedFiles::of(status).all();
     let files = incoming.iter().map(String::as_str);
-    let both: BTreeSet<_> = files
-        .clone()
-        .filter(|name| changed.contains(name))
-        .collect();
-    let before = match choose(files.chain(changed))? {
+    let before = match choose(files.clone().chain(changed.iter().copied()))? {
         Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(status)).await?),
         None => None,
     };
-    make_way_for(turn, status, stash, both).await?;
+    let unlisted = before.as_ref().map_or_else(BTreeSet::new, |before| {
+        find_unlisted(turn, status, &incoming, before)
+    });
+    let both = files.filter(|name| changed.contains(name));
+    let both = both.chain(unlisted.iter().copied()).collect();
+    let made = async {
+        let cleared = make_way_for(turn, status, stash, both).await?;
+        let covered = find_covered(turn, stash, &unlisted, &cleared).await?;
+        Ok((cleared, covered))
+    };
+    let (cleared, covered) = match made.await {
+        Ok(made) => made,
+        Err(error) => {
+            // Anche se i file sono ancora lì, lo stage può essere già tornato all'ultimo commit.
+            if let Some(before) = &before {
+                before.try_to_put_back(turn).await;
+            }
+            return Err(error);
+        }
+    };
+    if !covered.is_empty() {
+        return Ok(Applied::refused(turn, covered, before));
+    }
     let mut lacks_only_new = false;
     let (mut outcome, mut is_whole) = match apply_stash(git, layout, stash).await {
         Ok(reapplied) => {
@@ -65,17 +83,33 @@ pub async fn apply_on_top(
     }
     let mut after = read_status(git.reader(), layout).await?;
     if outcome == Ok(Rewrite::Done)
-        && let Some(lost) = lost_among(&after, &incoming, stash, turn).await?
+        && let Some(lost) = lost_among(&incoming, stash, turn).await?
     {
         write_from_stash(git, layout, stash, &lost).await?;
         after = read_status(git.reader(), layout).await?;
-        is_whole &= lost_among(&after, &incoming, stash, turn).await?.is_none();
+        is_whole &= lost_among(&incoming, stash, turn).await?.is_none();
     }
-    if matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
-        && let Some(work) = turn.repository().exact_copies().of(stash)
-    {
+    let mut is_applied =
+        lacks_only_new || matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts));
+    if is_applied {
+        let files = cleared.not_back(turn, stash, &after).await;
+        if !files.is_empty() {
+            outcome = Ok(Rewrite::Blocked { files });
+            (is_applied, lacks_only_new) = (false, false);
+        }
+    }
+    if is_applied {
         // Filtri e fine riga possono aver cambiato i byte: dove non si è unito nulla tornano quelli di prima.
-        work.put_exact_back(turn, &versions_in(stash)).await;
+        let versions = versions_in(stash);
+        if let Some(work) = turn.repository().exact_copies().of(stash) {
+            let is_free = |path: &RepositoryPath| !cleared.is_present(path);
+            work.put_exact_back(turn, &versions, is_free).await;
+        }
+        if let Some(before) = &before {
+            // Quelli di chi c'era già sono più recenti.
+            let is_present = |path: &RepositoryPath| cleared.is_present(path);
+            before.put_exact_back(turn, &versions, is_present).await;
+        }
     }
     let known = before.as_ref().map(LocalWork::files);
     let also_changed = changed_since(&after, status, known)?;
@@ -175,9 +209,8 @@ pub fn versions_in(stash: CommitId) -> [String; 2] {
 /// tutti. Ciò che contenevano è nello stash.
 pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let status = read_status(git.reader(), layout).await?;
     let known = stash_files(git.reader(), layout, stash).await?;
-    let Some(taken) = lost_among(&status, &known, stash, turn).await? else {
+    let Some(taken) = lost_among(&known, stash, turn).await? else {
         return Ok(());
     };
     // Uno che compare adesso lo ha scritto l'utente.
@@ -185,26 +218,46 @@ pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<()
     Ok(clear_files(git, layout, &taken, &seen, Clearing::WhatIsPossible).await?)
 }
 
-/// File che lo stash doveva rimettere, e che git ha invece tolto. Nessuno, quasi sempre.
+/// File che lo stash doveva rimettere, e che git ha invece tolto o non ha scritto. Nessuno, quasi sempre: succede fuori
+/// da uno sparse checkout, e lo stato non sempre lo dice.
 async fn lost_among(
-    after: &WorkTreeStatus,
     incoming: &BTreeSet<String>,
     stash: CommitId,
     turn: &ChangeTurn,
 ) -> Result<Option<ChosenFiles>, OperationError> {
-    let deleted = after.unstaged.iter();
-    let deleted = deleted.filter(|file| file.change == ChangeKind::Deleted);
-    let deleted = deleted.map(|file| file.path.as_str());
-    let deleted: Vec<_> = deleted.filter(|name| incoming.contains(*name)).collect();
-    if deleted.is_empty() {
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let mut files = parse_all(incoming.iter().map(String::as_str))?;
+    files.retain(|path| is_missing(layout, path));
+    let Ok(missing) = ChosenFiles::try_from(files) else {
         return Ok(None);
-    }
-    // Fra le modifiche può esserci proprio la sua eliminazione.
-    let kept = registered_names(turn.git().reader(), turn.layout(), stash, &deleted).await?;
-    choose(kept.iter().map(String::as_str))
+    };
+    let names: Vec<_> = missing.names().collect();
+    let (staged, kept) = tokio::try_join!(
+        StagedFiles::read(git, layout, &missing),
+        // Fra le modifiche può esserci proprio la sua eliminazione.
+        registered_names(git, layout, stash, &names),
+    )?;
+    let is_lost = |path: &&RepositoryPath| {
+        // Uno che anche lo stage non ha può avere preso un altro nome.
+        staged.contains(path) && kept.iter().any(|name| name == path.as_str())
+    };
+    let lost: Vec<_> = missing.iter().filter(is_lost).cloned().collect();
+    Ok(ChosenFiles::try_from(lost).ok())
 }
 
 impl Applied {
+    /// Al posto di questi file c'è altro: git non ha ancora scritto nulla.
+    fn refused(turn: &ChangeTurn, files: Vec<String>, before: Option<LocalWork>) -> Self {
+        Self {
+            outcome: Ok(Rewrite::Blocked { files }),
+            is_whole: false,
+            before,
+            also_changed: None,
+            seen: Stamps::of(turn.layout(), []),
+            lacks_only_new: false,
+        }
+    }
+
     /// Toglie ciò che git può aver scritto prima di fermarsi: tutto torna com'era.
     pub async fn take_away(self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());

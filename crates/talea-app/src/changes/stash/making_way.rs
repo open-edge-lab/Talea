@@ -1,26 +1,96 @@
-//! Il posto per uno stash che torna: git non scrive dove un file c'è già, nemmeno se contiene proprio ciò che lui
-//! rimetterebbe.
+//! Il posto per uno stash che torna. Git non scrive dove un file c'è già, nemmeno se contiene proprio ciò che lui
+//! rimetterebbe: Talea lo toglie prima, e dopo controlla che sia tornato identico.
+//!
+//! Prevederlo non basta. Lo stash può partire da un commit che poi l'utente ha annullato, il file può avere preso un
+//! altro nome, un programma può unirlo a modo suo: in tutti i casi git risponde che è andata bene.
 
 use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    Clearing, Stamps, clear_files, read_commit, read_merge_bases, read_registered, read_touched,
-    staged_as_in, written_from,
+    Arrival, Clearing, Stamps, clear_files, find_overwritten, folded, is_missing, is_work_file,
+    registered_names, staged_as_in, written_from,
 };
 
 use super::applying::versions_in;
 use crate::changes::ChangeTurn;
-use crate::changes::local_work::{announced_files, parse_all};
+use crate::changes::local_work::{LocalWork, announced_files, parse_all};
 
-/// Toglie dalla cartella i file che contengono già ciò che lo stash rimetterà: git si rifiuterebbe di
-/// scriverci sopra. Succede se Talea si è chiusa mentre metteva da parte delle modifiche.
+/// Nomi di uno stash dove adesso c'è qualcosa che git non conosce e che lo stato non elenca: di solito perché è
+/// ignorato. `before` è la copia di com'era lo stage.
+pub fn find_unlisted<'a>(
+    turn: &ChangeTurn,
+    status: &WorkTreeStatus,
+    incoming: &'a BTreeSet<String>,
+    before: &LocalWork,
+) -> BTreeSet<&'a str> {
+    let listed: BTreeSet<_> = status.untracked.iter().map(String::as_str).collect();
+    let stage = before.stage();
+    let known = before.files().iter();
+    let known = known.filter(|path| stage.is_some_and(|stage| stage.contains(path)));
+    // Dove il sistema non distingue le maiuscole può essere lo stesso file, che cambia nome.
+    let known: BTreeSet<_> = known.map(|path| folded(path.as_str())).collect();
+    let is_there = |name: &str| {
+        let path = RepositoryPath::parse(name);
+        path.is_some_and(|path| !is_missing(turn.layout(), &path))
+    };
+    let names = incoming.iter().map(String::as_str);
+    names
+        .filter(|name| !listed.contains(name) && !known.contains(&folded(name)) && is_there(name))
+        .collect()
+}
+
+/// Fra quelli trovati da [`find_unlisted`], quelli in cui git scriverebbe sopra a ciò che c'è senza dirlo.
+pub async fn find_covered(
+    turn: &ChangeTurn,
+    stash: CommitId,
+    unlisted: &BTreeSet<&str>,
+    cleared: &Cleared,
+) -> Result<Vec<String>, OperationError> {
+    // Quasi sempre.
+    if unlisted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let mut files = parse_all(unlisted.iter().copied())?;
+    files.retain(|path| is_work_file(layout, path));
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    // Al posto di un file può esserci una cartella di file ignorati, o il contrario.
+    let arrivals = [Arrival::Change {
+        from: format!("{stash}^1"),
+        to: stash.to_string(),
+    }];
+    let written = async {
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
+        registered_names(git, layout, stash, &names).await
+    };
+    let elsewhere = find_overwritten(git, layout, &arrivals);
+    let (written, elsewhere) = tokio::try_join!(written, elsewhere)?;
+    let is_cleared = |name: &str| cleared.present.iter().any(|path| path.as_str() == name);
+    let found = written.into_iter().chain(elsewhere);
+    let found = found.filter(|name| unlisted.contains(name.as_str()) && !is_cleared(name));
+    Ok(found.collect::<BTreeSet<_>>().into_iter().collect())
+}
+
+/// File tolti dalla cartella per fare posto a uno stash.
+#[derive(Debug, Default)]
+pub struct Cleared {
+    /// Contenevano già ciò che lo stash rimetterà.
+    present: BTreeSet<RepositoryPath>,
+    /// Erano già eliminati, anche in stage, come li eliminerà lo stash: sono tornati com'erano nell'ultimo commit.
+    removed: BTreeSet<RepositoryPath>,
+}
+
+/// Toglie dalla cartella ciò che lo stash rimetterà uguale. Succede se lo si era ripreso tenendone la copia, o se Talea
+/// si è chiusa mentre metteva da parte delle modifiche.
 pub async fn make_way_for(
     turn: &ChangeTurn,
     status: &WorkTreeStatus,
     stash: CommitId,
     files: BTreeSet<&str>,
-) -> Result<(), OperationError> {
+) -> Result<Cleared, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let mut files = parse_all(files)?;
     let seen = Stamps::of(layout, &files);
@@ -33,56 +103,90 @@ pub async fn make_way_for(
         let is_free = !changed.contains(path.as_str()) || announced.contains(path.as_str());
         is_free || staged.contains(path)
     });
-    let [merged, new] = versions_in(stash);
-    let merged = written_from(git, layout, &merged, files.clone()).await;
-    let merged = merged.unwrap_or_default();
-    files.retain(|path| !merged.contains(path));
-    // Quelli nuovi git li riscrive interi. Uno stash ha un commit per loro solo se ce ne sono.
-    let new = written_from(git, layout, &new, files).await;
-    let mut same = written_again(turn, status, stash, merged).await?;
-    same.extend(new.unwrap_or_default());
-    match ChosenFiles::try_from(same.into_iter().collect::<Vec<_>>()) {
-        Ok(same) => Ok(clear_files(git, layout, &same, &seen, Clearing::AllOrNone).await?),
-        Err(_) => Ok(()),
+    let (present, missing): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .partition(|path| is_work_file(layout, path));
+    // Senza un commit git si rifiuta di riprendere ciò che non è nuovo, e i file possono restare dove sono.
+    let is_unborn = status.head.commit().is_none();
+    let versions = &versions_in(stash)[usize::from(is_unborn)..];
+    let cleared = Cleared {
+        present: written_as_in(turn, versions, present).await,
+        removed: removed_by(turn, stash, &staged, missing).await?,
+    };
+    let all = cleared.present.iter().chain(&cleared.removed);
+    match ChosenFiles::try_from(all.cloned().collect::<Vec<_>>()) {
+        Ok(all) => clear_files(git, layout, &all, &seen, Clearing::AllOrNone).await?,
+        Err(_) => return Ok(Cleared::default()),
     }
+    Ok(cleared)
 }
 
-/// Fra i file che contengono già ciò che c'è nello stash, quelli che git riscriverà senza perdere nulla. Lo stash può
-/// partire da un commit che poi l'utente ha annullato: le righe di quel commit sono solo nella cartella, e git
-/// rimetterebbe soltanto le altre.
-async fn written_again(
+/// Fra i file indicati, quelli che contengono proprio ciò che registra uno dei commit di uno stash.
+async fn written_as_in(
     turn: &ChangeTurn,
-    status: &WorkTreeStatus,
+    versions: &[String],
+    mut files: Vec<RepositoryPath>,
+) -> BTreeSet<RepositoryPath> {
+    let mut same = BTreeSet::new();
+    for commit in versions {
+        // Uno stash ha un commit per i file nuovi solo se ce ne sono: se manca, non se ne sa nulla.
+        let known = written_from(turn.git(), turn.layout(), commit, files.clone()).await;
+        let known = known.unwrap_or_default();
+        files.retain(|path| !known.contains(path));
+        same.extend(known);
+    }
+    same
+}
+
+/// Fra i file che non ci sono, quelli che anche lo stage ha già eliminato e che lo stash eliminerà.
+async fn removed_by(
+    turn: &ChangeTurn,
     stash: CommitId,
-    mut files: BTreeSet<RepositoryPath>,
+    staged: &BTreeSet<RepositoryPath>,
+    files: Vec<RepositoryPath>,
 ) -> Result<BTreeSet<RepositoryPath>, OperationError> {
-    if files.is_empty() {
-        return Ok(files);
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    if names.is_empty() {
+        return Ok(BTreeSet::new());
     }
     let (git, layout) = (turn.git().reader(), turn.layout());
-    let base = read_commit(git, layout, stash).await?.parents;
-    let (Some(base), Some(head)) = (base.first().copied(), status.head.commit()) else {
-        return Ok(BTreeSet::new());
+    let kept = registered_names(git, layout, stash, &names).await?;
+    let is_removed = |path: &RepositoryPath| {
+        staged.contains(path) && !kept.iter().any(|name| name == path.as_str())
     };
-    // Da lì il branch è solo andato avanti: ciò che manca lo ha tolto un commit di dopo.
-    if base == head || read_merge_bases(git, layout, base).await? == [base] {
-        return Ok(files);
+    Ok(files.into_iter().filter(is_removed).collect())
+}
+
+impl Cleared {
+    /// I file che contenevano già ciò che lo stash ha rimesso.
+    pub fn is_present(&self, path: &RepositoryPath) -> bool {
+        self.present.contains(path)
     }
-    let removed = read_touched(git, layout, Some(base), stash).await?.removed;
-    let names = files.iter().map(RepositoryPath::as_str);
-    let names: Vec<_> = names.chain(removed.iter().map(String::as_str)).collect();
-    let base = base.to_string();
-    let (before, now) = tokio::try_join!(
-        read_registered(git, layout, &base, &names),
-        read_registered(git, layout, "HEAD", &names),
-    )?;
-    let is_same = |name: &str| before.get(name) == now.get(name);
-    // Uno che il commit di partenza non ha può essersi chiamato in un altro modo: git ci unirebbe anche ciò che è
-    // cambiato con il nome di prima.
-    let can_be_moved = removed.iter().any(|name| !is_same(name));
-    files.retain(|path| {
-        let is_known = before.contains_key(path.as_str());
-        is_same(path.as_str()) && (is_known || !can_be_moved)
-    });
-    Ok(files)
+
+    /// File che non sono tornati proprio com'erano, anche se git ha risposto che è andata bene. In un conflitto le
+    /// righe che mancano non si vedono: vale anche per quelli.
+    pub async fn not_back(
+        &self,
+        turn: &ChangeTurn,
+        stash: CommitId,
+        after: &WorkTreeStatus,
+    ) -> Vec<String> {
+        if self.present.is_empty() && self.removed.is_empty() {
+            return Vec::new();
+        }
+        let present = self.present.iter().cloned().collect();
+        let back = written_as_in(turn, &versions_in(stash), present).await;
+        let open: BTreeSet<_> = after.conflicted.iter().map(|it| it.path.as_str()).collect();
+        let is_back = |path: &&RepositoryPath| {
+            let is_same = if self.removed.contains(*path) {
+                !is_work_file(turn.layout(), path)
+            } else {
+                back.contains(*path)
+            };
+            is_same && !open.contains(path.as_str())
+        };
+        let all = self.present.iter().chain(&self.removed);
+        let gone = all.filter(|path| !is_back(path));
+        gone.map(ToString::to_string).collect()
+    }
 }

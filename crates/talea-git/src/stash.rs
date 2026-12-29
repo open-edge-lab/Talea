@@ -65,7 +65,8 @@ pub async fn apply_stash(
     let mut answer = apply(&["--index"]).await?;
     let mut is_whole = true;
     if answer.stderr.contains("Try without --index") {
-        answer = apply(&[]).await?;
+        // Senza dirlo, con `stash.index` acceso lo rifarebbe uguale.
+        answer = apply(&["--no-index"]).await?;
         is_whole = !has_two_versions(git.reader(), repository, stash).await?;
     }
     // Un file nuovo al posto di uno che ora esiste: git lo scrive solo così.

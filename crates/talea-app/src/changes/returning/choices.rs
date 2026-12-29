@@ -73,7 +73,9 @@ impl Choices {
     /// salvati l'utente. Se non riesce, a lui interessa di più perché non si è potuto abbandonare.
     pub async fn try_to_put_back(&self, turn: &ChangeTurn, versions: &[CommitId]) {
         let versions: Vec<_> = versions.iter().map(CommitId::to_string).collect();
-        self.contents.put_exact_back(turn, &versions).await;
+        self.contents
+            .put_exact_back(turn, &versions, |_| true)
+            .await;
         if let Err(error) = self.contents.put_missing_back(turn).await {
             tracing::error!(%error, "the choices on the returning changes were not put back");
         }

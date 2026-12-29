@@ -63,6 +63,8 @@ mod saved_meanwhile;
 mod skipping;
 mod sparse;
 mod stashes;
+mod stashes_already_there;
+mod stashes_ignored;
 mod taken_back;
 mod taken_back_paused;
 mod team;

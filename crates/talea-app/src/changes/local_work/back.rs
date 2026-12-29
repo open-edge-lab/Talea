@@ -148,13 +148,19 @@ impl LocalWork {
         Ok(contents.restore(turn.git(), turn.layout(), seen).await?)
     }
 
-    /// Rimette i byte esatti dei file che per git sono già tornati, cioè che contengono ciò che registra uno
-    /// dei commit indicati. Uno che manca può avere preso un altro nome: resta così. Se non ci riesce il contenuto è
-    /// comunque quello che git conosce.
-    pub async fn put_exact_back(&self, turn: &ChangeTurn, versions: &[String]) {
+    /// Rimette i byte esatti dei file che si vogliono e che per git sono già tornati, cioè che contengono ciò che
+    /// registra uno dei commit indicati. Uno che manca può avere preso un altro nome: resta così. Se non ci riesce il
+    /// contenuto è comunque quello che git conosce.
+    pub async fn put_exact_back(
+        &self,
+        turn: &ChangeTurn,
+        versions: &[String],
+        is_wanted: impl Fn(&RepositoryPath) -> bool,
+    ) {
         let put_back = async {
             let seen = Stamps::of(turn.layout(), self.files.iter());
             let (mut present, _) = self.changed(turn).await?;
+            present.retain(&is_wanted);
             let mut written = Vec::new();
             for commit in versions {
                 // Uno stash ha un commit per i file nuovi solo se ce ne sono: se manca, non se ne sa nulla.
