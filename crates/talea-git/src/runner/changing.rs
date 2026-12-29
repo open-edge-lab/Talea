@@ -156,6 +156,12 @@ impl<'a> Change<'a> {
         self
     }
 
+    /// Come [`Self::with_setting`], per più di una.
+    pub(crate) fn with_settings(mut self, settings: &[ConfigOverride]) -> Self {
+        self.settings.extend_from_slice(settings);
+        self
+    }
+
     /// Non legge e non scrive lo stage: può partire anche se un altro programma lo sta usando.
     pub(crate) fn without_stage(mut self) -> Self {
         self.awaited = None;

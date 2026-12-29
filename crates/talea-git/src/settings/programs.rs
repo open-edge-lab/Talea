@@ -18,6 +18,14 @@ pub fn hook_name(key: &str) -> Option<&str> {
     }
 }
 
+/// Nome del programma con cui unire certi file, definito con `merge.<nome>.driver`.
+pub fn merge_driver(key: &str) -> Option<&str> {
+    match split(key) {
+        ("merge", Some(name), "driver") => Some(name),
+        _ => None,
+    }
+}
+
 /// Vero se per unire due branch git si serve di altri comandi, invece di fare tutto da sé.
 pub fn delegates_merges(key: &str, value: &str) -> bool {
     match split(key) {

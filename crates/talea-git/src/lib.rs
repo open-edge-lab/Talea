@@ -42,6 +42,7 @@ mod locate;
 mod maintenance;
 mod merge;
 mod merge_options;
+mod merging_by_line;
 mod moved_files;
 mod moved_folders;
 mod movements;

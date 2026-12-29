@@ -17,6 +17,7 @@ use crate::commit::read_commit;
 use crate::comparison::compare;
 use crate::conflicts::has_conflicts;
 use crate::error::GitError;
+use crate::merging_by_line::{OF_STASH, merging_by_line};
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
 use crate::runner::{ChangingGit, Git, Reach};
@@ -43,15 +44,23 @@ pub async fn apply_stash(
     repository: &RepositoryLayout,
     stash: CommitId,
 ) -> Result<Reapplied, GitError> {
-    git.beware_of(repository, &[Arrival::Stash { stash }])
-        .await?;
+    let arriving = [Arrival::Stash { stash }];
+    let (by_line, ()) = tokio::try_join!(
+        merging_by_line(git.reader(), repository, OF_STASH),
+        git.beware_of(repository, &arriving),
+    )?;
     let apply = async |options: &[&str]| {
         let stash = stash.to_string();
         // Senza `--quiet` alla fine git elencherebbe le modifiche locali: per farlo entra nei repository
         // che si trovano in questo, e avvierebbe i loro programmi.
         let options = ["apply", "--quiet"].iter().chain(options);
         let arguments = options.map(|option| (*option).to_owned()).chain([stash]);
-        git.change(repository, COMMAND, arguments).answer().await
+        // Uno scontro che git ha già visto lo risolve da sé, come l'altra volta: deve almeno dirlo.
+        git.change(repository, COMMAND, arguments)
+            .with_settings(&by_line)
+            .with_setting("rerere.autoUpdate", "false".to_owned())
+            .answer()
+            .await
     };
     let mut answer = apply(&["--index"]).await?;
     let mut is_whole = true;

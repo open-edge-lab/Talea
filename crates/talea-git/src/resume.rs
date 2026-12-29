@@ -5,6 +5,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::discard::is_stage_empty;
 use crate::error::GitError;
+use crate::merging_by_line::merging_autostash_by_line;
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
 use crate::series::Series;
@@ -73,8 +74,15 @@ pub async fn resume(
     let is_merge = matches!(paused, PausedOperation::Merge { .. });
     // Di una serie, dopo il primo commit ne arrivano altri: fermarla a metà lascerebbe i file a metà.
     let is_one_commit = is_going_on && series.is_none() && (is_merge || is_picking);
+    // Gli altri commit di un rebase vanno uniti come vuole il repository. Qui non ce ne sono più.
+    let by_line = if is_merge {
+        merging_autostash_by_line(git.reader(), repository).await?
+    } else {
+        Vec::new()
+    };
     let mut change = git
         .change(repository, command, [option])
+        .with_settings(&by_line)
         .leaving_nested_alone()
         .following_folders();
     if is_one_commit {

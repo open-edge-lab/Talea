@@ -4,14 +4,17 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, ErrorKind};
 
 use talea_core::{
-    ChosenFiles, ConflictSide, RepositoryLayout, RepositoryPath, Resolution, ResolvedConflict,
+    ChosenFiles, ConflictSide, PausedOperation, RepositoryLayout, RepositoryPath, Resolution,
+    ResolvedConflict,
 };
 
 use crate::chosen_versions::ChosenVersions;
 use crate::clearing::write_missing;
 use crate::error::GitError;
+use crate::merging_by_line::{OF_CONFLICT, has_merge_driver, merging_by_line};
 use crate::moved_files::MovedFiles;
-use crate::runner::{ChangingGit, Git, Reach};
+use crate::paused::read_paused;
+use crate::runner::{ChangingGit, ConfigOverride, Git, Reach};
 use crate::stage::stage_files;
 use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
 use crate::stamps::Stamps;
@@ -94,8 +97,19 @@ async fn is_merged_by_line(
     let output = reading.about(path.as_str().into()).output().await?;
     // Percorso, nome dell'attributo, valore.
     let output = String::from_utf8_lossy(&output);
-    let value = output.split_terminator('\0').nth(2);
-    Ok(matches!(value, None | Some("unspecified" | "set" | "text")))
+    match output.split_terminator('\0').nth(2) {
+        None | Some("unspecified" | "set" | "text") => Ok(true),
+        Some("unset" | "binary" | "union") => Ok(false),
+        Some(name) if has_merge_driver(git, repository, name).await? => {
+            // Vale solo fra due commit: le modifiche locali tornano comunque riga per riga.
+            let paused = read_paused(git, repository).await?;
+            Ok(matches!(
+                paused,
+                None | Some(PausedOperation::WorkReturn { .. })
+            ))
+        }
+        Some(_) => Ok(true),
+    }
 }
 
 fn remember(
@@ -131,11 +145,13 @@ async fn write(
     repository: &RepositoryLayout,
     path: &RepositoryPath,
     option: &str,
+    settings: &[ConfigOverride],
 ) -> Result<(), GitError> {
     const COMMAND: &str = "checkout";
     git.beware_of_files([path.as_str()], Reach::OneCommand)?;
     let change = git.change(repository, COMMAND, ["--quiet", option]);
-    let answer = change.on_files([path.as_str()]).answer().await?;
+    let change = change.with_settings(settings).on_files([path.as_str()]);
+    let answer = change.answer().await?;
     if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {
         Ok(())
     } else {
@@ -149,7 +165,9 @@ pub(crate) async fn show_both(
     repository: &RepositoryLayout,
     path: &RepositoryPath,
 ) -> Result<(), GitError> {
-    write(git, repository, path, "--merge").await
+    // Il programma del repository potrebbe mostrarne una sola.
+    let by_line = merging_by_line(git.reader(), repository, OF_CONFLICT).await?;
+    write(git, repository, path, "--merge", &by_line).await
 }
 
 /// Riapre un conflitto: nello stage tornano le sue versioni, e nel file i segni con cui git le mostra
@@ -167,8 +185,8 @@ pub async fn reopen_conflict(
         match (conflict.version(OURS), conflict.version(THEIRS)) {
             (Some(_), Some(_)) => show_both(git, repository, path).await,
             // Una parte lo ha eliminato: git lascia nella cartella la versione dell'altra.
-            (Some(_), None) => write(git, repository, path, "--ours").await,
-            (None, Some(_)) => write(git, repository, path, "--theirs").await,
+            (Some(_), None) => write(git, repository, path, "--ours", &[]).await,
+            (None, Some(_)) => write(git, repository, path, "--theirs", &[]).await,
             (None, None) => Ok(()),
         }
     };

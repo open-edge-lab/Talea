@@ -4,6 +4,7 @@ use talea_core::{CommitMessage, RepositoryLayout};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::GitError;
+use crate::merging_by_line::merging_autostash_by_line;
 use crate::paused::read_autostashes;
 use crate::runner::{Answer, ChangingGit};
 use crate::text::without_terminal_codes;
@@ -56,9 +57,11 @@ async fn commit(
         let autostashes = read_autostashes(git.reader(), repository).await;
         git.beware_of(repository, &autostashes).await?;
     }
+    let by_line = merging_autostash_by_line(git.reader(), repository).await?;
     let arguments = ARGUMENTS.iter().chain(options);
     let answer = git
         .change(repository, COMMAND, arguments)
+        .with_settings(&by_line)
         .leaving_nested_alone()
         .about(message.as_str().as_bytes().to_vec())
         .interruptible(interruption)

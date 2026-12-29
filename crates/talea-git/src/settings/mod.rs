@@ -11,7 +11,7 @@ use talea_core::RepositoryLayout;
 
 pub use self::harmless::is_harmless;
 pub use self::programs::{
-    delegates_merges, filter_name, hook_name, is_off_when_empty, names_a_program,
+    delegates_merges, filter_name, hook_name, is_off_when_empty, merge_driver, names_a_program,
 };
 use crate::error::GitError;
 use crate::runner::Git;

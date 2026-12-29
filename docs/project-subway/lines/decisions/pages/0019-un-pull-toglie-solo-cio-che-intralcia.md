@@ -32,6 +32,9 @@ conflitti aperti, riporta commit che qualcuno aveva tolto.
 6. **Se il branch remoto è stato riscritto ci si ferma prima di unire**, e si dice quali commit sono spariti. Unendo
    tornerebbero. Il rebase riporta solo i commit che sono davvero dell'utente.
 7. **Un file ignorato in arrivo blocca il pull**: nessuno stash lo contiene.
+8. **Le modifiche locali si uniscono sempre riga per riga**, anche nei file che il repository fa unire a un programma
+   suo con l'attributo `merge`. Con `merge=ours`, fra due commit, l'altra versione resta nella storia. Una modifica non
+   ancora registrata invece sparirebbe, e git risponderebbe che è andato tutto bene.
 
 Dopo ogni passo vale una regola sola, che è anche quella delle prove: ogni riga scritta da qualcuno si ritrova nella
 cartella, in stage, in un commit o in uno stash che Talea mostra. E fra le modifiche dell'utente non compare mai
@@ -43,6 +46,9 @@ qualcosa che toglie il lavoro di un collega.
 - **Mettere da parte sempre tutto**: più semplice, ma riscrive ogni file modificato due volte, e quindi rallenta e
   confonde editor e compilatori.
 - **Chiedere prima di ogni pull**: la domanda avrebbe quasi sempre la stessa risposta.
+- **Usare anche per le modifiche locali il programma del repository, e controllare dopo che non manchi nulla**: chi ne ha
+  scelto uno che capisce il formato del file avrebbe un risultato migliore. Ma uno che rigenera il file toglie delle
+  righe anche quando ha ragione, e Talea chiederebbe di scegliere a ogni pull.
 
 ## Consequences
 
