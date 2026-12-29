@@ -6,7 +6,7 @@ use talea_core::{
     AnyBranch, ChangeRequestSummary, CommitId, ErrorCode, HostingService, OperationError,
     ProjectPlace, ReferenceName, RepositoryId,
 };
-use talea_git::{NamedReference, read_common_commits_of, read_head};
+use talea_git::{NamedReference, follow_branch, read_common_commits_of, read_head};
 use talea_hosting::ReadChangeRequest;
 
 use super::fetching::bring_commits;
@@ -14,7 +14,7 @@ use super::projects::{TrialBranch, numbered_branch, numbered_names};
 use super::{HostedProject, HostedProjects};
 use crate::changes::{
     ChangeOutcome, ChangeTurn, Incoming, LocalChanges, StartOfBranch, advance_to, create_branch,
-    is_open_elsewhere, switch_branch, switch_branch_at, track_branch,
+    is_open_elsewhere, switch_branch, switch_branch_at,
 };
 use crate::network::ChosenRemote;
 use crate::state::AppState;
@@ -123,17 +123,16 @@ async fn go_to(
     let head = read_head(turn.git().reader(), turn.layout()).await?;
     let is_here = |name: &ReferenceName| head.branch() == Some(name.as_str());
     let (branch, outcome) = match find_place(turn, trial, request, commit).await? {
-        Place::New {
-            name,
-            remote: Some(remote),
-        } => {
-            let outcome = track_branch(turn, &remote, &name, local_changes).await?;
-            (name, outcome)
-        }
-        Place::New { name, remote: None } => {
+        Place::New { name, remote } => {
+            // Da quel commit, e non dal branch del remoto: intanto può essere andato avanti.
             let switch = Some(local_changes);
             let start = StartOfBranch { commit, switch };
             let outcome = create_branch(turn, &name, start).await?;
+            if let Some(remote) = remote
+                && matches!(outcome, ChangeOutcome::Done { .. })
+            {
+                follow(turn, &name, remote).await;
+            }
             (name, outcome)
         }
         Place::Ready { name } if is_here(&name) => (name, ChangeOutcome::Unchanged),
@@ -162,6 +161,18 @@ async fn go_to(
         }
     };
     Ok(Tried { branch, outcome })
+}
+
+/// Un branch appena creato segue quello del remoto con lo stesso nome. Se non ci riesce lo si può fare dopo.
+async fn follow(turn: &ChangeTurn, name: &ReferenceName, remote: ReferenceName) {
+    let followed = AnyBranch::Remote {
+        remote,
+        name: name.clone(),
+    };
+    let following = follow_branch(turn.git(), turn.layout(), name, Some(&followed));
+    if let Err(error) = following.await {
+        tracing::warn!(%error, "a new branch does not follow the one of its remote");
+    }
 }
 
 /// Il branch scelto, se si può usare. Se no il primo con il numero della richiesta: chi l'ha aperta può aver riscritto

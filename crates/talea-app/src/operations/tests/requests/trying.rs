@@ -122,13 +122,13 @@ async fn a_branch_that_cannot_be_reached_stays_where_it_was() {
     assert_eq!((team.branch(), team.tip()), ("topic".to_owned(), newest));
 }
 
-/// Uno sconosciuto può chiamare il suo branch come vuole. `Main` su Windows è lo stesso file di `main`, e `origin/main`
-/// dal terminale prenderebbe il posto di quello vero.
+/// Uno sconosciuto può chiamare il suo branch come vuole. `Main` su Windows è lo stesso file di `main`. Dal terminale
+/// `origin/main` prenderebbe il posto di quello vero, e `1a2b3c4` quello di un commit.
 #[tokio::test]
 async fn a_name_chosen_to_confuse_is_not_used() {
     let team = Team::new(HostingKind::GitHub).await;
     team.connect().await;
-    let mut names = vec!["origin/main"];
+    let mut names = vec!["origin/main", "1a2b3c4"];
     if cfg!(any(windows, target_os = "macos")) {
         names.push("Main");
     }

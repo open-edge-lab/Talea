@@ -7,7 +7,7 @@ use serde::Serialize;
 use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
     Arrival, Destination, GitError, HeadMover, NamedReference, count_only_in_branch,
-    count_unreachable, read_branch_settings, switch,
+    count_unreachable, read_branch_settings, read_head, switch,
 };
 
 use super::ChangeTurn;
@@ -83,7 +83,13 @@ pub async fn switch_branch_at(
     };
     let destination = Destination::Branch(name);
     let outcome = go_with(turn, destination, label, local_changes, Some(back)).await;
+    // Se ci si è arrivati comunque il branch resta lì: riportandolo indietro tutti i suoi file sembrerebbero modificati.
+    let is_elsewhere = async || {
+        let head = read_head(git.reader(), layout).await;
+        head.is_ok_and(|head| head.branch() != Some(name.as_str()))
+    };
     if !matches!(outcome, Ok(ChangeOutcome::Done { .. }))
+        && is_elsewhere().await
         && let Err(error) = known.restore(git, layout, &advanced).await
     {
         tracing::warn!(%error, "a branch stays ahead of where it was");

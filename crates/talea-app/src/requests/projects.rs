@@ -159,8 +159,15 @@ impl HostedProjects {
 
     /// Vero se il nome di un branch, che può averlo scelto uno sconosciuto, qui indicherebbe anche altro. Dove il sistema
     /// non distingue le maiuscole `Main` e `main` sono lo stesso file: scaricando il primo si riscriverebbe il secondo. E
-    /// un branch `origin/main` dal terminale prenderebbe il posto di quello del remoto.
+    /// dal terminale un branch `origin/main` prenderebbe il posto di quello del remoto, e uno che si chiama `1a2b3c4`
+    /// quello di un commit.
     fn is_confusing(&self, remote: &ReferenceName, name: &ReferenceName) -> bool {
+        /// Le cifre con cui git comincia ad accettare l'inizio di un identificatore.
+        const FEWEST_DIGITS: usize = 4;
+        let is_digit = |digit: char| digit.is_ascii_hexdigit();
+        if name.as_str().len() >= FEWEST_DIGITS && name.as_str().chars().all(is_digit) {
+            return true;
+        }
         let own = self.branches.iter().map(|branch| branch.name.as_str());
         let known = self.remote_branches.iter();
         let known = known.filter(|branch| branch.remote == remote.as_str());
