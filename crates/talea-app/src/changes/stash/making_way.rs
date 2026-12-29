@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
     Arrival, Clearing, Stamps, clear_files, find_overwritten, is_missing, is_work_file,
-    read_registered, registered_names, staged_as_in, written_from,
+    read_registered, registered_names, same_as_staged_in_any_case, staged_as_in, written_from,
 };
 
 use super::applying::versions_in;
@@ -24,7 +24,7 @@ pub async fn find_unlisted(
     incoming: &BTreeSet<String>,
     before: &LocalWork,
 ) -> Result<BTreeSet<String>, OperationError> {
-    let (git, layout) = (turn.git().reader(), turn.layout());
+    let layout = turn.layout();
     let listed: BTreeSet<_> = status.untracked.iter().map(String::as_str).collect();
     let is_unknown = |name: &str| {
         RepositoryPath::parse(name).is_some_and(|path| {
@@ -35,19 +35,12 @@ pub async fn find_unlisted(
     let names = incoming.iter();
     let names = names.filter(|name| !listed.contains(name.as_str()) && is_unknown(name));
     let mut names: BTreeSet<_> = names.cloned().collect();
-    // Quasi sempre.
-    if names.is_empty() {
-        return Ok(names);
+    // Quasi mai ce n'è. Dove il sistema non distingue le maiuscole può essere un file che lo stage conosce con un altro
+    // nome: se contiene proprio quella versione non c'è nulla da difendere.
+    let files = parse_all(names.iter().map(String::as_str))?;
+    for known in same_as_staged_in_any_case(turn.git(), layout, files).await? {
+        names.remove(known.as_str());
     }
-    // Dove il sistema non distingue le maiuscole lo stage può conoscere lo stesso file con un altro nome.
-    let arrival = Arrival::Files {
-        names: names.clone(),
-    };
-    let files = find_overwritten(git, layout, &[arrival]).await?;
-    names.retain(|name| {
-        let path = RepositoryPath::parse(name.as_str());
-        files.contains(name) || path.is_some_and(|path| !is_work_file(layout, &path))
-    });
     Ok(names)
 }
 

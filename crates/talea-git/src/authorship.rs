@@ -14,8 +14,8 @@ use crate::hashing::{Purpose, hash_as_registered, hash_files};
 use crate::object_id::ObjectId;
 use crate::registered::read_registered;
 use crate::runner::{ChangingGit, Git};
-use crate::staged_file::{SETTLED, read_entries};
-use crate::work_file::{WorkFile, is_readable, is_work_file};
+use crate::staged_file::{Entry, SETTLED, read_entries};
+use crate::work_file::{WorkFile, folded, is_readable, is_work_file};
 
 /// Fra i file indicati, quelli che contengono proprio ciò che un commit registra per loro. Il commit si può
 /// indicare anche con il nome completo di un riferimento.
@@ -81,12 +81,44 @@ pub async fn same_as_staged(
 ) -> Result<BTreeSet<RepositoryPath>, GitError> {
     let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
     let staged = read_entries(git.reader(), repository, "--stage", &names).await?;
-    let contents = read_contents(git, repository, files).await?.into_iter();
-    let same = contents.filter(|(path, content)| {
-        let mut entries = staged.get(path.as_str()).into_iter().flatten();
+    let contents = read_contents(git, repository, files).await?;
+    Ok(same_as_one_of(contents, |path| staged.get(path.as_str())))
+}
+
+/// Come [`same_as_staged`], per dei file che lo stage può conoscere con altre maiuscole: dove il sistema non le distingue
+/// sul disco sono gli stessi.
+pub async fn same_as_staged_in_any_case(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    files: Vec<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    let wanted: BTreeSet<_> = files.iter().map(|path| folded(path.as_str())).collect();
+    if wanted.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let mut staged: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (name, entries) in read_entries(git.reader(), repository, "--stage", &[]).await? {
+        let name = folded(&name);
+        if wanted.contains(&name) {
+            staged.entry(name).or_default().extend(entries);
+        }
+    }
+    let contents = read_contents(git, repository, files).await?;
+    Ok(same_as_one_of(contents, |path| {
+        staged.get(&folded(path.as_str()))
+    }))
+}
+
+/// Fra i file indicati, quelli con lo stesso contenuto di una delle voci dello stage che li riguardano.
+fn same_as_one_of<'a>(
+    contents: Vec<(RepositoryPath, ObjectId)>,
+    entries_of: impl Fn(&RepositoryPath) -> Option<&'a Vec<Entry>>,
+) -> BTreeSet<RepositoryPath> {
+    let same = contents.into_iter().filter(|(path, content)| {
+        let mut entries = entries_of(path).into_iter().flatten();
         entries.any(|entry| entry.version == SETTLED && entry.object == *content)
     });
-    Ok(same.map(|(path, _)| path).collect())
+    same.map(|(path, _)| path).collect()
 }
 
 /// Fra i file nuovi indicati, quelli che git ha portato in una cartella rinominata: un commit li registra in

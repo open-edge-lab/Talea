@@ -124,3 +124,32 @@ async fn a_name_that_only_changes_case_comes_back() {
     assert_eq!(outcome["kind"], "done", "{outcome}");
     assert!(bench.text("Readme.txt").unwrap().contains("WORK"));
 }
+
+/// Lo stash contiene `Local.env`, e intanto un commit ha registrato `local.env`: sul disco è lo stesso file. Non deve
+/// coprirlo nemmeno se git non ne guarda più le modifiche.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_file_registered_under_another_case_is_not_covered() {
+    for hiding in [None, Some("--skip-worktree"), Some("--assume-unchanged")] {
+        let test = TestRepository::with_commit();
+        test.write(".gitignore", "*.env\n");
+        test.commit("Second");
+        test.write("Local.env", "PUT ASIDE\n");
+        test.git(&["add", "--force", "Local.env"]);
+        let bench = Bench::new(test).await;
+        bench.call("stash.push", json!({ "message": null })).await;
+        let stash = bench.test.git(&["rev-parse", "stash@{0}"]);
+        bench.test.write(NAME, "FIRST\n");
+        bench.test.git(&["add", "--force", NAME]);
+        bench.test.commit("Registered");
+        if let Some(option) = hiding {
+            bench.test.git(&["update-index", option, NAME]);
+        }
+        bench.test.write(NAME, "WRITTEN LATER\n");
+        let outcome = bench.call("stash.pop", json!({ "stash": stash })).await;
+        let kept = bench.text(NAME);
+        assert_eq!(kept.as_deref(), Some("WRITTEN LATER\n"), "{hiding:?}");
+        assert_eq!(outcome, blocked(&["Local.env"]), "{hiding:?}");
+        assert_eq!(bench.stashes(), 1, "{hiding:?}");
+    }
+}

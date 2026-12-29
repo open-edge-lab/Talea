@@ -88,7 +88,8 @@ mod work_trees;
 
 pub use arrivals::{Arrival, read_arriving};
 pub use authorship::{
-    checked_out_from, known_contents, moved_from, same_as_staged, staged_as_in, written_from,
+    checked_out_from, known_contents, moved_from, same_as_staged, same_as_staged_in_any_case,
+    staged_as_in, written_from,
 };
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
