@@ -92,6 +92,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         // Un accesso negato non è 401 né 403: lo nega un altro server, e quello a Talea vale ancora.
         ErrorCode::AccessDenied
         | ErrorCode::AccountNotAccepted
+        | ErrorCode::KeychainUnavailable
         | ErrorCode::AccountNotAllowed
         | ErrorCode::GitCommandFailed
         | ErrorCode::GitOutputInvalid

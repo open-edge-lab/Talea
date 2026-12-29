@@ -64,21 +64,24 @@ pub enum Questions {
 pub struct Assistant {
     pub program: PathBuf,
     pub variables: Vec<(&'static str, OsString)>,
-    /// Indirizzi dei server per cui conosce già un account, come `https://github.com`. Per questi gli altri portachiavi
-    /// rispondono se sanno, ma non aprono finestre.
+    /// Indirizzi dei server per cui conosce già un account, come `https://example.com/gitlab`. Lì git si rivolge solo a
+    /// lui: l'account che ha funzionato lo consegnerebbe a ogni portachiavi, e in qualcuno resterebbe scritto in chiaro.
+    /// Fra due che valgono per lo stesso indirizzo conta l'ultimo.
     pub known_servers: Vec<String>,
 }
 
 impl Assistant {
-    /// Primo argomento con cui lo avvia git. Il secondo è `get`, `store` o `erase`.
+    /// Primo argomento con cui lo avvia git. L'ultimo è `get`, `store` o `erase`. In mezzo, dove git si rivolge solo a
+    /// lui, c'è il posto del server fra quelli conosciuti.
     pub const FOR_GIT: &str = "git-credential";
 
-    /// L'ultimo dei portachiavi: git lo interroga solo se gli altri non sanno rispondere.
-    fn as_keychain(&self) -> Option<ConfigOverride> {
+    /// Per i server conosciuti è l'unico portachiavi. Per gli altri è l'ultimo: git lo interroga se nessuno sa
+    /// rispondere.
+    fn as_keychain(&self) -> Vec<ConfigOverride> {
         // Per avviarlo git passa da una shell, dove un percorso può contenere spazi.
         let Some(program) = self.program.to_str() else {
             tracing::warn!("git cannot start a program with such a path");
-            return None;
+            return Vec::new();
         };
         let program = if cfg!(windows) {
             program.replace('\\', "/")
@@ -86,10 +89,24 @@ impl Assistant {
             program.to_owned()
         };
         let program = program.replace('\'', r"'\''");
-        Some(ConfigOverride {
+        let last = ConfigOverride {
             key: "credential.helper".to_owned(),
             value: format!("!'{program}' {}", Self::FOR_GIT).into(),
-        })
+        };
+        let servers = self.known_servers.iter().enumerate();
+        let alone = servers.flat_map(|(number, server)| {
+            let key = format!("credential.{server}.helper");
+            // Uno vuoto cancella tutti quelli scritti prima.
+            [
+                String::new(),
+                format!("!'{program}' {} {number}", Self::FOR_GIT),
+            ]
+            .map(|value| ConfigOverride {
+                key: key.clone(),
+                value: value.into(),
+            })
+        });
+        [last].into_iter().chain(alone).collect()
     }
 }
 
@@ -123,16 +140,9 @@ impl Network {
 
     /// Impostazioni con cui git chiede gli account all'assistente.
     pub(super) fn accounts(&self) -> Vec<ConfigOverride> {
-        let Some(assistant) = self.assistant() else {
-            return Vec::new();
-        };
-        // La conosce Git Credential Manager, che altrimenti farebbe accedere di nuovo l'utente.
-        let quiet = |server: &String| ConfigOverride {
-            key: format!("credential.{server}.interactive"),
-            value: "never".into(),
-        };
-        let quiet = assistant.known_servers.iter().map(quiet);
-        quiet.chain(assistant.as_keychain()).collect()
+        self.assistant()
+            .map(Assistant::as_keychain)
+            .unwrap_or_default()
     }
 
     pub(super) fn variables(&self) -> Vec<Variable> {
@@ -178,9 +188,18 @@ mod tests {
             let assistant = Assistant {
                 program: program.into(),
                 variables: Vec::new(),
-                known_servers: Vec::new(),
+                known_servers: vec!["https://a.b/c".to_owned()],
             };
-            assistant.as_keychain().unwrap().value.into_owned()
+            let settings = assistant.as_keychain();
+            let settings = settings
+                .iter()
+                .map(|it| (it.key.as_str(), it.value.as_ref()));
+            let [("credential.helper", all), alone @ ..] = &settings.collect::<Vec<_>>()[..] else {
+                panic!("the first one is for every address");
+            };
+            let key = "credential.https://a.b/c.helper";
+            assert_eq!(alone, [(key, ""), (key, format!("{all} 0").as_str())]);
+            (*all).to_owned()
         };
         let expected = "!'/opt/it'\\''s here/talea' git-credential";
         assert_eq!(command("/opt/it's here/talea"), expected);

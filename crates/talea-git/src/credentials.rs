@@ -1,5 +1,6 @@
 //! Con che cosa git si fa riconoscere da un server.
 
+mod kept_account;
 #[cfg(test)]
 mod tests;
 
@@ -7,10 +8,11 @@ use std::env;
 use std::ffi::OsString;
 use std::path::Path;
 
-use talea_core::{RepositoryLayout, SecretText, ServerAddress};
+use talea_core::{RepositoryLayout, ServerAddress};
 
+pub use self::kept_account::{KeptAccount, Verdict};
 use crate::error::GitError;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::Git;
 use crate::settings::{Setting, read_settings, split};
 
 /// Dove vale un account, con le parole di git.
@@ -144,35 +146,6 @@ fn is_about(address: &str, place: &AccountPlace) -> bool {
         && host.split('.').zip(place.host.split('.')).all(is_same_name);
     protocol.is_none_or(|protocol| protocol.eq_ignore_ascii_case(&place.protocol))
         && (host.is_empty() || is_same_host)
-}
-
-/// Toglie dai portachiavi un account che l'utente non vuole conservare: git ce lo mette appena funziona.
-pub async fn forget_account(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    place: &AccountPlace,
-    user: &str,
-    password: &SecretText,
-) -> Result<(), GitError> {
-    let password = password.reveal();
-    if [user, password]
-        .into_iter()
-        .any(|text| text.contains(['\n', '\r', '\0']))
-    {
-        // Git leggerebbe altro: ma allora non lo ha nemmeno conservato.
-        return Ok(());
-    }
-    let AccountPlace {
-        protocol,
-        host,
-        path,
-    } = place;
-    let path = path.as_ref().map(|path| format!("path={path}\n"));
-    let path = path.unwrap_or_default();
-    let input =
-        format!("protocol={protocol}\nhost={host}\n{path}username={user}\npassword={password}\n\n");
-    let change = git.change(repository, "credential", ["reject"]);
-    change.about(input.into_bytes()).run().await.map(drop)
 }
 
 /// Comando con cui ssh non chiede nulla: chi non viene riconosciuto da sé non insiste. Niente se l'utente ne usa uno

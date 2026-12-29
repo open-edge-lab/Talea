@@ -22,7 +22,7 @@ fn secret_of(channel: &QuestionChannel) -> String {
 
 fn account_question() -> Question {
     let written = b"protocol=https\nhost=example.com\n\n";
-    Question::Git(KeychainRequest::read(Step::Get, &written[..]).unwrap())
+    Question::Git(KeychainRequest::read(Step::Get, None, &written[..]).unwrap())
 }
 
 /// Come farebbe il programma avviato da git.
@@ -118,7 +118,16 @@ fn a_question_never_opens_talea_instead() {
     assert_eq!(asked, Call::Question(account_question()));
     let unreadable = call(&["git-credential", "get"], b"host=\xff\n\n");
     assert_eq!(unreadable, Call::Unreadable);
-    assert_eq!(call(&["git-credential", "capability"], b""), Call::Ignored);
+    let request = KeychainRequest::read(Step::Get, Some(2), account).unwrap();
+    let alone = call(&["git-credential", "2", "get"], account);
+    assert_eq!(alone, Call::Question(Question::Git(request)));
+    for ignored in [
+        &["git-credential", "capability"][..],
+        &["git-credential", "2", "capability"],
+        &["git-credential", "two", "get"],
+    ] {
+        assert_eq!(call(ignored, b""), Call::Ignored, "{ignored:?}");
+    }
     // La domanda può averla scritta il server, anche senza spazi.
     for text in ["Password:", "Enter passphrase for key 'x': "] {
         let question = Question::Ssh(text.to_owned());

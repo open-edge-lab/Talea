@@ -109,7 +109,8 @@ pub use conflicts::{
     choose_side, has_conflict_markers, has_conflicts, mark_resolved, read_resolved, reopen_conflict,
 };
 pub use credentials::{
-    AccountPlace, Keychains, forget_account, read_silent_ssh, would_expose_account,
+    AccountPlace, KeptAccount, Keychains, Verdict as AccountVerdict, read_silent_ssh,
+    would_expose_account,
 };
 pub use difference::{
     ComparedFile, LineChoice, LineDiscard, read_commit_difference, read_conflicted_difference,

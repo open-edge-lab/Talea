@@ -1,6 +1,6 @@
 //! Da dove arriva un account quando git ne ha bisogno, prima di chiederlo all'utente.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talea_core::SecretText;
@@ -47,28 +47,50 @@ impl AccountSources {
     }
 }
 
-/// Account con cui ci si è già fatti riconoscere, per chi non ha un portachiavi. Restano solo in memoria.
+/// Ciò che si è imparato collegandosi. Resta solo in memoria.
 #[derive(Debug, Default)]
-pub struct KnownAccounts(Mutex<HashMap<AccountPlace, Account>>);
+pub struct KnownAccounts(Mutex<Known>);
+
+#[derive(Debug, Default)]
+struct Known {
+    /// Account con cui ci si è già fatti riconoscere, per chi non ha un portachiavi.
+    accounts: HashMap<AccountPlace, Account>,
+    /// Posti per cui i portachiavi dell'utente non conoscono nulla, mentre l'account collegato va bene. Chiederlo ogni
+    /// volta costerebbe mezzo secondo.
+    unknown_to_keychains: HashSet<AccountPlace>,
+}
 
 impl KnownAccounts {
     pub fn of(&self, place: &AccountPlace) -> Option<Account> {
-        self.lock().get(place).cloned()
+        self.lock().accounts.get(place).cloned()
     }
 
     pub fn remember(&self, place: AccountPlace, account: Account) {
-        self.lock().insert(place, account);
+        self.lock().accounts.insert(place, account);
     }
 
     /// Il server non lo accetta più.
     pub fn forget(&self, place: &AccountPlace, account: &Account) {
-        let mut known = self.lock();
-        if known.get(place) == Some(account) {
-            known.remove(place);
+        let accounts = &mut self.lock().accounts;
+        if accounts.get(place) == Some(account) {
+            accounts.remove(place);
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<AccountPlace, Account>> {
+    pub fn is_unknown_to_keychains(&self, place: &AccountPlace) -> bool {
+        self.lock().unknown_to_keychains.contains(place)
+    }
+
+    pub fn set_unknown_to_keychains(&self, place: &AccountPlace, is_unknown: bool) {
+        let places = &mut self.lock().unknown_to_keychains;
+        if is_unknown {
+            places.insert(place.clone());
+        } else {
+            places.remove(place);
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Known> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

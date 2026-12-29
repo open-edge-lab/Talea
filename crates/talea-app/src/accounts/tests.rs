@@ -206,6 +206,75 @@ async fn without_a_keychain_an_account_lasts_until_talea_closes() {
     assert_eq!(states(&computer.talea()).await, [AccountState::NotAccepted]);
 }
 
+/// Chi si scollega mentre arriva un permesso nuovo non deve ritrovarlo nel portachiavi. E Talea non si chiude prima di
+/// averlo conservato.
+#[tokio::test]
+async fn an_account_that_leaves_during_a_renewal_is_gone() {
+    let computer = Computer::new(Vault::forgetful());
+    let Vault::Memory(vault) = &computer.vault else {
+        panic!("a keychain of the test");
+    };
+    let server = &computer.github;
+    let place = address(server);
+    for is_leaving in [true, false] {
+        let talea = computer.talea();
+        server.give_tokens_lasting(1);
+        computer.sign_in(&talea, HostingService::GitHub).await;
+        server.give_tokens_lasting(7200);
+        let given = server.given_tokens();
+        let mut calling = Box::pin(talea.call(&place, &ReadViewer));
+        while server.given_tokens() == given {
+            let step = std::time::Duration::from_micros(200);
+            let _ = tokio::time::timeout(step, &mut calling).await;
+        }
+        drop(calling);
+        if is_leaving {
+            talea.disconnect(place.clone()).await.unwrap();
+            assert!(vault.secrets().is_empty());
+        } else {
+            talea.finish_renewals().await;
+            let person = computer.talea().call(&place, &ReadViewer).await;
+            assert_eq!(person.unwrap().login, "giulia");
+        }
+        assert_eq!(server.given_tokens(), given + 1);
+    }
+}
+
+/// Se il portachiavi non si lascia cambiare lo si dice, e il permesso di una persona non diventa mai quello di un'altra.
+#[tokio::test]
+async fn a_locked_keychain_never_mixes_two_people() {
+    let computer = Computer::new(Vault::forgetful());
+    let Vault::Memory(vault) = &computer.vault else {
+        panic!("a keychain of the test");
+    };
+    let talea = computer.talea();
+    let server = &computer.gitlab;
+    let place = address(server);
+    computer.sign_in(&talea, HostingService::GitLab).await;
+    vault.set_locked(true);
+    let refused = talea.disconnect(place.clone()).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::KeychainUnavailable);
+    assert_eq!(talea.list().await.unwrap().len(), 1);
+
+    server.add_person("bruno", "Bruno Conti");
+    let site = HostingSite {
+        service: HostingService::GitLab,
+        server: place.clone(),
+    };
+    let token = talea_core::SecretText::new(server.give_personal_token("bruno"));
+    let access = talea_hosting::Access::personal(token);
+    let account = talea.connect(&site, access).await.unwrap();
+    assert_eq!(account.state, AccountState::UntilClosed);
+    let person = talea.call(&place, &ReadViewer).await.unwrap();
+    assert_eq!(person.login, "bruno");
+    // Riaprendo Talea il portachiavi risponde: contiene ancora il permesso di Giulia, e ora l'account è di Bruno.
+    vault.set_locked(false);
+    let next = computer.talea();
+    assert_eq!(states(&next).await, [AccountState::NotAccepted]);
+    let error = next.call(&place, &ReadViewer).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::AccountNotAccepted);
+}
+
 /// Il permesso non è scritto da nessuna parte, tranne che nel portachiavi.
 #[tokio::test]
 async fn nothing_but_the_keychain_knows_the_access() {
@@ -224,7 +293,7 @@ async fn nothing_but_the_keychain_knows_the_access() {
     let Vault::Memory(vault) = &computer.vault else {
         panic!("a keychain of the test");
     };
-    assert_eq!(vault.lock().unwrap().len(), 2);
+    assert_eq!(vault.secrets().len(), 2);
     let printed = format!("{talea:?} {vault:?}");
     assert!(!printed.contains("access-") && !printed.contains("renewal-"));
 }

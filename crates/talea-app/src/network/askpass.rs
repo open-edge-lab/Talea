@@ -137,19 +137,22 @@ async fn reply_to(question: Question, desk: &QuestionDesk) -> Reply {
     let lines = match question {
         Question::Ssh(text) => vec![desk.text(&text).await?.reveal().to_owned()],
         Question::Git(request) => {
-            let (step, user) = (request.step, request.user.clone());
+            let user = request.user.clone();
             let Some(place) = request.place() else {
                 tracing::warn!(?request, "git asked for an account of an unusual place");
                 return None;
             };
-            match step {
-                Step::Get => describe(&desk.account(place, user).await?).into(),
+            match request.step {
+                Step::Get => {
+                    let account = desk.account(place, user, request.alone_at).await?;
+                    describe(&account).into()
+                }
                 Step::Store => {
-                    desk.accepted(&place, user.as_deref());
+                    desk.accepted(&place, user.as_deref()).await;
                     Vec::new()
                 }
                 Step::Erase => {
-                    desk.refused(&place, user.as_deref());
+                    desk.refused(&place, user.as_deref()).await;
                     Vec::new()
                 }
             }
@@ -203,13 +206,18 @@ enum Call {
 
 fn read_call(arguments: &[String], input: impl BufRead) -> Call {
     match arguments {
-        [name, step] if name == Assistant::FOR_GIT => match Step::named(step) {
-            Some(step) => {
-                let request = KeychainRequest::read(step, input).map(Question::Git);
-                request.map_or(Call::Unreadable, Call::Question)
-            }
-            None => Call::Ignored,
-        },
+        [name, server @ .., step] if name == Assistant::FOR_GIT => {
+            let alone_at = match server {
+                [] => Some(None),
+                [number] => number.parse().ok().map(Some),
+                _ => None,
+            };
+            let (Some(alone_at), Some(step)) = (alone_at, Step::named(step)) else {
+                return Call::Ignored;
+            };
+            let request = KeychainRequest::read(step, alone_at, input).map(Question::Git);
+            request.map_or(Call::Unreadable, Call::Question)
+        }
         [text] if !is_command(text) => Call::Question(Question::Ssh(text.clone())),
         _ => Call::Other,
     }

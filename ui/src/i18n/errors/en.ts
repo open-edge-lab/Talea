@@ -90,6 +90,8 @@ export const errorsEn: ErrorMessages = {
   account_not_accepted:
     'The service does not accept this account any more: the permission expired, or was removed. Connect it again.',
   account_not_allowed: 'This account does not have permission to do it.',
+  keychain_unavailable:
+    'The keychain of this computer does not answer, and the permission is still there. Unlock it and try again.',
   organization_not_approved:
     'The organization has not approved Talea yet. Whoever manages it can do so on GitHub. Or you can connect with a personal token.',
   project_not_found: 'The project does not exist, or this account cannot see it.',

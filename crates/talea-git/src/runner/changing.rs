@@ -42,6 +42,7 @@ impl ChangingGit {
             strategy: None,
             network: None,
             output_bytes: USUAL_OUTPUT_BYTES,
+            in_log: InLog::Everything,
         }
     }
 }
@@ -68,6 +69,15 @@ pub(crate) struct Change<'a> {
     network: Option<&'a Network>,
     /// Quanto si conserva di ciò che scrive.
     output_bytes: u64,
+    in_log: InLog,
+}
+
+/// Che cosa racconta di un comando il log che vede l'utente.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InLog {
+    Everything,
+    /// Non ciò che ha scritto.
+    WithoutAnswer,
 }
 
 impl<'a> Change<'a> {
@@ -88,6 +98,24 @@ impl<'a> Change<'a> {
     /// Per un elenco, che serve intero.
     pub(crate) fn keeping_output(mut self) -> Self {
         self.output_bytes = 64 * 1024 * 1024;
+        self
+    }
+
+    /// Per i comandi che rispondono con una password: il log non dice che cosa hanno scritto.
+    pub(crate) fn in_secret(mut self) -> Self {
+        self.in_log = InLog::WithoutAnswer;
+        self
+    }
+
+    /// Chi non sa rispondere da sé rinuncia: nessuna finestra, e nessuna domanda.
+    pub(crate) fn asking_nobody(mut self) -> Self {
+        let silent = [
+            ("GCM_INTERACTIVE", "never"),
+            ("GIT_ASKPASS", ""),
+            ("SSH_ASKPASS", ""),
+        ];
+        let silent = silent.map(|(name, value)| (name.into(), value.into()));
+        self.variables.extend(silent);
         self
     }
 

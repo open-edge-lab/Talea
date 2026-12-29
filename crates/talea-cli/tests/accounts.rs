@@ -22,7 +22,11 @@ struct Team {
 
 impl Team {
     async fn on(kind: HostingKind) -> Self {
-        let service = HostingServer::start(kind);
+        Self::at(HostingServer::start(kind)).await
+    }
+
+    async fn at(service: HostingServer) -> Self {
+        let kind = service.kind();
         let other = HostingServer::start(kind);
         service.add_person("giulia", "Giulia Ferri");
         let address = service.add_project("team/app", true);
@@ -81,17 +85,43 @@ impl Team {
         self.call("push.publish", input).await
     }
 
+    /// Mette un portachiavi fra quelli dell'utente.
+    fn use_keychain(&self, helper: &str) {
+        let global = self.test.global_config();
+        let global = global.to_str().unwrap();
+        let configure = ["config", "--file", global, "credential.helper", helper];
+        self.test.git(&configure);
+    }
+
+    /// Un portachiavi che scrive tutto in un file. Restituisce il file, con dentro queste password.
+    fn use_plain_keychain(&self, known: &[&str]) -> PathBuf {
+        let keychain = self.test.parent().join("keychain");
+        let host = self.service.address().replace("http://", "");
+        let lines = known.iter().map(|known| format!("http://{known}@{host}\n"));
+        std::fs::write(&keychain, lines.collect::<String>()).unwrap();
+        self.use_keychain(&format!("store --file={}", keychain.display()).replace('\\', "/"));
+        keychain
+    }
+
     /// Scarica, rifiutando di rispondere se viene chiesto qualcosa. Restituisce che cosa.
     async fn fetch_refusing(&self, id: &Value) -> (Value, Result<Value, ErrorCode>) {
-        let refusing = async {
+        self.fetch_answering(id, json!({ "kind": "refused" })).await
+    }
+
+    /// Scarica, e risponde così a ciò che viene chiesto.
+    async fn fetch_answering(
+        &self,
+        id: &Value,
+        answer: Value,
+    ) -> (Value, Result<Value, ErrorCode>) {
+        let answering = async {
             for _ in 0..600 {
                 let input = json!({ "repository": id });
                 let activity = self.call("network.read", input).await.unwrap();
                 let question = &activity["question"];
                 if !question.is_null() {
-                    let refusal = json!({ "kind": "refused" });
                     let input =
-                        json!({ "repository": id, "question": question["id"], "answer": refusal });
+                        json!({ "repository": id, "question": question["id"], "answer": answer });
                     self.call("network.answer", input).await.unwrap();
                     return question["about"].clone();
                 }
@@ -99,7 +129,7 @@ impl Team {
             }
             panic!("nothing was asked");
         };
-        tokio::join!(refusing, self.fetch(id, false))
+        tokio::join!(answering, self.fetch(id, false))
     }
 
     async fn fetch(&self, id: &Value, is_automatic: bool) -> Result<Value, ErrorCode> {
@@ -133,22 +163,31 @@ async fn a_private_project_needs_no_password() {
     }
 }
 
-/// Un token dura poco: nel portachiavi di git, scaduto, farebbe fallire i comandi dal terminale.
+/// Git consegna l'account che ha funzionato a tutti i portachiavi, e c'è chi lo scrive in chiaro in un file. Quello
+/// collegato non deve passarci nemmeno per un attimo.
 #[tokio::test]
-async fn the_access_never_enters_the_keychain_of_git() {
+async fn the_access_never_reaches_another_keychain() {
     for kind in BOTH {
         let team = Team::on(kind).await;
-        let keychain = team.test.parent().join("keychain");
-        let helper = format!("store --file={}", keychain.display()).replace('\\', "/");
-        let global = team.test.global_config();
-        let global = global.to_str().unwrap();
-        let configure = ["config", "--file", global, "credential.helper", &helper];
-        team.test.git(&configure);
+        let told = team.test.parent().join("told").display().to_string();
+        let told = told.replace('\\', "/");
+        team.use_keychain(&format!(
+            "!f() {{ {{ echo \"step=$1\"; cat; }} >>'{told}'; }}; f"
+        ));
         let id = team.open().await;
         assert_eq!(team.publish(&id).await.unwrap()["kind"], "done");
         assert_eq!(team.fetch(&id, false).await, Ok(json!("done")));
-        let kept = std::fs::read_to_string(&keychain).unwrap_or_default();
-        assert!(!kept.contains("access-"), "{kept}");
+        let told = std::fs::read_to_string(told).unwrap();
+        assert!(
+            !told.contains("access-") && !told.contains("password="),
+            "{told}"
+        );
+        // Una volta sola: non sa nulla, e l'account collegato va bene.
+        let steps: Vec<_> = told
+            .lines()
+            .filter(|line| line.starts_with("step="))
+            .collect();
+        assert_eq!(steps, ["step=get"], "{told}");
     }
 }
 
@@ -156,23 +195,81 @@ async fn the_access_never_enters_the_keychain_of_git() {
 #[tokio::test]
 async fn the_keychain_of_git_answers_first() {
     let team = Team::on(HostingKind::GitHub).await;
-    let personal = team.service.give_personal_token("giulia");
-    let keychain = team.test.parent().join("keychain");
-    let host = team.service.address().replace("http://", "");
-    std::fs::write(&keychain, format!("http://giulia:{personal}@{host}\n")).unwrap();
-    let helper = format!("store --file={}", keychain.display()).replace('\\', "/");
-    let global = team.test.global_config();
-    let configure = ["config", "--file", global.to_str().unwrap()];
-    let configure = [&configure[..], &["credential.helper", &helper]].concat();
-    team.test.git(&configure);
     let id = team.open().await;
     // L'account collegato non vale più: se servisse, non si arriverebbe in fondo.
     team.service.expire_tokens();
     let personal = team.service.give_personal_token("giulia");
-    std::fs::write(&keychain, format!("http://giulia:{personal}@{host}\n")).unwrap();
+    let known = format!("giulia:{personal}");
+    let keychain = team.use_plain_keychain(&[&known]);
     assert_eq!(team.publish(&id).await.unwrap()["kind"], "done");
     let kept = std::fs::read_to_string(&keychain).unwrap();
     assert!(kept.contains(&personal), "it was not Talea's to remove");
+}
+
+/// Una password che non vale più va tolta da dov'è, come fa git. Dalla volta dopo basta l'account collegato.
+#[tokio::test]
+async fn an_old_password_leaves_its_place_to_the_account() {
+    let team = Team::on(HostingKind::GitLab).await;
+    let id = team.open().await;
+    assert_eq!(team.publish(&id).await.unwrap()["kind"], "done");
+    let keychain = team.use_plain_keychain(&["giulia:changed-long-ago"]);
+    // Un'altra Talea, che non sa ancora nulla dei portachiavi.
+    let refused = team.fetch(&id, false).await;
+    assert_eq!(
+        refused,
+        Ok(json!("done")),
+        "the account was already known to work"
+    );
+    let kept = std::fs::read_to_string(&keychain).unwrap();
+    assert!(kept.contains("changed-long-ago"));
+}
+
+/// Per ogni utente il suo portachiavi: chi scrive un account a mano, e vuole conservarlo, lo ritrova dal terminale.
+#[tokio::test]
+async fn a_written_account_goes_to_the_keychain_of_git() {
+    let team = Team::on(HostingKind::GitHub).await;
+    team.service.add_person("bruno", "Bruno Conti");
+    let personal = team.service.give_personal_token("bruno");
+    let id = team.open().await;
+    assert_eq!(team.publish(&id).await.unwrap()["kind"], "done");
+    let other = team.address.replace("http://", "http://bruno@");
+    team.test.git(&["remote", "set-url", "origin", &other]);
+    let keychain = team.use_plain_keychain(&[]);
+    let kept = || std::fs::read_to_string(&keychain).unwrap();
+    for is_kept in [false, true] {
+        let account = json!({
+            "kind": "account", "user": "bruno", "password": personal, "isKept": is_kept,
+        });
+        let (asked, outcome) = team.fetch_answering(&id, account).await;
+        assert_eq!(
+            (&asked["user"], &asked["canBeKept"]),
+            (&json!("bruno"), &json!(true))
+        );
+        assert_eq!(outcome, Ok(json!("done")));
+        assert_eq!(kept().contains(&personal), is_kept, "{}", kept());
+    }
+}
+
+/// Un servizio può stare in una cartella di un server che ne ospita altri: il suo account non è per loro.
+#[tokio::test]
+async fn the_access_stays_in_the_folder_of_its_service() {
+    let team = Team::at(HostingServer::start_in(HostingKind::GitLab, "/gitlab")).await;
+    let id = team.open().await;
+    assert_eq!(team.publish(&id).await.unwrap()["kind"], "done");
+    assert_eq!(team.fetch(&id, false).await, Ok(json!("done")));
+    for stranger in [
+        "/~mallory/trap.git",
+        "/gitlabs/trap.git",
+        "/gitlab/../~mallory/trap.git",
+        "/gitlab/%2e%2e/~mallory/trap.git",
+    ] {
+        let trap = team.service.address().replace("/gitlab", stranger);
+        team.test.git(&["remote", "set-url", "origin", &trap]);
+        let (asked, outcome) = team.fetch_refusing(&id).await;
+        assert_eq!(asked["kind"], "account", "{stranger}");
+        assert_eq!(outcome, Err(ErrorCode::AccessDenied), "{stranger}");
+    }
+    assert_eq!(team.service.given_to_others(), Vec::<String>::new());
 }
 
 /// Chi scrive un altro nome nell'indirizzo vuole un altro account.

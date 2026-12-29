@@ -93,6 +93,8 @@ export const errorsIt: ErrorMessages = {
   account_not_accepted:
     'Il servizio non accetta più questo account: il permesso è scaduto, o è stato tolto. Collegalo di nuovo.',
   account_not_allowed: 'Con questo account non hai il permesso di farlo.',
+  keychain_unavailable:
+    'Il portachiavi del computer non risponde, e il permesso è ancora lì dentro. Sbloccalo e riprova.',
   organization_not_approved:
     'L’organizzazione non ha ancora approvato Talea. Può farlo chi la gestisce, su GitHub. Oppure puoi collegarti con un token personale.',
   project_not_found: 'Il progetto non c’è, o con questo account non puoi vederlo.',

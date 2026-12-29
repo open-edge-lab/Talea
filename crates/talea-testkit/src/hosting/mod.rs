@@ -82,9 +82,13 @@ struct Site {
     kind: HostingKind,
     /// Da dove comincia, come `http://127.0.0.1:1234`.
     address: String,
+    /// Cartella in cui si trova, come `/gitlab`. Di solito nessuna.
+    folder: String,
     mischief: HostingMischief,
     /// Richieste ricevute. Quelle in GraphQL hanno in fondo il loro nome.
     requests: Vec<String>,
+    /// Password arrivate a chi sta sullo stesso server, ma in un'altra cartella.
+    given_to_others: Vec<String>,
     people: People,
     projects: Vec<TestProject>,
     change_requests: Vec<TestRequest>,
@@ -102,15 +106,23 @@ pub struct HostingServer {
 
 impl HostingServer {
     pub fn start(kind: HostingKind) -> Self {
+        Self::start_in(kind, "")
+    }
+
+    /// Come [`Self::start`], in una cartella di un server, come `/gitlab`. Nelle altre ci sono pagine di estranei, che
+    /// chiedono sempre una password.
+    pub fn start_in(kind: HostingKind, folder: &str) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("free port");
         let port = listener.local_addr().expect("address of the server").port();
-        let address = format!("http://127.0.0.1:{port}");
+        let address = format!("http://127.0.0.1:{port}{folder}");
         let git = Arc::new(GitServer::start());
         let site = Arc::new(Mutex::new(Site {
             kind,
             address: address.clone(),
+            folder: folder.to_owned(),
             mischief: HostingMischief::None,
             requests: Vec::new(),
+            given_to_others: Vec::new(),
             people: People::default(),
             projects: Vec::new(),
             change_requests: Vec::new(),
@@ -138,6 +150,11 @@ impl HostingServer {
         &self.address
     }
 
+    /// Password che ha ricevuto chi sta sullo stesso server, fuori dalla cartella di questo.
+    pub fn given_to_others(&self) -> Vec<String> {
+        self.site().given_to_others.clone()
+    }
+
     pub fn misbehave(&self, mischief: HostingMischief) {
         self.site().mischief = mischief;
     }
@@ -157,9 +174,17 @@ fn lock(site: &Mutex<Site>) -> MutexGuard<'_, Site> {
 }
 
 fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
-    let Some(request) = Request::read(&mut stream) else {
+    let Some(mut request) = Request::read(&mut stream) else {
         return;
     };
+    let asks = "WWW-Authenticate: Basic realm=\"Talea test\"\r\n";
+    let folder = lock(site).folder.clone();
+    let Some(path) = request.path.strip_prefix(&folder).map(str::to_owned) else {
+        lock(site).given_to_others.extend(request.password());
+        http::answer(&mut stream, 401, asks, b"");
+        return;
+    };
+    request.path = path;
     let mischief = {
         let mut site = lock(site);
         let name = graphql::name_of(&request);
@@ -173,7 +198,6 @@ fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
         if is_known {
             git.respond(&request, &mut stream);
         } else {
-            let asks = "WWW-Authenticate: Basic realm=\"Talea test\"\r\n";
             http::answer(&mut stream, 401, asks, b"");
         }
         return;
@@ -223,10 +247,11 @@ impl Site {
                 request.header("authorization").is_none(),
                 "a picture does not need a token"
             );
+            let drawing = self.people.drawing_at(&request.path);
             return Reply {
                 code: 200,
                 headers: "Content-Type: image/png\r\n".to_owned(),
-                content: PICTURE.to_vec(),
+                content: drawing.cloned().unwrap_or_else(|| PICTURE.to_vec()),
             };
         }
         match self.kind {

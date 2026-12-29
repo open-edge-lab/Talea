@@ -4,20 +4,46 @@
 //! l'utente lo deve sapere.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use keyring::Entry;
-use talea_core::{SecretText, ServerAddress, product};
+use talea_core::{ErrorCode, OperationError, SecretText, product};
 use talea_hosting::Access;
+
+use crate::settings::KnownAccount;
 
 #[derive(Debug, Clone)]
 pub enum Vault {
     /// Quello del sistema.
     System,
     /// Uno finto, per le prove automatiche. Le copie lo condividono, come due Talea aperte insieme.
-    Memory(Arc<Mutex<HashMap<ServerAddress, SecretText>>>),
+    Memory(Arc<MemoryVault>),
     /// Un computer che non ne ha.
     Missing,
+}
+
+#[derive(Debug, Default)]
+pub struct MemoryVault {
+    secrets: Mutex<HashMap<String, SecretText>>,
+    is_locked: AtomicBool,
+}
+
+impl MemoryVault {
+    /// Da qui in poi non risponde, come quello di un computer che aspetta una password.
+    pub fn set_locked(&self, is_locked: bool) {
+        self.is_locked.store(is_locked, Ordering::Relaxed);
+    }
+
+    pub fn secrets(&self) -> MutexGuard<'_, HashMap<String, SecretText>> {
+        self.secrets.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Con che nome un permesso sta nel portachiavi, come `giulia@https://github.com`. Ogni persona ha il suo: collegandosi con
+/// un altro account non si trova mai quello di prima.
+fn place_of(account: &KnownAccount) -> String {
+    format!("{}@{}", account.person.login, account.server)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -30,36 +56,36 @@ impl Vault {
         Self::Memory(Arc::default())
     }
 
-    async fn read(&self, server: &ServerAddress) -> Result<Option<SecretText>, VaultError> {
-        self.use_entry(server, |entry| match entry.get_secret() {
+    async fn read(&self, place: &str) -> Result<Option<SecretText>, VaultError> {
+        self.use_entry(place, |entry| match entry.get_secret() {
             Ok(secret) => Ok(String::from_utf8(secret).ok().map(SecretText::new)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(error) => Err(error),
         })
         .await
-        .unwrap_or_else(|vault| Ok(vault.get(server).cloned()))
+        .unwrap_or_else(|secrets| Ok(secrets.get(place).cloned()))
     }
 
-    async fn write(&self, server: &ServerAddress, secret: &SecretText) -> Result<(), VaultError> {
+    async fn write(&self, place: &str, secret: &SecretText) -> Result<(), VaultError> {
         let kept = secret.clone();
-        self.use_entry(server, move |entry| {
+        self.use_entry(place, move |entry| {
             entry.set_secret(kept.reveal().as_bytes())
         })
         .await
-        .unwrap_or_else(|mut vault| {
-            vault.insert(server.clone(), secret.clone());
+        .unwrap_or_else(|mut secrets| {
+            secrets.insert(place.to_owned(), secret.clone());
             Ok(())
         })
     }
 
-    async fn remove(&self, server: &ServerAddress) -> Result<(), VaultError> {
-        self.use_entry(server, |entry| match entry.delete_credential() {
+    async fn remove(&self, place: &str) -> Result<(), VaultError> {
+        self.use_entry(place, |entry| match entry.delete_credential() {
             Err(keyring::Error::NoEntry) => Ok(()),
             removed => removed,
         })
         .await
-        .unwrap_or_else(|mut vault| {
-            vault.remove(server);
+        .unwrap_or_else(|mut secrets| {
+            secrets.remove(place);
             Ok(())
         })
     }
@@ -68,16 +94,19 @@ impl Vault {
     /// domanda all'utente: fuori dai thread asincroni.
     async fn use_entry<T: Send + 'static>(
         &self,
-        server: &ServerAddress,
+        place: &str,
         work: impl FnOnce(&Entry) -> keyring::Result<T> + Send + 'static,
-    ) -> Result<Result<T, VaultError>, MutexGuard<'_, HashMap<ServerAddress, SecretText>>> {
+    ) -> Result<Result<T, VaultError>, MutexGuard<'_, HashMap<String, SecretText>>> {
         match self {
-            Self::Memory(vault) => Err(vault.lock().unwrap_or_else(PoisonError::into_inner)),
+            Self::Memory(vault) if vault.is_locked.load(Ordering::Relaxed) => {
+                Ok(Err(VaultError("it is locked".to_owned())))
+            }
+            Self::Memory(vault) => Err(vault.secrets()),
             Self::Missing => Ok(Err(VaultError("there is none".to_owned()))),
             Self::System => {
-                let server = server.to_string();
+                let place = place.to_owned();
                 let worked = tokio::task::spawn_blocking(move || {
-                    Entry::new(product::NAME, &server).and_then(|entry| work(&entry))
+                    Entry::new(product::NAME, &place).and_then(|entry| work(&entry))
                 });
                 Ok(match worked.await {
                     Ok(done) => done.map_err(|error| VaultError(error.to_string())),
@@ -88,12 +117,12 @@ impl Vault {
     }
 }
 
-/// Permessi dell'utente, uno per server.
+/// Permessi dell'utente, uno per account.
 #[derive(Debug)]
 pub struct Permits {
     vault: Vault,
     /// Quelli che non è stato possibile mettere nel portachiavi.
-    loose: Mutex<HashMap<ServerAddress, Access>>,
+    loose: Mutex<HashMap<String, Access>>,
 }
 
 /// Un permesso, e dove si trova.
@@ -113,15 +142,16 @@ impl Permits {
     }
 
     /// Lo cerca ogni volta nel portachiavi: un'altra Talea può averlo appena rinnovato.
-    pub async fn read(&self, server: &ServerAddress) -> Option<Permit> {
-        let loose = self.loose().get(server).cloned();
+    pub async fn read(&self, account: &KnownAccount) -> Option<Permit> {
+        let place = place_of(account);
+        let loose = self.loose().get(&place).cloned();
         if let Some(access) = loose {
             return Some(Permit {
                 access,
                 is_kept: false,
             });
         }
-        match self.vault.read(server).await {
+        match self.vault.read(&place).await {
             Ok(secret) => Some(Permit {
                 access: Access::from_secret(&secret?)?,
                 is_kept: true,
@@ -133,8 +163,9 @@ impl Permits {
         }
     }
 
-    pub async fn write(&self, server: &ServerAddress, access: Access) -> Permit {
-        let is_kept = match self.vault.write(server, &access.to_secret()).await {
+    pub async fn write(&self, account: &KnownAccount, access: Access) -> Permit {
+        let place = place_of(account);
+        let is_kept = match self.vault.write(&place, &access.to_secret()).await {
             Ok(()) => true,
             Err(error) => {
                 tracing::warn!(%error, "an account is only kept in memory");
@@ -143,21 +174,31 @@ impl Permits {
         };
         let mut loose = self.loose();
         if is_kept {
-            loose.remove(server);
+            loose.remove(&place);
         } else {
-            loose.insert(server.clone(), access.clone());
+            loose.insert(place, access.clone());
         }
         Permit { access, is_kept }
     }
 
-    pub async fn remove(&self, server: &ServerAddress) {
-        self.loose().remove(server);
-        if let Err(error) = self.vault.remove(server).await {
-            tracing::warn!(%error, "an account could not be removed");
+    /// Non riesce se il permesso resta nel portachiavi. Uno che non si può nemmeno leggere, invece, non ne contiene.
+    pub async fn remove(&self, account: &KnownAccount) -> Result<(), OperationError> {
+        let place = place_of(account);
+        let is_loose = self.loose().remove(&place).is_some();
+        let Err(error) = self.vault.remove(&place).await else {
+            return Ok(());
+        };
+        tracing::warn!(%error, "an account could not be removed");
+        if is_loose || matches!(self.vault, Vault::Missing) {
+            return Ok(());
         }
+        Err(OperationError::new(
+            ErrorCode::KeychainUnavailable,
+            error.to_string(),
+        ))
     }
 
-    fn loose(&self) -> MutexGuard<'_, HashMap<ServerAddress, Access>> {
+    fn loose(&self) -> MutexGuard<'_, HashMap<String, Access>> {
         self.loose.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

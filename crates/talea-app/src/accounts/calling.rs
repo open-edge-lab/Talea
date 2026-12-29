@@ -30,12 +30,12 @@ impl Accounts {
             token,
             pictures: &self.pictures,
         };
-        let access = self.access(&site, FOR_A_QUESTION).await?;
+        let access = self.access(&account, FOR_A_QUESTION).await?;
         let first = call.make(talk(&access.token)).await;
         if !matches!(first, Err(HostingError::AccountNotAccepted { .. })) {
             return Ok(first?);
         }
-        let Some(access) = self.renewed(&site, &access.token).await? else {
+        let Some(access) = self.renewed(&account, &access.token).await? else {
             self.is_no_longer_accepted(&access.token);
             return Ok(first?);
         };
@@ -52,9 +52,7 @@ impl Accounts {
     }
 
     async fn known(&self, server: &ServerAddress) -> Result<KnownAccount, OperationError> {
-        let known = self.settings.known_accounts().await?;
-        let found = known.into_iter().find(|account| account.server == *server);
-        found.ok_or_else(|| {
+        self.known_at(server).await?.ok_or_else(|| {
             let detail = format!("no account is connected to {server}");
             OperationError::new(ErrorCode::AccountNotConnected, detail)
         })
@@ -63,21 +61,21 @@ impl Accounts {
     /// Permesso che dura almeno un certo tempo.
     pub(super) async fn access(
         self: &Arc<Self>,
-        site: &HostingSite,
+        account: &KnownAccount,
         lasting: Duration,
     ) -> Result<Access, OperationError> {
-        let Some(Permit { access, .. }) = self.permits.read(&site.server).await else {
-            let detail = format!("the keychain has no account for {}", site.server);
+        let Some(Permit { access, .. }) = self.permits.read(account).await else {
+            let detail = format!("the keychain has no account for {}", account.server);
             return Err(OperationError::new(ErrorCode::AccountNotAccepted, detail));
         };
         if !access.ends_within(lasting) && !self.was_refused(&access.token) {
             return Ok(access);
         }
-        if let Some(access) = self.renewed(site, &access.token).await? {
+        if let Some(access) = self.renewed(account, &access.token).await? {
             return Ok(access);
         }
         self.is_no_longer_accepted(&access.token);
-        let server = site.server.host().to_owned();
+        let server = account.server.host().to_owned();
         Err(HostingError::AccountNotAccepted { server }.into())
     }
 
@@ -86,6 +84,12 @@ impl Accounts {
         if !self.was_refused(token) {
             self.refused().push(token.clone());
         }
+    }
+
+    /// Vero se un permesso vale, o se rinnovandolo potrebbe tornare a valere.
+    pub(super) fn can_be_used(&self, access: &Access) -> bool {
+        let is_good = |token: &SecretText| !self.was_refused(token);
+        is_good(&access.token) || access.renewal.as_ref().is_some_and(is_good)
     }
 
     pub(super) fn was_refused(&self, token: &SecretText) -> bool {

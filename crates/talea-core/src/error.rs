@@ -72,6 +72,7 @@ pub enum ErrorCode {
     AccountNotConnected,
     AccountNotAccepted,
     AccountNotAllowed,
+    KeychainUnavailable,
     OrganizationNotApproved,
     ProjectNotFound,
     ChangeRequestChanged,

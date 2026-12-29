@@ -857,6 +857,7 @@ export type ErrorCode =
   | 'account_not_connected'
   | 'account_not_accepted'
   | 'account_not_allowed'
+  | 'keychain_unavailable'
   | 'organization_not_approved'
   | 'project_not_found'
   | 'change_request_changed'
@@ -3047,6 +3048,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'account_not_connected') ||
     (value === 'account_not_accepted') ||
     (value === 'account_not_allowed') ||
+    (value === 'keychain_unavailable') ||
     (value === 'organization_not_approved') ||
     (value === 'project_not_found') ||
     (value === 'change_request_changed') ||

@@ -1,5 +1,7 @@
 //! Le persone iscritte a un servizio finto.
 
+use std::collections::HashMap;
+
 /// Una persona. La sua immagine sta nel servizio stesso.
 #[derive(Debug, Clone)]
 pub struct TestPerson {
@@ -14,6 +16,8 @@ pub struct People {
     known: Vec<TestPerson>,
     /// Chi può leggere, ma non cambiare nulla.
     readers: Vec<String>,
+    /// Immagini vere. Chi non ne ha una sua ne riceve una di un punto solo.
+    drawings: HashMap<String, Vec<u8>>,
 }
 
 impl People {
@@ -35,6 +39,13 @@ impl People {
         self.known.iter()
     }
 
+    /// L'immagine che si trova a un indirizzo, se qualcuno l'ha disegnata.
+    pub fn drawing_at(&self, path: &str) -> Option<&Vec<u8>> {
+        let (file, _) = path.split_once('?').unwrap_or((path, ""));
+        let login = file.strip_prefix("/pictures/")?.strip_suffix(".png")?;
+        self.drawings.get(login)
+    }
+
     pub fn can_write(&self, login: &str) -> bool {
         !self.readers.iter().any(|reader| reader == login)
     }
@@ -53,6 +64,13 @@ impl super::HostingServer {
         let mut known = site.people.known.iter_mut();
         let person = known.find(|person| person.login == login);
         person.expect("a person").picture = Some(address);
+    }
+
+    /// Come [`Self::add_picture`], con un disegno in PNG.
+    pub fn add_drawing(&self, login: &str, content: Vec<u8>) {
+        self.add_picture(login);
+        let drawings = &mut self.site().people.drawings;
+        drawings.insert(login.to_owned(), content);
     }
 
     /// Iscrive una persona, senza immagine.

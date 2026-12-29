@@ -8,6 +8,7 @@ mod chosen_remote;
 mod desk;
 mod first_time;
 mod keychain;
+mod other_keychains;
 mod prompt;
 mod slot;
 
@@ -18,8 +19,8 @@ use talea_core::{
     CommitId, ErrorCode, OperationError, ReferenceName, RepositoryLayout, Transfer, TransferPhase,
 };
 use talea_git::{
-    Assistant, ChangingGit, GitError, Keychains, Network, Push, PushAnswer, Questions,
-    check_kept_apart, fetch, fetch_branch, fetch_commits, forget_account, is_in_remote, push,
+    AccountVerdict, Assistant, ChangingGit, GitError, Keychains, Network, Push, PushAnswer,
+    Questions, check_kept_apart, fetch, fetch_branch, fetch_commits, is_in_remote, push,
     read_silent_ssh, tidy_up,
 };
 
@@ -28,6 +29,7 @@ use self::askpass::QuestionChannel;
 pub use self::askpass::ask_for_git;
 pub use self::chosen_remote::{ChosenRemote, NamedBy};
 use self::desk::QuestionDesk;
+use self::other_keychains::OtherKeychains;
 use self::slot::Occupied;
 pub use self::slot::{NetworkActivity, NetworkSlot, NetworkTask};
 use crate::open_repositories::OpenRepository;
@@ -61,8 +63,9 @@ impl NetworkTurn {
             Keychains::read(git.reader(), layout),
         )?;
         let servers = accounts.connected.servers().await;
+        let others = OtherKeychains::new(Arc::clone(&repository), git.clone());
         let desk = QuestionDesk::new(accounts, keychains, is_automatic);
-        let desk = Arc::new(desk);
+        let desk = Arc::new(desk.alone_at(servers.clone(), others));
         let slot = Arc::clone(repository.network());
         let Some(occupied) = slot.occupy(task, Arc::clone(&desk)).await else {
             return Ok(None);
@@ -181,15 +184,14 @@ impl NetworkTurn {
         let outcome = work.await;
         let is_kept_somewhere = self.desk.has_keychains();
         let unwanted = self.desk.unwanted().into_iter();
-        for (place, account) in unwanted.filter(|_| is_kept_somewhere) {
-            let (user, password) = (&account.user, &account.password);
-            let forgotten = forget_account(&self.git, self.layout(), &place, user, password);
-            if let Err(error) = forgotten.await {
+        for account in unwanted.filter(|_| is_kept_somewhere) {
+            let telling = account.tell(&self.git, self.layout(), AccountVerdict::Refused);
+            if let Err(error) = telling.await {
                 tracing::warn!(%error, "the keychain may still know an account");
             }
         }
         if matches!(outcome, Err(GitError::AccessDenied { .. })) {
-            self.desk.forget_all();
+            self.desk.forget_written();
         }
         Ok(outcome?)
     }

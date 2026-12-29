@@ -83,6 +83,26 @@ fn started(kind: HostingKind) -> HostingServer {
 fn run(server: &HostingServer, command: &Value) -> Value {
     let text = |name: &str| command[name].as_str().unwrap_or_default();
     match text("do") {
+        // Per raccontare un'altra storia: persone, un progetto copiato da un repository del disco, richieste.
+        "add_person" => {
+            server.add_person(text("login"), text("name"));
+            if let Some(drawing) = command["drawing"].as_str() {
+                let content = std::fs::read(drawing).expect("a drawing");
+                server.add_drawing(text("login"), content);
+            }
+            Value::Null
+        }
+        "add_project" => {
+            server.add_project(text("project"), false);
+            let project = format!("{}.git", text("project"));
+            let refs = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"];
+            let copy = ["fetch", "--quiet", text("from"), refs[0], refs[1]];
+            json!(server.git().git(&project, &copy))
+        }
+        "add_request" => {
+            server.add_request(asked_request(command));
+            Value::Null
+        }
         "confirm" => {
             server.confirm(text("code"), text("login"));
             Value::Null
@@ -92,12 +112,7 @@ fn run(server: &HostingServer, command: &Value) -> Value {
             json!(server.commit(project, branch, text("file"), text("content")))
         }
         "is_open" => {
-            let number = command["number"].as_u64().unwrap_or_default();
-            json!(
-                server
-                    .request(u32::try_from(number).unwrap_or_default())
-                    .is_open
-            )
+            json!(server.request(number_in(command)).is_open)
         }
         "branches" => {
             let project = format!("{}.git", text("project"));
@@ -112,4 +127,35 @@ fn run(server: &HostingServer, command: &Value) -> Value {
         }
         other => panic!("{other:?} is not a command"),
     }
+}
+
+fn asked_request(command: &Value) -> TestRequest {
+    let text = |name: &str| command[name].as_str().unwrap_or_default().to_owned();
+    let list = |name: &str| -> Vec<String> {
+        let found = command[name].as_array().into_iter().flatten();
+        found
+            .filter_map(|it| it.as_str().map(str::to_owned))
+            .collect()
+    };
+    let checks = list("passed").into_iter();
+    let running = list("running").into_iter();
+    TestRequest {
+        project: text("project"),
+        number: number_in(command),
+        title: text("title"),
+        body: text("body"),
+        author: text("author"),
+        branch: text("branch"),
+        checks: checks
+            .map(|name| (name, TestCheck::Passed))
+            .chain(running.map(|name| (name, TestCheck::Running)))
+            .collect(),
+        asked: list("asked"),
+        ..TestRequest::default()
+    }
+}
+
+fn number_in(command: &Value) -> u32 {
+    let number = command["number"].as_u64().unwrap_or_default();
+    u32::try_from(number).unwrap_or_default()
 }

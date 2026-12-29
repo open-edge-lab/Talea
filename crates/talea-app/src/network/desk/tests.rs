@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use talea_core::{QuestionAbout, QuestionAnswer, SecretText};
-use talea_git::{AccountPlace, Keychains};
+use talea_git::{AccountPlace, KeptAccount, Keychains};
 
-use super::{Account, AccountSources, QuestionDesk};
-use crate::network::KnownAccounts;
+use super::{AccountSources, QuestionDesk};
+use crate::network::{Account, KnownAccounts};
 
 async fn shown(desk: &QuestionDesk) -> (u64, QuestionAbout) {
     loop {
@@ -55,12 +55,12 @@ async fn an_account_is_asked_once_for_each_command() {
         assert!(!desk.answer(id + 1, QuestionAnswer::Refused), "another one");
         assert!(desk.answer(id, written("me", "secret", true)));
     };
-    let (given, ()) = tokio::join!(desk.account(place("example.com"), None), answering);
+    let (given, ()) = tokio::join!(desk.account(place("example.com"), None, None), answering);
     assert_eq!(given, Some(account("me", "secret")));
     assert!(desk.waiting().is_none());
     // Un secondo programma dello stesso comando non lo chiede di nuovo.
     let again = desk
-        .account(place("example.com"), Some("me".to_owned()))
+        .account(place("example.com"), Some("me".to_owned()), None)
         .await;
     assert_eq!(again, given);
     assert_eq!(
@@ -68,7 +68,7 @@ async fn an_account_is_asked_once_for_each_command() {
         None,
         "nobody accepted it yet"
     );
-    desk.accepted(&place("example.com"), Some("me"));
+    desk.accepted(&place("example.com"), Some("me")).await;
     assert_eq!(known.of(&place("example.com")), given);
     assert_eq!(desk.unwanted(), []);
 
@@ -78,13 +78,13 @@ async fn an_account_is_asked_once_for_each_command() {
         Keychains::default(),
         true,
     );
-    assert_eq!(next.account(place("example.com"), None).await, given);
+    assert_eq!(next.account(place("example.com"), None, None).await, given);
     let other_user = next
-        .account(place("example.com"), Some("other".to_owned()))
+        .account(place("example.com"), Some("other".to_owned()), None)
         .await;
     assert_eq!(other_user, None);
-    assert_eq!(next.account(place("example.org"), None).await, None);
-    next.refused(&place("example.com"), Some("me"));
+    assert_eq!(next.account(place("example.org"), None, None).await, None);
+    next.refused(&place("example.com"), Some("me")).await;
     assert_eq!(known.of(&place("example.com")), None);
 }
 
@@ -100,11 +100,11 @@ async fn an_unwanted_account_is_never_remembered() {
         let (id, _) = shown(&desk).await;
         assert!(desk.answer(id, written("me", "secret", false)));
     };
-    tokio::join!(desk.account(place("example.com"), None), answering);
-    desk.accepted(&place("example.com"), Some("me"));
+    tokio::join!(desk.account(place("example.com"), None, None), answering);
+    desk.accepted(&place("example.com"), Some("me")).await;
     assert_eq!(known.of(&place("example.com")), None);
-    let expected = [(place("example.com"), account("me", "secret"))];
-    assert_eq!(desk.unwanted(), expected);
+    let written = KeptAccount::written(&place("example.com"), "me", &SecretText::new("secret"));
+    assert_eq!(desk.unwanted(), [written.unwrap()]);
 }
 
 /// Un server di ssh può scrivere ciò che vuole, anche la frase con cui git chiederebbe la password di un altro.

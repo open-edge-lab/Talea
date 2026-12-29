@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::time::{Duration, Instant, SystemTime};
 
-use super::Change;
+use super::{Change, InLog};
 use crate::error::GitError;
 use crate::filters::disable_filters;
 use crate::nested::ignore_nested;
@@ -58,6 +58,7 @@ impl<'a> Change<'a> {
         let runs_hooks = self.runs_hooks && git.runs_hooks();
         let overrides = self.overrides(runs_hooks).await?;
         let interruption = self.interruption.clone();
+        let in_log = self.in_log;
         // Mentre si parla con un altro computer l'utente può cominciare un commit: la sua prenotazione non si tocca.
         let is_beside_others = network.is_some() && self.awaited.is_none();
         #[cfg(feature = "faults")]
@@ -103,7 +104,11 @@ impl<'a> Change<'a> {
             "git changed the repository"
         );
         let answer = Answer::from(output);
-        running.exited(answer.exit_code, &answer.everything_said());
+        let said = match in_log {
+            InLog::Everything => answer.everything_said(),
+            InLog::WithoutAnswer => String::new(),
+        };
+        running.exited(answer.exit_code, &said);
         Ok(answer)
     }
 

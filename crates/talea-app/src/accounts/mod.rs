@@ -23,6 +23,7 @@ use talea_hosting::{
     Access, HostingSite, HttpClient, Pictures, ReadViewer, ServiceCall, SignInAnswer, Talk,
     ask_sign_in_code, await_sign_in,
 };
+use tokio_util::task::TaskTracker;
 
 pub use self::pictures::PictureShelf;
 pub use self::services::HostingServices;
@@ -42,6 +43,8 @@ pub struct Accounts {
     /// Token che un server non ha più accettato.
     refused: Mutex<Vec<SecretText>>,
     renewing: tokio::sync::Mutex<()>,
+    /// Permessi chiesti e non ancora conservati.
+    renewals: TaskTracker,
     signing_in: SignInSlot,
 }
 
@@ -83,6 +86,7 @@ impl Accounts {
             shelf,
             refused: Mutex::default(),
             renewing: tokio::sync::Mutex::default(),
+            renewals: TaskTracker::new(),
             signing_in: SignInSlot::default(),
         }
     }
@@ -90,7 +94,7 @@ impl Accounts {
     pub async fn list(&self) -> Result<Vec<ConnectedAccount>, OperationError> {
         let mut accounts = Vec::new();
         for account in self.settings.known_accounts().await? {
-            let permit = self.permits.read(&account.server).await;
+            let permit = self.permits.read(&account).await;
             accounts.push(self.described(account, permit.as_ref()));
         }
         Ok(accounts)
@@ -203,16 +207,36 @@ impl Accounts {
             server: site.server.clone(),
             person,
         };
+        let _reserved = self.reserve().await?;
+        let before = self.known_at(&site.server).await?;
         self.refused().retain(|token| *token != access.token);
-        let permit = self.permits.write(&site.server, access).await;
+        let permit = self.permits.write(&account, access).await;
         self.settings.remember_account(account.clone()).await?;
+        if let Some(before) = before.filter(|before| before.person.login != account.person.login)
+            && let Err(error) = self.permits.remove(&before).await
+        {
+            // Non lo usa più nessuno: il suo posto è solo di quella persona.
+            tracing::warn!(%error, "the account that was there before stays in the keychain");
+        }
         Ok(self.described(account, Some(&permit)))
     }
 
-    /// Dimentica un account e il suo permesso.
+    /// Dimentica un account e il suo permesso. Se il portachiavi non si lascia cambiare l'account resta, e si può
+    /// riprovare.
     pub async fn disconnect(&self, server: ServerAddress) -> Result<(), OperationError> {
-        self.permits.remove(&server).await;
+        let _reserved = self.reserve().await?;
+        if let Some(account) = self.known_at(&server).await? {
+            self.permits.remove(&account).await?;
+        }
         self.settings.forget_account(server).await
+    }
+
+    async fn known_at(
+        &self,
+        server: &ServerAddress,
+    ) -> Result<Option<KnownAccount>, OperationError> {
+        let known = self.settings.known_accounts().await?;
+        Ok(known.into_iter().find(|account| account.server == *server))
     }
 
     /// I certificati del computer si leggono solo se servono.

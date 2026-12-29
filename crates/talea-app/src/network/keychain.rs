@@ -29,6 +29,9 @@ pub struct KeychainRequest {
     host: String,
     path: Option<String>,
     pub user: Option<String>,
+    /// Dove git si rivolge solo a Talea, perché c'è un account collegato: di quale server si tratta, fra quelli che gli
+    /// si sono indicati.
+    pub alone_at: Option<usize>,
 }
 
 impl Step {
@@ -44,13 +47,14 @@ impl Step {
 }
 
 impl KeychainRequest {
-    pub fn read(step: Step, input: impl BufRead) -> Option<Self> {
+    pub fn read(step: Step, alone_at: Option<usize>, input: impl BufRead) -> Option<Self> {
         let mut request = Self {
             step,
             protocol: String::new(),
             host: String::new(),
             path: None,
             user: None,
+            alone_at,
         };
         for line in input.split(b'\n') {
             let line = line.ok()?;
@@ -94,7 +98,8 @@ mod tests {
         let written =
             b"capability[]=authtype\nprotocol=https\nhost=a.b:8443\nusername=per\xc3\xb2=giulia\n\
             password=secret\nwwwauth[]=Basic realm=\"D\xe9p\xf4t\"\n\nhost=ignored\n";
-        let request = KeychainRequest::read(Step::Store, &written[..]).unwrap();
+        let request = KeychainRequest::read(Step::Store, Some(1), &written[..]).unwrap();
+        assert_eq!(request.alone_at, Some(1));
         assert_eq!(request.step, Step::Store);
         assert_eq!(request.user.as_deref(), Some("però=giulia"));
         assert_eq!(request.place().unwrap().server(), "a.b:8443");
@@ -105,13 +110,13 @@ mod tests {
     fn what_is_not_a_request_is_ignored() {
         assert_eq!(Step::named("capability"), None);
         for written in [&b"no separator\n\n"[..], &b"host=\xff\n\n"[..]] {
-            assert_eq!(KeychainRequest::read(Step::Get, written), None);
+            assert_eq!(KeychainRequest::read(Step::Get, None, written), None);
         }
-        let without_host = KeychainRequest::read(Step::Get, &b"protocol=https\n\n"[..]);
+        let without_host = KeychainRequest::read(Step::Get, None, &b"protocol=https\n\n"[..]);
         assert_eq!(without_host.unwrap().place(), None);
         // Il server vero è il secondo: un nome così non deve far credere che sia il primo.
         let written = b"protocol=https\nhost=evil.example\nusername=github.com/x\n\n";
-        let deceptive = KeychainRequest::read(Step::Get, &written[..]).unwrap();
+        let deceptive = KeychainRequest::read(Step::Get, None, &written[..]).unwrap();
         assert_eq!(deceptive.place().unwrap().server(), "evil.example");
     }
 }
