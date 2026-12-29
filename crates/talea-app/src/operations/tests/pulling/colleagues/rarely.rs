@@ -86,14 +86,14 @@ impl Person {
     async fn pull_from_the_terminal(&mut self, dice: &mut Dice) -> Outcome {
         let way = dice.pick(&PULLS).unwrap();
         self.bench.terminal(way);
-        let told = if self.bench.status().await["paused"].is_null() {
-            "and it ends"
-        } else if dice.is_lucky(25) {
+        let is_paused = !self.bench.status().await["paused"].is_null();
+        let told = if is_paused && dice.is_lucky(25) {
             self.call("paused.abort", json!({})).await?;
             "and gives it up in Talea"
         } else {
+            // Rimettendo ciò che aveva messo da parte git può lasciare dei conflitti anche senza nulla in pausa.
             self.settle().await?;
-            "and settles it in Talea"
+            "and settles what is left in Talea"
         };
         Ok(format!("types git {}, {told}", way.join(" ")))
     }
