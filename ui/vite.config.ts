@@ -1,9 +1,10 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { compressedCopy } from './compressed-copy';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), compressedCopy('dist-compressed')],
   // La WebView di sistema e i browser aggiornati bastano: niente codice per versioni vecchie.
   build: {
     target: 'es2023',

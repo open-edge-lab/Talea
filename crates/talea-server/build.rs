@@ -2,7 +2,7 @@
 
 use std::io;
 
-const INTERFACE_FOLDER: &str = "../../ui/dist";
+const INTERFACE_FOLDER: &str = "../../ui/dist-compressed";
 
 fn main() -> io::Result<()> {
     println!("cargo:rerun-if-changed={INTERFACE_FOLDER}");
