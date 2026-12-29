@@ -11,6 +11,7 @@ mod finishing;
 mod gone;
 mod interruptions;
 mod many;
+mod notebooks;
 mod one_version;
 mod outside_the_cone;
 mod real_merges;
