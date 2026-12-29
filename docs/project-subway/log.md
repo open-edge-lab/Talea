@@ -116,3 +116,9 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-29] decisions/update | 0018: gli account collegati sono l'eccezione, e stanno nel portachiavi del sistema
 ## [2026-12-29] features/ingest | Account, pull request e immagini profilo
 ## [2026-12-29] lessons/ingest | Una copia dello stage può non accorgersi di un file appena salvato
+## [2026-12-29] lessons/ingest | Due branch di un remoto possono essere lo stesso file
+## [2026-12-29] lessons/update | Una copia dello stage può non accorgersi di un file appena salvato: anche la voce di prima serve a git
+## [2026-12-29] lessons/update | Quindici correzioni provate una per una: ciò che il banco delle prove spegne non lo prova nessuno
+## [2026-12-29] decisions/update | 0018 e 0022: dove c'è un account collegato git chiede solo a Talea
+## [2026-12-29] decisions/update | 0019: il commit arrivato ha un riferimento suo; ciò che uno stash non contiene va nel cestino
+## [2026-12-29] decisions/update | 0023: ciò che si guarda non cambia da solo; in quale branch si prova una richiesta

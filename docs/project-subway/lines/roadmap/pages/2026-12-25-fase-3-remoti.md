@@ -19,7 +19,9 @@ Clone, fetch, pull e push con avanzamento, login GitHub e GitLab, pull request e
 Dal 27 dicembre 2026 è divisa in due, su approvazione dell'utente:
 
 1. **Clone, fetch, pull e push**, con le credenziali che `git` usa già. È la versione 0.3.0.
-2. **Login, pull request e merge request, immagini profilo.** Ha un piano proprio, e servono due app OAuth.
+2. **Login, pull request e merge request, immagini profilo.** Ha un piano proprio, approvato il 29 dicembre 2026, e
+   servono due app OAuth. È la versione 0.4.0. Comprende due cose rimaste dalla prima parte: un pull più veloce quando
+   tocca le modifiche dell'utente, e il cestino per ciò che un filtro toglie dai file.
 
 Immagini profilo degli account, chieste dall'utente il 2026-12-25: accanto all'autore di un commit, di
 una pull request o merge request e per l'account collegato.
@@ -31,13 +33,13 @@ Collega Talea ai servizi su cui stanno i repository.
 ## Acceptance criteria
 
 - [ ] Ciclo completo su un progetto di prova GitHub e uno GitLab
-- [ ] Token solo nel portachiavi di sistema, mai in URL, argomenti o log
+- [x] Token solo nel portachiavi di sistema, mai in URL, argomenti o log
 - [x] Clone, fetch, pull e push funzionano nella finestra e nel browser, senza registrare nessuna app
 - [x] Una password non finisce mai in un indirizzo registrato, in un argomento o nel log
 - [x] Un pull con lavoro non ancora in un commit non perde mai una riga, né dell'utente né dei colleghi. Va provato in
       modo esteso: tutte le combinazioni, colleghi simulati, interruzioni a ogni passo (chiesto il 2026-12-27). Come è
       andata è in [un resoconto](../../reports/pages/2026-12-28-prove-del-pull.md)
-- [ ] Chi ha un'immagine profilo sull'account collegato si riconosce da quella; gli altri dalle iniziali
+- [x] Chi ha un'immagine profilo sull'account collegato si riconosce da quella; gli altri dalle iniziali
 
 ## Notes / open questions
 

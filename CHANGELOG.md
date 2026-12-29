@@ -14,11 +14,15 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
   differences. Try one with a click, even from somebody else's fork: nothing it brings starts before you have seen it.
 - Propose the branch you are on, also as a draft or from a fork, and ask for a review. Missing commits are sent first,
   and what you wrote is kept if something goes wrong.
-- Approve, comment, ask for changes and merge. Talea merges only the commits you have seen.
+- Approve, comment, ask for changes and merge. What you try, approve or merge is always what you have seen: if a request
+  changes while you are looking at it, Talea tells you and waits.
 - Whoever writes the commits has the picture of their account, downloaded only from its server.
 - A pull that touches changes not in a commit yet takes a third less time, and so does undoing it.
 - When a filter such as `nbstripout` leaves part of a file out of the commits, that part no longer disappears: before
-  the file is replaced, its previous version goes to the trash.
+  the file is replaced, or if your changes stay in a stash, its whole version goes to the trash.
+- On Windows and macOS a remote branch whose name differs only in its capital letters, such as `Main`, no longer takes
+  the place of the one you follow.
+- Undo no longer takes away a file you saved in the very moment your changes were coming back.
 
 ## 0.3.0 — unreleased
 

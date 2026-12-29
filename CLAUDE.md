@@ -42,6 +42,9 @@ il piano.**
 - Riprendendo uno stash non si prevede che cosa scriverà `git`, si controlla dopo: ogni file tolto per fargli posto
   dev'essere tornato identico, se no si rimette tutto (`changes/stash/making_way.rs`). Ciò che non è ancora in un commit
   si unisce sempre riga per riga, mai con un programma del repository (`talea-git/src/merging_by_line.rs`).
+- Uno stash non contiene ciò che toglie un filtro, come i risultati di un notebook: chi toglie dei file dalla cartella
+  passa da `changes/unregistered.rs`, che li mette nel cestino. Le prove agiscono in un momento preciso con
+  `talea-git/src/faults.rs`, come in `operations/tests/exact_moments.rs`.
 - Commit piccoli e autonomi: a ogni commit la build e i test passano.
 
 ### 3. Errori e log
@@ -73,6 +76,8 @@ il piano.**
 - Un comando che si collega a un remoto riceve un `Network` da un `NetworkTurn`: non tiene fermo chi modifica, e si può
   interrompere. Mai `--force`: chi sostituisce o elimina qualcosa in un remoto dice quale commit si aspetta di trovarci,
   in un'operazione distruttiva a parte (decisione 0020).
+- Dove il disco non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file: a che commit si trova un
+  branch appena scaricato lo dice `talea-git/src/fetch/followed.rs`, non il riferimento con il suo nome.
 - Ciò che risponde un server non è mai un argomento, né una parola di `git`: dall'output di un comando in rete escono
   solo tipi già controllati, e le righe `remote:` non contano (`Answer::git_says`).
 - Un indirizzo vale per il server che ci trova `git`, che prima decodifica `%2F` e toglie le parentesi quadre: se non è

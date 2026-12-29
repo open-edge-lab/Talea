@@ -22,8 +22,9 @@ in un terminale, che un'interfaccia non ha.
 - **Un comando in rete non occupa il turno di chi modifica.** Mentre scarica si può mettere in stage e creare commit:
   solo l'unione aspetta. In un repository si collega uno alla volta, con l'avanzamento, e si può sempre interrompere.
 - **Le credenziali sono quelle di `git`.** Talea non ne conserva di sue, tranne i permessi degli account collegati, che
-  stanno nel portachiavi del sistema (decisione 0022): si presenta come l'ultimo dei portachiavi
-  (`credential.helper`), quindi risponde solo quando gli altri non sanno.
+  stanno nel portachiavi del sistema: si presenta come l'ultimo dei portachiavi (`credential.helper`), quindi risponde
+  solo quando gli altri non sanno. Dove c'è un account collegato `git` chiede solo a lei, che si rivolge agli altri
+  (decisione 0022).
 - **Una password arriva a `git` da un canale privato**: una pipe con nome su Windows, un socket altrove, con un segreto
   che vale per quel comando soltanto. Non passa da argomenti, indirizzi, file o log.
 - **A chi serve lo dice `git`, non una frase.** Protocollo, server e nome arrivano separati: in un testo come

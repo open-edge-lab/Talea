@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, windows, macos, perdita-di-dati]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-le-correzioni-vanno-riviste] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-29-due-branch-che-il-disco-confonde] }
 ---
 
 # Su Windows una rinomina di sole maiuscole è un file solo con due nomi

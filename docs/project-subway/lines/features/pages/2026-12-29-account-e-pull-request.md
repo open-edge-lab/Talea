@@ -20,6 +20,7 @@ links: { implements: [roadmap/2026-12-25-fase-3-remoti], decided_by: [decisions/
 - **Pull request** e merge request aperte, con revisioni, controlli, file e differenze. Con un clic si prova il branch,
   anche se arriva da un fork.
 - **Crearne una** dal branch corrente, anche come bozza; approvare, commentare, chiedere modifiche; unirla sul servizio.
+  Se intanto è cambiata il pannello lo dice, e aspetta che si guardi com'è adesso.
 - **Immagini profilo** accanto a chi scrive i commit, nelle richieste e per l'account collegato. Chi non ne ha una resta
   con le iniziali.
 

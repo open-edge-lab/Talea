@@ -4,7 +4,7 @@ date: 2026-12-29
 categories: [software]
 tags: [git, perdita-di-dati, prestazioni]
 status: active
-links: { related: [lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, decisions/0019-un-pull-toglie-solo-cio-che-intralcia] }
+links: { related: [lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste] }
 ---
 
 # Una copia dello stage può non accorgersi di un file appena salvato
@@ -27,8 +27,12 @@ Un `GIT_INDEX_FILE` che punta a una copia, seguito da un comando che decide da s
 
 ## Fix
 
-- I file da registrare prima si tolgono dalla copia (`update-index --force-remove`), poi si aggiungono di nuovo: così si
-  rileggono sempre, qualunque cosa la copia ne ricordasse (`talea-git/src/stash/create/trees.rs`).
+- I file da registrare prima si riscrivono nella copia come li ha l'ultimo commit (`update-index --index-info`), poi si
+  aggiungono: senza dimensioni e data si rileggono sempre (`talea-git/src/stash/create/trees.rs`).
+- La prima correzione li toglieva (`--force-remove`), e la revisione ha trovato che cosa andava perso. Git guarda la
+  voce di prima per non convertire dei fine riga `\r\n` già registrati e, dove il disco non lo dice, per sapere che un
+  file è eseguibile o è un collegamento. Senza quella voce una riga cambiata diventava tutto il file: si scontrava con
+  il lavoro di un collega, e scegliendo la propria versione il suo spariva.
 - Una seconda copia, che non si tocca, dice se lo stage è davvero come l'ultimo commit. Se nel frattempo l'utente ci ha
   messo altro si torna alla strada lenta.
 - La prova confronta ciò che lo stash registra in dieci situazioni: `tests/real_git/stashing.rs`.

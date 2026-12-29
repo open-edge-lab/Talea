@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, pull, conflitti, perdita-di-dati]
 status: accepted
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0020-un-push-non-forza-mai-da-solo, lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi, reports/2026-12-28-prove-del-pull, lessons/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato], enables: [features/2026-12-28-remoti] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0017-unioni-calcolate-prima, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0020-un-push-non-forza-mai-da-solo, lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi, reports/2026-12-28-prove-del-pull, lessons/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato, lessons/2026-12-29-due-branch-che-il-disco-confonde], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0019 — Un pull toglie solo ciò che intralcia, e finisce quando le modifiche sono tornate
@@ -19,7 +19,8 @@ conflitti aperti, riporta commit che qualcuno aveva tolto.
 ## Decision
 
 1. **Prima si scarica**, e non si tocca nient'altro. Si unisce il commit appena arrivato, non il nome del branch: fra i
-   due momenti potrebbe spostarsi.
+   due momenti potrebbe spostarsi. E lo si legge da un riferimento tutto suo: su Windows e macOS `origin/Main` e
+   `origin/main` sono lo stesso file, e chi può creare il primo farebbe arrivare i suoi commit a chi segue il secondo.
 2. **Si calcola che cosa cambierà**, con la stessa preparazione della decisione 0017, e si confronta con le modifiche
    locali. Da parte vanno solo quelle d'intralcio: spesso nessuna, e allora non si tocca un file.
 3. **Unione o rebase lo dice la configurazione di `git`**, altrimenti unione. Se il branch può solo avanzare, avanza.
@@ -32,7 +33,10 @@ conflitti aperti, riporta commit che qualcuno aveva tolto.
 6. **Se il branch remoto è stato riscritto ci si ferma prima di unire**, e si dice quali commit sono spariti. Unendo
    tornerebbero. Il rebase riporta solo i commit che sono davvero dell'utente.
 7. **Un file ignorato in arrivo blocca il pull**: nessuno stash lo contiene.
-8. **Le modifiche locali si uniscono sempre riga per riga**, anche nei file che il repository fa unire a un programma
+8. **Uno stash contiene solo ciò che `git` registra.** I byte esatti li ricorda Talea finché è aperta. Se le modifiche
+   non tornano subito, perché si scontrano o perché l'operazione si è fermata, ciò che un filtro ne toglie va nel
+   cestino, e l'utente lo legge.
+9. **Le modifiche locali si uniscono sempre riga per riga**, anche nei file che il repository fa unire a un programma
    suo con l'attributo `merge`. Con `merge=ours`, fra due commit, l'altra versione resta nella storia. Una modifica non
    ancora registrata invece sparirebbe, e git risponderebbe che è andato tutto bene.
 

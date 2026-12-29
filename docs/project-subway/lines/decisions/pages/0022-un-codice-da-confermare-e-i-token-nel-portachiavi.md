@@ -31,8 +31,13 @@ nessun altro: da qualche parte deve stare.
   chiederlo due volte farebbe perdere l'accesso.
 - **Un token va solo al server per cui è stato dato**, confrontato per intero: protocollo, nome, porta e percorso. I
   rinvii a un altro indirizzo non si seguono.
-- **Per git resta tutto come nella decisione 0018**: prima risponde chi conosce già una password, poi l'account
-  collegato, dallo stesso canale privato. Con un account collegato Credential Manager non apre finestre sue.
+- **Per chi usa `git` non cambia nulla**: prima risponde chi conosce già una password, poi l'account collegato, dallo
+  stesso canale privato (decisione 0018). Ma dove c'è un account `git` chiede solo a Talea, ed è lei che si rivolge agli
+  altri portachiavi, senza lasciar aprire loro delle finestre. Dopo un accesso riuscito `git` racconta infatti la
+  password a tutti quelli che conosce: il token finirebbe nei portachiavi degli altri programmi, e uno che ricorda solo
+  il nome del server lo darebbe anche a un'altra cartella dello stesso.
+- **Nel portachiavi c'è un posto per ogni persona**, con il suo nome e l'indirizzo del server: cambiando account il
+  token di prima non può essere scambiato per il nuovo.
 - **Si parla con i due servizi da un crate a parte**, `talea-hosting`: chi scrive un'operazione non sa con quale dei due
   lavora. Certificati e proxy sono quelli del sistema.
 - **Le librerie si sono scelte pesandole**: `hyper` con `rustls` e i certificati del sistema, e `keyring` nella serie 3,
