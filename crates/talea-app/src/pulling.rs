@@ -5,7 +5,7 @@ use std::sync::Arc;
 use talea_core::{ErrorCode, OperationError, PullWay, RepositoryId, RepositoryLayout, Risk};
 use talea_git::{Followed, Git, read_followed, read_head, read_paused, read_remotes};
 
-use crate::changes::{PullOutcome, receive};
+use crate::changes::{FoundAt, PullOutcome, receive};
 use crate::network::ChosenRemote;
 use crate::state::AppState;
 
@@ -29,19 +29,26 @@ pub async fn pull(
     let Some(remote) = &followed.remote else {
         // Segue un branch di questo stesso repository: non c'è nulla da scaricare.
         let turn = state.change(id).await?;
-        return Box::pin(receive(&turn, &name, &followed, None, way)).await;
+        return Box::pin(receive(&turn, &name, &followed, FoundAt::Here, way)).await;
     };
     let remote =
         ChosenRemote::among(&remotes, state, Arc::clone(&repository), Some(remote)).await?;
     let connecting = state.connect_for_user(id, operation, remote.name());
     let network = connecting.await?;
     remote.remember(state).await;
-    network.fetch(remote.name()).await?;
+    let commit = network.fetch_followed(remote.name(), &followed).await?;
     network.start_joining();
     let turn = state.change(id).await?;
-    let url = Some(remote.url().to_owned());
+    let url = remote.url().to_owned();
     // In un'allocazione a sé: è grande.
-    Box::pin(receive(&turn, &name, &followed, url, way)).await
+    Box::pin(receive(
+        &turn,
+        &name,
+        &followed,
+        FoundAt::Remote { url, commit },
+        way,
+    ))
+    .await
 }
 
 /// Il branch corrente e quello che segue. Si guarda prima di scaricare: se non si può unire nulla, è inutile.

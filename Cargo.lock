@@ -4549,6 +4549,7 @@ name = "talea-git"
 version = "0.3.0"
 dependencies = [
  "futures-util",
+ "getrandom 0.4.4",
  "process-wrap",
  "proptest",
  "rustix",

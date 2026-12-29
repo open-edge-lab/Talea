@@ -56,13 +56,25 @@ pub enum PullOutcome {
     BranchChanged,
 }
 
+/// Dove si trova il branch da cui si riceve.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FoundAt {
+    /// È di questo stesso repository.
+    Here,
+    /// Manca il commit se nel remoto non c'è più: vale l'ultimo che si conosce.
+    Remote {
+        url: String,
+        commit: Option<CommitId>,
+    },
+}
+
 /// Unisce al branch indicato, se è ancora quello corrente, ciò che si è appena scaricato. Dalla cartella toglie solo le
 /// modifiche d'intralcio, e poi le rimette.
 pub async fn receive(
     turn: &ChangeTurn,
     branch: &str,
     followed: &Followed,
-    url: Option<String>,
+    found: FoundAt,
     way: Option<PullWay>,
 ) -> Result<PullOutcome, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
@@ -83,17 +95,17 @@ pub async fn receive(
         Head::Unborn { name } if name == branch => true,
         _ => return Ok(PullOutcome::BranchChanged),
     };
-    let commit = commit.commit().ok_or_else(|| {
+    let (source, arrived) = match found {
+        FoundAt::Remote { url, commit } => {
+            let name = followed.name.clone();
+            (MergeSource::Pulled { name, url }, commit)
+        }
+        FoundAt::Here => (MergeSource::Branch(followed.tracking.clone()), None),
+    };
+    let commit = arrived.or(commit.commit()).ok_or_else(|| {
         let detail = format!("{tracking} does not exist");
         OperationError::new(ErrorCode::RemoteBranchMissing, detail)
     })?;
-    let source = match url {
-        Some(url) => MergeSource::Pulled {
-            name: followed.name.clone(),
-            url,
-        },
-        None => MergeSource::Branch(followed.tracking.clone()),
-    };
     let pulling = Pulling {
         turn,
         commit,

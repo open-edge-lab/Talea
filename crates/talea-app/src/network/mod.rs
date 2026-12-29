@@ -19,9 +19,9 @@ use talea_core::{
     CommitId, ErrorCode, OperationError, ReferenceName, RepositoryLayout, Transfer, TransferPhase,
 };
 use talea_git::{
-    AccountVerdict, Assistant, ChangingGit, GitError, Keychains, Network, Push, PushAnswer,
-    Questions, check_kept_apart, fetch, fetch_branch, fetch_commits, is_in_remote, push,
-    read_silent_ssh, tidy_up,
+    AccountVerdict, Arrived, Assistant, ChangingGit, Followed, GitError, Keychains, Network, Push,
+    PushAnswer, Questions, check_kept_apart, fetch, fetch_branch, fetch_commits, fetch_followed,
+    is_in_remote, push, read_silent_ssh, tidy_up,
 };
 
 pub use self::accounts::{Account, AccountSources, KnownAccounts};
@@ -115,8 +115,23 @@ impl NetworkTurn {
     pub async fn fetch(&self, remote: &str) -> Result<(), OperationError> {
         let fetching = fetch(&self.git, self.layout(), remote, &self.network);
         self.run(fetching).await?;
-        self.tidy_up_later();
+        self.tidy_up_later(None);
         Ok(())
+    }
+
+    /// Come [`Self::fetch`], e dice a che commit si trova adesso il branch seguito. Niente se nel remoto non c'è più.
+    pub async fn fetch_followed(
+        &self,
+        remote: &str,
+        followed: &Followed,
+    ) -> Result<Option<CommitId>, OperationError> {
+        let Followed { name, tracking, .. } = followed;
+        let branch = (name.as_str(), tracking);
+        let fetching = fetch_followed(&self.git, self.layout(), remote, branch, &self.network);
+        let arrived = self.run(fetching).await?;
+        let commit = arrived.as_ref().map(|arrived| arrived.commit);
+        self.tidy_up_later(arrived);
+        Ok(commit)
     }
 
     /// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.
@@ -165,10 +180,16 @@ impl NetworkTurn {
     }
 
     /// Riordina i dati ricevuti, senza far aspettare nessuno.
-    fn tidy_up_later(&self) {
+    fn tidy_up_later(&self, arrived: Option<Arrived>) {
         let (repository, git) = (Arc::clone(&self.repository), self.git.clone());
         tokio::spawn(async move {
-            if let Err(error) = tidy_up(&git, repository.layout()).await {
+            let layout = repository.layout();
+            if let Some(arrived) = arrived
+                && let Err(error) = arrived.forget_place(&git, layout).await
+            {
+                tracing::warn!(%error, "the reference to what arrived stays");
+            }
+            if let Err(error) = tidy_up(&git, layout).await {
                 tracing::warn!(%error, "the data of the repository were not tidied up");
             }
         });

@@ -1,15 +1,19 @@
 //! Scaricare ciò che c'è di nuovo in un remoto.
 
+mod followed;
+
 use std::collections::BTreeSet;
 
 use talea_core::{AnyBranch, CommitId, ReferenceName, RemoteBranch, RepositoryLayout};
+
+pub use self::followed::{Arrived, fetch_followed};
 
 use crate::error::GitError;
 use crate::named_references::NamedReference;
 use crate::network_failure::network_failure;
 use crate::push::forget_remote_branch;
 use crate::references::read_references;
-use crate::runner::{ChangingGit, Network};
+use crate::runner::{Answer, ChangingGit, Network};
 
 const COMMAND: &str = "fetch";
 
@@ -41,6 +45,23 @@ async fn fetch_with(
     tags: Option<&str>,
     network: &Network,
 ) -> Result<(), GitError> {
+    let answer = fetch_also(git, repository, remote, tags, None, network).await?;
+    if answer.exit_code == Some(0) {
+        Ok(())
+    } else {
+        Err(network_failure(answer, COMMAND))
+    }
+}
+
+/// `also` è un'impostazione che vale solo per questa volta.
+async fn fetch_also(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    remote: &str,
+    tags: Option<&str>,
+    also: Option<&(String, String)>,
+    network: &Network,
+) -> Result<Answer, GitError> {
     let run = async || {
         let fixed = [
             "--progress",
@@ -49,7 +70,10 @@ async fn fetch_with(
         ];
         let named = ["--end-of-options", remote];
         let arguments = fixed.into_iter().chain(tags).chain(named);
-        let change = git.change(repository, COMMAND, arguments);
+        let mut change = git.change(repository, COMMAND, arguments);
+        if let Some((key, value)) = also {
+            change = change.with_setting(key, value.clone());
+        }
         change.over(network).answer().await
     };
     let mut answer = run().await?;
@@ -57,11 +81,7 @@ async fn fetch_with(
     if answer.exit_code == Some(1) && forget_replaced(git, repository, remote, network).await? {
         answer = run().await?;
     }
-    if answer.exit_code == Some(0) {
-        Ok(())
-    } else {
-        Err(network_failure(answer, COMMAND))
-    }
+    Ok(answer)
 }
 
 /// Dimentica i branch di un remoto al cui posto ce n'è un altro: se `a` non c'è più ed è nato `a/b`, finché si ricorda

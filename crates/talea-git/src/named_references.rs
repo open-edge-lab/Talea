@@ -51,10 +51,41 @@ impl NamedReference {
         Ok(Self { name, target })
     }
 
+    /// Come [`Self::read`], per due insieme. Il primo di solito c'è.
+    pub async fn read_both(
+        git: &Git,
+        repository: &RepositoryLayout,
+        [first, second]: [String; 2],
+    ) -> Result<[Self; 2], GitError> {
+        let arguments = ["--revs-only", &first, &second];
+        let reading = git.reading(repository, "rev-parse", arguments);
+        let output = reading.output().await?;
+        let output = String::from_utf8_lossy(&output);
+        let found: Vec<_> = output.lines().map(ObjectId::parse).collect();
+        if let [Some(one), Some(other)] = found[..] {
+            let there = |name, target| Self {
+                name,
+                target: Some(target),
+            };
+            return Ok([there(first, one), there(second, other)]);
+        }
+        // Chi manca non lascia una riga: si chiede uno alla volta.
+        let (first, second) = tokio::try_join!(
+            Self::read(git, repository, first),
+            Self::read(git, repository, second),
+        )?;
+        Ok([first, second])
+    }
+
     /// Riferimento che porta direttamente a un commit.
     pub fn at(name: String, commit: CommitId) -> Self {
         let target = Some(ObjectId::of_commit(commit));
         Self { name, target }
+    }
+
+    /// Riferimento che non esiste.
+    pub fn missing(name: String) -> Self {
+        Self { name, target: None }
     }
 
     pub fn exists(&self) -> bool {

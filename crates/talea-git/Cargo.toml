@@ -17,6 +17,7 @@ workspace = true
 [dependencies]
 talea-core.workspace = true
 futures-util = { workspace = true, features = ["alloc"] }
+getrandom.workspace = true
 process-wrap.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true

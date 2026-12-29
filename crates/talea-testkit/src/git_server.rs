@@ -124,6 +124,20 @@ impl GitServer {
             .to_owned()
     }
 
+    /// Crea un branch con un nome che il disco potrebbe confondere con un altro, come `Main` e `main`. Un server vero li
+    /// distingue: qui sta in un elenco, invece che in un file con il suo nome.
+    pub fn add_packed(&self, repository: &str, branch: &str, commit: &str) {
+        self.git(repository, &["pack-refs", "--all", "--prune"]);
+        let list = self.repository(repository).join("packed-refs");
+        let content = std::fs::read_to_string(&list).expect("the list of the references");
+        let (header, known) = content.split_once('\n').expect("a header");
+        let added = format!("{commit} refs/heads/{branch}");
+        let mut lines: Vec<_> = known.lines().chain([added.as_str()]).collect();
+        lines.sort_by_key(|line| line.split_once(' ').map(|(_, name)| name));
+        let content = format!("{header}\n{}\n", lines.join("\n"));
+        std::fs::write(&list, content).expect("the list of the references");
+    }
+
     pub fn misbehave(&self, mischief: Mischief) {
         self.manners().mischief = mischief;
     }
