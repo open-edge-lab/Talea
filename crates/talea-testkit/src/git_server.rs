@@ -124,8 +124,8 @@ impl GitServer {
             .to_owned()
     }
 
-    /// Crea un branch con un nome che il disco potrebbe confondere con un altro, come `Main` e `main`. Un server vero li
-    /// distingue: qui sta in un elenco, invece che in un file con il suo nome.
+    /// Crea un branch con un nome che il disco potrebbe confondere con un altro, come `Main` e `main`. Un server vero
+    /// li distingue: qui sta in un elenco, invece che in un file con il suo nome.
     pub fn add_packed(&self, repository: &str, branch: &str, commit: &str) {
         self.git(repository, &["pack-refs", "--all", "--prune"]);
         let list = self.repository(repository).join("packed-refs");
@@ -192,6 +192,7 @@ impl Site {
     fn serve(&self, mut stream: TcpStream) {
         if let Some(request) = Request::read(&mut stream) {
             self.respond(&request, &mut stream);
+            http::close(stream);
         }
     }
 

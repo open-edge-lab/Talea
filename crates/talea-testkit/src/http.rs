@@ -1,7 +1,8 @@
 //! Quanto basta di HTTP per i server di prova: una richiesta per connessione.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
+use std::time::Duration;
 
 use flate2::read::GzDecoder;
 
@@ -153,6 +154,16 @@ pub fn start(stream: &mut TcpStream, code: u16, headers: &str, length: usize) {
 pub fn answer(stream: &mut TcpStream, code: u16, headers: &str, content: &[u8]) {
     start(stream, code, headers, content.len());
     let _ = stream.write_all(content);
+}
+
+/// Saluta, e aspetta che anche l'altro abbia finito: chiudendo di colpo Windows può buttare la risposta, se chi l'ha
+/// chiesta non l'ha ancora letta tutta.
+pub fn close(mut stream: TcpStream) {
+    const PATIENCE: Duration = Duration::from_secs(5);
+    let is_open = stream.shutdown(Shutdown::Write).is_ok();
+    if is_open && stream.set_read_timeout(Some(PATIENCE)).is_ok() {
+        wait_until_closed(&mut stream);
+    }
 }
 
 pub fn wait_until_closed(stream: &mut TcpStream) {

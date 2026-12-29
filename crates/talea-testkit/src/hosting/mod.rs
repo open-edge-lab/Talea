@@ -174,14 +174,18 @@ fn lock(site: &Mutex<Site>) -> MutexGuard<'_, Site> {
 }
 
 fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
-    let Some(mut request) = Request::read(&mut stream) else {
-        return;
-    };
+    if let Some(request) = Request::read(&mut stream) {
+        respond(site, git, request, &mut stream);
+        http::close(stream);
+    }
+}
+
+fn respond(site: &Mutex<Site>, git: &GitServer, mut request: Request, stream: &mut TcpStream) {
     let asks = "WWW-Authenticate: Basic realm=\"Talea test\"\r\n";
     let folder = lock(site).folder.clone();
     let Some(path) = request.path.strip_prefix(&folder).map(str::to_owned) else {
         lock(site).given_to_others.extend(request.password());
-        http::answer(&mut stream, 401, asks, b"");
+        http::answer(stream, 401, asks, b"");
         return;
     };
     request.path = path;
@@ -196,9 +200,9 @@ fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
         // La risposta di git può durare: nel frattempo il servizio risponde ad altri.
         let is_known = lock(site).lets_git_in(&request);
         if is_known {
-            git.respond(&request, &mut stream);
+            git.respond(&request, stream);
         } else {
-            http::answer(&mut stream, 401, asks, b"");
+            http::answer(stream, 401, asks, b"");
         }
         return;
     }
@@ -210,14 +214,14 @@ fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
                 headers,
                 content,
             } = lock(site).answer(&request);
-            http::answer(&mut stream, code, &headers, &content);
+            http::answer(stream, code, &headers, &content);
         }
-        HostingMischief::Hangs => http::wait_until_closed(&mut stream),
+        HostingMischief::Hangs => http::wait_until_closed(stream),
         HostingMischief::Refuses(code, text) => {
-            http::answer(&mut stream, code, "", text.as_bytes());
+            http::answer(stream, code, "", text.as_bytes());
         }
         HostingMischief::SendsAPage => {
-            http::answer(&mut stream, 200, page, b"<html>Welcome to the hotel</html>");
+            http::answer(stream, 200, page, b"<html>Welcome to the hotel</html>");
         }
         HostingMischief::SendsTooMuch(bytes) => {
             // Chi ascolta può andarsene prima della fine.
@@ -227,12 +231,12 @@ fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
         }
         HostingMischief::FallsHalfWay => {
             let content = lock(site).answer(&request).content;
-            http::start(&mut stream, 200, "", content.len() + 1);
+            http::start(stream, 200, "", content.len() + 1);
             let _ = stream.write_all(&content[..content.len() / 2]);
         }
         HostingMischief::RedirectsTo(place) => {
             let headers = format!("Location: {place}\r\n");
-            http::answer(&mut stream, 307, &headers, b"");
+            http::answer(stream, 307, &headers, b"");
         }
     }
 }
