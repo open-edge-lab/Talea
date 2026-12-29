@@ -1,4 +1,5 @@
 import type {
+  HostingService,
   NextUndo,
   PullOutcome,
   PushOutcome,
@@ -6,6 +7,7 @@ import type {
   TagPushOutcome,
   Transfer,
   UndoLabel,
+  Verdict,
   WaitingStashes,
 } from '../generated/api';
 import type { OpenQuestion } from '../questions/question';
@@ -92,6 +94,7 @@ export type Notice =
   /** Fermato dall'utente. Inviando, il remoto può aver già ricevuto tutto. */
   | { readonly kind: 'network_interrupted'; readonly button: NetworkButton }
   | SendingNotice
+  | RequestNotice
   /** Il remoto non ha risposto come ci si aspettava: spesso basta riprovare. */
   | {
       readonly kind: 'network_failed';
@@ -121,6 +124,42 @@ export type SendingNotice =
       readonly kind: 'push_refused';
       readonly by: 'hook' | 'server';
       readonly output: string;
+    };
+
+/** Com'è andato ciò che si è fatto a una richiesta di unione. */
+export type RequestNotice =
+  | {
+      readonly kind: 'request_created';
+      readonly service: HostingService;
+      readonly number: number;
+      readonly areReviewersAsked: boolean;
+    }
+  | {
+      readonly kind: 'request_reviewed';
+      readonly service: HostingService;
+      readonly number: number;
+      readonly verdict: Verdict;
+    }
+  | {
+      readonly kind: 'request_ready';
+      readonly service: HostingService;
+      readonly number: number;
+    }
+  | {
+      readonly kind: 'request_merged';
+      readonly service: HostingService;
+      readonly number: number;
+      readonly into: string;
+      /** Vero se il branch andava eliminato, e invece è rimasto. */
+      readonly isBranchKept: boolean;
+    }
+  /** Senza un branch non c'è nulla da proporre. */
+  | { readonly kind: 'request_needs_branch' }
+  /** Si è sul branch in cui le richieste si uniscono. */
+  | {
+      readonly kind: 'request_from_usual';
+      readonly service: HostingService;
+      readonly branch: string;
     };
 
 /** Lavoro in rete chiesto da questa pagina. */

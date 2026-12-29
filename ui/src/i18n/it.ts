@@ -6,6 +6,7 @@ import { createDates } from './dates';
 import { logIt } from './log/it';
 import type { Messages } from './messages';
 import { remotesIt } from './remotes/it';
+import { requestsIt } from './requests/it';
 import { sendingIt } from './sending/it';
 
 const integers = new Intl.NumberFormat('it');
@@ -171,6 +172,7 @@ export const it: Messages = {
   log: logIt,
   accounts: accountsIt,
   remotes: remotesIt,
+  requests: requestsIt,
   cloning: cloningIt,
   sending: sendingIt,
   difference: {

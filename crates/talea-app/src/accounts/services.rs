@@ -5,7 +5,11 @@ use talea_hosting::HostingSite;
 
 /// Servizi che conoscono Talea. Con gli altri serve un token creato a mano.
 #[derive(Debug, Clone)]
-pub struct HostingServices(Vec<KnownService>);
+pub struct HostingServices {
+    known: Vec<KnownService>,
+    /// Vero se sono finti: allora non si toccano neppure il portachiavi e il browser di chi esegue le prove.
+    are_fake: bool,
+}
 
 #[derive(Debug, Clone)]
 struct KnownService {
@@ -39,7 +43,14 @@ impl HostingServices {
                 app: app.to_owned(),
             })
         });
-        Self(known.collect())
+        Self {
+            known: known.collect(),
+            are_fake: false,
+        }
+    }
+
+    pub fn are_fake(&self) -> bool {
+        self.are_fake
     }
 
     /// Due servizi finti, per le prove.
@@ -54,15 +65,18 @@ impl HostingServices {
                 app: "talea-test".to_owned(),
             })
         };
-        Some(Self(vec![
-            known(HostingService::GitHub, github)?,
-            known(HostingService::GitLab, gitlab)?,
-        ]))
+        Some(Self {
+            known: vec![
+                known(HostingService::GitHub, github)?,
+                known(HostingService::GitLab, gitlab)?,
+            ],
+            are_fake: true,
+        })
     }
 
     /// Dove si entra con un codice.
     pub fn of(&self, service: HostingService) -> Option<&HostingSite> {
-        let mut known = self.0.iter();
+        let mut known = self.known.iter();
         known
             .find(|known| known.site.service == service)
             .map(|known| &known.site)
@@ -70,20 +84,20 @@ impl HostingServices {
 
     /// Con che nome presentarsi. Niente se quel servizio non conosce Talea.
     pub fn app_at(&self, site: &HostingSite) -> Option<&str> {
-        let mut known = self.0.iter();
+        let mut known = self.known.iter();
         let found = known.find(|known| known.site == *site)?;
         Some(found.app.as_str()).filter(|app| !app.is_empty())
     }
 
     /// Servizio che risponde su un server, se è uno di questi.
     pub fn at_server(&self, server: &ServerAddress) -> Option<&HostingSite> {
-        let mut known = self.0.iter();
+        let mut known = self.known.iter();
         known
             .find(|known| known.site.server == *server)
             .map(|known| &known.site)
     }
 
     pub fn sites(&self) -> impl Iterator<Item = &HostingSite> {
-        self.0.iter().map(|known| &known.site)
+        self.known.iter().map(|known| &known.site)
     }
 }

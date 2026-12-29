@@ -26,7 +26,10 @@ export class TestService {
     this.port = new URL(url).port;
   }
 
-  static async start(...roots: readonly string[]): Promise<TestService> {
+  static async start(
+    roots: readonly string[],
+    environment: Readonly<Record<string, string>> = {},
+  ): Promise<TestService> {
     const home = mkdtempSync(join(tmpdir(), 'talea-home-'));
     const args = [
       'serve',
@@ -36,7 +39,7 @@ export class TestService {
       ...roots.flatMap((root) => ['--root', root]),
     ];
     const service = spawn(taleaExecutable(), args, {
-      env: { ...process.env, ...isolatedGit(home), TALEA_HOME: home },
+      env: { ...process.env, ...isolatedGit(home), ...environment, TALEA_HOME: home },
       stdio: ['ignore', 'pipe', 'inherit'],
       windowsHide: true,
     });

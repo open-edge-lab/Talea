@@ -1367,7 +1367,7 @@ export interface NextUndo {
 export type OpenRequests =
   | { readonly kind: 'no_service' }
   | { readonly kind: 'no_account'; readonly server: ServerAddress; readonly service: HostingService }
-  | { readonly current: HostedProject; readonly kind: 'found'; readonly projects: ReadonlyArray<HostedProject>; readonly requests: ReadonlyArray<ListedRequest>; readonly total: number };
+  | { readonly current: HostedProject; readonly kind: 'found'; readonly projects: ReadonlyArray<HostedProject>; readonly requests: ReadonlyArray<ListedRequest>; readonly total: number; readonly usual: ReferenceName | null };
 
 export type Opinion =
   | 'approved' | 'changes_requested'
@@ -3259,7 +3259,9 @@ export function isOpenRequests(value: unknown): value is OpenRequests {
     value.kind === 'found' &&
     Array.isArray(value.projects) && value.projects.every((item: unknown) => isHostedProject(item)) &&
     Array.isArray(value.requests) && value.requests.every((item: unknown) => isListedRequest(item)) &&
-    typeof value.total === 'number'));
+    typeof value.total === 'number' &&
+    ((isReferenceName(value.usual)) ||
+    (value.usual === null))));
 }
 
 export function isOpinion(value: unknown): value is Opinion {

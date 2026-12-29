@@ -7,7 +7,14 @@ import { followActivity } from './activity';
 export type NetworkButton = 'receive' | 'send';
 
 /** Esegue un'operazione in rete: ne mostra l'avanzamento, e fa all'utente le domande del server. */
-export type OverNetwork = <T>(button: NetworkButton, work: () => Promise<T>) => Promise<T>;
+export type OverNetwork = <T>(
+  button: NetworkButton,
+  work: () => Promise<T>,
+  options?: {
+    /** Vero se spesso la rete non serve: allora si vede solo quando comincia davvero. */
+    readonly isQuiet?: boolean;
+  },
+) => Promise<T>;
 
 export function createNetwork(parts: WorkspaceParts, changing: Changing): OverNetwork {
   const { transport, repository } = parts;
@@ -38,10 +45,15 @@ export function createNetwork(parts: WorkspaceParts, changing: Changing): OverNe
   }
 
   /** Segue il lavoro in corso. Restituisce come smettere. */
-  function follow(button: NetworkButton): () => void {
+  function follow(button: NetworkButton, isQuiet: boolean): () => void {
     let shown: { readonly id: number; readonly remove: () => void } | null = null;
-    changes.setState({ network: { button, transfer: null }, notice: null });
+    if (isQuiet === false) {
+      changes.setState({ network: { button, transfer: null }, notice: null });
+    }
     const stop = followActivity(transport, repository.id, (activity) => {
+      if (isQuiet === true && activity === null) {
+        return;
+      }
       const { transfer = null, question = null } = activity ?? {};
       changes.setState({ network: { button, transfer } });
       if (question?.id !== shown?.id) {
@@ -56,8 +68,12 @@ export function createNetwork(parts: WorkspaceParts, changing: Changing): OverNe
     };
   }
 
-  return async (button, work) => {
-    const stop = follow(button);
+  return async (button, work, { isQuiet = false } = {}) => {
+    // Un altro lavoro in corso ha già chi lo segue, e il motore li mette in fila.
+    if (isQuiet === true && changes.getState().network !== null) {
+      return work();
+    }
+    const stop = follow(button, isQuiet);
     try {
       return await work();
     } finally {

@@ -1,0 +1,59 @@
+@layer components {
+  /* Sta sopra i riferimenti, e non ne prende il posto. */
+  .requests {
+    @apply border-line flex max-h-[45%] shrink-0 flex-col border-b pb-1.5;
+  }
+
+  .requests-note {
+    @apply text-muted px-3 pt-0.5 pb-1 pl-6.5;
+  }
+
+  .requests-list {
+    @apply min-h-0 overflow-y-auto;
+
+    button {
+      @apply hover:bg-selected flex h-7 w-full items-center gap-1.75 pr-3 pl-6.5 text-left whitespace-nowrap;
+
+      &[aria-current="true"] {
+        @apply bg-selected;
+      }
+
+      &[data-draft="true"] > .truncate {
+        @apply text-muted;
+      }
+    }
+  }
+
+  /* Un punto pieno, non un colore da solo: vuol dire che tocca a te. */
+  .requests-waiting {
+    @apply bg-text size-1.75 shrink-0 rounded-full;
+  }
+
+  .request-section {
+    @apply border-line border-t px-4 pt-2.5 pb-3;
+
+    > h2 {
+      @apply mb-1 font-[650];
+    }
+
+    li {
+      @apply flex min-h-6.5 flex-wrap items-center gap-2;
+    }
+
+    blockquote {
+      @apply mb-1.5 w-full pl-6.75 whitespace-pre-line wrap-anywhere;
+    }
+  }
+
+  .request-people {
+    @apply grid max-h-36 grid-cols-2 gap-x-3 overflow-y-auto;
+
+    > legend {
+      @apply mb-1;
+    }
+
+    > label {
+      @apply flex h-7 min-w-0 items-center gap-1.75;
+    }
+  }
+}

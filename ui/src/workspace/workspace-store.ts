@@ -5,7 +5,6 @@ import { createHistoryStore, type HistoryStore } from '../history/history-store'
 import { settled } from '../state/loadable';
 import { isSame } from '../state/use-loaded';
 import type { Failure, Result, Transport } from '../transport/transport';
-import { countChanges } from './files';
 import { EVERYTHING } from './keep-watching';
 import { createPlacement } from './placement';
 import { createSelectionActions, type SelectionActions } from './selection-actions';
@@ -47,6 +46,8 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     refresh,
     trust,
     showChanges: selection.selectChanges,
+    showHead: selection.showHead,
+    closeRequest: selection.closeRequest,
   });
   let wanted: RepositoryChange | null = null;
   let refreshing: Promise<void> | null = null;
@@ -95,7 +96,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     state.setState({ refreshes: state.getState().refreshes + 1 });
     void changes.actions.readPast();
     if (state.getState().selection.kind === 'none') {
-      selectStart();
+      selection.selectStart();
     }
   }
 
@@ -163,19 +164,6 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
 
   function trust(programs: readonly Program[]): Promise<Failure | null> {
     return changeTrust(transport.call('repo.trust', { repository: repository.id, programs }));
-  }
-
-  /** All'apertura si parte da ciò su cui si sta lavorando. */
-  function selectStart(): void {
-    const { status, references } = state.getState();
-    // Un'operazione in pausa si conclude da lì, anche se i conflitti risolti non hanno cambiato nulla.
-    const isWaiting =
-      status?.kind === 'ready' && (status.value.paused !== null || countChanges(status.value) > 0);
-    if (isWaiting === true) {
-      selection.selectChanges();
-    } else if (references.kind === 'ready' && references.value.head.kind !== 'unborn') {
-      void selection.goTo(references.value.head.commit);
-    }
   }
 
   return {

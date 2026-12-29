@@ -8,7 +8,7 @@ mod writing;
 
 use serde::Deserialize;
 use serde_json::json;
-use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath};
+use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath, ReferenceName};
 
 use self::details::Rules;
 use self::request::{Named, PullRequest};
@@ -40,6 +40,7 @@ pub async fn list(
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Repository {
+        default_branch_ref: Option<Branch>,
         /// Manca se non è un fork, o se il progetto da cui nasce non si può vedere.
         parent: Option<Named>,
         pull_requests: Counted,
@@ -61,6 +62,7 @@ pub async fn list(
     Ok(ChangeRequestList {
         requests: summaries.collect(),
         total: requests.total_count,
+        usual: repository.default_branch_ref.and_then(Branch::name),
         parent: repository.parent.as_ref().and_then(Named::project),
     })
 }
@@ -89,6 +91,17 @@ pub async fn read(
             server: talk.site.server.host().to_owned(),
             reason: format!("pull request {number} has an impossible branch or commit"),
         })
+}
+
+#[derive(Debug, Deserialize)]
+struct Branch {
+    name: String,
+}
+
+impl Branch {
+    fn name(self) -> Option<ReferenceName> {
+        ReferenceName::parse(self.name)
+    }
 }
 
 fn missing(project: &ProjectPath) -> HostingError {

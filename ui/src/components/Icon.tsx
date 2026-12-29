@@ -87,6 +87,7 @@ const SHAPES = {
       <path d="M2.9 13.4a5.2 5.2 0 0 1 10.2 0" />
     </>
   ),
+  comment: <path d="M3 3.4h10v7.2H7.4L4.6 13v-2.4H3z" />,
   external: <path d="M9.2 2.8h4v4M13 3 7.6 8.4M11.4 9.6v3.6H2.8V4.6h3.6" />,
   refresh: <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.6v2.8h-2.8" />,
 } satisfies Readonly<Record<string, ReactNode>>;

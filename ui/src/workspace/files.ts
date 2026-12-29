@@ -6,9 +6,16 @@ import type {
   WorkTreeStatus,
 } from '../generated/api';
 
+/** Un commit, e con che cosa confrontarlo. */
+export interface ComparedCommit {
+  readonly commit: CommitId;
+  /** `null` se è il commit che lo precede. */
+  readonly since: CommitId | null;
+}
+
 /** Da dove viene la versione di un file da confrontare. */
 export type FileSource =
-  { readonly kind: 'commit'; readonly commit: CommitId } | { readonly kind: ChangeGroup };
+  ({ readonly kind: 'commit' } & ComparedCommit) | { readonly kind: ChangeGroup };
 
 /** Gruppi in cui git divide le modifiche locali. */
 const CHANGE_GROUPS = ['conflicted', 'unstaged', 'untracked', 'staged'] as const;
@@ -30,10 +37,10 @@ export interface ListedFile {
 }
 
 export function filesOfCommit(
-  commit: CommitId,
+  { commit, since }: ComparedCommit,
   changes: readonly FileChange[],
 ): readonly ListedFile[] {
-  const source: FileSource = { kind: 'commit', commit };
+  const source: FileSource = { kind: 'commit', commit, since };
   return changes.map((change) => fromChange(source, change));
 }
 
@@ -107,6 +114,6 @@ export function isSameFile(one: ListedFile | null, other: ListedFile | null): bo
 
 function isSameSource(one: FileSource, other: FileSource): boolean {
   return one.kind === 'commit' && other.kind === 'commit'
-    ? one.commit === other.commit
+    ? one.commit === other.commit && one.since === other.since
     : one.kind === other.kind;
 }

@@ -8,7 +8,7 @@ mod writing;
 
 use serde::Deserialize;
 use serde_json::json;
-use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath};
+use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath, ReferenceName};
 
 use self::details::Details;
 use self::request::{MergeRequest, Placed};
@@ -33,11 +33,12 @@ pub async fn list(
     #[serde(rename_all = "camelCase")]
     struct Data {
         current_user: Option<Viewer>,
-        project: Option<Requests>,
+        project: Option<Known>,
     }
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
-    struct Requests {
+    struct Known {
+        repository: Option<Repository>,
         /// Manca se non è un fork, o se il progetto da cui nasce non si può vedere.
         forked_from: Option<Placed>,
         /// Manca se il progetto non ne ammette.
@@ -64,6 +65,7 @@ pub async fn list(
     Ok(ChangeRequestList {
         requests: summaries.collect(),
         total,
+        usual: found.repository.and_then(|repository| repository.usual()),
         parent: found.forked_from.as_ref().and_then(Placed::project),
     })
 }
@@ -98,6 +100,22 @@ pub async fn read(
             server: talk.site.server.host().to_owned(),
             reason: format!("merge request {number} has an impossible branch or commit"),
         })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Repository {
+    root_ref: Option<String>,
+    /// Si chiedono solo per aprire una richiesta.
+    #[serde(default)]
+    branch_names: Option<Vec<String>>,
+}
+
+impl Repository {
+    /// Branch in cui di solito si uniscono le richieste.
+    fn usual(&self) -> Option<ReferenceName> {
+        self.root_ref.clone().and_then(ReferenceName::parse)
+    }
 }
 
 fn missing(project: &ProjectPath) -> HostingError {

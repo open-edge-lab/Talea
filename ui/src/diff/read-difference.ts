@@ -10,8 +10,8 @@ export function readDifference(
 ): Promise<Result<FileDifference>> {
   switch (source.kind) {
     case 'commit': {
-      const { commit } = source;
-      return transport.call('diff.commit', { repository, commit, path, previousPath });
+      const { commit, since } = source;
+      return transport.call('diff.commit', { repository, commit, since, path, previousPath });
     }
     case 'staged':
       return transport.call('diff.staged', { repository, path, previousPath });

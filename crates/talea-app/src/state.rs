@@ -38,15 +38,21 @@ pub struct AppParts {
 impl AppParts {
     /// Con il git, il cestino e il portachiavi di questo PC.
     pub fn of_this_computer(folder_access: FolderAccess, settings: Settings) -> Self {
+        let services = HostingServices::public();
+        let (vault, browser) = if services.are_fake() {
+            (Vault::forgetful(), Browser::Memory(Arc::default()))
+        } else {
+            (Vault::System, Browser::System)
+        };
         Self {
             search: SearchEnvironment::from_process(),
             folder_access,
             settings,
             trash: TrashCan::System,
             editors: EditorEnvironment::of_this_computer(),
-            services: HostingServices::public(),
-            vault: Vault::System,
-            browser: Browser::System,
+            services,
+            vault,
+            browser,
             askpass: None,
         }
     }

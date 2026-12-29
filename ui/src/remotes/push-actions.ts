@@ -21,6 +21,8 @@ type Unconfirmed = Extract<PushOutcome, { kind: 'unconfirmed' }>;
 export interface PushActions {
   /** Invia i commit nuovi del branch corrente, con i loro tag se lo si chiede. */
   readonly push: (withTags?: boolean) => Promise<void>;
+  /** Lo stesso, per chi poi ha bisogno di sapere dove. `null` se non è arrivato, o non tutto. */
+  readonly sendCurrent: () => Promise<RemotePlace | null>;
   /** Mette il branch corrente al posto di quello del remoto, dopo aver mostrato che cosa si perde. */
   readonly overwriteRemote: () => Promise<void>;
   readonly pushTag: (name: string) => Promise<void>;
@@ -84,30 +86,30 @@ export function createPushActions(
   /** Invia un branch, e se non si può chiede che cosa fare. `onBehind` decide che cosa, se nel remoto c'è altro. */
   async function sendBranch(
     work: () => Promise<Result<PushOutcome> | null>,
-    onBehind: (difference: RemoteDifference) => Promise<void> = askWhatToDo,
-  ): Promise<void> {
-    const retry = () => sendBranch(work, onBehind);
+    onBehind: (difference: RemoteDifference) => Promise<RemotePlace | null> = askWhatToDo,
+  ): Promise<RemotePlace | null> {
+    const retry = async () => {
+      await sendBranch(work, onBehind);
+    };
     const outcome = await send<Exclude<PushOutcome, Unconfirmed>>(work, retry);
     if (outcome === null) {
-      return;
+      return null;
     }
     switch (outcome.kind) {
       case 'done':
         changes.setState({ notice: { kind: 'pushed', outcome } });
-        return;
+        return outcome.to;
       case 'up_to_date':
         changes.setState({ notice: { kind: 'nothing_to_push' } });
-        return;
+        return outcome.to;
       case 'rejected':
       case 'refused':
         refuse(outcome);
-        return;
+        return null;
       case 'undecided':
-        await publish(outcome.choice);
-        return;
+        return publish(outcome.choice);
       case 'behind':
-        await onBehind(outcome.difference);
-        return;
+        return onBehind(outcome.difference);
     }
   }
 
@@ -116,16 +118,17 @@ export function createPushActions(
     changes.setState({ notice: { kind: 'push_refused', by, output } });
   }
 
-  const push = (withTags = false) =>
+  const sendCurrent = (withTags = false) =>
     sendBranch(() => call('push.branch', { repository, withTags }));
 
+  async function push(withTags?: boolean): Promise<void> {
+    await sendCurrent(withTags);
+  }
+
   /** Chiede dove inviare un branch che non ha ancora un posto nel remoto. */
-  async function publish(choice: UndecidedPlace): Promise<void> {
+  async function publish(choice: UndecidedPlace): Promise<RemotePlace | null> {
     if (choice.remotes.length === 0) {
-      if ((await addRemote()) === true) {
-        await push();
-      }
-      return;
+      return (await addRemote()) === true ? sendCurrent() : null;
     }
     const { references } = parts.state.getState();
     const known = references.kind === 'ready' ? references.value.remoteBranches : [];
@@ -135,37 +138,35 @@ export function createPushActions(
       return null;
     };
     await ask({ kind: 'publish', choice, known, confirm });
-    if (chosen !== null) {
-      const place: RemotePlace = chosen;
-      await sendBranch(() => call('push.publish', { repository, ...place }));
+    if (chosen === null) {
+      return null;
     }
+    const place: RemotePlace = chosen;
+    return sendBranch(() => call('push.publish', { repository, ...place }));
   }
 
   /** Nel remoto c'è qualcosa che si perderebbe: di solito va unito, a meno che non siano versioni superate. */
-  async function askWhatToDo(difference: RemoteDifference): Promise<void> {
+  async function askWhatToDo(difference: RemoteDifference): Promise<RemotePlace | null> {
     if (difference.isOwnRewrite === true) {
-      await askOverwrite(difference);
-      return;
+      return askOverwrite(difference);
     }
-    if ((await ask({ kind: 'pull_first', missing: difference.missing })) === true) {
-      await pullAndPush();
-    }
+    const isPulling = await ask({ kind: 'pull_first', missing: difference.missing });
+    return isPulling === true ? pullAndPush() : null;
   }
 
-  async function pullAndPush(): Promise<void> {
-    if ((await pull()) === true) {
-      await push();
-    }
+  async function pullAndPush(): Promise<RemotePlace | null> {
+    return (await pull()) === true ? sendCurrent() : null;
   }
 
-  async function askOverwrite(difference: RemoteDifference): Promise<void> {
+  async function askOverwrite(difference: RemoteDifference): Promise<RemotePlace | null> {
     const merge = () => void pullAndPush();
-    if ((await ask({ kind: 'overwrite_remote', difference, merge })) === true) {
-      const { branch, to, commit } = difference;
-      const input = { repository, branch, ...to, seen: commit };
-      // Se intanto è arrivato altro l'utente non l'ha visto: glielo si chiede di nuovo.
-      await sendBranch(() => call('push.overwrite', input), askOverwrite);
+    if ((await ask({ kind: 'overwrite_remote', difference, merge })) === false) {
+      return null;
     }
+    const { branch, to, commit } = difference;
+    const input = { repository, branch, ...to, seen: commit };
+    // Se intanto è arrivato altro l'utente non l'ha visto: glielo si chiede di nuovo.
+    return sendBranch(() => call('push.overwrite', input), askOverwrite);
   }
 
   function tellDeletion(name: string, outcome: Exclude<RemoteDeletion, Unconfirmed>): void {
@@ -212,6 +213,7 @@ export function createPushActions(
 
   return {
     push,
+    sendCurrent,
     pushTag,
     overwriteRemote: async () => {
       const found = await call('push.read_overwritten', { repository });

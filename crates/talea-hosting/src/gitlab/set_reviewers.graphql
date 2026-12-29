@@ -1,6 +1,11 @@
 mutation SetReviewers($project: ID!, $number: String!, $people: [String!]!) {
   mergeRequestSetReviewers(
-    input: { projectPath: $project, iid: $number, reviewerUsernames: $people, operationMode: APPEND }
+    input: {
+      projectPath: $project
+      iid: $number
+      reviewerUsernames: $people
+      operationMode: APPEND
+    }
   ) {
     errors
   }

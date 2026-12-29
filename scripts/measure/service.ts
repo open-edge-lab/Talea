@@ -10,7 +10,7 @@ export const SETTLING_MS = 4_000;
 /** Peso e tempi del servizio web, chiamato come farebbe il browser. */
 export async function measureService(path: string): Promise<void> {
   const started = performance.now();
-  const service = await TestService.start(path);
+  const service = await TestService.start([path]);
   report('service start', milliseconds(performance.now() - started));
   try {
     await wait(SETTLING_MS);

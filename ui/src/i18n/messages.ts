@@ -6,6 +6,7 @@ import type { CloningMessages } from './cloning/messages';
 import type { Dates } from './dates';
 import type { LogMessages } from './log/messages';
 import type { RemoteMessages } from './remotes/messages';
+import type { RequestMessages } from './requests/messages';
 import type { SendingMessages } from './sending/messages';
 
 /** Tutti i testi dell'interfaccia: una lingua a cui ne manchi uno non compila. */
@@ -135,6 +136,7 @@ export interface Messages {
   readonly log: LogMessages;
   readonly accounts: AccountMessages;
   readonly remotes: RemoteMessages;
+  readonly requests: RequestMessages;
   readonly cloning: CloningMessages;
   readonly sending: SendingMessages;
   readonly difference: {

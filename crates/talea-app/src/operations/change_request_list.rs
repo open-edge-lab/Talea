@@ -35,6 +35,8 @@ pub enum OpenRequests {
         projects: Vec<HostedProject>,
         /// Quello di cui sono le richieste.
         current: HostedProject,
+        /// Branch in cui di solito si uniscono. Manca se il progetto è vuoto.
+        usual: Option<ReferenceName>,
         /// Dall'ultima in cui è successo qualcosa.
         requests: Vec<ListedRequest>,
         /// Quante ce ne sono: possono essere più di quelle elencate.
@@ -96,6 +98,7 @@ impl Operation for ChangeRequestListInput {
         }
         Ok(OpenRequests::Found {
             requests,
+            usual: list.usual,
             total: list.total,
             projects: choices,
             current,

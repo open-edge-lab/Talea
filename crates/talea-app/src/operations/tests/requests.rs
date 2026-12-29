@@ -138,7 +138,10 @@ async fn the_requests_of_the_project_are_listed() {
             (&json!("found"), &json!(1))
         );
         assert_eq!(list["current"]["place"], team.place("team/app"));
-        assert_eq!(list["current"]["remote"], "origin");
+        assert_eq!(
+            (&list["current"]["remote"], &list["usual"]),
+            (&json!("origin"), &json!("main"))
+        );
         assert_eq!(list["requests"][0]["request"]["title"], "Something new");
         assert_eq!(list["requests"][0]["localBranch"], "topic");
         assert_eq!(list["projects"].as_array().unwrap().len(), 1);

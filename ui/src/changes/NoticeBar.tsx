@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { useMessages } from '../i18n/language';
 import type { Messages } from '../i18n/messages';
 import { describeSending, PushRefusal } from '../remotes/sending-notices';
+import { describeRequest, ProposeAfterPush } from '../requests/request-notices';
 import { useChanges, useChangesState } from '../workspace/context';
 import type { Notice } from './changes-state';
 import { HookRefusal } from './HookRefusal';
@@ -77,6 +78,7 @@ export function NoticeBar() {
           {undo.button}
         </button>
       )}
+      {notice?.kind === 'pushed' && <ProposeAfterPush />}
     </div>
   );
 }
@@ -115,7 +117,7 @@ function canBeUndone(notice: Notice): boolean {
 
 function textOf(
   notice: Exclude<Notice, RefusalNotice>,
-  { changing: { notices }, remotes, sending }: Messages,
+  { changing: { notices }, remotes, requests, sending }: Messages,
 ): string {
   switch (notice.kind) {
     case 'done':
@@ -183,6 +185,15 @@ function textOf(
       return remotes.notices.pulledElsewhere;
     case 'automatic_fetch':
       return remotes.notices.automatic(notice.isOn);
+    case 'request_created':
+    case 'request_reviewed':
+    case 'request_ready':
+    case 'request_merged':
+    case 'request_needs_branch':
+    case 'request_from_usual': {
+      const [first = '', ...others] = describeRequest(notice, requests);
+      return together(first, others);
+    }
   }
 }
 

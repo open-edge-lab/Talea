@@ -21,7 +21,10 @@ export class TestWindow {
     this.home = home;
   }
 
-  static async open(home = mkdtempSync(join(tmpdir(), 'talea-window-'))): Promise<TestWindow> {
+  static async open(
+    home = mkdtempSync(join(tmpdir(), 'talea-window-')),
+    environment: Readonly<Record<string, string>> = {},
+  ): Promise<TestWindow> {
     const executable =
       process.env.TALEA_DESKTOP_EXE ??
       resolve(import.meta.dirname, '../../target/debug/talea-desktop.exe');
@@ -30,6 +33,7 @@ export class TestWindow {
       env: {
         ...process.env,
         ...isolatedGit(home),
+        ...environment,
         TALEA_HOME: home,
         // Profilo proprio, per non toccare quello dell'app installata.
         WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview'),

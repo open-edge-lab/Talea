@@ -63,6 +63,8 @@ pub struct ChangeRequestList {
     pub requests: Vec<ChangeRequestSummary>,
     /// Quante ce ne sono: possono essere più di quelle elencate.
     pub total: u32,
+    /// Branch in cui di solito si uniscono. Manca se il progetto è vuoto.
+    pub usual: Option<ReferenceName>,
     /// Progetto da cui nasce, se è un fork: di solito le richieste si aprono là.
     pub parent: Option<ProjectPath>,
 }

@@ -3,6 +3,7 @@ import { FailureNotice } from '../components/FailureNotice';
 import { rowsIn, useVisibleRows } from '../components/use-visible-rows';
 import type { References } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import { RequestsSection } from '../requests/RequestsSection';
 import { useLoaded } from '../state/use-loaded';
 import { useHistoryState, useWorkspace, useWorkspaceState } from '../workspace/context';
 import { REFERENCE_ROW_HEIGHT, ReferenceRow } from './ReferenceRow';
@@ -30,6 +31,7 @@ export function ReferencesPanel() {
           className="field w-full"
         />
       </div>
+      <RequestsSection filter={filter.trim().toLowerCase()} />
       {references.kind === 'failed' && (
         <div className="px-2.5">
           <FailureNotice failure={references.failure} />

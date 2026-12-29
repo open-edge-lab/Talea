@@ -94,6 +94,7 @@ impl Site {
                 Ok(json!({
                     "viewer": { "login": login },
                     "repository": self.knows(&project).then(|| json!({
+                        "defaultBranchRef": { "name": "main" },
                         "parent": self.parent_of(&project).map(|parent| json!({ "nameWithOwner": parent })),
                         "pullRequests": { "totalCount": requests.len(), "nodes": requests },
                     })),

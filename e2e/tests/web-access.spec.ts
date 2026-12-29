@@ -5,7 +5,7 @@ import { TestService } from '../support/service.ts';
 
 let service: TestService;
 test.beforeAll(async () => {
-  service = await TestService.start();
+  service = await TestService.start([]);
 });
 test.afterAll(() => service.stop());
 
@@ -45,7 +45,7 @@ test('requests without a session, from other sites or for other hosts are refuse
 test('folders outside the allowed ones cannot be opened', async ({ page }) => {
   const outside = repositoryWithChanges();
   const inside = repositoryWithChanges();
-  const limited = await TestService.start(inside.parent);
+  const limited = await TestService.start([inside.parent]);
 
   await page.goto(limited.signInLink());
   await page.getByLabel('Cartella del repository').fill(outside.path);

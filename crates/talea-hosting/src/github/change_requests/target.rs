@@ -2,9 +2,9 @@
 
 use serde::Deserialize;
 use serde_json::json;
-use talea_core::{ReferenceName, RequestTarget};
+use talea_core::RequestTarget;
 
-use super::{Viewer, missing};
+use super::{Branch, Viewer, missing};
 use crate::error::HostingError;
 use crate::github::Actor;
 use crate::page::Page;
@@ -29,11 +29,6 @@ struct Repository {
     assignable_users: Option<Page<Actor>>,
 }
 
-#[derive(Debug, Deserialize)]
-struct Branch {
-    name: String,
-}
-
 pub async fn read_target(
     talk: Talk<'_>,
     ReadRequestTarget { project }: &ReadRequestTarget,
@@ -53,12 +48,8 @@ pub async fn read_target(
     let others = people.filter(|person| person.login != viewer.login);
     let branches = repository.refs.into_iter().flat_map(Page::into_items);
     Ok(RequestTarget {
-        usual: repository
-            .default_branch_ref
-            .and_then(|branch| ReferenceName::parse(branch.name)),
-        branches: branches
-            .filter_map(|branch| ReferenceName::parse(branch.name))
-            .collect(),
+        usual: repository.default_branch_ref.and_then(Branch::name),
+        branches: branches.filter_map(Branch::name).collect(),
         reviewers: others.map(|person| person.person(talk)).collect(),
     })
 }

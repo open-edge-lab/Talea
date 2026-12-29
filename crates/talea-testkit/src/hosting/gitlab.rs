@@ -113,6 +113,7 @@ impl Site {
                 Ok(json!({
                     "currentUser": { "username": login },
                     "project": self.knows(project).then(|| json!({
+                        "repository": { "rootRef": "main" },
                         "forkedFrom": self.parent_of(project).map(|parent| json!({ "fullPath": parent })),
                         "mergeRequests": { "count": requests.len(), "nodes": requests },
                     })),

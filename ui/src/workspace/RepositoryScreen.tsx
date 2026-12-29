@@ -12,6 +12,7 @@ import { PausedBar } from '../paused/PausedBar';
 import { CurrentQuestion } from '../questions/CurrentQuestion';
 import { ReferencesPanel } from '../references/ReferencesPanel';
 import { useAutomaticFetch } from '../remotes/use-automatic-fetch';
+import { useFreshRequests } from '../requests/use-fresh-requests';
 import { ResultsBar } from '../search/ResultsBar';
 import { usePreference } from '../state/use-preference';
 import { useActions, useWorkspace, useWorkspaceState } from './context';
@@ -37,6 +38,7 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
   useShortcuts(searchInput);
   const [automatic, setAutomatic] = usePreference('automatic-fetch', ['on', 'off'], 'on');
   useAutomaticFetch(automatic === 'on');
+  useFreshRequests(automatic === 'on');
 
   return (
     <MenuProvider>
@@ -122,6 +124,8 @@ function useShortcuts(searchInput: RefObject<HTMLInputElement | null>): void {
       if (event.key === 'Escape') {
         if (store.state.getState().openFile !== null) {
           actions.closeFile();
+        } else if (store.state.getState().request !== null) {
+          actions.closeRequest();
         } else if (store.state.getState().query !== null) {
           actions.clearSearch();
         }

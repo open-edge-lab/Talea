@@ -71,7 +71,7 @@ export function createContentsReader({ transport, repository, state }: Workspace
     }
     const value = {
       details: details.value,
-      files: filesOfCommit(commit, files.value),
+      files: filesOfCommit({ commit, since: null }, files.value),
       lineCounts: null,
     };
     return { kind: 'ready', value };

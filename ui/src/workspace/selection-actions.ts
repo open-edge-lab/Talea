@@ -2,7 +2,7 @@ import type { CommitId, WorkTreeStatus } from '../generated/api';
 import { rowAt } from '../history/history-store';
 import { createLatest } from '../state/latest';
 import { createContentsReader } from './contents';
-import { changedFiles, isSameFile, type ListedFile } from './files';
+import { changedFiles, countChanges, isSameFile, type ListedFile } from './files';
 import type { Placement } from './placement';
 import type { ViewActions } from './view-actions';
 import {
@@ -18,6 +18,12 @@ export interface SelectionActions {
   readonly selectRow: (row: number) => Promise<void>;
   /** Un commit cercato di proposito torna visibile anche se i filtri lo escludevano. */
   readonly goTo: (commit: CommitId) => Promise<void>;
+  /** Ciò su cui si sta lavorando: le modifiche locali, o l'ultimo commit. */
+  readonly selectStart: () => void;
+  /** Porta il grafo all'ultimo commit di una richiesta, se lo mostra. I filtri restano come sono. */
+  readonly showHead: (commit: CommitId) => Promise<void>;
+  /** Torna dalla richiesta a ciò che è scelto nel grafo. */
+  readonly closeRequest: () => void;
   /** Passa al risultato della ricerca successivo o precedente. */
   readonly goToMatch: (direction: 1 | -1) => Promise<void>;
   readonly openFile: (file: ListedFile) => void;
@@ -45,6 +51,7 @@ export function createSelectionActions(
       selection: { kind: 'commit', id, row },
       reveals: reveals + 1,
       openFile: null,
+      request: null,
     });
     reading = readContents(id);
   }
@@ -98,12 +105,55 @@ export function createSelectionActions(
     }
   }
 
-  return {
-    selectChanges: () => {
-      selections.start();
-      placement.forgetLocate();
+  function selectChanges(): void {
+    selections.start();
+    placement.forgetLocate();
+    const { reveals } = state.getState();
+    state.setState({
+      selection: { kind: 'changes' },
+      reveals: reveals + 1,
+      openFile: null,
+      request: null,
+    });
+  }
+
+  function selectStart(): void {
+    const { status, references } = state.getState();
+    // Un'operazione in pausa si conclude da lì, anche se i conflitti risolti non hanno cambiato nulla.
+    const isWaiting =
+      status?.kind === 'ready' && (status.value.paused !== null || countChanges(status.value) > 0);
+    if (isWaiting === true) {
+      selectChanges();
+    } else if (references.kind === 'ready' && references.value.head.kind !== 'unborn') {
+      void goTo(references.value.head.commit);
+    }
+  }
+
+  async function showHead(id: CommitId): Promise<void> {
+    const isCurrent = selections.start();
+    state.setState({ selection: { kind: 'commit', id, row: null }, openFile: null });
+    const row = await placement.locate(id);
+    if (isCurrent() === true && typeof row === 'number') {
       const { reveals } = state.getState();
-      state.setState({ selection: { kind: 'changes' }, reveals: reveals + 1, openFile: null });
+      state.setState({ selection: { kind: 'commit', id, row }, reveals: reveals + 1 });
+    }
+  }
+
+  return {
+    selectChanges,
+    selectStart,
+    showHead,
+    closeRequest: () => {
+      const { selection, request } = state.getState();
+      if (request === null) {
+        return;
+      }
+      state.setState({ request: null, openFile: null });
+      if (selection.kind === 'commit' && selection.row !== null) {
+        select(selection.id, selection.row);
+      } else {
+        selectStart();
+      }
     },
     selectRow,
     goTo,
@@ -146,7 +196,10 @@ function isSameSubject(one: Selection, other: Selection): boolean {
 
 /** File elencati nel pannello di dettaglio, dall'alto. */
 export function shownFiles(state: WorkspaceState): readonly ListedFile[] {
-  const { selection, status, contents } = state;
+  const { selection, status, contents, request } = state;
+  if (request !== null) {
+    return request.files.kind === 'ready' ? request.files.value.list : [];
+  }
   if (selection.kind === 'changes' && status?.kind === 'ready') {
     return changedFiles(status.value);
   }

@@ -2,18 +2,21 @@ import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { ChangesView } from '../changes/ChangesView';
 import { FailureNotice } from '../components/FailureNotice';
 import { useMessages } from '../i18n/language';
+import { RequestPanel } from '../requests/RequestPanel';
 import type { Loadable } from '../state/loadable';
 import { useWorkspaceState } from '../workspace/context';
 import { CommitView } from './CommitView';
 
-/** Ciò che è scelto nel grafo: un commit o le modifiche locali. */
+/** Ciò che è scelto: una richiesta di unione, o nel grafo un commit o le modifiche locali. */
 export function DetailsPanel() {
   const { details } = useMessages();
   const kind = useWorkspaceState((state) => state.selection.kind);
+  const request = useWorkspaceState((state) => state.request);
   return (
     <aside aria-label={details.title} className="min-w-0 border-l border-line bg-panel">
-      {kind === 'commit' && <SelectedCommit />}
-      {kind === 'changes' && <LocalChanges />}
+      {request !== null && <RequestPanel opened={request} />}
+      {request === null && kind === 'commit' && <SelectedCommit />}
+      {request === null && kind === 'changes' && <LocalChanges />}
     </aside>
   );
 }

@@ -1,4 +1,5 @@
 import { test as base, type Page } from '@playwright/test';
+import { TestHosting } from './hosting.ts';
 import type { TestRepository } from './repository.ts';
 import { TestService } from './service.ts';
 import { TestWindow } from './window.ts';
@@ -6,6 +7,10 @@ import { TestWindow } from './window.ts';
 type Opening = (repository: TestRepository, ...folders: readonly string[]) => Promise<Page>;
 
 interface Shells {
+  /** Variabili in più per il programma sotto prova. */
+  readonly environment: Readonly<Record<string, string>>;
+  /** GitHub e GitLab finti. Talea ci parla se la prova mette le loro variabili in `environment`. */
+  readonly hosting: TestHosting;
   /** Finestra desktop, chiusa alla fine anche se la prova fallisce. */
   readonly desktopWindow: TestWindow;
   /**
@@ -18,6 +23,16 @@ interface Shells {
 }
 
 export const test = base.extend<Shells>({
+  environment: [{}, { option: true }],
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright ricava le dipendenze dal primo parametro
+  hosting: async ({}, use) => {
+    const hosting = await TestHosting.start();
+    try {
+      await use(hosting);
+    } finally {
+      await hosting.stop();
+    }
+  },
   // Playwright ricava le dipendenze dal primo parametro, che deve essere sempre scomposto.
   // biome-ignore lint/correctness/noEmptyPattern: vedi sopra
   desktopWindow: async ({}, use) => {
@@ -28,16 +43,16 @@ export const test = base.extend<Shells>({
       await window.close();
     }
   },
-  openInterface: async ({ page }, use, testInfo) => {
+  openInterface: async ({ page, environment }, use, testInfo) => {
     const cleanup: (() => Promise<void>)[] = [];
     try {
       await use(async (repository, ...folders) => {
         if (testInfo.config.metadata.shell === 'desktop') {
-          const window = await TestWindow.open();
+          const window = await TestWindow.open(undefined, environment);
           cleanup.push(() => window.close());
           return window.page;
         }
-        const service = await TestService.start(repository.parent, ...folders);
+        const service = await TestService.start([repository.parent, ...folders], environment);
         cleanup.push(() => service.stop());
         await page.goto(service.signInLink());
         return page;
@@ -52,7 +67,7 @@ export const test = base.extend<Shells>({
     const cleanup: (() => Promise<void>)[] = [];
     try {
       await use(async (repository, ...folders) => {
-        const service = await TestService.start(repository.parent, ...folders);
+        const service = await TestService.start([repository.parent, ...folders]);
         cleanup.push(() => service.stop());
         const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'it-IT' });
         cleanup.unshift(() => context.close());

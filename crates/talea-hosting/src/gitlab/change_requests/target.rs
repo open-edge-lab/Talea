@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 use talea_core::{ReferenceName, RequestTarget};
 
-use super::{Viewer, missing};
+use super::{Repository, Viewer, missing};
 use crate::error::HostingError;
 use crate::gitlab::User;
 use crate::page::Page;
@@ -28,13 +28,6 @@ struct Project {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Repository {
-    root_ref: Option<String>,
-    branch_names: Option<Vec<String>>,
-}
-
-#[derive(Debug, Deserialize)]
 struct Member {
     user: Option<User>,
 }
@@ -47,7 +40,7 @@ pub async fn read_target(
     let data: Data = talk.ask(query, json!({ "project": project })).await?;
     let found = data.project.ok_or_else(|| missing(project))?;
     let repository = found.repository;
-    let usual = repository.as_ref().and_then(|it| it.root_ref.clone());
+    let usual = repository.as_ref().and_then(Repository::usual);
     let branches = repository.and_then(|repository| repository.branch_names);
     let viewer = data.current_user.map(|viewer| viewer.username);
     let members = found.project_members.into_iter();
@@ -61,7 +54,7 @@ pub async fn read_target(
         }
     }
     Ok(RequestTarget {
-        usual: usual.and_then(ReferenceName::parse),
+        usual,
         branches: branches
             .into_iter()
             .flatten()

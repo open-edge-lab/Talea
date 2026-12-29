@@ -1,5 +1,11 @@
 import type { StoreApi } from 'zustand/vanilla';
-import type { IdentityScope, Program, RepositoryChange, UndoLabel } from '../generated/api';
+import type {
+  CommitId,
+  IdentityScope,
+  Program,
+  RepositoryChange,
+  UndoLabel,
+} from '../generated/api';
 import { canCommit } from '../paused/can-commit';
 import type { Question, WrittenIdentity } from '../questions/question';
 import type { Failure, InputOf, OperationName, OutputOf, Result } from '../transport/transport';
@@ -38,6 +44,10 @@ export interface ChangingParts extends WorkspaceParts {
   readonly refresh: (change: RepositoryChange) => Promise<void>;
   readonly trust: (programs: readonly Program[]) => Promise<Failure | null>;
   readonly showChanges: () => void;
+  /** Porta il grafo all'ultimo commit di una richiesta di unione. */
+  readonly showHead: (commit: CommitId) => Promise<void>;
+  /** Smette di raccontare una richiesta. */
+  readonly closeRequest: () => void;
 }
 
 /** Lo mostrano già da sole, nel loro riquadro. */
@@ -56,6 +66,8 @@ const WITH_PROGRESS: ReadonlySet<OperationName> = new Set([
   'push.tag',
   'push.delete_branch',
   'push.delete_tag',
+  'change_request.check_out',
+  'change_request.fetch',
 ]);
 
 export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesState>): Changing {

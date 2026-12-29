@@ -6,12 +6,14 @@ import type {
   HistoryQuery,
   HistoryView,
   LineCount,
+  OpenRequests,
   References,
   Remote,
   Repository,
   WorkTreeStatus,
 } from '../generated/api';
 import type { HistoryStore } from '../history/history-store';
+import type { OpenedRequest } from '../requests/opened-request';
 import { LOADING, type Loadable } from '../state/loadable';
 import type { Transport } from '../transport/transport';
 import type { ListedFile } from './files';
@@ -75,6 +77,11 @@ export interface WorkspaceState {
   readonly isOnlyMatches: boolean;
   /** Righe trovate nella vista in uso, dall'alto. `null` finché non arrivano. */
   readonly matches: readonly number[] | null;
+
+  /** Richieste di unione aperte nel progetto a cui porta il repository, o perché non si conoscono. */
+  readonly requests: Loadable<OpenRequests>;
+  /** Richiesta raccontata dal pannello di dettaglio, al posto del commit scelto. */
+  readonly request: OpenedRequest | null;
 }
 
 /** Ciò che serve ai gruppi di azioni sullo stesso repository. */
@@ -104,6 +111,8 @@ export function initialState(repository: Repository): WorkspaceState {
     query: null,
     isOnlyMatches: false,
     matches: null,
+    requests: LOADING,
+    request: null,
   };
 }
 

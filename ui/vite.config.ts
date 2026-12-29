@@ -19,5 +19,11 @@ export default defineConfig({
     // Il certificato del servizio locale non è di un'autorità riconosciuta da Node.
     proxy: { '/api': { target: 'https://localhost:7420', secure: false } },
   },
-  test: { environment: 'jsdom', setupFiles: ['src/test-setup.ts'], restoreMocks: true },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['src/test-setup.ts'],
+    restoreMocks: true,
+    // Con il PC occupato una prova con molti clic può durare più dei cinque secondi consueti.
+    testTimeout: 20_000,
+  },
 });

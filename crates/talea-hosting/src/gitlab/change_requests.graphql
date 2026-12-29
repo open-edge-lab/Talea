@@ -3,6 +3,9 @@ query ChangeRequests($project: ID!) {
     username
   }
   project(fullPath: $project) {
+    repository {
+      rootRef
+    }
     forkedFrom {
       fullPath
     }

@@ -1,20 +1,26 @@
 import type {
   AnyBranch,
+  ChangeRequest,
   CommitId,
   CommitSummary,
   Editor,
+  HostedProject,
+  HostingService,
   IdentityScope,
   KnownEditor,
   KnownIdentity,
+  MergeWay,
   MissingCommits,
   PausedOperation,
   Program,
+  Proposal,
   QuestionAbout,
   QuestionAnswer,
   Remote,
   RemoteBranch,
   RemoteDifference,
   RemotePlace,
+  RequestTarget,
   UndecidedPlace,
 } from '../generated/api';
 import type { Failure } from '../transport/transport';
@@ -158,12 +164,54 @@ export type Question =
       readonly onlyThere: MissingCommits;
     }
   | { readonly kind: 'delete_remote_tag'; readonly name: string }
+  /** Una richiesta di unione nuova, da un branch. */
+  | {
+      readonly kind: 'new_request';
+      readonly project: HostedProject;
+      readonly branch: string;
+      readonly target: RequestTarget;
+      readonly initial: WrittenRequest;
+      /** Quanti commit porta. Manca se qui non si conosce il branch in cui va unita. */
+      readonly commits: number | null;
+      /** Perché l'ultima volta non è riuscita. */
+      readonly failure: Failure | null;
+      /** Titolo e testo, se andasse unita in un altro branch. */
+      readonly propose: (into: string) => Promise<Proposal | null>;
+      readonly confirm: Confirm<[request: WrittenRequest]>;
+    }
+  /** Che cosa scrivere a chi ha aperto una richiesta. */
+  | {
+      readonly kind: 'review_request';
+      readonly service: HostingService;
+      readonly verdict: 'request_changes' | 'comment';
+      readonly confirm: Confirm<[text: string]>;
+    }
+  | {
+      readonly kind: 'merge_request';
+      readonly project: HostedProject;
+      readonly request: ChangeRequest;
+      /** Remoto con il suo branch, se qui se ne conosce uno. */
+      readonly remote: string | null;
+      /** Vero se l'utente sta lavorando in quel branch. */
+      readonly isHere: boolean;
+      readonly confirm: Confirm<[way: MergeWay, isDeleting: boolean]>;
+    }
   /** Ciò che serve per collegarsi a un server. */
   | {
       readonly kind: 'network';
       readonly about: QuestionAbout;
       readonly confirm: Confirm<[answer: QuestionAnswer]>;
     };
+
+/** Una richiesta di unione, come l'ha scritta l'utente. */
+export interface WrittenRequest {
+  readonly into: string;
+  readonly title: string;
+  readonly body: string;
+  readonly isDraft: boolean;
+  /** Account a cui chiedere una revisione. */
+  readonly reviewers: readonly string[];
+}
 
 /** Problemi che dipendono dagli altri nomi del repository. */
 type CheckName = (name: string) => NameProblem | null;

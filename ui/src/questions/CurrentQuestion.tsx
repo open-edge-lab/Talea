@@ -16,6 +16,11 @@ import {
   RenameRemoteQuestion,
 } from '../remotes/RemoteSettingsQuestions';
 import { RewrittenQuestion } from '../remotes/RewrittenQuestion';
+import {
+  MergeRequestQuestion,
+  NewRequestQuestion,
+  ReviewRequestQuestion,
+} from '../requests/RequestQuestions';
 import { useChangesState } from '../workspace/context';
 import {
   DeleteUnmergedQuestion,
@@ -110,6 +115,12 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <DeleteRemoteBranchQuestion question={question} close={close} />;
     case 'delete_remote_tag':
       return <DeleteRemoteTagQuestion question={question} close={close} />;
+    case 'new_request':
+      return <NewRequestQuestion question={question} close={close} />;
+    case 'review_request':
+      return <ReviewRequestQuestion question={question} close={close} />;
+    case 'merge_request':
+      return <MergeRequestQuestion question={question} close={close} />;
     case 'network':
       return <NetworkQuestion question={question} close={close} />;
   }
