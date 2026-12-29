@@ -102,6 +102,7 @@ fn return_from(repository: &RepositoryLayout, folder: &Path) -> io::Result<usize
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
 
     use talea_core::{RepositoryLayout, RepositoryPath};
 
@@ -130,6 +131,19 @@ mod tests {
         interrupted.join().unwrap_err();
     }
 
+    /// Fuori da Windows un processo che un'altra prova sta avviando tiene prenotato anche questo registro, finché non è
+    /// partito davvero.
+    fn return_when_free(layout: &RepositoryLayout, awaited: &Path) {
+        let start = Instant::now();
+        loop {
+            return_moved_files(layout);
+            if awaited.exists() || start.elapsed() > Duration::from_secs(5) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn files_go_back_if_who_moved_them_is_gone() {
         let folder = tempfile::tempdir().unwrap();
@@ -141,7 +155,7 @@ mod tests {
         }
         interrupted(&layout);
         assert!(!a.exists() && !b.parent().unwrap().exists());
-        return_moved_files(&layout);
+        return_when_free(&layout, &b);
         for file in [&a, &b] {
             assert_eq!(std::fs::read_to_string(file).unwrap(), "mine");
         }
@@ -149,7 +163,7 @@ mod tests {
         // Se al loro posto intanto c'è altro resta quello, e l'altro non si butta. Dopo non se ne parla più.
         interrupted(&layout);
         std::fs::write(&a, "newer").unwrap();
-        return_moved_files(&layout);
+        return_when_free(&layout, &b);
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "newer");
         assert_eq!(std::fs::read_to_string(&b).unwrap(), "mine");
         let left = folders(folder.path());
