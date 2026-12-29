@@ -70,7 +70,7 @@ test('a request is read, tried and merged', async ({ hosting, openInterface }) =
   await page.keyboard.press('Escape');
 
   await details.getByRole('button', { name: 'Provala: passa al branch' }).click();
-  await expect(details.getByText('Stai lavorando su questo branch')).toBeVisible(LONG);
+  await expect(details.getByText('Ci stai lavorando')).toBeVisible(LONG);
   await expect(page.getByTestId('head')).toHaveText('feature/alerts');
 
   await details.getByRole('button', { name: 'Approva' }).click();
@@ -118,7 +118,7 @@ test('a branch is proposed, and what is missing is sent first', async ({
   await expect(details.getByRole('heading', { name: 'Start the pump' })).toBeVisible(LONG);
   await expect(details.getByText('Because the plants are thirsty.')).toBeVisible();
   await expect(details.getByText('non ha ancora risposto')).toBeVisible();
-  await expect(details.getByText('Stai lavorando su questo branch')).toBeVisible();
+  await expect(details.getByText('Ci stai lavorando')).toBeVisible();
   expect(await hosting.branches('gitlab', 'serra/firmware')).toContain('feature/pump');
   expect(errors).toEqual([]);
 });
