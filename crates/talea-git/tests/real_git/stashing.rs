@@ -116,3 +116,67 @@ async fn a_stash_records_the_chosen_files_and_nothing_else() {
         assert_eq!(registered(&test, &stash), expected, "{case}");
     }
 }
+
+/// Mette da parte `file`, già modificato, e dice come lo registra lo stash: tipo, permessi e contenuto.
+async fn stashed(test: TestRepository, file: &str) -> (String, Vec<u8>) {
+    let Workshop { test, git, layout } = Workshop::new(test).await;
+    let content = StashContent {
+        head: read_head(git.reader(), &layout).await.unwrap(),
+        staged: None,
+        tracked: vec![RepositoryPath::parse(file).unwrap()],
+        new: Vec::new(),
+    };
+    let stash = create_stash(&git, &layout, &content, None).await.unwrap();
+    let recorded = registered(&test, &stash.to_string()).remove(file).unwrap();
+    let (mode, object) = recorded.split_once(" blob ").unwrap();
+    // Chiesto due volte: gli spazi alla fine della risposta vanno persi, e quelli in mezzo no.
+    let asked = format!("{object}\n{object}\n");
+    let content = test.git_reading(&["cat-file", "--batch=%(objectsize)"], &asked);
+    let (size, content) = content.split_once('\n').unwrap();
+    let content = content.as_bytes()[..size.parse().unwrap()].to_vec();
+    (mode.to_owned(), content)
+}
+
+/// Un file registrato con i fine riga di Windows: git li conserva, anche dove nei commit li vorrebbe di Unix. Se no
+/// risulterebbero cambiate tutte le righe, e tornando si scontrerebbero con quelle dei colleghi.
+#[tokio::test]
+async fn a_stash_keeps_the_line_endings_of_a_file() {
+    for setting in ["true", "input", "attributes"] {
+        let test = TestRepository::with_commit();
+        test.git(&["config", "core.autocrlf", "false"]);
+        test.write("lines.txt", "one\r\ntwo\r\nthree\r\n");
+        test.commit("Windows");
+        if setting == "attributes" {
+            test.write(".gitattributes", "* text=auto\n");
+            test.git(&["add", ".gitattributes"]);
+            test.git(&["commit", "--quiet", "--message", "Attributes"]);
+        } else {
+            test.git(&["config", "core.autocrlf", setting]);
+        }
+        let mine = "one\r\nTWO\r\nthree\r\n";
+        test.write("lines.txt", mine);
+        let (_, content) = stashed(test, "lines.txt").await;
+        assert_eq!(String::from_utf8(content).unwrap(), mine, "{setting}");
+    }
+}
+
+/// Su Windows il disco non dice che un file è eseguibile, o che è un collegamento: lo sa solo lo stage.
+#[tokio::test]
+async fn a_stash_keeps_the_kind_of_a_file() {
+    for (mode, setting) in [("100755", "core.fileMode"), ("120000", "core.symlinks")] {
+        for ignores_dates in ["false", "true"] {
+            let test = TestRepository::with_commit();
+            test.git(&["config", setting, "false"]);
+            // Con questa git si fiderebbe delle voci appena scritte.
+            test.git(&["config", "core.ignoreStat", ignores_dates]);
+            test.write("special", "before");
+            let object = test.git(&["hash-object", "-w", "special"]);
+            let entry = format!("{mode},{object},special");
+            test.git(&["update-index", "--add", "--cacheinfo", &entry]);
+            test.git(&["commit", "--quiet", "--message", "Special"]);
+            test.write("special", "after");
+            let recorded = stashed(test, "special").await;
+            assert_eq!(recorded, (mode.to_owned(), b"after".to_vec()));
+        }
+    }
+}

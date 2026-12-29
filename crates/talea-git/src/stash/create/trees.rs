@@ -2,10 +2,11 @@
 
 use std::path::Path;
 
-use talea_core::{CommitId, RepositoryLayout, RepositoryPath};
+use talea_core::{ChosenFiles, CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
 use crate::object_id::ObjectId;
+use crate::registered::read_registered;
 use crate::runner::ChangingGit;
 use crate::stage::one_per_field;
 use crate::staged_file::{StagedFiles, read_submodules_in};
@@ -57,15 +58,23 @@ impl Trees<'_> {
         folder: &Path,
     ) -> Option<String> {
         let current = self.repository.git_dir().join("index");
-        let current = tokio::fs::read(current).await.ok()?;
+        let chosen = ChosenFiles::try_from(files.to_vec()).ok()?;
+        let names: Vec<_> = chosen.names().collect();
+        let commit = base.to_string();
+        let registered = read_registered(self.git.reader(), self.repository, &commit, &names);
+        let (current, registered) = tokio::join!(tokio::fs::read(current), registered);
+        let (current, registered) = (current.ok()?, registered.ok()?);
         // Una copia non si tocca, e intanto dice se lo stage è davvero come il commit.
         let (untouched, stage) = (folder.join("untouched"), folder.join("copied"));
         for copy in [&untouched, &stage] {
             tokio::fs::write(copy, &current).await.ok()?;
         }
         let changed = async {
-            // Ciò che lo stage ricorda di questi file, come la data, non deve contare: si rileggono.
-            self.forget(files.iter(), &stage).await?;
+            // Ciò che lo stage ricorda di questi file, come la data, non deve contare: si rileggono. Toglierli non basta:
+            // git guarda la voce di prima per sapere se un file è eseguibile, dove il disco non lo dice, e se
+            // conservarne i fine riga.
+            let (arguments, input) = StagedFiles::registered(&chosen, &registered).request();
+            self.run("update-index", arguments, &stage, input).await?;
             self.with(files, &stage).await
         };
         let (is_same, tree) = tokio::join!(self.is_like(base, &untouched), changed);
@@ -74,7 +83,9 @@ impl Trees<'_> {
 
     /// Vero se uno stage contiene proprio ciò che registra un commit.
     async fn is_like(&self, commit: CommitId, stage: &Path) -> Result<bool, GitError> {
-        let arguments = ["--cached", "--quiet", &commit.to_string(), "--"];
+        // Un submodule può chiedere di essere ignorato, e allora qui sembrerebbe uguale.
+        let every = "--ignore-submodules=none";
+        let arguments = ["--cached", "--quiet", every, &commit.to_string(), "--"];
         let reading = self.git.reader();
         let reading = reading.reading(self.repository, "diff-index", arguments);
         let (exit_code, _) = reading.with_stage(stage).answer().await?;
@@ -116,8 +127,10 @@ impl Trees<'_> {
         I::Item: Into<std::ffi::OsString>,
     {
         let change = self.git.change(self.repository, command, arguments);
-        // Gli hook dello stage non saprebbero che non è quello del repository.
+        // Gli hook dello stage non saprebbero che non è quello del repository. E chi chiede a git di fidarsi delle voci
+        // appena scritte, senza guardare il disco, qui non registrerebbe nulla.
         let change = change.with_stage(stage).without_hooks();
+        let change = change.with_setting("core.ignoreStat", "false".to_owned());
         change.about(input).run().await
     }
 
