@@ -122,3 +122,10 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-29] decisions/update | 0018 e 0022: dove c'è un account collegato git chiede solo a Talea
 ## [2026-12-29] decisions/update | 0019: il commit arrivato ha un riferimento suo; ciò che uno stash non contiene va nel cestino
 ## [2026-12-29] decisions/update | 0023: ciò che si guarda non cambia da solo; in quale branch si prova una richiesta
+## [2026-12-29] lessons/update | Due branch di un remoto possono essere lo stesso file: anche quando Talea scarica da sé
+## [2026-12-29] lessons/ingest | Annulla toglieva lo stash prima di sapere se era tornato indietro
+## [2026-12-29] lessons/ingest | Git non sa tenere un account in una cartella di un server
+## [2026-12-29] decisions/update | 0015: uno stash si elimina solo dopo aver visto che i file sono tornati
+## [2026-12-29] decisions/update | 0019: di due branch uguali per il disco se ne scarica uno; che cosa è nel cestino si sa anche riaprendo Talea
+## [2026-12-29] decisions/update | 0022: il token non passa da git dove il servizio è solo una cartella di un server
+## [2026-12-29] decisions/update | 0023: approvare vale anche per il branch in cui va; quali nomi non si usano

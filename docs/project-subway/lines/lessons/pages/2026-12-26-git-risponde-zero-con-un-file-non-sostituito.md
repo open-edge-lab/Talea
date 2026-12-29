@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, windows]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-29-annulla-toglieva-lo-stash-prima-di-tornare] }
 ---
 
 # Su Windows git risponde "riuscito" anche se un file è rimasto quello vecchio

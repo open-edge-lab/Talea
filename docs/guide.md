@@ -33,6 +33,8 @@ With a connected account:
 Only confirm a code that Talea has just shown you: if somebody else sends you one, ignore it.
 
 For a company GitLab server, or if your organization on GitHub has not approved Talea, connect with a personal token.
+If that GitLab is only a folder of a server, as in `https://example.com/gitlab`, the account is used for merge requests
+but not for Git, which could hand it to the pages of others too: there it keeps asking you for the password.
 
 For now there is room for one account on each server.
 
@@ -118,9 +120,9 @@ are the ones of the project it comes from, and you can switch to yours.
 Choose one, and on the right you read its description, checks, reviews and the files it changes, which open like those
 of a commit. From there you can:
 
-- **try it**: Talea switches to its branch, even when it comes from somebody else's fork. If that name already belongs to
-  other commits here, it uses a branch with the number of the request, such as `pr/12`. If it brings programs with it,
-  such as a hook, they do not start until you have seen them;
+- **try it**: Talea switches to its branch, even when it comes from somebody else's fork. If that name already belongs
+  to other commits here, it uses a branch with the number of the request, such as `pr/12`. If it brings programs with
+  it, such as a hook, they do not start until you have seen them;
 - **approve it**, **ask for changes** or **comment**. The review is about the commits you are looking at;
 - **merge it**, with a merge, in a single commit or with a rebase, as the project allows. It takes place on the service
   and counts for everybody, so Undo cannot go back.
@@ -138,6 +140,9 @@ Comments on single lines are still read and written on the site: "Open on GitHub
 In the panel on the left, **Remotes** lists the other places where the repository lives. `+` adds one, a
 right-click renames it, changes its address or removes it. A right-click on a branch of yours lets you choose
 which remote branch it follows.
+
+On Windows and macOS two branches that differ only in capital letters, such as `Main` and `main`, are one file for Git.
+Talea downloads only one of them: the one you follow, or the one that was already there.
 
 **Passwords and keys** are the ones Git already uses: Git Credential Manager, the keychain, the SSH agent, and then
 the connected account. If they are missing Talea asks for them, and hands them to Git without writing them in an

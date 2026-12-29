@@ -4,7 +4,7 @@ date: 2026-12-28
 categories: [software]
 tags: [git, sicurezza, rete]
 status: active
-links: { related: [decisions/0018-la-rete-ha-un-turno-suo, decisions/0020-un-push-non-forza-mai-da-solo, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento] }
+links: { related: [decisions/0018-la-rete-ha-un-turno-suo, decisions/0020-un-push-non-forza-mai-da-solo, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, lessons/2026-12-29-git-non-tiene-un-account-in-una-cartella] }
 ---
 
 # Nascondendo la password di un indirizzo si può mostrare un server che non è quello vero

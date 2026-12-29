@@ -21,6 +21,7 @@ conflitti aperti, riporta commit che qualcuno aveva tolto.
 1. **Prima si scarica**, e non si tocca nient'altro. Si unisce il commit appena arrivato, non il nome del branch: fra i
    due momenti potrebbe spostarsi. E lo si legge da un riferimento tutto suo: su Windows e macOS `origin/Main` e
    `origin/main` sono lo stesso file, e chi può creare il primo farebbe arrivare i suoi commit a chi segue il secondo.
+   Di due branch così se ne scarica uno solo, anche quando Talea scarica da sé.
 2. **Si calcola che cosa cambierà**, con la stessa preparazione della decisione 0017, e si confronta con le modifiche
    locali. Da parte vanno solo quelle d'intralcio: spesso nessuna, e allora non si tocca un file.
 3. **Unione o rebase lo dice la configurazione di `git`**, altrimenti unione. Se il branch può solo avanzare, avanza.
@@ -35,7 +36,8 @@ conflitti aperti, riporta commit che qualcuno aveva tolto.
 7. **Un file ignorato in arrivo blocca il pull**: nessuno stash lo contiene.
 8. **Uno stash contiene solo ciò che `git` registra.** I byte esatti li ricorda Talea finché è aperta. Se le modifiche
    non tornano subito, perché si scontrano o perché l'operazione si è fermata, ciò che un filtro ne toglie va nel
-   cestino, e l'utente lo legge.
+   cestino. L'utente lo legge alla fine, anche se intanto Talea si è chiusa: l'elenco sta in `.git`. Se il file è
+   tornato identico non c'è nulla da dire.
 9. **Le modifiche locali si uniscono sempre riga per riga**, anche nei file che il repository fa unire a un programma
    suo con l'attributo `merge`. Con `merge=ours`, fra due commit, l'altra versione resta nella storia. Una modifica non
    ancora registrata invece sparirebbe, e git risponderebbe che è andato tutto bene.
@@ -50,8 +52,8 @@ qualcosa che toglie il lavoro di un collega.
 - **Mettere da parte sempre tutto**: più semplice, ma riscrive ogni file modificato due volte, e quindi rallenta e
   confonde editor e compilatori.
 - **Chiedere prima di ogni pull**: la domanda avrebbe quasi sempre la stessa risposta.
-- **Usare anche per le modifiche locali il programma del repository, e controllare dopo che non manchi nulla**: chi ne ha
-  scelto uno che capisce il formato del file avrebbe un risultato migliore. Ma uno che rigenera il file toglie delle
+- **Usare anche per le modifiche locali il programma del repository, e controllare dopo che non manchi nulla**: chi ne
+  ha scelto uno che capisce il formato del file avrebbe un risultato migliore. Ma uno che rigenera il file toglie delle
   righe anche quando ha ragione, e Talea chiederebbe di scegliere a ogni pull.
 
 ## Consequences

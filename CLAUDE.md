@@ -42,6 +42,8 @@ il piano.**
 - Riprendendo uno stash non si prevede che cosa scriverà `git`, si controlla dopo: ogni file tolto per fargli posto
   dev'essere tornato identico, se no si rimette tutto (`changes/stash/making_way.rs`). Ciò che non è ancora in un commit
   si unisce sempre riga per riga, mai con un programma del repository (`talea-git/src/merging_by_line.rs`).
+- Annullando, ciò che elimina qualcosa o sposta un nome (`Inverse::is_final`) si fa solo dopo aver visto che i file sono
+  tornati: `git` può rispondere 0 anche se non li ha sostituiti.
 - Uno stash non contiene ciò che toglie un filtro, come i risultati di un notebook: chi toglie dei file dalla cartella
   passa da `changes/unregistered.rs`, che li mette nel cestino. Le prove agiscono in un momento preciso con
   `talea-git/src/faults.rs`, come in `operations/tests/exact_moments.rs`.
@@ -76,8 +78,11 @@ il piano.**
 - Un comando che si collega a un remoto riceve un `Network` da un `NetworkTurn`: non tiene fermo chi modifica, e si può
   interrompere. Mai `--force`: chi sostituisce o elimina qualcosa in un remoto dice quale commit si aspetta di trovarci,
   in un'operazione distruttiva a parte (decisione 0020).
-- Dove il disco non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file: a che commit si trova un
-  branch appena scaricato lo dice `talea-git/src/fetch/followed.rs`, non il riferimento con il suo nome.
+- Dove il disco non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file: di due così se ne scarica
+  uno solo (`talea-git/src/fetch/namesakes.rs`). A che commit si trova un branch appena scaricato lo dice
+  `fetch/followed.rs`; chi parte da un branch di un remoto lo legge con `NamedReference::read_listed`.
+- L'account collegato non passa da `git` dove il servizio è solo una cartella di un server
+  (`ServerAddress::shares_its_host`): `git` non sa tenerlo lì.
 - Ciò che risponde un server non è mai un argomento, né una parola di `git`: dall'output di un comando in rete escono
   solo tipi già controllati, e le righe `remote:` non contano (`Answer::git_says`).
 - Un indirizzo vale per il server che ci trova `git`, che prima decodifica `%2F` e toglie le parentesi quadre: se non è
@@ -143,6 +148,7 @@ il piano.**
 | repository recenti, preferenze | `RecentRepository`, `Settings` |
 | codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |
 | filtro che toglie qualcosa da ciò che si registra, versione di prima finita nel cestino | `StrippingFilters`, `KeptInTrash` |
+| branch di un remoto che per il disco hanno lo stesso nome | `Namesakes` |
 | servizio (GitHub, GitLab), un suo server, parlare con lui | `HostingService`, `HostingSite`, `Talk` |
 | account collegato, persona, portachiavi | `ConnectedAccount`, `Person`, `Vault` |
 | progetto su un servizio, dove si trova, progetto a cui è collegato un remoto | `Project`, `ProjectPlace`, `HostedProject` |

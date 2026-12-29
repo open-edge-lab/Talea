@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [git, annulla]
 status: accepted
-links: { related: [decisions/0017-unioni-calcolate-prima, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-un-unione-rifiutata-cancella-dei-file], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [decisions/0017-unioni-calcolate-prima, roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-risponde-zero-con-un-file-non-sostituito, lessons/2026-12-26-git-segue-le-giunzioni-eliminando-una-cartella, lessons/2026-12-26-un-hook-fallisce-dopo-che-git-ha-finito, lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-un-unione-rifiutata-cancella-dei-file, lessons/2026-12-29-annulla-toglieva-lo-stash-prima-di-tornare], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0015 — Annulla torna a copie esatte, o si rifiuta
@@ -36,7 +36,8 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
   se sono d'intralcio. `git reset --keep` toglie i file dallo stage e sovrascrive quelli ignorati.
 - Se un ritorno si ferma a metà, per esempio per un file aperto in un altro programma, tutto torna com'era
   e si può riprovare: un passo esce dal registro solo dopo essere riuscito. Per questo i nomi dei branch
-  cambiano per ultimi.
+  cambiano per ultimi, e uno stash si elimina, solo **dopo aver visto che i file sono tornati**: `git` può rispondere di
+  sì anche quando non li ha sostituiti.
 - Ogni passo ha un numero, e Annulla riceve quello che l'utente vede: con un doppio clic la seconda richiesta
   viene rifiutata, invece di annullare anche la modifica precedente.
 - Annullare l'apertura di una cartella collegata la elimina, ma non se contiene file che nessun commit registra.
@@ -46,9 +47,9 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
 - Ciò che si trova dietro una giunzione di Windows, o dentro un altro repository, non è del repository: non
   si copia e non si tocca.
 - I file nuovi scartati finiscono anche nel cestino del sistema. E così la versione di un file a cui un filtro toglie
-  qualcosa, come i risultati di un notebook, prima che un'operazione la sostituisca: `git` non saprebbe restituirla, e se
-  il resto è già in un commit per lui il file non è nemmeno modificato (`changes/unregistered.rs`). Senza un cestino il
-  file non si sostituisce.
+  qualcosa, come i risultati di un notebook, prima che un'operazione la sostituisca: `git` non saprebbe restituirla, e
+  se il resto è già in un commit per lui il file non è nemmeno modificato (`changes/unregistered.rs`). Senza un cestino
+  il file non si sostituisce.
 - Il registro vive nel processo, 50 passi per repository aperto.
 
 ## Alternatives considered

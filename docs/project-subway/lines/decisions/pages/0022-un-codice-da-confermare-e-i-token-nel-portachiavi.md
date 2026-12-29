@@ -4,7 +4,7 @@ date: 2026-12-29
 deciders: [Andrea]
 tags: [github, gitlab, credenziali, sicurezza]
 status: accepted
-links: { related: [decisions/0004-servizio-solo-locale-in-https, decisions/0006-mcp-via-stdio-con-livelli-di-accesso, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto], enables: [features/2026-12-29-account-e-pull-request] }
+links: { related: [decisions/0004-servizio-solo-locale-in-https, decisions/0006-mcp-via-stdio-con-livelli-di-accesso, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, lessons/2026-12-29-git-non-tiene-un-account-in-una-cartella], enables: [features/2026-12-29-account-e-pull-request] }
 ---
 
 # 0022 — Un codice da confermare sul sito, e i token solo nel portachiavi
@@ -31,6 +31,9 @@ nessun altro: da qualche parte deve stare.
   chiederlo due volte farebbe perdere l'accesso.
 - **Un token va solo al server per cui è stato dato**, confrontato per intero: protocollo, nome, porta e percorso. I
   rinvii a un altro indirizzo non si seguono.
+- **Dove il servizio è solo una cartella di un server**, come `https://example.com/gitlab`, il token non passa da `git`:
+  lo stesso server può ospitare le pagine di altri, e `git` non saprebbe distinguerle. Lì risponde l'utente, o un suo
+  portachiavi. L'account serve ancora per tutto il resto.
 - **Per chi usa `git` non cambia nulla**: prima risponde chi conosce già una password, poi l'account collegato, dallo
   stesso canale privato (decisione 0018). Ma dove c'è un account `git` chiede solo a Talea, ed è lei che si rivolge agli
   altri portachiavi, senza lasciar aprire loro delle finestre. Dopo un accesso riuscito `git` racconta infatti la
@@ -52,6 +55,9 @@ nessun altro: da qualche parte deve stare.
 - **Prendere il token da Git Credential Manager**: vale per git, non per ciò che serve qui, e l'utente non lo ha dato a
   Talea per questo.
 - **Un file cifrato di Talea**: la chiave starebbe accanto al file.
+
+- **Dare a `git` il token anche per una cartella**, con `credential.useHttpPath`, un controllo sui percorsi e un
+  indirizzo fisso per Git LFS: chiude le strade che si conoscono, e ogni pezzo regge solo insieme agli altri.
 
 ## Consequences
 

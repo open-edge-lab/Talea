@@ -8,7 +8,7 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
 
 - Connect an account by typing a code on the site, or with a personal token for company GitLab servers. Talea never sees
   your password, and keeps the permission in the keychain of the computer. Git uses it when it knows no password of
-  yours.
+  yours, but not for a GitLab that shares its server with other sites, as in `https://example.com/gitlab`.
 - Clone by choosing among your projects.
 - Open pull requests, or merge requests, are listed above the branches, with their reviews, checks, files and
   differences. Try one with a click, even from somebody else's fork: nothing it brings starts before you have seen it.
@@ -19,10 +19,15 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
 - Whoever writes the commits has the picture of their account, downloaded only from its server.
 - A pull that touches changes not in a commit yet takes a third less time, and so does undoing it.
 - When a filter such as `nbstripout` leaves part of a file out of the commits, that part no longer disappears: before
-  the file is replaced, or if your changes stay in a stash, its whole version goes to the trash.
-- On Windows and macOS a remote branch whose name differs only in its capital letters, such as `Main`, no longer takes
-  the place of the one you follow.
-- Undo no longer takes away a file you saved in the very moment your changes were coming back.
+  the file is replaced, or if your changes stay in a stash, its whole version goes to the trash. Talea tells you at the
+  end, even if you closed it in the meantime.
+- On Windows and macOS two remote branches whose names differ only in capital letters, such as `Main` and `main`, are
+  one file for Git: the second could take the place of the first, and then every pull was refused. Talea downloads only
+  the one you use, and puts right what Git has mixed up.
+- Undo gives up a stash or a new branch only when your files are really back. With a file held open by another program,
+  Git says that it went back even when it did not.
+- Undo no longer takes away a file you saved, or a commit you made from the terminal, in the very moment an operation
+  was finishing.
 
 ## 0.3.0 — unreleased
 

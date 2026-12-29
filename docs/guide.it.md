@@ -32,7 +32,8 @@ Con un account collegato:
 Conferma solo un codice che Talea ti ha appena mostrato: se te lo manda qualcun altro, ignoralo.
 
 Per un server GitLab aziendale, o se la tua organizzazione su GitHub non ha approvato Talea, collegati con un token
-personale.
+personale. Se quel GitLab è solo una cartella di un server, come `https://example.com/gitlab`, l'account serve per le
+merge request ma non per Git, che potrebbe consegnarlo anche alle pagine di altri: lì continua a chiederti la password.
 
 Per ora c'è posto per un account su ogni server.
 
@@ -137,6 +138,9 @@ I commenti alle singole righe si leggono e si scrivono ancora sul sito: "Apri su
 Nel pannello a sinistra, **Remoti** elenca gli altri posti in cui si trova il repository. Con `+` ne aggiungi
 uno, con il tasto destro lo rinomini, ne cambi l'indirizzo o lo rimuovi. Il tasto destro su un tuo branch
 permette di scegliere quale branch remoto segue.
+
+Su Windows e macOS due branch che cambiano solo per le maiuscole, come `Main` e `main`, per Git sono lo stesso file.
+Talea ne scarica uno solo: quello che segui, o quello che c'era già.
 
 **Password e chiavi** sono quelle che Git usa già: Git Credential Manager, il portachiavi, l'agente SSH, e poi
 l'account collegato. Se mancano le chiede Talea, e le passa a Git senza scriverle in un indirizzo, nel log o in un
