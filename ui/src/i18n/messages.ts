@@ -1,9 +1,10 @@
-import type { ChangeKind, ConflictKind, ErrorCode, GitDanger } from '../generated/api';
+import type { ChangeKind, ConflictKind, GitDanger } from '../generated/api';
 import type { Failure } from '../transport/transport';
 import type { AccountMessages } from './accounts/messages';
 import type { ChangingMessages } from './changing/messages';
 import type { CloningMessages } from './cloning/messages';
 import type { Dates } from './dates';
+import type { ErrorMessages } from './errors/messages';
 import type { LogMessages } from './log/messages';
 import type { RemoteMessages } from './remotes/messages';
 import type { RequestMessages } from './requests/messages';
@@ -164,7 +165,7 @@ export interface Messages {
     readonly search: string;
   };
   readonly failures: Readonly<Record<Exclude<Failure['kind'], 'engine'>, string>>;
-  readonly errors: Readonly<Record<ErrorCode, string>>;
+  readonly errors: ErrorMessages;
   readonly technicalDetails: string;
   readonly requestId: (id: string) => string;
   readonly dates: Dates;

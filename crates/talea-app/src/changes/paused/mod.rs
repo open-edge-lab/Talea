@@ -42,7 +42,8 @@ use super::ChangeTurn;
 use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
 use super::loose::LooseChanges;
-use super::moving::{ChangeOutcome, or_every_change, refuse_ignored};
+use super::moving::ChangeOutcome;
+use super::obstacles::{or_every_change, refuse_ignored};
 use super::returning::finish_return;
 
 /// Registra ciò che è stato risolto e va avanti. Un rebase può fermarsi di nuovo al commit successivo.

@@ -1,4 +1,10 @@
-import type { ChangeRequest, ChangeRequestSummary, HostedProject } from './generated/api';
+import type {
+  ChangeRequest,
+  ChangeRequestSummary,
+  HostedProject,
+  ListedRequest,
+  OpenRequests,
+} from './generated/api';
 import { commitId } from './test-samples';
 
 export const hostedProject: HostedProject = {
@@ -34,3 +40,18 @@ export const changeRequest: ChangeRequest = {
   obstacle: null,
   deletesBranch: false,
 };
+
+/** Un progetto in cui sono aperte queste richieste. */
+export function foundRequests(
+  requests: readonly ListedRequest[],
+  total = requests.length,
+): OpenRequests {
+  return {
+    kind: 'found',
+    projects: [hostedProject],
+    current: hostedProject,
+    usual: 'main',
+    requests,
+    total,
+  };
+}

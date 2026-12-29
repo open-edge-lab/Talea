@@ -1,8 +1,10 @@
 //! Server Git di prova: risponde come GitHub o GitLab, ma solo a questo computer, e sa anche comportarsi male.
 
+mod asked;
+
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -10,6 +12,7 @@ use std::time::Duration;
 
 use tempfile::TempDir;
 
+use self::asked::Asked;
 use crate::http::{self, Request};
 use crate::isolated_git;
 
@@ -170,15 +173,6 @@ struct Site {
     manners: Arc<Mutex<Manners>>,
 }
 
-/// Che cosa chiede `git`.
-#[derive(Debug, Clone, Copy)]
-struct Asked<'a> {
-    repository: &'a str,
-    /// `upload-pack` per ricevere, `receive-pack` per inviare.
-    service: &'a str,
-    is_list: bool,
-}
-
 impl Site {
     /// Una connessione che cade non è un errore della prova: di solito l'ha chiesto lei.
     fn serve(&self, mut stream: TcpStream) {
@@ -273,35 +267,6 @@ impl Site {
             content.splice(..0, title.into_bytes());
         }
         content
-    }
-}
-
-impl<'a> Asked<'a> {
-    fn by(request: &'a Request) -> Option<Self> {
-        let path = request.path.strip_prefix('/')?;
-        let is_list = path.contains("/info/refs?service=git-");
-        let (repository, service) = path
-            .split_once("/info/refs?service=git-")
-            .or_else(|| path.rsplit_once("/git-"))?;
-        let is_service = ["upload-pack", "receive-pack"].contains(&service);
-        let is_plain = !repository.contains("..") && !Path::new(repository).is_absolute();
-        (is_service && is_plain).then_some(Self {
-            repository,
-            service,
-            is_list,
-        })
-    }
-
-    fn content_type(self) -> String {
-        let end = if self.is_list {
-            "advertisement"
-        } else {
-            "result"
-        };
-        format!(
-            "Content-Type: application/x-git-{}-{end}\r\nCache-Control: no-cache\r\n",
-            self.service
-        )
     }
 }
 

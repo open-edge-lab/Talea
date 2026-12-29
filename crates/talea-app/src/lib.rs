@@ -15,6 +15,7 @@ mod network;
 mod open_repositories;
 mod operation;
 pub mod operations;
+mod parts;
 mod private_folder;
 mod pulling;
 mod pushing;
@@ -35,8 +36,9 @@ pub use folders::{AppFolders, FoldersError, home_folder};
 pub use logging::{LogGuard, LoggingError, start_logging};
 pub use network::{NetworkActivity, ask_for_git};
 pub use operation::{Operation, OperationVisitor};
+pub use parts::AppParts;
 pub use settings::{RecentRepository, Settings};
-pub use state::{AppParts, AppState};
+pub use state::AppState;
 /// Da chiamare un istante prima di chiudere Talea, dopo [`App::finish_changes`].
 pub use talea_git::stop_starting_programs;
 pub use undo::UndoLabel;

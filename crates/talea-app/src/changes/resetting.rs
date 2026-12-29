@@ -11,7 +11,8 @@ use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::discard::Discard;
 use super::hidden::refuse_hidden;
 use super::movers::has_just_reset;
-use super::moving::{complete, still_in_the_way};
+use super::moving::complete;
+use super::obstacles::still_in_the_way;
 use crate::undo::{Inverse, UndoLabel, UndoStep, short};
 
 /// Riporta il branch a un commit. I file restano come sono: ciò che stava nei commit successivi torna fra

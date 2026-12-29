@@ -1,18 +1,10 @@
 import type { Changing, ChangingParts } from '../changes/changing';
 import { move } from '../changes/moving';
-import type {
-  ChangeRequest,
-  LocalChanges,
-  MergeWay,
-  RemotePlace,
-  RequestTarget,
-  Verdict,
-} from '../generated/api';
-import type { WrittenRequest } from '../questions/question';
+import type { ChangeRequest, LocalChanges, MergeWay, Verdict } from '../generated/api';
 import { createNetwork } from '../remotes/network';
 import type { Failure } from '../transport/transport';
-import { knownRequests, type OpenedRequest } from './opened-request';
-import type { ReadingRequests } from './reading-actions';
+import type { OpenedRequest } from './opened-request';
+import { type AroundRequests, createProposing } from './proposing-actions';
 
 const REFERENCES = { references: true, files: false };
 
@@ -29,24 +21,16 @@ export interface WritingRequests {
   readonly mergeRequest: (request: ChangeRequest) => Promise<void>;
 }
 
-interface Around {
-  readonly reading: ReadingRequests;
-  /** Invia il branch corrente, e dice dov'è arrivato. `null` se non è riuscito, o se l'utente ci ha ripensato. */
-  readonly send: () => Promise<RemotePlace | null>;
-}
-
 export function createWritingRequests(
   parts: ChangingParts,
   changing: Changing,
-  { reading, send }: Around,
+  around: AroundRequests,
 ): WritingRequests {
   const { state } = parts;
+  const { reading } = around;
   const repository = parts.repository.id;
   const { changes, ask, call, settle } = changing;
   const overNetwork = createNetwork(parts, changing);
-  /** Ciò che l'utente ha scritto per un branch, e che non è ancora partito. */
-  const drafts = new Map<string, WrittenRequest>();
-
   function fail(failure: Failure): void {
     changes.setState({ notice: { kind: 'failed', failure } });
   }
@@ -55,129 +39,6 @@ export function createWritingRequests(
   function subject({ project, listed }: OpenedRequest) {
     const { number, head } = listed.request;
     return { place: project.place, number, head };
-  }
-
-  // Creare --------------------------------------------------------------------------------------
-
-  async function propose(failure: Failure | null = null): Promise<void> {
-    const { requests, references } = state.getState();
-    const known = knownRequests(requests);
-    if (known === null || references.kind !== 'ready') {
-      return;
-    }
-    const { service, place } = known.current;
-    const { head } = references.value;
-    if (head.kind !== 'branch') {
-      changes.setState({ notice: { kind: 'request_needs_branch' } });
-      return;
-    }
-    const branch = head.name;
-    if (branch === known.usual) {
-      changes.setState({ notice: { kind: 'request_from_usual', service, branch } });
-      return;
-    }
-    const already = known.requests.find(({ localBranch }) => localBranch === branch);
-    if (already !== undefined) {
-      await reading.openRequest(already);
-      return;
-    }
-    const target = await call('change_request.read_target', { place });
-    if (target?.ok !== true) {
-      await settle(target, REFERENCES);
-      return;
-    }
-    const written = await askRequest(branch, target.value, failure);
-    if (written !== null) {
-      await create(branch, written);
-    }
-  }
-
-  /** Mostra il modulo con titolo e testo già proposti, o come l'utente li aveva lasciati. */
-  async function askRequest(
-    branch: string,
-    target: RequestTarget,
-    failure: Failure | null,
-  ): Promise<WrittenRequest | null> {
-    const known = knownRequests(state.getState().requests);
-    const usual = target.usual ?? target.branches[0];
-    if (known === null || usual === undefined) {
-      return null;
-    }
-    const { place } = known.current;
-    const read = async (into: string) => {
-      const proposal = await call('change_request.propose', { repository, place, branch, into });
-      return proposal?.ok === true ? proposal.value : null;
-    };
-    const draft = drafts.get(branch);
-    const proposal = await read(draft?.into ?? usual);
-    let written: WrittenRequest | null = null;
-    const initial = draft ?? {
-      into: usual,
-      title: proposal?.title ?? branch,
-      body: proposal?.body ?? '',
-      isDraft: false,
-      reviewers: [],
-    };
-    await ask({
-      kind: 'new_request',
-      project: known.current,
-      branch,
-      target,
-      initial,
-      commits: proposal?.commits ?? null,
-      failure,
-      propose: read,
-      confirm: async (request) => {
-        written = request;
-        return null;
-      },
-    });
-    return written;
-  }
-
-  async function create(branch: string, written: WrittenRequest): Promise<void> {
-    const known = knownRequests(state.getState().requests);
-    if (known === null) {
-      return;
-    }
-    // Se qualcosa non riesce, la prossima volta l'utente ritrova ciò che ha scritto.
-    drafts.set(branch, written);
-    const sent = await send();
-    if (sent === null) {
-      return;
-    }
-    const { service, place } = known.current;
-    const { remote, name } = sent;
-    const { into, title, body, isDraft, reviewers } = written;
-    const created = await call('change_request.create', {
-      repository,
-      place,
-      remote,
-      branch: name,
-      into,
-      title,
-      body,
-      isDraft,
-      reviewers,
-    });
-    if (created === null) {
-      return;
-    }
-    if (created.ok === false) {
-      await propose(created.failure);
-      return;
-    }
-    drafts.delete(branch);
-    await reading.readRequests();
-    const { number, areReviewersAsked } = created.value;
-    const requests = knownRequests(state.getState().requests)?.requests ?? [];
-    const listed = requests.find(({ request }) => request.number === number);
-    if (listed !== undefined) {
-      void reading.openRequest(listed);
-    }
-    changes.setState({
-      notice: { kind: 'request_created', service, number, areReviewersAsked },
-    });
   }
 
   // Rivedere ------------------------------------------------------------------------------------
@@ -269,7 +130,7 @@ export function createWritingRequests(
       };
       await move(changing, run, { kind: 'switched', to: request.listed.localBranch });
     },
-    proposeRequest: () => propose(),
+    proposeRequest: createProposing(parts, changing, around),
     approveRequest: async () => {
       const { request } = state.getState();
       const failure = request === null ? null : await review(request, 'approve', '');

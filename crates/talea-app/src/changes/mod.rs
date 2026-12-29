@@ -17,6 +17,7 @@ mod merge_obstacles;
 mod merging;
 mod movers;
 mod moving;
+mod obstacles;
 mod parking;
 mod paused;
 mod receiving;

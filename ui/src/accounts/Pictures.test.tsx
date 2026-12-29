@@ -1,11 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { screen, waitFor } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CommitId, CommitPicture, HistoryRow } from '../generated/api';
-import { LanguageProvider } from '../i18n/language';
 import { startEngine, type TestEngine } from '../test-engine';
 import { account, commitId, historyRow } from '../test-samples';
-import { Workspace } from '../workspace/Workspace';
+import { detailsPanel, openRepository } from '../test-screen';
 
 const PICTURE = 'ab'.repeat(16);
 const SOURCE = 'data:image/png;base64,iVBORw0KGgo=';
@@ -28,15 +27,7 @@ async function show(...rows: readonly HistoryRow[]): Promise<UserEvent> {
       rows,
     }));
   }
-  const user = userEvent.setup();
-  render(
-    <LanguageProvider language="it">
-      <Workspace transport={engine.transport} shell="browser" />
-    </LanguageProvider>,
-  );
-  await user.type(screen.getByLabelText('Cartella del repository'), '/work/app');
-  await user.click(screen.getByRole('button', { name: 'Apri' }));
-  await screen.findByTestId('head');
+  const user = await openRepository(engine);
   await screen.findByRole('option', { name: /First commit/ });
   return user;
 }
@@ -84,8 +75,7 @@ describe('Pictures', () => {
     expect(calls('picture.read').map(({ input }) => input)).toEqual([{ picture: PICTURE }]);
 
     await user.click(screen.getByRole('option', { name: /First commit/ }));
-    const details = within(screen.getByRole('complementary', { name: 'Dettaglio' }));
-    const author = (await details.findByText('Test User')).parentElement;
+    const author = (await detailsPanel().findByText('Test User')).parentElement;
     expect(author?.querySelector('img')?.src).toBe(SOURCE);
     expect(calls('picture.read')).toHaveLength(1);
   });

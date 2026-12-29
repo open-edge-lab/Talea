@@ -12,8 +12,9 @@ use talea_testkit::TestRepository;
 use super::App;
 use crate::folder_access::FolderAccess;
 use crate::operation::{Operation, OperationVisitor};
+use crate::parts::AppParts;
 use crate::settings::Settings;
-use crate::state::{AppParts, AppState};
+use crate::state::AppState;
 
 fn app() -> App {
     App::new(AppParts::of_this_computer(

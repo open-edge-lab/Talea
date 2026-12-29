@@ -1,10 +1,8 @@
 //! Operazioni che portano la cartella di lavoro su un altro commit.
 
-use std::collections::BTreeSet;
-
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
+use talea_core::{Head, OperationError, WorkTreeStatus};
 use talea_git::{
     Arrival, GitError, HeadMover, Rewrite, can_follow_folders, find_overwritten,
     find_overwritten_by_first, read_head, read_status,
@@ -14,9 +12,9 @@ use super::ChangeTurn;
 use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::hidden::refuse_hidden;
 use super::in_the_way::{Ground, Needs, SetAside};
-use super::local_work::ChangedFiles;
 use super::merge_obstacles::MergeReach;
 use super::movers::find_start;
+use super::obstacles::{or_every_change, refuse_ignored, still_in_the_way};
 use super::parking::{Parked, Reason, Restored};
 use super::returning::pause_return;
 use super::shape::Shape;
@@ -261,48 +259,4 @@ pub async fn complete(
 pub fn record_step(turn: &ChangeTurn, label: UndoLabel, mut actions: Vec<Inverse>) {
     actions.sort_by_key(Inverse::is_about_a_name);
     turn.journal().record(UndoStep::new(label, actions));
-}
-
-/// I file ignorati non si possono mettere da parte: di solito sono tanti, o segreti. Se sono d'intralcio
-/// decide l'utente dove spostarli.
-pub fn refuse_ignored(
-    in_the_way: &[String],
-    status: &WorkTreeStatus,
-) -> Result<(), OperationError> {
-    let known = ChangedFiles::of(status).all();
-    let ignored = in_the_way.iter().filter(|name| !is_among(name, &known));
-    let ignored: Vec<_> = ignored.cloned().collect();
-    if ignored.is_empty() {
-        Ok(())
-    } else {
-        Err(still_in_the_way(&ignored))
-    }
-}
-
-/// Vero se `name` è fra i file indicati, o se al suo posto c'è una cartella che ne contiene.
-fn is_among(name: &str, known: &BTreeSet<&str>) -> bool {
-    let is_inside = |file: &&str, folder: &str| {
-        let rest = file.strip_prefix(folder);
-        rest.is_some_and(|rest| rest.starts_with('/'))
-    };
-    known.contains(name)
-        || known.iter().any(|file| is_inside(file, name))
-        || known.iter().any(|file| is_inside(&name, file))
-}
-
-/// Con delle modifiche in stage git può rifiutarsi senza dire quali file sono d'intralcio: in quel caso
-/// lo sono tutti.
-pub fn or_every_change(files: Vec<String>, status: &WorkTreeStatus) -> Vec<String> {
-    if !files.is_empty() {
-        return files;
-    }
-    let changes = status.staged.iter().chain(&status.unstaged);
-    let names: BTreeSet<_> = changes.map(|file| &file.path).collect();
-    names.into_iter().cloned().collect()
-}
-
-/// File d'intralcio che Talea non può mettere da parte.
-pub fn still_in_the_way(files: &[String]) -> OperationError {
-    let detail = format!("these files would be overwritten: {}", files.join(", "));
-    OperationError::new(ErrorCode::FilesInTheWay, detail)
 }

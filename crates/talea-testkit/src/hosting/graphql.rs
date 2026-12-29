@@ -1,9 +1,12 @@
 //! Quanto basta di GraphQL: sceglie da un dato completo solo ciò che una domanda chiede.
 
+mod reader;
+
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+use self::reader::Reader;
 use crate::http::Request;
 
 /// Una domanda, con i suoi valori.
@@ -196,110 +199,5 @@ fn blend(known: &mut Value, more: Value) {
             }
         }
         (known, more) => *known = more,
-    }
-}
-
-/// Legge una domanda parola per parola.
-struct Reader {
-    words: std::vec::IntoIter<String>,
-}
-
-impl Reader {
-    fn new(text: &str) -> Self {
-        let mut words: Vec<String> = Vec::new();
-        let mut is_new = true;
-        for line in text.lines() {
-            let line = line.split('#').next().unwrap_or_default();
-            for letter in line.chars() {
-                if letter.is_alphanumeric() || letter == '_' {
-                    if is_new {
-                        words.push(String::new());
-                    }
-                    words.last_mut().expect("a word").push(letter);
-                    is_new = false;
-                } else {
-                    is_new = true;
-                    if !letter.is_whitespace() && letter != ',' {
-                        words.push(letter.to_string());
-                    }
-                }
-            }
-            is_new = true;
-        }
-        Self {
-            words: words.into_iter(),
-        }
-    }
-
-    fn next(&mut self) -> Option<String> {
-        self.words.next()
-    }
-
-    fn peek(&self) -> &str {
-        self.words
-            .as_slice()
-            .first()
-            .map_or("", |word| word.as_str())
-    }
-
-    fn expect(&mut self, wanted: &str) {
-        assert_eq!(self.next().as_deref(), Some(wanted));
-    }
-
-    fn skip_parentheses(&mut self) {
-        if self.peek() != "(" {
-            return;
-        }
-        let mut depth = 0;
-        while let Some(word) = self.next() {
-            match word.as_str() {
-                "(" => depth += 1,
-                ")" => depth -= 1,
-                _ => {}
-            }
-            if depth == 0 {
-                return;
-            }
-        }
-    }
-
-    fn fields(&mut self) -> Vec<Selected> {
-        if self.peek() != "{" {
-            return Vec::new();
-        }
-        self.expect("{");
-        let mut fields = Vec::new();
-        loop {
-            let word = self.next().expect("the end of the question");
-            match word.as_str() {
-                "}" => return fields,
-                "." => {
-                    self.expect(".");
-                    self.expect(".");
-                    let word = self.next().expect("a type or a fragment");
-                    fields.push(if word == "on" {
-                        let kind = self.next().expect("a type");
-                        let fields = self.fields();
-                        Selected::Only { kind, fields }
-                    } else {
-                        Selected::Spread(word)
-                    });
-                }
-                _ => {
-                    let name = if self.peek() == ":" {
-                        self.next();
-                        self.next().expect("the name after the alias")
-                    } else {
-                        word.clone()
-                    };
-                    self.skip_parentheses();
-                    fields.push(Selected::Field {
-                        alias: word,
-                        name,
-                        fields: self.fields(),
-                    });
-                }
-            }
-        }
     }
 }

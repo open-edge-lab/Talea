@@ -12,7 +12,8 @@ use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
 use super::in_the_way::SetAside;
 use super::merging::{Incoming, advance_to, merge_commit};
-use super::moving::{ChangeOutcome, still_in_the_way};
+use super::moving::ChangeOutcome;
+use super::obstacles::still_in_the_way;
 use super::replaying::replay_onto;
 use crate::undo::UndoLabel;
 
