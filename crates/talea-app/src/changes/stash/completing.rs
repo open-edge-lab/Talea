@@ -20,6 +20,8 @@ pub struct JustApplied<'a> {
     pub cleared: &'a Cleared,
     /// Com'era la cartella prima.
     pub before: Option<&'a LocalWork>,
+    /// Vero se con uno sparse checkout qualche file può essere rimasto fuori dal disco.
+    pub is_sparse: bool,
 }
 
 impl JustApplied<'_> {
@@ -30,13 +32,15 @@ impl JustApplied<'_> {
         after: &mut WorkTreeStatus,
     ) -> Result<Vec<String>, OperationError> {
         let (git, layout) = (self.turn.git(), self.turn.layout());
-        let open = after.conflicted.iter().map(|it| it.path.as_str()).collect();
-        let left_out = write_left_out(git, layout, self.stash, self.incoming, &open).await;
-        if !matches!(left_out, Ok(LeftOut::Nothing)) {
-            *after = read_status(git.reader(), layout).await?;
-        }
-        if let LeftOut::Clashing(files) = left_out? {
-            return Ok(files);
+        if self.is_sparse {
+            let open = after.conflicted.iter().map(|it| it.path.as_str()).collect();
+            let left_out = write_left_out(git, layout, self.stash, self.incoming, &open).await;
+            if !matches!(left_out, Ok(LeftOut::Nothing)) {
+                *after = read_status(git.reader(), layout).await?;
+            }
+            if let LeftOut::Clashing(files) = left_out? {
+                return Ok(files);
+            }
         }
         let gone = self.cleared.not_back(self.turn, self.stash, after).await;
         if gone.is_empty() {

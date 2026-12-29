@@ -9,7 +9,6 @@ use talea_core::{ChosenFiles, CommitId, RepositoryLayout, RepositoryPath};
 use crate::error::GitError;
 use crate::registered::{Registered, read_registered};
 use crate::runner::{Change, ChangingGit, Reach};
-use crate::settings::{is_sparse, read_settings};
 use crate::stage::one_per_field;
 use crate::staged_file::StagedFiles;
 use crate::touched::read_renames;
@@ -26,9 +25,10 @@ pub enum LeftOut {
     Clashing(Vec<String>),
 }
 
-/// Scrive i file dello stash che mancano dal disco come li avrebbe rimessi git: con le modifiche dello stash, e con ciò
-/// che nel frattempo è arrivato nell'ultimo commit, anche se lì hanno un altro nome. Lo stage non cambia. `incoming` sono
-/// i nomi dello stash, `conflicted` quelli che git ha lasciato in conflitto: ci sono già.
+/// Da chiamare solo con uno sparse checkout. Scrive i file dello stash che mancano dal disco come li avrebbe rimessi git:
+/// con le modifiche dello stash, e con ciò che nel frattempo è arrivato nell'ultimo commit, anche se lì hanno un altro
+/// nome. Lo stage non cambia. `incoming` sono i nomi dello stash, `conflicted` quelli che git ha lasciato in conflitto:
+/// ci sono già.
 pub async fn write_left_out(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -36,16 +36,12 @@ pub async fn write_left_out(
     incoming: &BTreeSet<String>,
     conflicted: &BTreeSet<&str>,
 ) -> Result<LeftOut, GitError> {
-    let is_left_out = |name: &str| {
-        let path = RepositoryPath::parse(name);
-        path.is_some_and(|path| is_missing(repository, &path)) && !conflicted.contains(name)
-    };
-    let names = incoming.iter().map(String::as_str);
-    let names: Vec<_> = names.filter(|name| is_left_out(name)).collect();
-    let reader = git.reader();
-    if names.is_empty() || !is_sparse(&read_settings(reader, repository).await?) {
+    let names: Vec<_> = incoming.iter().map(String::as_str).collect();
+    // Senza nomi si leggerebbero tutti i file.
+    if names.is_empty() {
         return Ok(LeftOut::Nothing);
     }
+    let reader = git.reader();
     let (base, stash) = (format!("{stash}^1"), stash.to_string());
     let (before, mine, renames) = tokio::try_join!(
         read_registered(reader, repository, &base, &names),
@@ -58,6 +54,10 @@ pub async fn write_left_out(
         let place = renames.get(name).unwrap_or(name);
         (before.get(name), theirs, place.as_str())
     });
+    let is_left_out = |name: &str| {
+        let path = RepositoryPath::parse(name);
+        path.is_some_and(|path| is_missing(repository, &path)) && !conflicted.contains(name)
+    };
     let changed: Vec<_> = changed.filter(|(.., place)| is_left_out(place)).collect();
     let places: Vec<_> = changed.iter().map(|(.., place)| *place).collect();
     if places.is_empty() {

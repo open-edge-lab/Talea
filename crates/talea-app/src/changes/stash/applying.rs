@@ -48,11 +48,12 @@ pub async fn apply_on_top(
         Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(status)).await?),
         None => None,
     };
-    let unlisted = before.as_ref().map_or_else(BTreeSet::new, |before| {
-        find_unlisted(turn, status, &incoming, before)
-    });
+    let unlisted = match &before {
+        Some(before) => find_unlisted(turn, status, &incoming, before).await?,
+        None => BTreeSet::new(),
+    };
     let both = files.filter(|name| changed.contains(name));
-    let both = both.chain(unlisted.iter().copied()).collect();
+    let both = both.chain(unlisted.iter().map(String::as_str)).collect();
     let made = async {
         let seen = before.as_ref().map(LocalWork::stamps);
         let cleared = make_way_for(turn, status, stash, both, seen).await?;
@@ -74,10 +75,10 @@ pub async fn apply_on_top(
     if !covered.is_empty() {
         return Ok(Applied::refused(turn, covered, before));
     }
-    let mut lacks_only_new = false;
+    let (mut lacks_only_new, mut is_sparse) = (false, false);
     let (mut outcome, is_whole) = match apply_stash(git, layout, stash).await {
         Ok(reapplied) => {
-            lacks_only_new = reapplied.lacks_only_new;
+            (lacks_only_new, is_sparse) = (reapplied.lacks_only_new, reapplied.is_sparse);
             (Ok(reapplied.rewrite), reapplied.is_whole)
         }
         Err(error) => (Err(OperationError::from(error)), true),
@@ -93,6 +94,7 @@ pub async fn apply_on_top(
             incoming: &incoming,
             cleared: &cleared,
             before: before.as_ref(),
+            is_sparse,
         };
         let refusal = match applied.complete(&mut after).await {
             Ok(files) if files.is_empty() => None,

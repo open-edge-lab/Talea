@@ -151,6 +151,26 @@ async fn a_file_comes_back_with_its_new_name() {
     }
 }
 
+/// Un generatore ha già ricreato il file con il nome di prima: quello nuovo manca lo stesso.
+#[tokio::test]
+async fn a_file_comes_back_with_its_new_name_even_if_the_old_one_is_there() {
+    const MOVED: &str = "out/moved.txt";
+    let team = team().await;
+    let bench = &team.bench;
+    bench.test.write(OUTSIDE, &lines(&[(9, "WORK")]));
+    bench.test.write(INSIDE, &lines(&[(3, "WORK")]));
+    bench.test.git(&["add", INSIDE]);
+    let stash = put_aside(bench).await;
+    team.colleague.git(&["mv", OUTSIDE, MOVED]);
+    team.colleague_sends(MOVED, &lines(&[(2, "THEIRS")]));
+    bench.terminal(&["pull", "--quiet"]);
+    bench.test.write(OUTSIDE, "generated\n");
+    let outcome = bench.call("stash.pop", stash).await;
+    let joined = lines(&[(2, "THEIRS"), (9, "WORK")]);
+    assert_eq!(bench.text(MOVED), Some(joined), "{outcome}");
+    assert_eq!(bench.text(OUTSIDE).as_deref(), Some("generated\n"));
+}
+
 /// Abbiamo creato tutti e due un file con lo stesso nome: git si ferma lì, e degli altri non dice nulla.
 #[tokio::test]
 async fn a_file_comes_back_beside_two_new_ones_with_the_same_name() {

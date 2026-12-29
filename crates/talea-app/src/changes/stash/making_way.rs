@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    Arrival, Clearing, Stamps, clear_files, find_overwritten, folded, is_missing, is_work_file,
-    registered_names, staged_as_in, written_from,
+    Arrival, Clearing, Stamps, clear_files, find_overwritten, is_missing, is_work_file,
+    read_registered, registered_names, staged_as_in, written_from,
 };
 
 use super::applying::versions_in;
@@ -18,33 +18,44 @@ use crate::changes::local_work::{LocalWork, announced_files, parse_all};
 
 /// Nomi di uno stash dove adesso c'è qualcosa che git non conosce e che lo stato non elenca: di solito perché è
 /// ignorato. `before` è la copia di com'era lo stage.
-pub fn find_unlisted<'a>(
+pub async fn find_unlisted(
     turn: &ChangeTurn,
     status: &WorkTreeStatus,
-    incoming: &'a BTreeSet<String>,
+    incoming: &BTreeSet<String>,
     before: &LocalWork,
-) -> BTreeSet<&'a str> {
+) -> Result<BTreeSet<String>, OperationError> {
+    let (git, layout) = (turn.git().reader(), turn.layout());
     let listed: BTreeSet<_> = status.untracked.iter().map(String::as_str).collect();
-    let stage = before.stage();
-    let known = before.files().iter();
-    let known = known.filter(|path| stage.is_some_and(|stage| stage.contains(path)));
-    // Dove il sistema non distingue le maiuscole può essere lo stesso file, che cambia nome.
-    let known: BTreeSet<_> = known.map(|path| folded(path.as_str())).collect();
-    let is_there = |name: &str| {
-        let path = RepositoryPath::parse(name);
-        path.is_some_and(|path| !is_missing(turn.layout(), &path))
+    let is_unknown = |name: &str| {
+        RepositoryPath::parse(name).is_some_and(|path| {
+            let is_staged = before.stage().is_some_and(|stage| stage.contains(&path));
+            !is_staged && !is_missing(layout, &path)
+        })
     };
-    let names = incoming.iter().map(String::as_str);
-    names
-        .filter(|name| !listed.contains(name) && !known.contains(&folded(name)) && is_there(name))
-        .collect()
+    let names = incoming.iter();
+    let names = names.filter(|name| !listed.contains(name.as_str()) && is_unknown(name));
+    let mut names: BTreeSet<_> = names.cloned().collect();
+    // Quasi sempre.
+    if names.is_empty() {
+        return Ok(names);
+    }
+    // Dove il sistema non distingue le maiuscole lo stage può conoscere lo stesso file con un altro nome.
+    let arrival = Arrival::Files {
+        names: names.clone(),
+    };
+    let files = find_overwritten(git, layout, &[arrival]).await?;
+    names.retain(|name| {
+        let path = RepositoryPath::parse(name.as_str());
+        files.contains(name) || path.is_some_and(|path| !is_work_file(layout, &path))
+    });
+    Ok(names)
 }
 
 /// Fra quelli trovati da [`find_unlisted`], quelli in cui git scriverebbe sopra a ciò che c'è senza dirlo.
 pub async fn find_covered(
     turn: &ChangeTurn,
     stash: CommitId,
-    unlisted: &BTreeSet<&str>,
+    unlisted: &BTreeSet<String>,
     cleared: &Cleared,
 ) -> Result<Vec<String>, OperationError> {
     // Quasi sempre.
@@ -52,7 +63,7 @@ pub async fn find_covered(
         return Ok(Vec::new());
     }
     let (git, layout) = (turn.git().reader(), turn.layout());
-    let mut files = parse_all(unlisted.iter().copied())?;
+    let mut files = parse_all(unlisted.iter().map(String::as_str))?;
     files.retain(|path| is_work_file(layout, path));
     let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
     // Al posto di un file può esserci una cartella di file ignorati, o il contrario.
@@ -70,7 +81,7 @@ pub async fn find_covered(
     let (written, elsewhere) = tokio::try_join!(written, elsewhere)?;
     let is_cleared = |name: &str| cleared.present.iter().any(|path| path.as_str() == name);
     let found = written.into_iter().chain(elsewhere);
-    let found = found.filter(|name| unlisted.contains(name.as_str()) && !is_cleared(name));
+    let found = found.filter(|name| unlisted.contains(name) && !is_cleared(name));
     Ok(found.collect::<BTreeSet<_>>().into_iter().collect())
 }
 
@@ -154,10 +165,16 @@ async fn removed_by(
         return Ok(BTreeSet::new());
     }
     let (git, layout) = (turn.git().reader(), turn.layout());
-    let kept = registered_names(git, layout, stash, &names).await?;
-    let is_removed = |path: &RepositoryPath| {
-        staged.contains(path) && !kept.iter().any(|name| name == path.as_str())
-    };
+    let [tracked, new] = versions_in(stash);
+    let mut kept = read_registered(git, layout, &tracked, &names).await?;
+    // Uno stash ha un commit per i file nuovi solo se ce ne sono.
+    kept.extend(
+        read_registered(git, layout, &new, &names)
+            .await
+            .unwrap_or_default(),
+    );
+    let is_removed =
+        |path: &RepositoryPath| staged.contains(path) && !kept.contains_key(path.as_str());
     Ok(files.into_iter().filter(is_removed).collect())
 }
 

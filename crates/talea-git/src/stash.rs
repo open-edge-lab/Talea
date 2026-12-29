@@ -19,10 +19,11 @@ use crate::commit::read_commit;
 use crate::comparison::compare;
 use crate::conflicts::has_conflicts;
 use crate::error::GitError;
-use crate::merging_by_line::{OF_STASH, merging_by_line};
+use crate::merging_by_line::{OF_STASH, instead_of_drivers};
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
 use crate::runner::{ChangingGit, Git};
+use crate::settings::{is_sparse, read_settings};
 
 const COMMAND: &str = "stash";
 const LATEST: &str = "refs/stash";
@@ -36,6 +37,8 @@ pub struct Reapplied {
     pub is_whole: bool,
     /// Vero se è rimasto da parte solo qualche file nuovo, perché ne è arrivato un altro con lo stesso nome.
     pub lacks_only_new: bool,
+    /// Vero se può aver lasciato dei file fuori dal disco senza dirlo: vedi [`write_left_out`].
+    pub is_sparse: bool,
 }
 
 /// Rimette nella cartella di lavoro delle modifiche messe da parte, che restano comunque nell'elenco.
@@ -47,10 +50,11 @@ pub async fn apply_stash(
     stash: CommitId,
 ) -> Result<Reapplied, GitError> {
     let arriving = [Arrival::Stash { stash }];
-    let (by_line, ()) = tokio::try_join!(
-        merging_by_line(git.reader(), repository, OF_STASH),
+    let (settings, ()) = tokio::try_join!(
+        read_settings(git.reader(), repository),
         git.beware_of(repository, &arriving),
     )?;
+    let by_line = instead_of_drivers(&settings, OF_STASH);
     let apply = async |options: &[&str]| {
         let stash = stash.to_string();
         // Senza `--quiet` alla fine git elencherebbe le modifiche locali: per farlo entra nei repository
@@ -88,6 +92,7 @@ pub async fn apply_stash(
         rewrite,
         is_whole,
         lacks_only_new,
+        is_sparse: is_sparse(&settings),
     })
 }
 

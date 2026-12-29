@@ -11,7 +11,7 @@ use talea_core::RepositoryLayout;
 use crate::error::GitError;
 use crate::paused::read_autostashes;
 use crate::runner::{ConfigOverride, Git};
-use crate::settings::{merge_driver, read_settings};
+use crate::settings::{Setting, merge_driver, read_settings};
 
 /// Come si chiamano, dove si scontrano, la versione corrente, quella di partenza e l'altra.
 pub(crate) type Labels = [&'static str; 3];
@@ -26,10 +26,18 @@ pub(crate) const OF_CONFLICT: Labels = ["ours", "base", "theirs"];
 pub(crate) async fn merging_by_line(
     git: &Git,
     repository: &RepositoryLayout,
-    [ours, base, theirs]: Labels,
+    labels: Labels,
 ) -> Result<Vec<ConfigOverride>, GitError> {
     let settings = read_settings(git, repository).await?;
-    let keys = settings.into_iter().map(|setting| setting.key);
+    Ok(instead_of_drivers(&settings, labels))
+}
+
+/// Come [`merging_by_line`], per chi conosce già le impostazioni del repository.
+pub(crate) fn instead_of_drivers(
+    settings: &[Setting],
+    [ours, base, theirs]: Labels,
+) -> Vec<ConfigOverride> {
+    let keys = settings.iter().map(|setting| &setting.key);
     let keys: BTreeSet<_> = keys.filter(|key| merge_driver(key).is_some()).collect();
     // Se non sono file di testo risponde con un errore: anche quello è un conflitto.
     let by_line = format!(
@@ -37,10 +45,10 @@ pub(crate) async fn merging_by_line(
          || exit 1"
     );
     let settings = keys.into_iter().map(|key| ConfigOverride {
-        key,
+        key: key.clone(),
         value: by_line.clone().into(),
     });
-    Ok(settings.collect())
+    settings.collect()
 }
 
 /// Come [`merging_by_line`], per un comando che concluderà un'unione cominciata dal terminale: alla fine git rimette le
