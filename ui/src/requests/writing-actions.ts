@@ -56,7 +56,9 @@ export function createWritingRequests(
     verdict: Verdict,
     text: string,
   ): Promise<Failure | null> {
-    const result = await call('change_request.review', { ...subject(opened), verdict, text });
+    const { into } = opened.listed.request;
+    const seen = { ...subject(opened), into };
+    const result = await call('change_request.review', { ...seen, verdict, text });
     if (result?.ok !== true) {
       // Se è perché è cambiata, ora l'utente lo sa.
       void reading.readRequests();

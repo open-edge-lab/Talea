@@ -120,13 +120,15 @@ pub async fn review(talk: Talk<'_>, review: &ReviewChangeRequest) -> Result<(), 
         project,
         number,
         head,
+        into,
         verdict,
         text,
     } = review;
     let place = place_of(project, *number);
     // Serve anche a sapere che il token vale ancora.
-    read(talk, project, *number).await?;
+    let known = read(talk, project, *number).await?;
     if *verdict == Verdict::Approve {
+        check_place(&known, into)?;
         let content = json!({ "sha": head });
         let approve = format!("{place}/approve");
         let approved = talk.write(Method::POST, &approve, &content).await;

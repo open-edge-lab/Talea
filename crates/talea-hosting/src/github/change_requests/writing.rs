@@ -62,7 +62,9 @@ pub async fn review(talk: Talk<'_>, review: &ReviewChangeRequest) -> Result<(), 
     } = review;
     if review.verdict == Verdict::Approve {
         // GitHub accetta un parere su qualsiasi commit della richiesta, e poi lo mostra come se valesse per tutta.
-        check_commit(&read(talk, project, *number).await?, review.head)?;
+        let known = read(talk, project, *number).await?;
+        check_commit(&known, review.head)?;
+        check_place(&known, &review.into)?;
     }
     let event = match review.verdict {
         Verdict::Approve => "APPROVE",

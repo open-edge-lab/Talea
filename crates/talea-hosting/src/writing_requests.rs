@@ -10,6 +10,7 @@ use talea_core::{
 
 use crate::error::HostingError;
 use crate::talk::{ServiceCall, Talk};
+use crate::texts::Shorten;
 use crate::{github, gitlab};
 
 /// Ciò che serve sapere di un progetto per aprirci una richiesta.
@@ -22,10 +23,13 @@ impl ServiceCall for ReadRequestTarget {
     type Answer = RequestTarget;
 
     async fn make(&self, talk: Talk<'_>) -> Result<RequestTarget, HostingError> {
-        match talk.site.service {
+        let read = match talk.site.service {
             HostingService::GitHub => github::change_requests::read_target(talk, self).await,
             HostingService::GitLab => gitlab::change_requests::read_target(talk, self).await,
-        }
+        };
+        let mut target = read?;
+        target.shorten();
+        Ok(target)
     }
 }
 
@@ -69,6 +73,8 @@ pub struct ReviewChangeRequest {
     pub number: u32,
     /// Ultimo commit guardato: ciò che arriva dopo non è stato rivisto.
     pub head: CommitId,
+    /// Branch in cui va, per quanto ne sa l'utente: ciò che va bene in uno può non andare in un altro.
+    pub into: ReferenceName,
     pub verdict: Verdict,
     /// Può essere vuoto solo approvando.
     pub text: String,
@@ -108,7 +114,8 @@ impl ServiceCall for MarkRequestReady {
     }
 }
 
-/// Unisce una richiesta, se l'ultimo commit e il branch in cui va sono quelli che l'utente ha visto. Il suo branch resta.
+/// Unisce una richiesta, se l'ultimo commit e il branch in cui va sono quelli che l'utente ha visto. Il suo branch
+/// resta.
 #[derive(Debug, Clone)]
 pub struct MergeChangeRequest {
     pub project: ProjectPath,

@@ -4,6 +4,7 @@ use talea_core::{ChangeRequest, ChangeRequestList, HostingService, ProjectPath};
 
 use crate::error::HostingError;
 use crate::talk::{ServiceCall, Talk};
+use crate::texts::Shorten;
 use crate::{github, gitlab};
 
 /// Quelle aperte.
@@ -16,10 +17,13 @@ impl ServiceCall for ListChangeRequests {
     type Answer = ChangeRequestList;
 
     async fn make(&self, talk: Talk<'_>) -> Result<ChangeRequestList, HostingError> {
-        match talk.site.service {
+        let listed = match talk.site.service {
             HostingService::GitHub => github::change_requests::list(talk, &self.project).await,
             HostingService::GitLab => gitlab::change_requests::list(talk, &self.project).await,
-        }
+        };
+        let mut listed = listed?;
+        listed.requests.iter_mut().for_each(Shorten::shorten);
+        Ok(listed)
     }
 }
 
@@ -40,17 +44,7 @@ impl ServiceCall for ReadChangeRequest {
             HostingService::GitLab => gitlab::change_requests::read(talk, project, *number).await,
         };
         let mut request = read?;
-        shorten(&mut request.body);
+        request.shorten();
         Ok(request)
-    }
-}
-
-/// Quanto si legge di una descrizione. GitHub si ferma a 65.000 caratteri, GitLab a un milione: tutto il resto è sul sito.
-const LONGEST_BODY: usize = 100_000;
-
-fn shorten(body: &mut String) {
-    if let Some((end, _)) = body.char_indices().nth(LONGEST_BODY) {
-        body.truncate(end);
-        body.push('…');
     }
 }

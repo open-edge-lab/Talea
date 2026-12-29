@@ -145,6 +145,7 @@ async fn a_request_is_reviewed() {
             project: project.clone(),
             number: 1,
             head: bench.head("team/app", "topic"),
+            into: ReferenceName::parse("main").unwrap(),
             verdict,
             text: text.to_owned(),
         };
@@ -171,10 +172,14 @@ async fn a_request_is_reviewed() {
         let own = request.reviews.iter().find(|review| review.is_own).unwrap();
         assert_eq!(own.opinion, Opinion::ChangesRequested);
 
-        bench
-            .make(&token, &review(Verdict::Approve, ""))
-            .await
-            .unwrap();
+        // E per il branch in cui va: per un altro può non andare bene.
+        let mut elsewhere = review(Verdict::Approve, "");
+        elsewhere.into = ReferenceName::parse("playground").unwrap();
+        let refused = bench.make(&token, &elsewhere).await.unwrap_err();
+        assert!(matches!(refused, HostingError::Changed { .. }), "{refused}");
+
+        let approve = review(Verdict::Approve, "");
+        bench.make(&token, &approve).await.unwrap();
         let request = bench.read(&project, &token, 1).await;
         let own = request.reviews.iter().find(|review| review.is_own).unwrap();
         assert_eq!(own.opinion, Opinion::Approved);
@@ -280,6 +285,7 @@ async fn who_can_only_read_does_not_merge() {
                 project,
                 number: 1,
                 head,
+                into: ReferenceName::parse("main").unwrap(),
                 verdict: Verdict::Approve,
                 text: String::new(),
             };

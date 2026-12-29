@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{CommitId, ErrorCode, OperationError, ProjectPlace, Risk, Verdict};
+use talea_core::{CommitId, ErrorCode, OperationError, ProjectPlace, ReferenceName, Risk, Verdict};
 use talea_hosting::ReviewChangeRequest;
 
 use crate::operation::Operation;
@@ -15,6 +15,8 @@ pub struct ChangeRequestReviewInput {
     pub number: u32,
     /// Ultimo commit che l'utente ha guardato.
     pub head: CommitId,
+    /// Branch in cui va, per quanto ne sa l'utente.
+    pub into: ReferenceName,
     pub verdict: Verdict,
     /// Lo legge chiunque può vedere la richiesta. Può essere vuoto solo approvando.
     pub text: String,
@@ -39,6 +41,7 @@ impl Operation for ChangeRequestReviewInput {
             project: self.place.project,
             number: self.number,
             head: self.head,
+            into: self.into,
             verdict: self.verdict,
             text: text.to_owned(),
         };

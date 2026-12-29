@@ -17,6 +17,7 @@ mod projects;
 mod sign_in;
 mod site;
 mod talk;
+mod texts;
 mod writing_requests;
 
 pub use self::access::{Access, renew};

@@ -337,6 +337,10 @@ export interface ChangeRequestReviewInput {
    * Ultimo commit che l'utente ha guardato.
    */
   readonly head: CommitId;
+  /**
+   * Branch in cui va, per quanto ne sa l'utente.
+   */
+  readonly into: ReferenceName;
   readonly number: number;
   readonly place: ProjectPlace;
   /**

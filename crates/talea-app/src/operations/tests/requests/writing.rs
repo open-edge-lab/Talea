@@ -176,7 +176,8 @@ async fn a_review_needs_words_unless_it_approves() {
     let review = |verdict: &str, text: &str| {
         let place = team.place("team/app");
         let review = json!({
-            "place": place, "number": 1, "head": head, "verdict": verdict, "text": text,
+            "place": place, "number": 1, "head": head, "into": "main",
+            "verdict": verdict, "text": text,
         });
         team.try_call("change_request.review", review)
     };

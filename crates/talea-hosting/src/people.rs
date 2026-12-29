@@ -5,6 +5,7 @@ use talea_core::{CommitId, CommitPicture, HostingService, Person, ProjectPath};
 
 use crate::error::HostingError;
 use crate::talk::{ServiceCall, Talk};
+use crate::texts::Shorten;
 use crate::{github, gitlab};
 
 /// Di chi è l'account.
@@ -15,10 +16,13 @@ impl ServiceCall for ReadViewer {
     type Answer = Person;
 
     async fn make(&self, talk: Talk<'_>) -> Result<Person, HostingError> {
-        match talk.site.service {
+        let read = match talk.site.service {
             HostingService::GitHub => github::read_viewer(talk).await,
             HostingService::GitLab => gitlab::read_viewer(talk).await,
-        }
+        };
+        let mut viewer = read?;
+        viewer.shorten();
+        Ok(viewer)
     }
 }
 

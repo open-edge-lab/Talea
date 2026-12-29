@@ -7,6 +7,7 @@ use crate::moment::seconds;
 use crate::page::Page;
 use crate::site::HostingSite;
 use crate::talk::{ServiceCall, Talk};
+use crate::texts::Shorten;
 use crate::{github, gitlab};
 
 /// Una parte dell'elenco, dal progetto su cui si è lavorato per ultimo.
@@ -21,10 +22,13 @@ impl ServiceCall for ListProjects {
 
     async fn make(&self, talk: Talk<'_>) -> Result<ProjectPage, HostingError> {
         let after = self.after.as_deref();
-        match talk.site.service {
+        let listed = match talk.site.service {
             HostingService::GitHub => github::projects::list(talk, after).await,
             HostingService::GitLab => gitlab::projects::list(talk, after).await,
-        }
+        };
+        let mut page = listed?;
+        page.projects.iter_mut().for_each(Shorten::shorten);
+        Ok(page)
     }
 }
 
