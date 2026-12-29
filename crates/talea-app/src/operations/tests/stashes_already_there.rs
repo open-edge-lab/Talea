@@ -3,6 +3,8 @@
 //! sparire nulla.
 
 use serde_json::json;
+use talea_core::ErrorCode;
+use talea_git::faults::{Fault, Faults, Step};
 use talea_testkit::TestRepository;
 
 use super::bench::{Bench, blocked, done};
@@ -119,71 +121,53 @@ async fn a_staged_move_comes_back_over_itself() {
     assert_eq!(bench.picture(), before);
 }
 
-/// Un filtro toglie da ciò che si registra i risultati di un notebook: per git il file è come nello stash, ma nella
-/// cartella ce ne sono di nuovi.
-#[tokio::test]
-async fn what_a_filter_leaves_out_stays() {
+/// Un filtro toglie da ciò che si registra i risultati di un notebook: per git il file resta com'è nello stash, anche
+/// quando ce ne sono di nuovi.
+async fn with_results() -> (Bench, serde_json::Value) {
     let test = with_file();
     test.write(".gitattributes", "shared.txt filter=results\n");
     test.commit("Results");
     test.git(&["config", "filter.results.clean", "sed -e /^result/d"]);
     test.git(&["config", "filter.results.smudge", "cat"]);
-    test.write(
-        NAME,
-        &(lines(&[(9, "WORK")]) + "result of the first night\n"),
-    );
+    test.write(NAME, &results_of("first"));
     let bench = Bench::trusting(test).await;
     let stash = json!({ "stash": put_aside_and_back(&bench).await });
-    let newest = lines(&[(9, "WORK")]) + "result of the second night\n";
-    bench.test.write(NAME, &newest);
-    let outcome = bench.call("stash.pop", stash).await;
-    assert_eq!(bench.text(NAME).unwrap(), newest, "{outcome}");
+    (bench, stash)
 }
 
-/// Fuori da uno sparse checkout, ma sul disco: una versione in stage e un'altra nella cartella. Gli altri file di là
-/// fuori restano dove sono.
-#[tokio::test]
-async fn a_file_outside_a_sparse_checkout_stays() {
-    let test = TestRepository::with_commit();
-    for name in ["in/file.txt", "out/file.txt", "out/absent.txt"] {
-        test.write(name, &lines(&[]));
-    }
-    test.commit("Folders");
-    test.git(&["sparse-checkout", "set", "in"]);
-    let name = "out/file.txt";
-    test.write(name, &lines(&[(2, "READY")]));
-    test.git(&["add", "--sparse", name]);
-    let whole = lines(&[(2, "READY"), (9, "WORK")]);
-    test.write(name, &whole);
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    let stash = json!({ "stash": put_aside_and_back(&bench).await });
-    assert_eq!(bench.text(name), Some(whole));
-    let outcome = bench.call("stash.pop", stash).await;
-    assert_eq!(outcome, done(false));
-    assert_eq!(bench.picture(), before);
-    assert_eq!(bench.text("out/absent.txt"), None);
+fn results_of(night: &str) -> String {
+    lines(&[(9, "WORK")]) + &format!("result of the {night} night\n")
 }
 
-/// Con un altro file in stage git registra fuori dal cono, ma sul disco non scrive.
 #[tokio::test]
-async fn a_file_outside_a_sparse_checkout_comes_back_beside_a_staged_one() {
-    let test = TestRepository::with_commit();
-    for name in ["in/file.txt", "out/file.txt"] {
-        test.write(name, &lines(&[]));
-    }
-    test.commit("Folders");
-    test.git(&["sparse-checkout", "set", "in"]);
-    test.write("out/file.txt", &lines(&[(9, "WORK")]));
-    test.write("in/file.txt", &lines(&[(3, "INSIDE")]));
-    test.git(&["add", "in/file.txt"]);
-    let bench = Bench::new(test).await;
-    let before = bench.picture();
-    bench.call("stash.push", json!({ "message": null })).await;
-    let stash = bench.test.git(&["rev-parse", "stash@{0}"]);
-    let outcome = bench.call("stash.pop", json!({ "stash": stash })).await;
-    assert_eq!(outcome, done(false));
-    assert_eq!(bench.picture(), before);
+async fn what_a_filter_leaves_out_stays() {
+    let (bench, stash) = with_results().await;
+    bench.test.write(NAME, &results_of("second"));
+    let outcome = bench.call("stash.pop", stash).await;
+    assert_eq!(bench.text(NAME).unwrap(), results_of("second"), "{outcome}");
+}
+
+/// Il notebook si salva da solo quando Talea ne ha già fatto una copia, e un attimo prima che lo tolga.
+#[tokio::test]
+async fn what_a_filter_leaves_out_stays_even_if_it_is_saved_right_then() {
+    let count = Faults::default();
+    let (bench, stash) = with_results().await;
+    count.during(bench.try_call("stash.pop", stash)).await;
+    // Dopo la copia, il primo a leggere un commit è chi cerca i file da togliere.
+    let looking = count.reached(Step::Reading);
+    let looking = looking.iter().position(|name| *name == "ls-tree").unwrap();
+    let (bench, stash) = with_results().await;
+    let place = bench.test.work_tree().join(NAME);
+    let save = move || std::fs::write(place, results_of("second")).unwrap();
+    let saving = Faults::at(Step::Reading, looking, Fault::Meanwhile(Box::new(save)));
+    let outcome = saving.during(bench.try_call("stash.pop", stash)).await;
+    assert_eq!(
+        bench.text(NAME).unwrap(),
+        results_of("second"),
+        "{outcome:?}"
+    );
+    assert_eq!(outcome, Some(Err(ErrorCode::FilesChanged)));
+    assert_eq!(bench.stashes(), 1);
 }
 
 /// Una parte delle modifiche è già in un commit: il resto torna.

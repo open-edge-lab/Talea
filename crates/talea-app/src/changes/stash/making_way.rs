@@ -84,16 +84,20 @@ pub struct Cleared {
 }
 
 /// Toglie dalla cartella ciò che lo stash rimetterà uguale. Succede se lo si era ripreso tenendone la copia, o se Talea
-/// si è chiusa mentre metteva da parte delle modifiche.
+/// si è chiusa mentre metteva da parte delle modifiche. `seen` è di prima che se ne facesse una copia: se da allora un
+/// file è stato salvato non cambia nulla.
 pub async fn make_way_for(
     turn: &ChangeTurn,
     status: &WorkTreeStatus,
     stash: CommitId,
     files: BTreeSet<&str>,
+    seen: Option<&Stamps>,
 ) -> Result<Cleared, OperationError> {
+    let Some(seen) = seen else {
+        return Ok(Cleared::default());
+    };
     let (git, layout) = (turn.git(), turn.layout());
     let mut files = parse_all(files)?;
-    let seen = Stamps::of(layout, &files);
     // In stage può esserci una versione che nello stash manca: allora decide l'utente. Se invece non ce n'è nessuna,
     // Talea si è chiusa dopo averlo già ripulito.
     let staged = staged_as_in(git.reader(), layout, &format!("{stash}^2"), &files).await?;
@@ -115,7 +119,7 @@ pub async fn make_way_for(
     };
     let all = cleared.present.iter().chain(&cleared.removed);
     match ChosenFiles::try_from(all.cloned().collect::<Vec<_>>()) {
-        Ok(all) => clear_files(git, layout, &all, &seen, Clearing::AllOrNone).await?,
+        Ok(all) => clear_files(git, layout, &all, seen, Clearing::AllOrNone).await?,
         Err(_) => return Ok(Cleared::default()),
     }
     Ok(cleared)

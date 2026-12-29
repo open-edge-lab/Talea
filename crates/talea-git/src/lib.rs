@@ -179,7 +179,7 @@ pub use staged_file::{StagedFile, StagedFiles};
 pub use stamps::Stamps;
 pub use stash::{
     Reapplied, Settled, StashContent, apply_stash, create_stash, drop_stash, find_absent,
-    list_stashes, settle_choices, settle_stash, stash_files, store_stash, write_from_stash,
+    list_stashes, settle_choices, settle_stash, stash_files, store_stash, write_left_out,
 };
 pub use status::read_status;
 pub use steps::{is_to_be_retried, read_remaining};

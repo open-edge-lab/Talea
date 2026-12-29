@@ -12,6 +12,7 @@ mod gone;
 mod interruptions;
 mod many;
 mod one_version;
+mod outside_the_cone;
 mod real_merges;
 mod refusals;
 mod shapes;

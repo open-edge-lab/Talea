@@ -8,7 +8,7 @@ use talea_core::{
 use talea_git::{
     Clearing, KnownContents, Rewrite, StagedFiles, Stamps, apply_stash, checked_out_from,
     clear_files, is_missing, is_work_file, known_contents, read_commit, read_status, read_touched,
-    registered_names, stash_files, write_from_stash,
+    registered_names, stash_files, write_left_out,
 };
 
 use super::making_way::{find_covered, find_unlisted, make_way_for};
@@ -53,16 +53,19 @@ pub async fn apply_on_top(
     let both = files.filter(|name| changed.contains(name));
     let both = both.chain(unlisted.iter().copied()).collect();
     let made = async {
-        let cleared = make_way_for(turn, status, stash, both).await?;
+        let seen = before.as_ref().map(LocalWork::stamps);
+        let cleared = make_way_for(turn, status, stash, both, seen).await?;
         let covered = find_covered(turn, stash, &unlisted, &cleared).await?;
         Ok((cleared, covered))
     };
     let (cleared, covered) = match made.await {
         Ok(made) => made,
         Err(error) => {
-            // Anche se i file sono ancora lì, lo stage può essere già tornato all'ultimo commit.
-            if let Some(before) = &before {
-                before.try_to_put_back(turn).await;
+            // Tornano lo stage e ciò che si era già tolto. Un file che c'è può averlo appena salvato l'utente.
+            if let Some(before) = &before
+                && let Err(problem) = before.undo_clearing(turn, |_| true).await
+            {
+                tracing::error!(%problem, "the way made for a stash could not be undone");
             }
             return Err(error);
         }
@@ -71,7 +74,7 @@ pub async fn apply_on_top(
         return Ok(Applied::refused(turn, covered, before));
     }
     let mut lacks_only_new = false;
-    let (mut outcome, mut is_whole) = match apply_stash(git, layout, stash).await {
+    let (mut outcome, is_whole) = match apply_stash(git, layout, stash).await {
         Ok(reapplied) => {
             lacks_only_new = reapplied.lacks_only_new;
             (Ok(reapplied.rewrite), reapplied.is_whole)
@@ -82,12 +85,15 @@ pub async fn apply_on_top(
         outcome = Err(OperationError::new(ErrorCode::FileNotWritable, reason));
     }
     let mut after = read_status(git.reader(), layout).await?;
-    if outcome == Ok(Rewrite::Done)
-        && let Some(lost) = lost_among(&incoming, stash, turn).await?
+    if matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
+        && let Some(lost) = lost_among(&incoming, &after, stash, turn).await?
     {
-        write_from_stash(git, layout, stash, &lost).await?;
+        match write_left_out(git, layout, stash, &lost).await {
+            Ok(files) if files.is_empty() => {}
+            Ok(files) => outcome = Ok(Rewrite::Blocked { files }),
+            Err(error) => outcome = Err(error.into()),
+        }
         after = read_status(git.reader(), layout).await?;
-        is_whole &= lost_among(&incoming, stash, turn).await?.is_none();
     }
     let mut is_applied =
         lacks_only_new || matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts));
@@ -209,8 +215,9 @@ pub fn versions_in(stash: CommitId) -> [String; 2] {
 /// tutti. Ciò che contenevano è nello stash.
 pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
+    let status = read_status(git.reader(), layout).await?;
     let known = stash_files(git.reader(), layout, stash).await?;
-    let Some(taken) = lost_among(&known, stash, turn).await? else {
+    let Some(taken) = lost_among(&known, &status, stash, turn).await? else {
         return Ok(());
     };
     // Uno che compare adesso lo ha scritto l'utente.
@@ -222,12 +229,14 @@ pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<()
 /// da uno sparse checkout, e lo stato non sempre lo dice.
 async fn lost_among(
     incoming: &BTreeSet<String>,
+    after: &WorkTreeStatus,
     stash: CommitId,
     turn: &ChangeTurn,
 ) -> Result<Option<ChosenFiles>, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
+    let open: BTreeSet<_> = after.conflicted.iter().map(|it| it.path.as_str()).collect();
     let mut files = parse_all(incoming.iter().map(String::as_str))?;
-    files.retain(|path| is_missing(layout, path));
+    files.retain(|path| !open.contains(path.as_str()) && is_missing(layout, path));
     let Ok(missing) = ChosenFiles::try_from(files) else {
         return Ok(None);
     };

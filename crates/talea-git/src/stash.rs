@@ -3,14 +3,16 @@
 mod absent;
 mod content;
 mod create;
+mod left_out;
 mod settle;
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChosenFiles, CommitId, RepositoryLayout};
+use talea_core::{CommitId, RepositoryLayout};
 
 pub use self::absent::find_absent;
 pub use self::create::{StashContent, create_stash};
+pub use self::left_out::write_left_out;
 pub use self::settle::{Settled, settle_choices, settle_stash};
 use crate::arrivals::Arrival;
 use crate::commit::read_commit;
@@ -20,7 +22,7 @@ use crate::error::GitError;
 use crate::merging_by_line::{OF_STASH, merging_by_line};
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
-use crate::runner::{ChangingGit, Git, Reach};
+use crate::runner::{ChangingGit, Git};
 
 const COMMAND: &str = "stash";
 const LATEST: &str = "refs/stash";
@@ -99,27 +101,6 @@ async fn has_two_versions(
     let ready = compare(git, repository, &base, &staged).await?.into_names();
     let changed = compare(git, repository, &staged, &stash.to_string()).await?;
     Ok(!ready.is_disjoint(&changed.into_names()))
-}
-
-/// Riscrive dei file come li contiene uno stash, senza passare da un'unione. Anche quelli che uno sparse
-/// checkout tiene fuori dal disco: git li toglie proprio mentre dovrebbe rimetterli.
-pub async fn write_from_stash(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    stash: CommitId,
-    files: &ChosenFiles,
-) -> Result<(), GitError> {
-    const COMMAND: &str = "restore";
-    git.beware_of_files(files.names(), Reach::OneCommand)?;
-    let source = format!("--source={stash}");
-    let options = [
-        "--quiet",
-        "--worktree",
-        "--ignore-skip-worktree-bits",
-        &source,
-    ];
-    let change = git.change(repository, COMMAND, options);
-    change.on_files(files.names()).run().await.map(drop)
 }
 
 /// Toglie delle modifiche dall'elenco.
