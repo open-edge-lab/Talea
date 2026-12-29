@@ -1,0 +1,174 @@
+/* Richieste di unione: elenco fra i riferimenti e dettaglio a destra. */
+
+/* Elenco delle richieste ------------------------------------------------------------------ */
+
+.requests .count {
+  margin-left: auto;
+}
+
+.requests .create {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: -6px;
+  border-radius: 4px;
+}
+
+.requests .create:hover {
+  background: var(--selected);
+}
+
+.references .requests .create .icon {
+  rotate: none;
+}
+
+.request {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 29px;
+  padding: 0 12px 0 26px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.request:hover,
+.request[aria-current='true'] {
+  background: var(--selected);
+}
+
+.request .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.request.is-draft .title,
+.request .number {
+  color: var(--muted);
+}
+
+.request .number {
+  font-size: 12.5px;
+}
+
+/* Un punto pieno, non un colore da solo: vuol dire che tocca a te. */
+.asked {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: var(--text);
+  border-radius: 50%;
+}
+
+.mark {
+  display: inline-grid;
+  flex: none;
+}
+
+.mark .icon {
+  stroke-width: 2;
+}
+
+.mark .muted {
+  color: var(--muted);
+}
+
+.invite {
+  margin: 0;
+  padding: 2px 12px 8px 26px;
+  color: var(--muted);
+}
+
+/* Dettaglio ------------------------------------------------------------------------------- */
+
+.request-details {
+  z-index: 6;
+  padding-bottom: 16px;
+}
+
+/* Sta sopra il dettaglio del commit, che resta com'era. */
+.app > .details {
+  grid-row: 2;
+  grid-column: 5;
+}
+
+.request-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  margin-top: 6px;
+}
+
+.request-top .distance {
+  margin-right: auto;
+}
+
+.request-details h1 {
+  margin-top: 2px;
+}
+
+.author-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.author-line .mono {
+  overflow-wrap: anywhere;
+}
+
+.request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.obstacle {
+  display: flex;
+  gap: 7px;
+  width: 100%;
+  margin: 0;
+}
+
+.obstacle .icon {
+  margin-top: 4px;
+  color: var(--changed);
+}
+
+.facts-list {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 14px;
+  list-style: none;
+}
+
+.facts-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.facts-list .title {
+  flex: 1;
+}
+
+.facts-list blockquote {
+  width: 100%;
+  margin: 0 0 6px;
+  padding-left: 27px;
+  overflow-wrap: anywhere;
+}
+
+.comments {
+  margin: 12px 0 0;
+}

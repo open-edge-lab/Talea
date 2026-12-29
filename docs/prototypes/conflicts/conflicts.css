@@ -1,0 +1,255 @@
+/* Editor dei conflitti. Ogni parte ha il colore del suo branch, lo stesso nelle versioni e nel risultato. */
+
+.conflict-editor {
+  --ours: var(--trunk);
+  --theirs: var(--lane-1);
+  display: grid;
+  grid-template-rows: 44px auto minmax(0, 1.1fr) auto minmax(0, 1fr) auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.conflict-editor header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.conflict-editor header .path {
+  margin-right: auto;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steps {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 8px;
+}
+
+.heads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--line);
+}
+
+.heads > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.heads .ours .icon {
+  color: var(--ours);
+  stroke-width: 2;
+}
+
+.heads .theirs .icon {
+  color: var(--theirs);
+  stroke-width: 2;
+}
+
+.heads .theirs {
+  border-left: 1px solid var(--line);
+}
+
+.heads .link {
+  margin-left: auto;
+}
+
+.heads strong {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+
+.result-head {
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.conflict-editor .scroll {
+  overflow: auto;
+  padding: 0;
+}
+
+/* Le due versioni ------------------------------------------------------------------------- */
+
+.pair-of-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.part {
+  min-width: 0;
+}
+
+.part.theirs {
+  border-left: 1px solid var(--line);
+}
+
+.conflict-editor .line {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  width: 100%;
+  min-height: 21px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.part.ours {
+  --side: var(--ours);
+}
+
+.part.theirs {
+  --side: var(--theirs);
+}
+
+.part.joined {
+  background: color-mix(in oklab, var(--side) 9%, transparent);
+}
+
+.part.clash {
+  padding: 4px 0 8px;
+  background: color-mix(in oklab, var(--side) 7%, transparent);
+}
+
+.pair-of-parts.clash {
+  border-block: 1px solid var(--line);
+}
+
+.part.is-current .take {
+  font-weight: 650;
+}
+
+.take {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 14px 5px;
+  font: 13px/20px 'Talea Text', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.line.can-take {
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.line.can-take:hover {
+  background: color-mix(in oklab, var(--side) 18%, transparent);
+  opacity: 1;
+}
+
+.line.can-take[aria-pressed='true'] {
+  background: color-mix(in oklab, var(--side) 26%, transparent);
+  opacity: 1;
+}
+
+/* Il risultato ---------------------------------------------------------------------------- */
+
+.result-part {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+}
+
+.result-part .numbers {
+  display: grid;
+  align-content: start;
+  padding-right: 10px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.written {
+  min-height: 21px;
+  white-space: pre;
+  outline: 0;
+}
+
+.written:focus {
+  background: var(--field);
+}
+
+.written .from {
+  display: inline-block;
+  width: 100%;
+  min-height: 21px;
+  margin-left: -8px;
+  padding-left: 8px;
+  vertical-align: top;
+}
+
+.is-written .written {
+  margin-left: -8px;
+  padding-left: 8px;
+  box-shadow: inset 3px 0 var(--text);
+}
+
+.is-written .from {
+  box-shadow: none;
+}
+
+.conflict.is-opened {
+  background: var(--selected);
+}
+
+.written .ours {
+  box-shadow: inset 3px 0 var(--ours);
+}
+
+.written .theirs {
+  box-shadow: inset 3px 0 var(--theirs);
+}
+
+.result-part.is-open {
+  margin: 4px 0;
+  background: color-mix(in oklab, var(--changed) 13%, transparent);
+}
+
+.result-part.is-open .written {
+  padding: 6px 0;
+}
+
+.written:empty::before {
+  color: var(--changed);
+  font-family: 'Talea Text', system-ui, sans-serif;
+  content: attr(data-hint);
+}
+
+.result-part.is-current.is-open {
+  box-shadow: inset 0 0 0 1px var(--changed);
+}
+
+.conflict-editor footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px 9px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.deleted {
+  grid-row: 2 / -1;
+  align-self: center;
+  justify-self: center;
+  max-width: 460px;
+  padding: 24px;
+  text-align: center;
+}
+
+.deleted .answers {
+  justify-content: center;
+  margin-top: 16px;
+}

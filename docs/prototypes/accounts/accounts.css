@@ -1,0 +1,153 @@
+/* Persone, account e scelta di un progetto. */
+
+.picture {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: light-dark(oklch(35% 0.07 var(--hue)), oklch(90% 0.05 var(--hue)));
+  background: light-dark(oklch(88% 0.05 var(--hue)), oklch(38% 0.06 var(--hue)));
+  border-radius: 50%;
+}
+
+.picture svg {
+  width: 100%;
+  height: 100%;
+}
+
+.picture.small {
+  width: 19px;
+  height: 19px;
+  font-size: 8.5px;
+  letter-spacing: -0.02em;
+}
+
+#account {
+  padding: 0 6px;
+}
+
+#account .picture {
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
+}
+
+/* La persona accanto al nome. Se lo spazio è poco resta solo l'immagine: il nome si legge passandoci sopra. */
+@container history (min-width: 921px) {
+  .row {
+    grid-template-columns: var(--labels) var(--graph, 120px) minmax(0, 1fr) 146px 104px 70px;
+  }
+}
+
+@container history (min-width: 741px) and (max-width: 920px) {
+  .row {
+    grid-template-columns: var(--labels) var(--graph, 120px) minmax(0, 1fr) 31px 96px 0;
+  }
+
+  .row .author {
+    text-overflow: clip;
+  }
+
+  .row.heading .author {
+    visibility: hidden;
+  }
+}
+
+.rows .author .picture,
+.facts .picture {
+  margin-right: 7px;
+  vertical-align: middle;
+}
+
+.hint {
+  color: var(--muted);
+}
+
+/* Domande --------------------------------------------------------------------------------- */
+
+.device-code {
+  justify-self: center;
+  padding: 10px 22px;
+  font: 600 27px/1.2 'Talea Mono', ui-monospace, monospace;
+  letter-spacing: 0.06em;
+  user-select: all;
+  background: var(--surface);
+  border-radius: 6px;
+}
+
+.waiting {
+  text-align: center;
+}
+
+dialog .button .icon {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.field textarea,
+.field select {
+  padding: 7px 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.field textarea {
+  font: inherit;
+  resize: vertical;
+}
+
+.people {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.people legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+}
+
+.projects {
+  display: grid;
+  gap: 1px;
+  max-height: 236px;
+  overflow: auto;
+  border-radius: 5px;
+}
+
+.project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 14px;
+  padding: 6px 10px;
+  text-align: left;
+  background: var(--surface);
+}
+
+.project:hover {
+  background: var(--hover);
+}
+
+.project[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.project .about {
+  grid-column: 1 / -1;
+}
