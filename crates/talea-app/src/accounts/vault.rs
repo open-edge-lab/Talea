@@ -27,6 +27,7 @@ pub enum Vault {
 pub struct MemoryVault {
     secrets: Mutex<HashMap<String, SecretText>>,
     is_locked: AtomicBool,
+    is_read_only: AtomicBool,
 }
 
 impl MemoryVault {
@@ -35,13 +36,18 @@ impl MemoryVault {
         self.is_locked.store(is_locked, Ordering::Relaxed);
     }
 
+    /// Da qui in poi non si lascia cambiare.
+    pub fn set_read_only(&self, is_read_only: bool) {
+        self.is_read_only.store(is_read_only, Ordering::Relaxed);
+    }
+
     pub fn secrets(&self) -> MutexGuard<'_, HashMap<String, SecretText>> {
         self.secrets.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// Con che nome un permesso sta nel portachiavi, come `giulia@https://github.com`. Ogni persona ha il suo: collegandosi con
-/// un altro account non si trova mai quello di prima.
+/// Con che nome un permesso sta nel portachiavi, come `giulia@https://github.com`. Ogni persona ha il suo: collegandosi
+/// con un altro account non si trova mai quello di prima.
 fn place_of(account: &KnownAccount) -> String {
     format!("{}@{}", account.person.login, account.server)
 }
@@ -67,6 +73,7 @@ impl Vault {
     }
 
     async fn write(&self, place: &str, secret: &SecretText) -> Result<(), VaultError> {
+        self.refuse_if_read_only()?;
         let kept = secret.clone();
         self.use_entry(place, move |entry| {
             entry.set_secret(kept.reveal().as_bytes())
@@ -79,6 +86,7 @@ impl Vault {
     }
 
     async fn remove(&self, place: &str) -> Result<(), VaultError> {
+        self.refuse_if_read_only()?;
         self.use_entry(place, |entry| match entry.delete_credential() {
             Err(keyring::Error::NoEntry) => Ok(()),
             removed => removed,
@@ -90,8 +98,17 @@ impl Vault {
         })
     }
 
-    /// Lavora con il portachiavi del sistema, o restituisce quello finto. Il primo può rispondere lentamente, o fare una
-    /// domanda all'utente: fuori dai thread asincroni.
+    fn refuse_if_read_only(&self) -> Result<(), VaultError> {
+        match self {
+            Self::Memory(vault) if vault.is_read_only.load(Ordering::Relaxed) => {
+                Err(VaultError("it cannot be changed".to_owned()))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Lavora con il portachiavi del sistema, o restituisce quello finto. Il primo può rispondere lentamente, o fare
+    /// una domanda all'utente: fuori dai thread asincroni.
     async fn use_entry<T: Send + 'static>(
         &self,
         place: &str,
@@ -189,7 +206,9 @@ impl Permits {
             return Ok(());
         };
         tracing::warn!(%error, "an account could not be removed");
-        if is_loose || matches!(self.vault, Vault::Missing) {
+        // Uno rimasto solo in memoria non aveva potuto sostituirne uno più vecchio, che può essere ancora lì.
+        let is_there = async || matches!(self.vault.read(&place).await, Ok(Some(_)));
+        if matches!(self.vault, Vault::Missing) || (is_loose && !is_there().await) {
             return Ok(());
         }
         Err(OperationError::new(

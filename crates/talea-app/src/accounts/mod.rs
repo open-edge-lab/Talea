@@ -211,7 +211,14 @@ impl Accounts {
         let before = self.known_at(&site.server).await?;
         self.refused().retain(|token| *token != access.token);
         let permit = self.permits.write(&account, access).await;
-        self.settings.remember_account(account.clone()).await?;
+        if let Err(error) = self.settings.remember_account(account.clone()).await {
+            let is_listed = before.is_some_and(|it| it.person.login == account.person.login);
+            // Se no resterebbe nel portachiavi senza che nessuno lo sappia.
+            if !is_listed && let Err(problem) = self.permits.remove(&account).await {
+                tracing::warn!(%problem, "an account that nobody knows stays in the keychain");
+            }
+            return Err(error);
+        }
         if let Some(before) = before.filter(|before| before.person.login != account.person.login)
             && let Err(error) = self.permits.remove(&before).await
         {
