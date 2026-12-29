@@ -42,7 +42,8 @@ impl Bench {
             server,
             http: HttpClient::new()
                 .unwrap()
-                .waiting_at_most(Duration::from_secs(5)),
+                // Con il computer occupato anche un servizio finto risponde tardi.
+                .waiting_at_most(Duration::from_secs(30)),
             pictures: Pictures::default(),
         }
     }

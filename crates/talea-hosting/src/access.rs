@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talea_core::SecretText;
 
-use crate::error::HostingError;
+use crate::error::{HostingError, brief};
 use crate::http::{Answer, HttpClient, Question};
 use crate::site::HostingSite;
 
@@ -146,7 +146,7 @@ pub(crate) fn refusal_in(answer: &Answer) -> Result<Option<Refusal>, HostingErro
     let reason = content["error_description"].as_str().unwrap_or(code);
     Ok(Some(Refusal {
         code: code.to_owned(),
-        reason: reason.to_owned(),
+        reason: brief(reason),
         content,
     }))
 }

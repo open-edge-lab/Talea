@@ -26,7 +26,7 @@ use serde_json::Value;
 use talea_core::{SecretText, product};
 
 use self::connector::Connector;
-use crate::error::HostingError;
+use crate::error::{HostingError, brief};
 
 /// Quanto può pesare una risposta. La descrizione più lunga sta in pochi KB, ma un elenco ne ha molte.
 const LARGEST_ANSWER: usize = 8 * 1024 * 1024;
@@ -240,7 +240,11 @@ impl Answer {
     pub fn invalid(&self, reason: impl fmt::Display) -> HostingError {
         HostingError::InvalidAnswer {
             server: self.server.clone(),
-            reason: format!("{reason} (status {})", self.status.as_u16()),
+            reason: format!(
+                "{} (status {})",
+                brief(&reason.to_string()),
+                self.status.as_u16()
+            ),
         }
     }
 

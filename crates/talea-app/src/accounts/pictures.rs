@@ -130,7 +130,8 @@ mod tests {
 
     use super::{LASTING, PictureShelf};
 
-    const CONTENT: &[u8] = b"\x89PNG\r\n\x1a\nand so on";
+    /// Un'immagine di 64 punti per 64, o almeno il suo inizio.
+    const CONTENT: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40and so on";
 
     fn id(byte: u8) -> PictureId {
         PictureId::of(&[byte; 16])

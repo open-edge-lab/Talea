@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use talea_core::{CreatedRequest, MergeWay, ProjectPath, Verdict};
 
 use super::{Viewer, missing, read};
-use crate::error::HostingError;
+use crate::error::{HostingError, brief};
 use crate::http::encoded;
 use crate::talk::Talk;
 use crate::writing_requests::{
@@ -83,7 +83,7 @@ async fn change(talk: Talk<'_>, mutation: &str, variables: Value) -> Result<(), 
     }
     Err(HostingError::Refused {
         status: hyper::StatusCode::OK,
-        reason: errors.join("\n"),
+        reason: brief(&errors.join("\n")),
     })
 }
 

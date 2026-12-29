@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talea_core::SecretText;
 
-use crate::error::HostingError;
+use crate::error::{HostingError, brief};
 use crate::http::{Answer, HttpClient, Question};
 use crate::pictures::Pictures;
 use crate::site::HostingSite;
@@ -122,7 +122,7 @@ fn message_in(answer: &Answer) -> Option<String> {
     let details = content["errors"].as_array().into_iter().flatten();
     let details = details.filter_map(|detail| detail["message"].as_str().or(detail.as_str()));
     texts.extend(details.map(str::to_owned));
-    (!texts.is_empty()).then(|| texts.join("\n"))
+    (!texts.is_empty()).then(|| brief(&texts.join("\n")))
 }
 
 /// GitLab può rispondere con un testo, un elenco, o un elenco per ogni campo sbagliato.
@@ -137,7 +137,7 @@ fn collect_texts(value: &Value, texts: &mut Vec<String>) {
 
 /// Motivo per cui una domanda in GraphQL non ha avuto risposta.
 fn failure_in(error: &Value) -> HostingError {
-    let reason = error["message"].as_str().unwrap_or("no reason").to_owned();
+    let reason = brief(error["message"].as_str().unwrap_or("no reason"));
     match error["type"].as_str() {
         Some("NOT_FOUND") => HostingError::NotFound { what: reason },
         Some("FORBIDDEN" | "INSUFFICIENT_SCOPES") => not_allowed(reason),

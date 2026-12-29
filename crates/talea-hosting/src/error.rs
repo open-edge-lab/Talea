@@ -61,3 +61,29 @@ impl From<HostingError> for OperationError {
         Self::new(code, error.to_string())
     }
 }
+
+/// Quanto si conserva di ciò che scrive un servizio per spiegarsi. Finisce nei log, e a ogni nuova domanda può ripetersi.
+const LONGEST_REASON: usize = 2000;
+
+/// Un motivo scritto da un servizio, accorciato se è troppo lungo.
+pub(crate) fn brief(reason: &str) -> String {
+    match reason.char_indices().nth(LONGEST_REASON) {
+        Some((end, _)) => format!("{}…", &reason[..end]),
+        None => reason.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LONGEST_REASON, brief};
+
+    #[test]
+    fn a_long_reason_is_shortened() {
+        assert_eq!(brief("perché no"), "perché no");
+        let long = "è".repeat(LONGEST_REASON + 1);
+        let expected = format!("{}…", "è".repeat(LONGEST_REASON));
+        assert_eq!(brief(&long), expected);
+        let exact = "è".repeat(LONGEST_REASON);
+        assert_eq!(brief(&exact), exact);
+    }
+}
