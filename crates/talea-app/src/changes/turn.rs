@@ -65,7 +65,7 @@ impl ChangeTurn {
 
     /// Ciò che alla fine va detto all'utente di quello che c'è finito.
     pub fn kept_in_trash(&self) -> KeptInTrash<'_> {
-        KeptInTrash::of(self.layout())
+        KeptInTrash::new(&self.git, self.layout())
     }
 
     /// Vero se l'utente ha approvato tutto ciò che può partire in un'altra cartella dello stesso repository.

@@ -23,6 +23,14 @@ pub struct Leaving {
     pub holds_choices: bool,
 }
 
+/// Si è tornati indietro.
+#[derive(Debug)]
+#[must_use]
+pub struct WentBack {
+    /// Perché un nome è rimasto dov'era: un branch che si era spostato insieme, o quello da eliminare.
+    pub left_name: Option<OperationError>,
+}
+
 /// Esegue delle azioni che cambiano commit. I file che lasciano il posto fino alla fine restano in uno stash, e se
 /// Talea si chiude a metà si ritrovano. Ci restano anche dopo, se l'utente ci aveva scritto.
 pub async fn go_back_through(
@@ -30,30 +38,30 @@ pub async fn go_back_through(
     actions: &[Inverse],
     status: WorkTreeStatus,
     leaving: Leaving,
-) -> Result<(), OperationError> {
+) -> Result<WentBack, OperationError> {
     // Git può rispondere di sì anche se non ha sostituito un file che un altro programma tiene aperto. Uno stash e un
     // branch eliminati prima di accorgersene non li rimetterebbe nessuno.
     let (last, first): (Vec<_>, Vec<_>) = actions.iter().partition(|action| action.is_final());
     // In un'allocazione a sé: è grande.
     let replacing = Box::pin(replace_with_before(turn, &first, status, leaving));
     telling_of_copies(turn, replacing).await?;
-    finish(turn, &last).await
+    Ok(finish(turn, &last).await)
 }
 
 /// Si è già tornati indietro: qui non si tocca più nessun file, e non c'è nulla da rimediare. Se un nome non può
 /// cambiare, annullando di nuovo si riprende da lì.
-async fn finish(turn: &ChangeTurn, actions: &[&Inverse]) -> Result<(), OperationError> {
-    let mut outcome = Ok(());
+async fn finish(turn: &ChangeTurn, actions: &[&Inverse]) -> WentBack {
+    let mut left_name = None;
     for action in actions {
         match action.apply(turn).await {
-            Err(error) if action.is_about_a_name() => outcome = outcome.and(Err(error)),
+            Err(error) if action.is_about_a_name() => left_name = left_name.or(Some(error)),
             Err(error) => {
                 tracing::warn!(%error, "the local changes are back, but also in a stash");
             }
             Ok(_) => {}
         }
     }
-    outcome
+    WentBack { left_name }
 }
 
 /// `actions` sono quelle che cambiano commit e riscrivono file.

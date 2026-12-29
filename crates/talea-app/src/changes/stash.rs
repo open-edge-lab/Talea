@@ -28,7 +28,7 @@ pub async fn stash_everything(
     message: Option<&str>,
 ) -> Result<Vec<String>, OperationError> {
     telling_of_copies(turn, put_everything_aside(turn, message)).await?;
-    Ok(turn.kept_in_trash().take())
+    Ok(turn.kept_in_trash().take().await)
 }
 
 async fn put_everything_aside(
@@ -145,7 +145,7 @@ async fn apply(
     refuse_if_paused(&status)?;
     let applied = apply_on_top(turn, &status, &stash).await?;
     let outcome = match &applied.outcome {
-        Ok(Rewrite::Done) => ChangeOutcome::done(turn, !applied.is_whole),
+        Ok(Rewrite::Done) => ChangeOutcome::done(turn, !applied.is_whole).await,
         // Restano nella cartella, da risolvere.
         Ok(Rewrite::Conflicts) => ChangeOutcome::Conflicts,
         refusal => {

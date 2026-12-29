@@ -49,6 +49,33 @@ async fn everything_is_as_it_was_before_the_pull() {
     }
 }
 
+/// Il pull aveva spostato anche `middle` (`rebase.updateRefs`, dalla versione 2.38). Mentre scelgo lo elimino: torna
+/// indietro tutto il resto.
+#[tokio::test]
+async fn a_branch_deleted_in_the_meantime_does_not_stop_it() {
+    let team = clash(true).await;
+    let bench = &team.bench;
+    bench.test.git(&["config", "rebase.updateRefs", "true"]);
+    bench.test.git(&["branch", "middle", "HEAD"]);
+    bench
+        .test
+        .git(&["commit", "--quiet", "--allow-empty", "--message", "Later"]);
+    let before = bench.test.git(&["rev-parse", "HEAD"]);
+    let mine = ["shared.txt", "other.txt"].map(|name| bench.text(name));
+    assert_eq!(team.pull("rebase").await["kind"], "conflicts");
+    bench
+        .test
+        .git(&["branch", "--quiet", "--delete", "--force", "middle"]);
+    assert_eq!(abandon(bench).await, abandoned(false));
+    assert_eq!(bench.test.git(&["rev-parse", "HEAD"]), before);
+    assert_eq!(
+        ["shared.txt", "other.txt"].map(|name| bench.text(name)),
+        mine
+    );
+    assert_eq!(bench.stashes(), 0);
+    assert_eq!(bench.test.git(&["ls-files", "--unmerged"]), "");
+}
+
 /// Talea è stata chiusa mentre sceglievo.
 #[tokio::test]
 async fn it_can_be_abandoned_another_day() {

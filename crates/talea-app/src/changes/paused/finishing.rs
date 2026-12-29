@@ -61,12 +61,12 @@ pub async fn finish(
         // può annullare.
         _ => {
             let Some(parked) = parked else {
-                return Ok(ChangeOutcome::done(turn, false));
+                return Ok(ChangeOutcome::done(turn, false).await);
             };
             let surroundings = parked.look_around(turn).await;
             return Ok(match parked.restore(turn, surroundings).await? {
-                Restored::Back { .. } => ChangeOutcome::done(turn, false),
-                Restored::Stashed { .. } => ChangeOutcome::done(turn, true),
+                Restored::Back { .. } => ChangeOutcome::done(turn, false).await,
+                Restored::Stashed { .. } => ChangeOutcome::done(turn, true).await,
                 Restored::ToChoose(returned) => {
                     pause_return(turn, None, *returned).await?;
                     ChangeOutcome::Conflicts

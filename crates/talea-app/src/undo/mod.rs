@@ -104,7 +104,8 @@ async fn run(
         seen,
         holds_choices: work.is_some_and(WorkReturn::holds_choices),
     };
-    go_back_through(turn, actions, status, leaving).await
+    let went = go_back_through(turn, actions, status, leaving).await?;
+    went.left_name.map_or(Ok(()), Err)
 }
 
 /// Come [`run`], per i ritorni che non cambiano commit: riscrivono solo alcuni file.

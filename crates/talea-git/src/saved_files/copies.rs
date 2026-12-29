@@ -1,5 +1,6 @@
 //! Copie esatte che non tornano al loro posto: vanno accanto, o nel cestino.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use talea_core::{RepositoryLayout, RepositoryPath};
@@ -15,9 +16,13 @@ impl SavedFiles {
         self.contents().next().is_none()
     }
 
-    /// Nomi dei file che hanno un contenuto.
-    pub fn names(&self) -> Vec<String> {
-        self.contents().map(|(path, ..)| path.to_string()).collect()
+    /// Con che cosa si riconosce il contenuto di ognuno, byte per byte.
+    pub fn fingerprints(&self) -> BTreeMap<RepositoryPath, String> {
+        let known = self.0.iter().filter_map(|(path, content)| match content {
+            Content::File { object, .. } => Some((path.clone(), object.to_string())),
+            _ => None,
+        });
+        known.collect()
     }
 
     /// Dimentica com'erano alcuni file.

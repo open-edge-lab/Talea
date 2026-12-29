@@ -164,7 +164,7 @@ async fn conclude(
         },
         are_choices_stashed: false,
         files_left_behind: Vec::new(),
-        kept_in_trash: turn.kept_in_trash().take(),
+        kept_in_trash: turn.kept_in_trash().take().await,
     })
 }
 

@@ -64,7 +64,7 @@ pub async fn reset_to_and_discard(
 ) -> Result<Vec<String>, OperationError> {
     // In un'allocazione a sé: è grande.
     telling_of_copies(turn, Box::pin(reset_and_discard(turn, commit))).await?;
-    Ok(turn.kept_in_trash().take())
+    Ok(turn.kept_in_trash().take().await)
 }
 
 async fn reset_and_discard(turn: &ChangeTurn, commit: CommitId) -> Result<(), OperationError> {

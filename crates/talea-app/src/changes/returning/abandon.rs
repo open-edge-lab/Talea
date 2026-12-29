@@ -40,7 +40,7 @@ pub async fn abandon_return(
     let Some(files) = files else {
         // Uno stash vuoto Talea non lo crea.
         forget(turn);
-        return Ok(abandoned(turn, false, way.is_none(), false));
+        return Ok(abandoned(turn, false, way.is_none(), false).await);
     };
     // Prima la copia, poi si guarda che cosa contengono: ciò che l'utente salva dopo si nota.
     let choices = Choices::keep(turn, &files).await?;
@@ -73,12 +73,7 @@ pub async fn abandon_return(
         Ok(is_work_stashed) => {
             forget(turn);
             forget_conflicts(turn);
-            Ok(abandoned(
-                turn,
-                is_work_stashed,
-                is_branch_back,
-                has_choices,
-            ))
+            Ok(abandoned(turn, is_work_stashed, is_branch_back, has_choices).await)
         }
         Err(error) => {
             // Il pull è ancora lì, e con lui i conflitti: si può riprovare.
@@ -88,7 +83,7 @@ pub async fn abandon_return(
     }
 }
 
-fn abandoned(
+async fn abandoned(
     turn: &ChangeTurn,
     is_work_stashed: bool,
     is_branch_back: bool,
@@ -100,7 +95,7 @@ fn abandoned(
         stray_commits: 0,
         are_choices_stashed: has_choices,
         files_left_behind: Vec::new(),
-        kept_in_trash: turn.kept_in_trash().take(),
+        kept_in_trash: turn.kept_in_trash().take().await,
     }
 }
 
@@ -224,8 +219,12 @@ impl Abandoning<'_> {
             seen: self.seen.clone(),
             holds_choices: self.has_choices,
         };
-        go_back_through(self.turn, &actions, status, leaving).await?;
-        // Da qui in poi si è già tornati indietro: ciò che non riesce non deve sembrare un abbandono mancato.
+        let went = go_back_through(self.turn, &actions, status, leaving).await?;
+        // Da qui in poi si è già tornati indietro: ciò che non riesce non deve sembrare un abbandono mancato. Un branch
+        // che si era spostato insieme può averlo spostato di nuovo l'utente, o eliminato.
+        if let Some(error) = went.left_name {
+            tracing::warn!(%error, "a branch that had moved too stays where it is");
+        }
         let is_back = has_copy || self.is_reapplied().await;
         if is_back
             && let Err(error) = drop_stash(self.turn.git(), self.turn.layout(), self.stash).await

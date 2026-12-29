@@ -85,7 +85,16 @@ pub async fn commit_changes(
     let is_created = matches!(answer, Ok(CommitAnswer::Created))
         || movements.is_empty()
         || movements.iter().any(is_own);
-    let created = after.commit().filter(|_| after != before && is_created);
+    // Il suo: se intanto ne è arrivato un altro la testa è su quello. Un hook può averlo corretto, titolo compreso.
+    let own = movements.iter().rposition(is_own).map(|own| {
+        let corrected = movements.iter().skip(own);
+        corrected
+            .enumerate()
+            .take_while(|(later, it)| *later == 0 || it.is_correction())
+    });
+    let own = own.and_then(Iterator::last).map(|(_, own)| own.to);
+    let created = own.or(after.commit());
+    let created = created.filter(|_| after != before && is_created);
     let Some(commit) = created else {
         loose.put_missing_back(turn).await;
         if let Some(files) = &staged {
@@ -100,7 +109,8 @@ pub async fn commit_changes(
             )),
         };
     };
-    let is_alone = movements.len() == 1 || is_only_one(turn, commit, &before, &new).await;
+    let is_alone = after.commit() == Some(commit)
+        && (movements.len() == 1 || is_only_one(turn, commit, &before, &new).await);
     if paused.is_some() || !is_alone {
         // Per tornare indietro da un'operazione in pausa la si abbandona, e il branch torna a prima di cominciare.
         return Ok(CommitOutcome::Created { commit });

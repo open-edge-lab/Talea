@@ -80,6 +80,11 @@ impl Movement {
         self.reason == "rewritten during rebase"
     }
 
+    /// Vero se ha corretto il commit su cui si era.
+    pub fn is_correction(&self) -> bool {
+        self.reason.starts_with("commit (amend)")
+    }
+
     /// Vero se è un commit con quel titolo.
     pub fn is_commit(&self, subject: &str) -> bool {
         let told = self.reason.split_once(": ");

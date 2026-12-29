@@ -38,12 +38,15 @@ impl Operation for UndoLastInput {
 
     async fn run(self, state: &AppState) -> Result<Undone, OperationError> {
         let turn = state.change(&self.repository).await?;
+        // Durante una pausa si possono annullare le scelte: delle modifiche che aspettano parlerà la fine
+        // dell'operazione.
+        let waiting = turn.kept_in_trash().copies();
         let undone = undo_last(&turn, self.step).await?;
         Ok(Undone {
             change: undone.step.label,
             message: undone.step.message,
             are_choices_stashed: undone.are_choices_stashed,
-            kept_in_trash: turn.kept_in_trash().take(),
+            kept_in_trash: turn.kept_in_trash().take_except(&waiting).await,
         })
     }
 }

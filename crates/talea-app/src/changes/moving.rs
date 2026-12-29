@@ -52,11 +52,11 @@ pub enum ChangeOutcome {
 }
 
 impl ChangeOutcome {
-    pub fn done(turn: &ChangeTurn, is_work_stashed: bool) -> Self {
+    pub async fn done(turn: &ChangeTurn, is_work_stashed: bool) -> Self {
         Self::Done {
             is_work_stashed,
             stray_commits: 0,
-            kept_in_trash: turn.kept_in_trash().take(),
+            kept_in_trash: turn.kept_in_trash().take().await,
         }
     }
 }
@@ -97,7 +97,6 @@ pub async fn relocate<P>(
         merge,
         mover,
     } = relocation;
-    let told_before = turn.kept_in_trash().names();
     let needs = Needs {
         arrivals: &arrivals,
         merge: merge.as_ref(),
@@ -148,10 +147,7 @@ pub async fn relocate<P>(
     };
     if place.head == before.head {
         let outcome = stay(turn, outcome, parked, &before, aside).await;
-        if !is_work_left_aside(&outcome) {
-            // Nessun file è stato sostituito: le copie restano nel cestino, ma non c'è nulla da dire.
-            turn.kept_in_trash().keep_only(&told_before);
-        }
+        turn.kept_in_trash().forget_those_back().await;
         return outcome;
     }
     let operation = match place.start {
@@ -244,11 +240,6 @@ async fn stay(
     }
 }
 
-fn is_work_left_aside<T>(outcome: &Result<T, OperationError>) -> bool {
-    let error = outcome.as_ref().err();
-    error.is_some_and(|error| error.code == ErrorCode::LocalChangesStashed)
-}
-
 /// Come si chiama un'operazione, e che cosa fare per annullarla.
 pub type Reversible = (UndoLabel, Vec<Inverse>);
 
@@ -285,7 +276,7 @@ pub async fn complete(
         actions.extend(work);
         record_step(turn, label, actions);
     }
-    Ok(ChangeOutcome::done(turn, is_work_stashed))
+    Ok(ChangeOutcome::done(turn, is_work_stashed).await)
 }
 
 /// Rende annullabile un'operazione. I nomi per ultimi: se i file non tornano al loro posto, non si possono più

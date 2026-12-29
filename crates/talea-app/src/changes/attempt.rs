@@ -13,7 +13,7 @@ use talea_git::{
 use super::ChangeTurn;
 use super::half_written::{HalfWritten, LeftStage};
 use super::movers::{find_home, has_left_commits_behind};
-use super::unregistered::keep_unregistered;
+use super::unregistered::{keep_unregistered, put_back_whole};
 use super::work_return::changed_since;
 
 /// Attesa che un altro programma liberi lo stage, quando c'è da rimediare a un comando non riuscito. È più lunga del
@@ -68,7 +68,7 @@ where
         _ => save_stage(turn.git(), turn.layout()).await?,
     };
     turn.beware_of(arrivals).await?;
-    keep_unregistered(turn, arrivals).await?;
+    let whole = keep_unregistered(turn, arrivals).await?;
     let mut outcome = work.await.map_err(OperationError::from);
     if let Ok(Rewrite::Unsure { reason }) = outcome {
         let now = read_status(turn.git().reader(), turn.layout()).await?;
@@ -87,10 +87,14 @@ where
         outcome = Err(OperationError::new(ErrorCode::FilesChanged, detail));
     }
     let is_refused = matches!(outcome, Ok(Rewrite::Blocked { .. }));
-    if !matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
-        && let Err(problem) = repair(turn, before, plan, stage, is_refused).await
-    {
-        tracing::error!(%problem, "a failed change could not be examined");
+    if !matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts)) {
+        let repairing = async {
+            repair(turn, before, plan, stage, is_refused).await?;
+            put_back_whole(turn, &before.head, &whole).await
+        };
+        if let Err(problem) = repairing.await {
+            tracing::error!(%problem, "a failed change could not be examined");
+        }
     }
     outcome
 }
