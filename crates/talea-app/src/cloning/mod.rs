@@ -115,7 +115,7 @@ impl Cloning<'_> {
             create(self.state, self.folder, ObjectFormat::Sha256).await?;
             self.add_remote(address).await?;
         }
-        network.fetch_everything(remote.as_str()).await?;
+        network.fetch_everything(remote.as_str(), &head).await?;
         self.state.cloning().stop_if_asked()?;
         self.remember_use(&remote).await;
         // La storia è arrivata tutta: ciò che non riesce adesso non deve far sparire ciò che l'utente ha aspettato.

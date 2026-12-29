@@ -61,7 +61,7 @@ pub enum PullOutcome {
 pub enum FoundAt {
     /// È di questo stesso repository.
     Here,
-    /// Manca il commit se nel remoto non c'è più: vale l'ultimo che si conosce.
+    /// Manca il commit se nel remoto non c'è, e non se ne conosce nessuno.
     Remote {
         url: String,
         commit: Option<CommitId>,
@@ -80,7 +80,7 @@ pub async fn receive(
     let (git, layout) = (turn.git().reader(), turn.layout());
     let tracking = followed.tracking.full_name();
     // Lo stato di tutti i file si legge più avanti, un attimo prima di toccarne qualcuno.
-    let (head, paused, has_conflicts, commit, mut settings) = tokio::try_join!(
+    let (head, paused, has_conflicts, known, mut settings) = tokio::try_join!(
         read_head(git, layout),
         read_paused(git, layout),
         has_conflicts(git, layout),
@@ -95,14 +95,17 @@ pub async fn receive(
         Head::Unborn { name } if name == branch => true,
         _ => return Ok(PullOutcome::BranchChanged),
     };
-    let (source, arrived) = match found {
+    let (source, commit) = match found {
         FoundAt::Remote { url, commit } => {
-            let name = followed.name.clone();
+            let name = followed.name().to_owned();
             (MergeSource::Pulled { name, url }, commit)
         }
-        FoundAt::Here => (MergeSource::Branch(followed.tracking.clone()), None),
+        FoundAt::Here => {
+            let source = MergeSource::Branch(followed.tracking.clone());
+            (source, known.commit())
+        }
     };
-    let commit = arrived.or(commit.commit()).ok_or_else(|| {
+    let commit = commit.ok_or_else(|| {
         let detail = format!("{tracking} does not exist");
         OperationError::new(ErrorCode::RemoteBranchMissing, detail)
     })?;

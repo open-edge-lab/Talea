@@ -126,7 +126,8 @@ pub use editor::read_editor;
 pub use error::GitError;
 pub use exclusive_commits::{read_added_since, read_missing_from, read_only_in};
 pub use fetch::{
-    Arrived, fetch, fetch_branch, fetch_commits, fetch_everything, fetch_followed, is_in_remote,
+    Arrived, Namesakes, fetch, fetch_branch, fetch_commits, fetch_everything, fetch_followed,
+    is_in_remote,
 };
 pub use filters::{read_filtered, uses_filters};
 pub use first_commit::read_first_change;
@@ -141,7 +142,7 @@ pub use head::{move_head, read_head};
 pub use hidden_files::read_hidden;
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
-pub use kept_apart::check_kept_apart;
+pub use kept_apart::{KnownBranches, check_kept_apart};
 pub use known_commits::read_absent;
 pub use known_contents::KnownContents;
 pub use leaving::leave_rebase;

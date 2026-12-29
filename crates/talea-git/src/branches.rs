@@ -3,7 +3,7 @@
 use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use crate::error::GitError;
-use crate::exclusive_commits::count_commits;
+use crate::exclusive_commits::{OWN_PLACES, count_commits};
 use crate::runner::{Answer, ChangingGit, Git};
 
 const COMMAND: &str = "branch";
@@ -69,6 +69,7 @@ pub async fn count_only_in_branch(
         &format!("--exclude={branch}"),
         // Uno stash non è un posto in cui cercare dei commit.
         "--exclude=refs/stash",
+        OWN_PLACES,
         "--all",
     ];
     count_commits(git, repository, &series).await
@@ -86,6 +87,7 @@ pub async fn count_unreachable(
         &commit.to_string(),
         "--not",
         "--exclude=refs/stash",
+        OWN_PLACES,
         "--all",
     ];
     count_commits(git, repository, &series).await

@@ -82,8 +82,9 @@ fn choose(settings: &[Setting], followed: Option<Followed>, branch: &str) -> Pus
         goes_where_it_follows,
         chosen,
     } = settings_for(settings, branch);
-    let followed = followed.and_then(|Followed { remote, name, .. }| {
-        let (remote, name) = (remote?, ReferenceName::parse(name)?);
+    let followed = followed.and_then(|followed| {
+        let name = ReferenceName::parse(followed.branch_name()?)?;
+        let remote = followed.remote?;
         Some(RemotePlace { remote, name })
     });
     match (push_remote, followed) {
@@ -175,7 +176,11 @@ mod tests {
         });
         let followed = followed.map(|(remote, name)| Followed {
             remote: Some(remote.to_owned()),
-            name: name.to_owned(),
+            reference: if name.starts_with("refs/") {
+                name.to_owned()
+            } else {
+                format!("refs/heads/{name}")
+            },
             tracking: AnyBranch::Remote {
                 remote: ReferenceName::parse(remote).unwrap(),
                 name: ReferenceName::parse(name).unwrap(),
@@ -193,6 +198,8 @@ mod tests {
             remote: None,
         };
         assert_eq!(decided(&[], None), nowhere);
+        // Una richiesta non è un posto in cui inviare: con quel nome nascerebbe un branch.
+        assert_eq!(decided(&[], Some(("origin", "refs/pull/12/head"))), nowhere);
     }
 
     /// `git switch --create topic origin/main` gli fa seguire `main`.

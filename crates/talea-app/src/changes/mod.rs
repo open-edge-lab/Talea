@@ -56,7 +56,7 @@ pub use self::parking::{
 pub use self::paused::{Abandonment, abandon_paused, continue_paused, skip_paused};
 pub use self::receiving::{FoundAt, PullOutcome, receive};
 pub use self::remotes::{
-    add_remote, change_remote_url, follow_branch, remove_remote, rename_remote,
+    add_remote, change_remote_url, find_followed, follow_branch, remove_remote, rename_remote,
 };
 pub use self::replaying::{pick_commit, rebase_onto};
 pub use self::resetting::{reset_to, reset_to_and_discard};

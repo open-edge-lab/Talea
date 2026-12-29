@@ -1,8 +1,9 @@
 //! Modifiche ai remoti di un repository, e al branch che un branch locale segue. Nel remoto non cambia nulla.
 
-use talea_core::{AnyBranch, OperationError, ReferenceName, RemoteAddress};
+use talea_core::{AnyBranch, ErrorCode, OperationError, ReferenceName, RemoteAddress};
 use talea_git::{
-    GitError, SettingsChange, read_local_settings, read_remote_branches, read_remotes,
+    GitError, NamedReference, SettingsChange, read_local_settings, read_remote_branches,
+    read_remotes,
 };
 
 use super::ChangeTurn;
@@ -125,4 +126,23 @@ async fn refuse_taken(turn: &ChangeTurn, name: &ReferenceName) -> Result<(), Ope
         return Err(GitError::NameTaken { name }.into());
     }
     Ok(())
+}
+
+/// Nome completo di un branch di un remoto, se è proprio quello che vede l'utente. Dove il disco non distingue le
+/// maiuscole un altro può averne preso il posto, finché non si scarica di nuovo.
+pub async fn find_followed(
+    turn: &ChangeTurn,
+    branch: &AnyBranch,
+) -> Result<String, OperationError> {
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let name = branch.full_name();
+    let (seen, found) = tokio::try_join!(
+        NamedReference::read_listed(git, layout, name.clone()),
+        NamedReference::read(git, layout, name.clone()),
+    )?;
+    if seen != found {
+        let detail = format!("another branch has taken the place of {branch}");
+        return Err(OperationError::new(ErrorCode::FilesChanged, detail));
+    }
+    Ok(name)
 }

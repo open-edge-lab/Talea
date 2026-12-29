@@ -2,10 +2,11 @@
 //! da altri può però farli coincidere, in un verso o nell'altro: allora scaricando, inviando o togliendo un remoto
 //! cambierebbero quelli dell'utente.
 
+use std::collections::BTreeMap;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use talea_core::RepositoryLayout;
+use talea_core::{CommitId, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::runner::Git;
@@ -14,19 +15,27 @@ use crate::work_file::folded;
 
 const PLACE: &str = "refs/remotes/";
 
-/// Da chiamare prima di tutto ciò che può scrivere in `refs/remotes`.
-pub async fn check_kept_apart(git: &Git, repository: &RepositoryLayout) -> Result<(), GitError> {
+/// Branch dei remoti, con il commit a cui portano. Il nome è quello completo, come `refs/remotes/origin/main`, ed è
+/// scritto come lo elenca git.
+pub type KnownBranches = BTreeMap<String, CommitId>;
+
+/// Da chiamare prima di tutto ciò che può scrivere in `refs/remotes`. Restituisce quelli che ci sono già.
+pub async fn check_kept_apart(
+    git: &Git,
+    repository: &RepositoryLayout,
+) -> Result<KnownBranches, GitError> {
     let elsewhere = |place: &str| GitError::RemoteBranchesElsewhere {
         place: place.to_owned(),
     };
     // Un riferimento può essere solo il nome di un altro, come `origin/HEAD`, e git scriverebbe in quello.
-    let format = "--format=%(refname) %(symref)";
+    let format = "--format=%(refname) %(symref) %(objectname)";
     let reading = git.reading(repository, "for-each-ref", [format]);
     let names = reading.output().await?;
     let names = String::from_utf8_lossy(&names);
     let head = read_head_name(&repository.git_dir().join("HEAD"));
     let head = head.as_deref().map(|name| ("HEAD", name));
-    let pairs = names.lines().filter_map(|line| line.split_once(' '));
+    let lines = || names.lines().filter_map(|line| line.rsplit_once(' '));
+    let pairs = lines().filter_map(|(names, _)| names.split_once(' '));
     let pairs = pairs.filter(|(_, other)| !other.is_empty()).chain(head);
     // Il nome fra quelli dei remoti, e quello dell'utente.
     let shared = pairs.filter_map(|(name, other)| {
@@ -46,8 +55,13 @@ pub async fn check_kept_apart(git: &Git, repository: &RepositoryLayout) -> Resul
     }
     let folder = repository.common_dir().join("refs");
     let link = tokio::task::spawn_blocking(move || find_link(&folder)).await;
+    let known = lines().filter_map(|(names, object)| {
+        let name = names.strip_suffix(' ')?;
+        let commit = CommitId::parse(object)?;
+        name.starts_with(PLACE).then(|| (name.to_owned(), commit))
+    });
     match link.map_err(io::Error::other).flatten() {
-        Ok(None) => Ok(()),
+        Ok(None) => Ok(known.collect()),
         Ok(Some(link)) => Err(elsewhere(&link.to_string_lossy())),
         Err(error) => Err(GitError::file(repository.common_dir(), error)),
     }

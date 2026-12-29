@@ -5,6 +5,7 @@ use talea_core::{CommitId, CommitMessage, ReferenceName, RepositoryLayout};
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::{ChangingGit, Git};
+use crate::work_file::{IS_CASE_IGNORED, folded};
 
 const TAG: &str = "tag";
 
@@ -48,6 +49,41 @@ impl NamedReference {
             }) => None,
             Err(error) => return Err(error),
         };
+        Ok(Self { name, target })
+    }
+
+    /// Come [`Self::read`], per un branch di un remoto: solo se si vede con quel nome nell'elenco di git. Dove il disco
+    /// non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file, e chiedendo il secondo si
+    /// otterrebbe il primo.
+    pub async fn read_listed(
+        git: &Git,
+        repository: &RepositoryLayout,
+        name: String,
+    ) -> Result<Self, GitError> {
+        const COMMAND: &str = "for-each-ref";
+        if !IS_CASE_IGNORED {
+            return Self::read(git, repository, name).await;
+        }
+        let arguments = ["--ignore-case", "--format=%(objectname) %(refname)", &name];
+        let output = git.reading(repository, COMMAND, arguments).output().await?;
+        let output = String::from_utf8_lossy(&output);
+        let listed = output.lines().filter_map(|line| line.split_once(' '));
+        let place = folded(&name);
+        let listed: Vec<_> = listed.filter(|(_, other)| folded(other) == place).collect();
+        let last = |name: &str| name.rsplit('/').next().map(str::to_owned);
+        let exact = listed.iter().find(|(_, other)| *other == name);
+        // Se la sua cartella c'era già, scritta in un altro modo, si vede con quella.
+        let found = exact.or(match &listed[..] {
+            [only] if last(only.1) == last(&name) => Some(only),
+            _ => None,
+        });
+        let target = found.map(|(object, _)| {
+            ObjectId::parse(object).ok_or_else(|| GitError::InvalidOutput {
+                command: COMMAND,
+                reason: format!("unexpected object {object:?}"),
+            })
+        });
+        let target = target.transpose()?;
         Ok(Self { name, target })
     }
 
@@ -117,10 +153,9 @@ impl NamedReference {
             target.map_or_else(|| "0".repeat(length), |id| id.to_string())
         };
         let arguments = [self.name.clone(), known(self.target), known(now.target)];
-        git.change(repository, "update-ref", arguments)
-            .run()
-            .await
-            .map(drop)
+        let change = git.change(repository, "update-ref", arguments);
+        // Intanto può essere in corso un commit: qui il suo stage non serve.
+        change.without_stage().run().await.map(drop)
     }
 }
 

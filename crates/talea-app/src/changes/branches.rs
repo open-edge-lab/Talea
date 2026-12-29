@@ -4,7 +4,7 @@ use std::future::ready;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
+use talea_core::{AnyBranch, CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
     Arrival, Destination, GitError, HeadMover, NamedReference, count_only_in_branch,
     count_unreachable, read_branch_settings, read_head, switch,
@@ -13,6 +13,7 @@ use talea_git::{
 use super::ChangeTurn;
 use super::moving::{ChangeOutcome, Relocation, relocate};
 use super::parking::{LocalChanges, Reason};
+use super::remotes::find_followed;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Da dove parte un branch nuovo, e se lavorarci subito.
@@ -83,7 +84,8 @@ pub async fn switch_branch_at(
     };
     let destination = Destination::Branch(name);
     let outcome = go_with(turn, destination, label, local_changes, Some(back)).await;
-    // Se ci si è arrivati comunque il branch resta lì: riportandolo indietro tutti i suoi file sembrerebbero modificati.
+    // Se ci si è arrivati comunque il branch resta lì: riportandolo indietro tutti i suoi file sembrerebbero
+    // modificati.
     let is_elsewhere = async || {
         let head = read_head(git.reader(), layout).await;
         head.is_ok_and(|head| head.branch() != Some(name.as_str()))
@@ -107,7 +109,11 @@ pub async fn track_branch(
     let label = UndoLabel::BranchCreated {
         name: name.to_string(),
     };
-    let upstream = format!("refs/remotes/{remote}/{name}");
+    let followed = AnyBranch::Remote {
+        remote: remote.clone(),
+        name: name.clone(),
+    };
+    let upstream = find_followed(turn, &followed).await?;
     let destination = Destination::Tracking {
         name,
         upstream: &upstream,

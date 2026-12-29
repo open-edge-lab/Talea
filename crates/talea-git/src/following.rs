@@ -11,11 +11,26 @@ use crate::settings::{Setting, read_settings};
 pub struct Followed {
     /// Nome del remoto. Manca se segue un altro branch locale: allora non serve scaricare nulla.
     pub remote: Option<String>,
-    /// Nome del branch nel remoto, come `main`.
-    pub name: String,
+    /// Il suo nome completo nel remoto, come `refs/heads/main`. Può non essere un branch: chi prova una pull request
+    /// con il programma di GitHub segue `refs/pull/12/head`.
+    pub reference: String,
     /// Il branch che qui ricorda dove si trovava, come `origin/main`. Può non esistere ancora, o non esistere più.
     pub tracking: AnyBranch,
 }
+
+impl Followed {
+    /// Come `main`.
+    pub fn name(&self) -> &str {
+        self.branch_name().unwrap_or(&self.reference)
+    }
+
+    /// Niente se nel remoto non è un branch.
+    pub(crate) fn branch_name(&self) -> Option<&str> {
+        self.reference.strip_prefix(BRANCHES)
+    }
+}
+
+const BRANCHES: &str = "refs/heads/";
 
 /// Niente se non segue nessun branch.
 pub async fn read_followed(
@@ -38,15 +53,15 @@ pub async fn read_followed(
 }
 
 /// `remote` è `.` se il branch seguito è di questo stesso repository.
-fn describe(tracking: &str, remote: &str, name: &str) -> Option<Followed> {
-    let name = name.strip_prefix("refs/heads/").unwrap_or(name).to_owned();
-    if let Some(local) = tracking.strip_prefix("refs/heads/") {
+fn describe(tracking: &str, remote: &str, reference: &str) -> Option<Followed> {
+    let reference = reference.to_owned();
+    if let Some(local) = tracking.strip_prefix(BRANCHES) {
         let tracking = AnyBranch::Local {
             name: ReferenceName::parse(local)?,
         };
         return Some(Followed {
             remote: None,
-            name,
+            reference,
             tracking,
         });
     }
@@ -60,7 +75,7 @@ fn describe(tracking: &str, remote: &str, name: &str) -> Option<Followed> {
     };
     Some(Followed {
         remote: Some(remote.to_owned()),
-        name,
+        reference,
         tracking,
     })
 }
@@ -73,7 +88,7 @@ fn followed_in(settings: &[Setting], branch: &str) -> Option<Followed> {
         found.map(|setting| setting.value.as_str())
     };
     let (remote, merge) = (last("remote")?, last("merge")?);
-    let name = merge.strip_prefix("refs/heads/")?;
+    let name = merge.strip_prefix(BRANCHES)?;
     describe(&format!("refs/remotes/{remote}/{name}"), remote, merge)
 }
 
@@ -158,11 +173,8 @@ mod tests {
     fn a_branch_can_follow_a_remote_or_a_local_one() {
         let followed = |tracking, remote, name| {
             let followed = describe(tracking, remote, name)?;
-            Some((
-                followed.remote,
-                followed.name,
-                followed.tracking.full_name(),
-            ))
+            let name = followed.name().to_owned();
+            Some((followed.remote, name, followed.tracking.full_name()))
         };
         let of_team = "refs/remotes/team/fork/feature/x";
         let expected = Some("team/fork".to_owned());
@@ -173,6 +185,12 @@ mod tests {
         assert_eq!(
             local,
             (None, "main".to_owned(), "refs/heads/main".to_owned())
+        );
+        let request = "refs/pull/12/head";
+        let request = describe("refs/remotes/origin/pr/12", "origin", request).unwrap();
+        assert_eq!(
+            (request.name(), request.branch_name()),
+            (request.reference.as_str(), None)
         );
         for (tracking, remote) in [("", ""), ("refs/other/main", "origin")] {
             assert_eq!(followed(tracking, remote, "refs/heads/main"), None);

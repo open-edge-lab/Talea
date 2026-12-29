@@ -4,8 +4,8 @@ use std::future::ready;
 
 use talea_core::{AnyBranch, CommitId, ErrorCode, Head, OperationError};
 use talea_git::{
-    Arrival, ForeseenMerge, GitError, HeadMover, MergeSource, NamedReference, fast_forward,
-    foresee_merge, merge, propose_merge_message, read_head, read_merge_bases,
+    Arrival, ForeseenMerge, HeadMover, MergeSource, NamedReference, fast_forward, foresee_merge,
+    merge, propose_merge_message, read_head, read_merge_bases,
 };
 
 use super::ChangeTurn;
@@ -172,16 +172,23 @@ pub async fn advance_to(
 
 /// Commit su cui si trova un branch. Serve un commit anche nel branch corrente.
 pub async fn find(turn: &ChangeTurn, branch: &AnyBranch) -> Result<CommitId, OperationError> {
-    let read = async |name| {
-        let found = NamedReference::read(turn.git().reader(), turn.layout(), name).await?;
-        Ok::<_, GitError>(found.commit())
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let finding = async {
+        match branch {
+            AnyBranch::Local { .. } => NamedReference::read(git, layout, branch.full_name()).await,
+            // Quello che vede l'utente, e non un altro che per il disco ha lo stesso nome.
+            AnyBranch::Remote { .. } => {
+                NamedReference::read_listed(git, layout, branch.full_name()).await
+            }
+        }
     };
-    let (head, found) = tokio::try_join!(read("HEAD".to_owned()), read(branch.full_name()))?;
-    if head.is_none() {
+    let head = NamedReference::read(git, layout, "HEAD".to_owned());
+    let (head, found) = tokio::try_join!(head, finding)?;
+    if !head.exists() {
         let detail = "the current branch has no commits yet";
         return Err(OperationError::new(ErrorCode::NoCommits, detail));
     }
-    found.ok_or_else(|| {
+    found.commit().ok_or_else(|| {
         let detail = format!("the branch {branch} does not exist any more");
         OperationError::new(ErrorCode::FilesChanged, detail)
     })

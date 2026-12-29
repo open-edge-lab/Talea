@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use talea_core::Transfer;
@@ -9,6 +10,8 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::invocation::{ConfigOverride, Variable};
+use crate::fetch::Namesakes;
+use crate::kept_apart::KnownBranches;
 use crate::process::{ProcessLimits, USUAL_OUTPUT_BYTES};
 
 /// Un repository enorme su una rete lenta può impiegare ore, e chi aspetta può fermarlo.
@@ -32,6 +35,9 @@ pub const OPTIONS: &[&str] = &[
     "fetch.recurseSubmodules=false",
     "-c",
     "push.recurseSubmodules=no",
+    // Altrimenti git può abbreviare i nomi di ciò che scrive.
+    "-c",
+    "fetch.output=full",
 ];
 
 /// Un collegamento con un altro computer.
@@ -40,6 +46,9 @@ pub struct Network {
     interruption: CancellationToken,
     progress: watch::Sender<Option<Transfer>>,
     questions: Questions,
+    /// Ciò che si conosceva prima di collegarsi.
+    known: KnownBranches,
+    namesakes: Arc<Namesakes>,
 }
 
 /// Chi risponde quando git, o ssh, chiede un nome, una password o una conferma. Prima cercano da sé: nel portachiavi, o
@@ -65,8 +74,8 @@ pub struct Assistant {
     pub program: PathBuf,
     pub variables: Vec<(&'static str, OsString)>,
     /// Indirizzi dei server per cui conosce già un account, come `https://example.com/gitlab`. Lì git si rivolge solo a
-    /// lui: l'account che ha funzionato lo consegnerebbe a ogni portachiavi, e in qualcuno resterebbe scritto in chiaro.
-    /// Fra due che valgono per lo stesso indirizzo conta l'ultimo.
+    /// lui: l'account che ha funzionato lo consegnerebbe a ogni portachiavi, e in qualcuno resterebbe scritto in
+    /// chiaro. Fra due che valgono per lo stesso indirizzo conta l'ultimo.
     pub known_servers: Vec<String>,
 }
 
@@ -120,7 +129,27 @@ impl Network {
             interruption,
             progress,
             questions,
+            known: KnownBranches::new(),
+            namesakes: Arc::default(),
         }
+    }
+
+    /// `known` lo dice [`crate::check_kept_apart`]. `namesakes` dura quanto il repository.
+    #[must_use]
+    pub fn knowing(self, known: KnownBranches, namesakes: Arc<Namesakes>) -> Self {
+        Self {
+            known,
+            namesakes,
+            ..self
+        }
+    }
+
+    pub fn known(&self) -> &KnownBranches {
+        &self.known
+    }
+
+    pub(crate) fn namesakes(&self) -> &Namesakes {
+        &self.namesakes
     }
 
     pub fn interruption(&self) -> &CancellationToken {

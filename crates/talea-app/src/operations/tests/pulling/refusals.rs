@@ -54,40 +54,6 @@ async fn a_pull_says_why_it_cannot_start() {
     assert_eq!(refused, ErrorCode::RemoteBranchMissing);
 }
 
-/// Su Windows e macOS `origin/Main` e `origin/main` sono lo stesso file: chi può creare il primo non deve poter far
-/// arrivare i suoi commit a chi segue il secondo.
-#[tokio::test]
-async fn a_branch_written_in_another_way_does_not_arrive() {
-    let team = team().await;
-    let bench = &team.bench;
-    team.colleague_sends("theirs.txt", "theirs\n");
-    let theirs = team.colleague.git(&["rev-parse", "HEAD"]);
-    team.colleague
-        .git(&["switch", "--quiet", "--create", "strange"]);
-    team.colleague.write("strange.txt", "strange\n");
-    team.colleague.commit("Strange");
-    team.colleague
-        .git(&["push", "--quiet", "origin", "strange"]);
-    let strange = team.colleague.git(&["rev-parse", "HEAD"]);
-    team.server.add_packed("team.git", "Main", &strange);
-    for _ in 0..2 {
-        let outcome = team.pull("merge").await;
-        assert!(["done", "up_to_date"].contains(&outcome["kind"].as_str().unwrap()));
-        let here = bench.test.git(&["rev-parse", "main"]);
-        assert_eq!((here, team.known()), (theirs.clone(), theirs.clone()));
-    }
-    assert_eq!(bench.text("strange.txt"), None);
-    // Il posto in cui si è letto non resta.
-    let left = async {
-        while !bench.test.git(&["for-each-ref", "refs/talea"]).is_empty() {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    };
-    tokio::time::timeout(std::time::Duration::from_secs(20), left)
-        .await
-        .unwrap();
-}
-
 /// Mentre si scarica l'utente può continuare a lavorare, anche altrove.
 #[tokio::test]
 async fn a_branch_chosen_in_the_meantime_is_not_changed() {

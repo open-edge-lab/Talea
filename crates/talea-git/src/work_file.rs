@@ -109,9 +109,12 @@ pub fn is_exact_name(work_tree: &Path, path: &RepositoryPath) -> bool {
     })
 }
 
+/// Vero dove di solito `README` e `readme` sono lo stesso file.
+pub const IS_CASE_IGNORED: bool = cfg!(any(windows, target_os = "macos"));
+
 /// Nome com'è per il sistema: su Windows e macOS di solito `README` e `readme` sono lo stesso file.
 pub fn folded(name: &str) -> String {
-    if cfg!(any(windows, target_os = "macos")) {
+    if IS_CASE_IGNORED {
         name.to_lowercase()
     } else {
         name.to_owned()

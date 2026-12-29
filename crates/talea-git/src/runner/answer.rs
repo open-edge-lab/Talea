@@ -40,12 +40,32 @@ impl Answer {
         lines.any(|line| !line.starts_with("remote:") && line.contains(text))
     }
 
+    /// Riferimenti che git ha scritto scaricando, o a cui ha provato, come `origin/main`. Servono solo a confrontarli:
+    /// i nomi li sceglie il server.
+    pub(crate) fn names_written(&self) -> Vec<&str> {
+        let lines = self
+            .stderr
+            .lines()
+            .filter(|line| !line.starts_with("remote:"));
+        let written = lines.filter_map(|line| line.split_once(" -> "));
+        // In un nome non può esserci uno spazio: ciò che segue lo aggiunge git.
+        let names = written.filter_map(|(_, after)| after.split_whitespace().next());
+        names.collect()
+    }
+
     /// Vero se un branch o un tag con quel nome esiste già, o se ne esiste uno che lo impedisce: `a` e
     /// `a/b` non possono stare insieme.
     pub(crate) fn is_name_taken(&self) -> bool {
         let is_refused = self.exit_code != Some(0);
         is_refused
             && (self.stderr.contains("already exists") || self.stderr.contains("cannot create"))
+    }
+
+    /// Vero se può mancare l'inizio di ciò che ha scritto git: se ne conserva solo la fine.
+    pub(crate) fn has_lost_lines(&self) -> bool {
+        let most = usize::try_from(USUAL_OUTPUT_BYTES).unwrap_or(usize::MAX);
+        // Per leggerlo come testo se n'è già tolto qualche spazio.
+        self.stderr.len() > most / 2
     }
 
     /// Vero se il sistema non ha lasciato sostituire un file di lavoro, anche se git ha proseguito.

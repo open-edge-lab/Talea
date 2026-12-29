@@ -12,6 +12,9 @@ const MOST_LISTED: usize = 50;
 /// stessi.
 const MOST_COMPARED: u64 = 500;
 
+/// Posti in cui Talea legge ciò che ha scaricato: spariscono subito dopo, e non sono un modo di ritrovare un commit.
+pub(crate) const OWN_PLACES: &str = "--exclude=refs/talea/*";
+
 /// Che cosa contiene `commit`, e manca nel branch locale. Non conta ciò che il branch contiene in un altro commit con
 /// la stessa modifica, come dopo un rebase.
 pub async fn read_missing_from(
@@ -52,6 +55,7 @@ pub async fn read_only_in(
         // Porta a uno degli altri: può essere proprio questo.
         &format!("--exclude=refs/remotes/{remote}/HEAD"),
         "--exclude=refs/stash",
+        OWN_PLACES,
         "--all",
     ];
     read(git, repository, &series).await

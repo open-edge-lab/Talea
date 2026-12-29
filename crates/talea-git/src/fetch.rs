@@ -1,19 +1,18 @@
 //! Scaricare ciò che c'è di nuovo in un remoto.
 
+mod download;
 mod followed;
+mod namesakes;
 
-use std::collections::BTreeSet;
+use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
-use talea_core::{AnyBranch, CommitId, ReferenceName, RemoteBranch, RepositoryLayout};
-
+use self::download::{Download, Wanted};
 pub use self::followed::{Arrived, fetch_followed};
-
+pub use self::namesakes::Namesakes;
 use crate::error::GitError;
 use crate::named_references::NamedReference;
 use crate::network_failure::network_failure;
-use crate::push::forget_remote_branch;
-use crate::references::read_references;
-use crate::runner::{Answer, ChangingGit, Network};
+use crate::runner::{ChangingGit, Network};
 
 const COMMAND: &str = "fetch";
 
@@ -25,112 +24,46 @@ pub async fn fetch(
     remote: &str,
     network: &Network,
 ) -> Result<(), GitError> {
-    fetch_with(git, repository, remote, None, network).await
+    let download = Download {
+        git,
+        repository,
+        remote,
+        network,
+    };
+    fetch_with(&download, Wanted::default()).await
 }
 
-/// Come [`fetch`], la prima volta: anche i tag che non portano a nessun branch.
+/// Come [`fetch`], la prima volta: anche i tag che non portano a nessun branch. `main` è il branch principale del
+/// remoto, se si sa.
 pub async fn fetch_everything(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     remote: &str,
+    main: Option<&ReferenceName>,
     network: &Network,
 ) -> Result<(), GitError> {
-    fetch_with(git, repository, remote, Some("--tags"), network).await
+    let download = Download {
+        git,
+        repository,
+        remote,
+        network,
+    };
+    let wanted = Wanted {
+        all_tags: true,
+        main,
+        also: None,
+    };
+    fetch_with(&download, wanted).await
 }
 
-async fn fetch_with(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    remote: &str,
-    tags: Option<&str>,
-    network: &Network,
-) -> Result<(), GitError> {
-    let answer = fetch_also(git, repository, remote, tags, None, network).await?;
+async fn fetch_with(download: &Download<'_>, wanted: Wanted<'_>) -> Result<(), GitError> {
+    download.look_first(wanted.main).await?;
+    let answer = download.run(wanted).await?;
     if answer.exit_code == Some(0) {
         Ok(())
     } else {
         Err(network_failure(answer, COMMAND))
     }
-}
-
-/// `also` è un'impostazione che vale solo per questa volta.
-async fn fetch_also(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    remote: &str,
-    tags: Option<&str>,
-    also: Option<&(String, String)>,
-    network: &Network,
-) -> Result<Answer, GitError> {
-    let run = async || {
-        let fixed = [
-            "--progress",
-            // Chi lavora anche dal terminale può averci lasciato qualcosa da unire.
-            "--no-write-fetch-head",
-        ];
-        let named = ["--end-of-options", remote];
-        let arguments = fixed.into_iter().chain(tags).chain(named);
-        let mut change = git.change(repository, COMMAND, arguments);
-        if let Some((key, value)) = also {
-            change = change.with_setting(key, value.clone());
-        }
-        change.over(network).answer().await
-    };
-    let mut answer = run().await?;
-    // Così finisce se ha ricevuto i commit ma non ha potuto aggiornare tutti i branch. Il perché non sempre lo scrive.
-    if answer.exit_code == Some(1) && forget_replaced(git, repository, remote, network).await? {
-        answer = run().await?;
-    }
-    Ok(answer)
-}
-
-/// Dimentica i branch di un remoto al cui posto ce n'è un altro: se `a` non c'è più ed è nato `a/b`, finché si ricorda
-/// il primo non c'è posto per il secondo. Gli altri restano, anche se nel remoto non ci sono più: possono essere
-/// l'ultima traccia di qualche commit. Vero se ce n'erano.
-async fn forget_replaced(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    remote: &str,
-    network: &Network,
-) -> Result<bool, GitError> {
-    const COMMAND: &str = "ls-remote";
-    let Some(remote) = ReferenceName::parse(remote) else {
-        return Ok(false);
-    };
-    let arguments = ["--heads", "--end-of-options", remote.as_str()];
-    let listing = git.change(repository, COMMAND, arguments);
-    let answer = listing.over(network).keeping_output().answer().await?;
-    if answer.exit_code != Some(0) {
-        return Err(network_failure(answer, COMMAND));
-    }
-    let output = String::from_utf8_lossy(&answer.stdout);
-    let names = output.lines().filter_map(|line| line.split_once('\t'));
-    // I nomi li sceglie il server, e possono essere tantissimi: si cercano, senza confrontarli tutti.
-    let names: BTreeSet<_> = names
-        .filter_map(|(_, name)| name.strip_prefix("refs/heads/"))
-        .collect();
-    let is_replaced = |name: &str| {
-        let folder = format!("{name}/");
-        let mut inside = names.range(folder.as_str()..);
-        let mut above = name.match_indices('/').map(|(end, _)| &name[..end]);
-        !names.contains(name)
-            && (inside.next().is_some_and(|it| it.starts_with(&folder))
-                || above.any(|folder| names.contains(folder)))
-    };
-    let known = read_references(git.reader(), repository).await?;
-    let known = known.remote_branches.into_iter();
-    let known = known.filter(|known| known.remote == remote.as_str() && is_replaced(&known.name));
-    let mut has_forgotten = false;
-    for RemoteBranch { name, commit, .. } in known {
-        let Some(name) = ReferenceName::parse(name) else {
-            continue;
-        };
-        let remote = remote.clone();
-        let branch = AnyBranch::Remote { remote, name };
-        forget_remote_branch(git, repository, &branch, commit).await?;
-        has_forgotten = true;
-    }
-    Ok(has_forgotten)
 }
 
 /// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.
@@ -158,7 +91,7 @@ pub async fn fetch_branch(
     if answer.exit_code != Some(0) {
         return Err(network_failure(answer, COMMAND));
     }
-    let known = NamedReference::read(git.reader(), repository, known).await?;
+    let known = NamedReference::read_listed(git.reader(), repository, known).await?;
     Ok(known.commit())
 }
 

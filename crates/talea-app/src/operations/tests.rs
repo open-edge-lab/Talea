@@ -65,6 +65,7 @@ mod renamed_folders;
 mod replays;
 mod requests;
 mod rewritten_files;
+mod same_names;
 mod saved_meanwhile;
 mod skipping;
 mod sparse;

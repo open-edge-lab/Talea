@@ -54,7 +54,7 @@ pub async fn read_deleted(
     let repository = state.repository(id).await?;
     let (git, layout) = (state.git().await?, repository.layout());
     let reading = async {
-        let known = NamedReference::read(git, layout, branch.full_name()).await?;
+        let known = NamedReference::read_listed(git, layout, branch.full_name()).await?;
         let commit = known.commit().ok_or_else(|| {
             let detail = format!("{branch} does not exist");
             OperationError::new(ErrorCode::RemoteBranchMissing, detail)

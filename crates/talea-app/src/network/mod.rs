@@ -58,7 +58,7 @@ impl NetworkTurn {
     ) -> Result<Option<Self>, OperationError> {
         let layout = repository.layout();
         let is_automatic = task.is_automatic;
-        let ((), keychains) = tokio::try_join!(
+        let (known, keychains) = tokio::try_join!(
             check_kept_apart(git.reader(), layout),
             Keychains::read(git.reader(), layout),
         )?;
@@ -93,6 +93,7 @@ impl NetworkTurn {
             occupied.progress.clone(),
             questions,
         );
+        let network = network.knowing(known, Arc::clone(repository.network().namesakes()));
         Ok(Some(Self {
             repository,
             git,
@@ -119,19 +120,25 @@ impl NetworkTurn {
         Ok(())
     }
 
-    /// Come [`Self::fetch`], e dice a che commit si trova adesso il branch seguito. Niente se nel remoto non c'è più.
+    /// Come [`Self::fetch`], e dice a che commit si trova adesso il branch seguito. Se nel remoto non c'è più vale
+    /// l'ultimo che si conosce, e può mancare anche quello.
     pub async fn fetch_followed(
         &self,
         remote: &str,
         followed: &Followed,
     ) -> Result<Option<CommitId>, OperationError> {
-        let Followed { name, tracking, .. } = followed;
-        let branch = (name.as_str(), tracking);
-        let fetching = fetch_followed(&self.git, self.layout(), remote, branch, &self.network);
+        let fetching = fetch_followed(&self.git, self.layout(), remote, followed, &self.network);
         let arrived = self.run(fetching).await?;
+        // Il nome si cerca com'è scritto: il file con cui git lo ricorda può essere già di un altro branch.
+        let last_known = || {
+            self.network
+                .known()
+                .get(&followed.tracking.full_name())
+                .copied()
+        };
         let commit = arrived.as_ref().map(|arrived| arrived.commit);
         self.tidy_up_later(arrived);
-        Ok(commit)
+        Ok(commit.or_else(last_known))
     }
 
     /// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.

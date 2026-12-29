@@ -157,7 +157,7 @@ pub async fn read_overwritten(
     let (git, layout) = (state.git().await?, repository.layout());
     let known = format!("refs/remotes/{}/{}", to.remote, to.name);
     let reading = async {
-        let known = NamedReference::read(git, layout, known).await?;
+        let known = NamedReference::read_listed(git, layout, known).await?;
         let Some(commit) = known.commit() else {
             return Ok(OverwriteForecast::NothingThere);
         };

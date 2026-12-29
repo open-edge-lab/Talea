@@ -15,8 +15,16 @@ impl NetworkTurn {
     }
 
     /// Scarica tutto ciò che c'è in un remoto, tag compresi.
-    pub async fn fetch_everything(&self, remote: &str) -> Result<(), OperationError> {
-        let fetching = fetch_everything(&self.git, self.layout(), remote, &self.network);
+    pub async fn fetch_everything(
+        &self,
+        remote: &str,
+        head: &RemoteHead,
+    ) -> Result<(), OperationError> {
+        let main = match head {
+            RemoteHead::Branch { name, .. } => Some(name),
+            RemoteHead::Commit(_) | RemoteHead::Nowhere => None,
+        };
+        let fetching = fetch_everything(&self.git, self.layout(), remote, main, &self.network);
         self.run(fetching).await
     }
 

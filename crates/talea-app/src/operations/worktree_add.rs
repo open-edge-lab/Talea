@@ -7,7 +7,7 @@ use serde::Deserialize;
 use talea_core::{AnyBranch, OperationError, RepositoryId, Risk};
 use talea_git::Destination;
 
-use crate::changes::add_linked_folder;
+use crate::changes::{add_linked_folder, find_followed};
 use crate::operation::Operation;
 use crate::state::AppState;
 
@@ -30,13 +30,16 @@ impl Operation for WorktreeAddInput {
     async fn run(self, state: &AppState) -> Result<(), OperationError> {
         let folder = state.folder_access().resolve_new(self.folder).await?;
         let turn = state.change(&self.repository).await?;
-        let upstream = self.branch.full_name();
+        let upstream;
         let destination = match &self.branch {
             AnyBranch::Local { name } => Destination::Branch(name),
-            AnyBranch::Remote { name, .. } => Destination::Tracking {
-                name,
-                upstream: &upstream,
-            },
+            AnyBranch::Remote { name, .. } => {
+                upstream = find_followed(&turn, &self.branch).await?;
+                Destination::Tracking {
+                    name,
+                    upstream: &upstream,
+                }
+            }
         };
         add_linked_folder(&turn, &folder, destination).await
     }
