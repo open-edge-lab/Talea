@@ -8,6 +8,7 @@ use talea_git::{Arrival, ChangingGit, discover_repository, read_programs};
 use tokio::sync::OwnedRwLockWriteGuard;
 
 use super::TrashCan;
+use super::kept_in_trash::KeptInTrash;
 use crate::open_repositories::OpenRepository;
 use crate::settings::Approvals;
 use crate::undo::UndoJournal;
@@ -60,6 +61,11 @@ impl ChangeTurn {
 
     pub fn trash(&self) -> &TrashCan {
         &self.trash
+    }
+
+    /// Ciò che alla fine va detto all'utente di quello che c'è finito.
+    pub fn kept_in_trash(&self) -> KeptInTrash<'_> {
+        KeptInTrash::of(self.layout())
     }
 
     /// Vero se l'utente ha approvato tutto ciò che può partire in un'altra cartella dello stesso repository.

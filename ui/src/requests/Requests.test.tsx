@@ -137,6 +137,7 @@ describe('Requests', () => {
     engine.answer('change_request.check_out', ({ localChanges }) => ({
       branch: 'pr/12-2',
       outcome: localChanges === 'keep' ? { kind: 'blocked', files: ['app.txt'] } : DONE,
+      otherCommits: 2,
     }));
     engine.answer('refs.list', () => ({
       ...references,
@@ -146,7 +147,8 @@ describe('Requests', () => {
     const question = await screen.findByRole('dialog');
     await user.click(within(question).getByRole('button', { name: /^Mettile da parte/ }));
     await detailsPanel().findByText('Ci stai lavorando');
-    expect(screen.getByText(/pr\/12-2$/)).toBeDefined();
+    const others = 'Il branch ha anche 2 commit che nella richiesta non ci sono';
+    expect(screen.getByText(new RegExp(`pr/12-2\\. ${others}`))).toBeDefined();
     expect(inputs('change_request.check_out').at(-1)).toMatchObject({
       number: 12,
       head: commitId('b'),

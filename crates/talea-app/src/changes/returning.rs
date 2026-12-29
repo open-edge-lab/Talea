@@ -13,9 +13,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use talea_core::{ChosenFiles, CommitId, ErrorCode, Head, OperationError, RepositoryPath};
 use talea_git::{
-    ReturningStash, drop_stash, find_hand_written, forget_chosen_versions, forget_returning,
-    is_work_file, known_contents, read_head, read_returning, read_status, settle_choices,
-    stash_files, write_returning,
+    ReturningStash, Stamps, drop_stash, find_hand_written, forget_chosen_versions,
+    forget_returning, is_work_file, known_contents, read_head, read_returning, read_status,
+    settle_choices, stash_files, write_returning,
 };
 
 pub use self::abandon::abandon_return;
@@ -181,6 +181,10 @@ pub async fn finish_return(
     }
     read_pause(turn, stash).await?;
     let known = turn.repository().returning().find(stash);
+    // Prima di guardarci dentro: ciò che l'utente salva da qui in poi si nota.
+    let returned = known.as_ref().map(|known| &known.returned);
+    let returned = returned_files(turn, stash, returned).await?;
+    let seen = Stamps::of(layout, returned.iter().flat_map(ChosenFiles::iter));
     let choices = match &known {
         Some(known) => has_writing(turn, known).await?,
         None => false,
@@ -196,7 +200,7 @@ pub async fn finish_return(
         if let Some(work) = &known.returned.work {
             work.announce_again(turn).await;
         }
-        known.record(turn, is_whole, choices).await?;
+        known.record(turn, is_whole, choices, &seen).await?;
     }
     if is_whole {
         drop_stash(git, layout, stash).await?;
@@ -206,12 +210,14 @@ pub async fn finish_return(
 }
 
 impl Returning {
-    /// Rende annullabile l'operazione, modifiche comprese.
+    /// Rende annullabile l'operazione, modifiche comprese. `seen` è da prima di aver guardato se contengono qualcosa di
+    /// scritto a mano.
     async fn record(
         self,
         turn: &ChangeTurn,
         is_stash_gone: bool,
         holds_choices: bool,
+        seen: &Stamps,
     ) -> Result<(), OperationError> {
         let Some((label, mut actions)) = self.operation else {
             return Ok(());
@@ -223,7 +229,9 @@ impl Returning {
         } = self.returned;
         if let Some(work) = work {
             let back = WorkReturn::prepare(turn, work, also_changed).await?;
-            let back = back.with_choices(holds_choices);
+            // Dopo averne ricordato il contenuto: annullando, ciò che ci ha scritto nel frattempo va in uno stash.
+            let is_saved = !seen.are_all_current(turn.layout());
+            let back = back.with_choices(holds_choices || is_saved);
             actions.push(Inverse::RestoreWork(Box::new(back)));
             if !is_stash_gone {
                 actions.push(Inverse::DropStash { stash });

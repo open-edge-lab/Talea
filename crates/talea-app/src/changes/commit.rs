@@ -67,12 +67,18 @@ pub async fn commit_changes(
         NewCommit::Amended => amend_commit(git, layout, &message, &interruption.token).await,
     };
     drop(interruption);
-    let (after, movements) = tokio::join!(read_head(git.reader(), layout), async {
-        let movements = read_movements(git.reader(), layout, before.commit()?).await;
+    // In quest'ordine: un commit creato intanto dal terminale si trova fra gli spostamenti. Letto per ultimo
+    // sembrerebbe di Talea, e annullando il suo messaggio andrebbe perso.
+    let after = read_head(git.reader(), layout).await?;
+    let movements = match before.commit() {
         // Se git non se ne ricorda non c'è modo di sapere chi ha creato un commit: di solito Talea.
-        movements.ok().flatten()
-    });
-    let (after, movements) = (after?, movements.unwrap_or_default());
+        Some(before) => read_movements(git.reader(), layout, before)
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    let movements = movements.unwrap_or_default();
     // Conta dove si trova il branch: un'interruzione può arrivare a commit già creato, mentre lavora un
     // hook che non può più rifiutarlo. O quello può averlo creato qualcun altro, proprio adesso.
     let is_own = |movement: &Movement| movement.is_commit(message.subject());

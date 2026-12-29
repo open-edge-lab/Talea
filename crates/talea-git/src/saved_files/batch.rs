@@ -7,7 +7,7 @@ use tempfile::NamedTempFile;
 
 use crate::error::GitError;
 use crate::object_id::ObjectId;
-use crate::replacing::{create_beside, replace};
+use crate::replacing::{create_beside, create_private_beside, replace};
 use crate::stamps::Stamp;
 use crate::work_file::set_permissions;
 
@@ -19,6 +19,8 @@ pub struct BatchWriter {
     /// Quanti sono già arrivati.
     done: usize,
     state: State,
+    /// Vero se i file li deve poter leggere solo l'utente.
+    is_private: bool,
     /// Primo file che non si è potuto scrivere. Gli altri arrivano comunque.
     failure: Option<GitError>,
 }
@@ -51,6 +53,13 @@ impl Default for State {
 }
 
 impl BatchWriter {
+    pub fn private() -> Self {
+        Self {
+            is_private: true,
+            ..Self::default()
+        }
+    }
+
     pub fn expect(&mut self, object: ObjectId, file: PathBuf, is_executable: bool, seen: Stamp) {
         self.expected.push(Expected {
             object,
@@ -134,7 +143,12 @@ impl BatchWriter {
             return Err(unexpected(&format!("unexpected object {line:?}")));
         };
         let folder = expected.file.parent().unwrap_or(&expected.file);
-        let file = match create_beside(folder) {
+        let created = if self.is_private {
+            create_private_beside(folder)
+        } else {
+            create_beside(folder)
+        };
+        let file = match created {
             Ok(file) => Some(file),
             Err(error) => {
                 self.fail(error);

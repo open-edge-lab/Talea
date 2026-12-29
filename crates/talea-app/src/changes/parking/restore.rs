@@ -7,7 +7,6 @@ use super::Parked;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::LocalWork;
 use crate::changes::stash::{Applied, KnownStash, apply_on_top};
-use crate::changes::unregistered::keep_whole;
 use crate::changes::work_return::WorkReturn;
 use crate::undo::Inverse;
 
@@ -69,12 +68,11 @@ impl Parked {
         turn: &ChangeTurn,
         surroundings: Result<Surroundings, OperationError>,
     ) -> Result<Restored, OperationError> {
-        let unregistered = self.unregistered.clone();
+        let copies = self.copies();
         let restored = async { self.bring_back(turn, surroundings?).await };
         let restored = restored.await;
-        if matches!(restored, Ok(Restored::Stashed { .. }) | Err(_)) {
-            keep_whole(turn, &unregistered).await;
-        }
+        let are_back = matches!(restored, Ok(Restored::Back { .. } | Restored::ToChoose(_)));
+        copies.settle(turn, are_back).await;
         restored
     }
 

@@ -52,6 +52,8 @@ export type Notice =
       readonly strayCommits: number;
       /** File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra. */
       readonly keptInTrash: readonly string[];
+      /** Commit del branch di una richiesta che la richiesta non contiene. */
+      readonly otherCommits: number;
     }
   /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
   | { readonly kind: 'blocked'; readonly files: readonly string[] }
@@ -81,7 +83,7 @@ export type Notice =
     }
   | { readonly kind: 'drag_hint' }
   /** Non c'era nulla da fare. */
-  | { readonly kind: 'unchanged' }
+  | { readonly kind: 'unchanged'; readonly otherCommits: number }
   /** Il commit su cui ci si è fermati non cambia più nulla, e decide l'utente che cosa farne. */
   | { readonly kind: 'nothing_left' }
   /** Un hook non ha permesso un commit. Ciò che ha scritto di solito spiega perché. */

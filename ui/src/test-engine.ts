@@ -115,7 +115,11 @@ const ANSWERS: Answers = {
   'branch.create': () => DONE,
   'branch.switch': () => DONE,
   'branch.track': () => DONE,
-  'change_request.check_out': () => ({ branch: requestSummary.branch, outcome: DONE }),
+  'change_request.check_out': () => ({
+    branch: requestSummary.branch,
+    outcome: DONE,
+    otherCommits: 0,
+  }),
   'change_request.create': () => ({ number: 13, areReviewersAsked: true }),
   'change_request.fetch': ({ base, head }) => ({ commit: head, since: base }),
   'change_request.list': () => ({ kind: 'no_service' }),
@@ -186,7 +190,7 @@ const ANSWERS: Answers = {
   'commit.cherry_pick': () => DONE,
   'commit.revert': () => DONE,
   'branch.reset': () => null,
-  'branch.reset_hard': () => null,
+  'branch.reset_hard': () => ({ keptInTrash: [] }),
   'paused.continue': () => DONE,
   'paused.skip': () => DONE,
   'paused.abort': () => ({

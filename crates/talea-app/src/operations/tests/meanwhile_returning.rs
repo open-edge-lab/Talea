@@ -11,14 +11,15 @@ use super::waiting::stashed;
 
 const NEW_IDEA: &str = "a new idea\n";
 
-/// L'utente ha modificato `shared.txt`. Quando git glielo rimette dopo averlo messo da parte, un filtro dà il tempo a un
-/// altro programma di scrivere `written`.
+/// L'utente ha modificato `shared.txt`. Quando git glielo rimette dopo averlo messo da parte, un filtro dà il tempo a
+/// un altro programma di scrivere `written`. Prima, finché il file è ancora al suo posto, non succede nulla.
 async fn with_a_slow_filter(shared: &str, written: &str) -> Bench {
     let test = with_conflict();
     let program = test.parent().join("programs/slow.sh");
     let script = format!(
         "text=$(cat; echo x); case \"$text\" in *MINE*) \
-        [ ! -e .git/refs/stash ] || printf 'a new idea\\n' > {written};; esac; \
+        [ ! -e .git/refs/stash ] || grep -q MINE shared.txt || \
+        printf 'a new idea\\n' > {written};; esac; \
         printf '%s' \"${{text%x}}\""
     );
     write_script(&program, &script);

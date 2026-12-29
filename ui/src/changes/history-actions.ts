@@ -1,7 +1,7 @@
 import type { AnyBranch, CommitId, Since } from '../generated/api';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import type { Changing } from './changing';
-import { move } from './moving';
+import { move, tellOfTrash } from './moving';
 
 const EVERYTHING = { references: true, files: true };
 
@@ -86,7 +86,11 @@ export function createHistoryActions(parts: WorkspaceParts, changing: Changing):
       const published = await countPublished({ kind: 'commit', commit });
       if ((await ask({ kind: 'reset_hard', commit, published })) === true) {
         const result = await call('branch.reset_hard', { repository, commit });
-        await settle(result, EVERYTHING, { kind: 'reset', to: commit.slice(0, 7) });
+        const change = { kind: 'reset', to: commit.slice(0, 7) } as const;
+        await settle(result, EVERYTHING, change);
+        if (result?.ok === true) {
+          tellOfTrash(changing, change, result.value.keptInTrash);
+        }
       }
     },
   };

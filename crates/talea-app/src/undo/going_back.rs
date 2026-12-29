@@ -9,8 +9,8 @@ use talea_git::{
 
 use super::Inverse;
 use crate::changes::{
-    ChangeTurn, ChangedFiles, OtherRules, Parked, Plan, Reason, WorkReturn, attempt, choose,
-    keep_unregistered_among, parse_all, telling_of_copies,
+    ChangeTurn, ChangedFiles, Fate, OtherRules, Parked, Plan, Reason, WorkReturn, attempt, choose,
+    parse_all, telling_of_copies,
 };
 
 /// File che lasciano il posto a quelli di prima.
@@ -40,8 +40,8 @@ pub async fn go_back_through(
     finish(turn, &last).await
 }
 
-/// Si è già tornati indietro: qui non si tocca più nessun file, e non c'è nulla da rimediare. Se un nome non può cambiare,
-/// annullando di nuovo si riprende da lì.
+/// Si è già tornati indietro: qui non si tocca più nessun file, e non c'è nulla da rimediare. Se un nome non può
+/// cambiare, annullando di nuovo si riprende da lì.
 async fn finish(turn: &ChangeTurn, actions: &[&Inverse]) -> Result<(), OperationError> {
     let mut outcome = Ok(());
     for action in actions {
@@ -70,11 +70,8 @@ async fn replace_with_before(
     } = leaving;
     let arrivals: Vec<_> = actions.iter().filter_map(|it| it.arrival()).collect();
     refuse_overwriting(turn, &arrivals, derived.as_ref()).await?;
-    if let Some(files) = &derived {
-        keep_unregistered_among(turn, files).await?;
-    }
-    let reason = Reason::undoing(holds_choices);
-    let aside = Parked::put_aside(turn, &status, derived.clone(), Some(reason)).await?;
+    let reason = Some(Reason::undoing(holds_choices));
+    let aside = Parked::put_aside(turn, &status, derived.clone(), reason, Fate::Leaving).await?;
     let known = status.head.clone();
     let status = match &aside {
         Some(_) => read_status(turn.git().reader(), turn.layout()).await?,

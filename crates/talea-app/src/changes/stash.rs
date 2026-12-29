@@ -17,7 +17,7 @@ use super::attempt::refuse_if_paused;
 use super::local_work::{ChangedFiles, choose};
 use super::moving::ChangeOutcome;
 use super::parking::{self, forget_left_behind, is_left_behind};
-use super::unregistered::{keep_unregistered_among, telling_of_copies};
+use super::unregistered::{Fate, keep_what_a_stash_loses, telling_of_copies};
 use super::work_return::WorkReturn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
@@ -28,7 +28,7 @@ pub async fn stash_everything(
     message: Option<&str>,
 ) -> Result<Vec<String>, OperationError> {
     telling_of_copies(turn, put_everything_aside(turn, message)).await?;
-    Ok(turn.repository().kept_in_trash().take())
+    Ok(turn.kept_in_trash().take())
 }
 
 async fn put_everything_aside(
@@ -39,14 +39,16 @@ async fn put_everything_aside(
     let status = read_status(git.reader(), layout).await?;
     refuse_if_paused(&status)?;
     let files = choose(ChangedFiles::of(&status).all())?;
-    if let Some(files) = &files {
-        keep_unregistered_among(turn, files).await?;
-    }
     let stashed = parking::stash_files(turn, &status, files, message).await?;
     let (files, before, stash) = stashed.ok_or_else(|| {
         let detail = "there are no local changes to put aside";
         OperationError::new(ErrorCode::NothingToStash, detail)
     })?;
+    if let Err(error) = keep_what_a_stash_loses(turn, &before, Fate::Leaving).await {
+        // La cartella è ancora com'era.
+        drop_stash(git, layout, stash).await?;
+        return Err(error);
+    }
     let clearing = Clearing::AllOrNone;
     if let Err(error) = clear_files(git, layout, &files, before.stamps(), clearing).await {
         // Se la copia era vecchia i file sono rimasti dov'erano.

@@ -59,6 +59,10 @@ export const changingEn: ChangingMessages = {
       `Another program is using ${files.join(', ')}, which stayed as it was during the operation. Close that program, then discard the change you see.`,
     keptInTrash: (files) =>
       `The previous version of ${files.join(', ')} is in the trash, with what a filter does not record in Git.`,
+    otherCommits: (count) =>
+      count === 1
+        ? 'The branch also has a commit that is not in the request: either you added it, or its author removed it.'
+        : `The branch also has ${count} commits that are not in the request: either you added them, or its author removed them.`,
     strayCommits: (count) =>
       count === 1
         ? 'One commit was left without a branch: press Undo to go back to it.'

@@ -1,19 +1,21 @@
 //! Operazioni che portano la cartella di lavoro su un altro commit.
 
+mod place;
+
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
     Arrival, GitError, HeadMover, Rewrite, can_follow_folders, find_overwritten,
-    find_overwritten_by_first, read_head, read_status,
+    find_overwritten_by_first, read_status,
 };
 
+use self::place::Place;
 use super::ChangeTurn;
 use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::hidden::refuse_hidden;
 use super::in_the_way::{Ground, Needs, SetAside};
 use super::merge_obstacles::MergeReach;
-use super::movers::find_start;
 use super::obstacles::{or_every_change, refuse_ignored, still_in_the_way};
 use super::parking::{Parked, Reason, Restored, Surroundings};
 use super::returning::pause_return;
@@ -54,7 +56,7 @@ impl ChangeOutcome {
         Self::Done {
             is_work_stashed,
             stray_commits: 0,
-            kept_in_trash: turn.repository().kept_in_trash().take(),
+            kept_in_trash: turn.kept_in_trash().take(),
         }
     }
 }
@@ -95,54 +97,23 @@ pub async fn relocate<P>(
         merge,
         mover,
     } = relocation;
-    let (git, layout) = (turn.git(), turn.layout());
-    let refuse_hidden_ones = async {
-        match &merge {
-            Some(merge) => merge.refuse_hidden(turn).await,
-            None => Ok(()),
-        }
-    };
-    let (before, in_the_way, can_follow, hidden, prepared) = tokio::join!(
-        read_status(git.reader(), layout),
-        find_overwritten(git.reader(), layout, &arrivals),
-        can_follow_folders(git.reader(), layout, &arrivals),
-        Box::pin(refuse_hidden_ones),
-        prepare,
-    );
-    let before = before?;
-    refuse_if_paused(&before)?;
-    if into.is_some_and(|into| before.head.branch() != Some(&into)) {
-        let detail = "another branch was chosen in the meantime";
-        return Err(OperationError::new(ErrorCode::FilesChanged, detail));
-    }
-    // Se non si riesce a saperlo i file nuovi restano nella loro cartella, ed è la scelta più prudente.
-    if matches!(can_follow, Ok(true)) {
-        git.follow_folders();
-    }
-    let is_reversible = before.head.commit().is_some();
-    let in_the_way = if is_reversible {
-        in_the_way?
-    } else {
-        find_overwritten_by_first(git.reader(), layout, &arrivals).await?
-    };
-    refuse_ignored(&in_the_way, &before)?;
-    hidden?;
-    let prepared = prepared?;
-    let found = Ground {
-        before,
-        parked: None,
-        in_the_way,
-    };
+    let told_before = turn.kept_in_trash().names();
     let needs = Needs {
         arrivals: &arrivals,
         merge: merge.as_ref(),
     };
+    let looking = look_before(turn, needs, into.as_deref(), prepare);
+    let (found, prepared) = Box::pin(looking).await?;
+    let branch = found.before.head.branch().map(str::to_owned);
     let Ground {
         before,
         parked,
         in_the_way,
     } = found.cleared(turn, needs, aside, reason).await?;
-    let outcome = if in_the_way.is_empty() {
+    // Mettere da parte le modifiche dura, e senza di loro dal terminale si passa più facilmente a un altro branch.
+    let outcome = if before.head.branch() != branch.as_deref() {
+        Err(elsewhere())
+    } else if in_the_way.is_empty() {
         let plan = Plan {
             arrivals: &arrivals,
             rewritten: None,
@@ -176,7 +147,12 @@ pub async fn relocate<P>(
         _ => (Place::same(&before.head), None),
     };
     if place.head == before.head {
-        return stay(turn, outcome, parked, &before, aside).await;
+        let outcome = stay(turn, outcome, parked, &before, aside).await;
+        if !is_work_left_aside(&outcome) {
+            // Nessun file è stato sostituito: le copie restano nel cestino, ma non c'è nulla da dire.
+            turn.kept_in_trash().keep_only(&told_before);
+        }
+        return outcome;
     }
     let operation = match place.start {
         Some(start) => Some((label, back(place.head, start).await?)),
@@ -185,34 +161,56 @@ pub async fn relocate<P>(
     complete(turn, operation, parked.zip(surroundings)).await
 }
 
-/// Dove si trova la testa dopo un'operazione.
-struct Place {
-    head: Head,
-    /// Da dove è partita. Manca se non ci si può tornare.
-    start: Option<Head>,
+/// Guarda se si può cominciare, e che cosa c'è d'intralcio. Finché non si tocca nulla si legge tutto insieme.
+async fn look_before<P>(
+    turn: &ChangeTurn,
+    needs: Needs<'_>,
+    into: Option<&str>,
+    prepare: impl Future<Output = Result<P, GitError>>,
+) -> Result<(Ground, P), OperationError> {
+    let Needs { arrivals, merge } = needs;
+    let (git, layout) = (turn.git(), turn.layout());
+    let refuse_hidden_ones = async {
+        match merge {
+            Some(merge) => merge.refuse_hidden(turn).await,
+            None => Ok(()),
+        }
+    };
+    let (before, in_the_way, can_follow, hidden, prepared) = tokio::join!(
+        read_status(git.reader(), layout),
+        find_overwritten(git.reader(), layout, arrivals),
+        can_follow_folders(git.reader(), layout, arrivals),
+        Box::pin(refuse_hidden_ones),
+        prepare,
+    );
+    let before = before?;
+    refuse_if_paused(&before)?;
+    if into.is_some_and(|into| before.head.branch() != Some(into)) {
+        return Err(elsewhere());
+    }
+    // Se non si riesce a saperlo i file nuovi restano nella loro cartella, ed è la scelta più prudente.
+    if matches!(can_follow, Ok(true)) {
+        git.follow_folders();
+    }
+    let is_reversible = before.head.commit().is_some();
+    let in_the_way = if is_reversible {
+        in_the_way?
+    } else {
+        find_overwritten_by_first(git.reader(), layout, arrivals).await?
+    };
+    refuse_ignored(&in_the_way, &before)?;
+    hidden?;
+    let found = Ground {
+        before,
+        parked: None,
+        in_the_way,
+    };
+    Ok((found, prepared?))
 }
 
-impl Place {
-    fn same(head: &Head) -> Self {
-        Self {
-            head: head.clone(),
-            start: None,
-        }
-    }
-
-    async fn reached(
-        turn: &ChangeTurn,
-        before: &Head,
-        mover: &HeadMover,
-        shape: Option<Shape>,
-    ) -> Result<Self, GitError> {
-        // In quest'ordine: un commit creato intanto da qualcun altro si trova fra gli spostamenti, e allora non si può
-        // tornare indietro. Letto per ultimo sembrerebbe dell'operazione, e resterebbe senza branch.
-        Ok(Self {
-            head: read_head(turn.git().reader(), turn.layout()).await?,
-            start: find_start(turn, before, mover, shape).await,
-        })
-    }
+fn elsewhere() -> OperationError {
+    let detail = "another branch was chosen in the meantime";
+    OperationError::new(ErrorCode::FilesChanged, detail)
 }
 
 /// Il branch è rimasto dov'era: le modifiche messe da parte tornano, e si dice perché non è cambiato nulla.
@@ -231,8 +229,6 @@ async fn stay(
         tracing::warn!(?outcome, "the operation failed too");
         return Err(error);
     }
-    // Nessun file è stato sostituito: le copie restano nel cestino, ma non c'è nulla da dire.
-    turn.repository().kept_in_trash().take();
     match outcome? {
         Rewrite::Blocked { files } => {
             refuse_hidden(turn, &files).await?;
@@ -246,6 +242,11 @@ async fn stay(
         Rewrite::Refused { output } => Ok(ChangeOutcome::Refused { output }),
         _ => Ok(ChangeOutcome::Unchanged),
     }
+}
+
+fn is_work_left_aside<T>(outcome: &Result<T, OperationError>) -> bool {
+    let error = outcome.as_ref().err();
+    error.is_some_and(|error| error.code == ErrorCode::LocalChangesStashed)
 }
 
 /// Come si chiama un'operazione, e che cosa fare per annullarla.

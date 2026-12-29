@@ -4,8 +4,11 @@ import type { Changing } from './changing';
 
 const EVERYTHING = { references: true, files: true };
 
+/** Com'è andata. Provando una richiesta si sa anche quanti altri commit ha il suo branch. */
+export type Moved = ChangeOutcome & { readonly otherCommits?: number };
+
 /** Operazione che riscrive dei file di lavoro, e che le modifiche locali possono intralciare. */
-export type Move = (localChanges: LocalChanges) => Promise<Result<ChangeOutcome> | null>;
+export type Move = (localChanges: LocalChanges) => Promise<Result<Moved> | null>;
 
 /**
  * Esegue uno spostamento. Se delle modifiche locali sono d'intralcio propone di metterle da parte.
@@ -32,6 +35,18 @@ export async function showConflicts({ changes, settle, showChanges }: Changing):
   showChanges();
 }
 
+/** Dopo un'operazione riuscita dice di che cosa c'è una copia nel cestino, se c'è. */
+export function tellOfTrash(
+  { changes }: Changing,
+  change: UndoLabel,
+  keptInTrash: readonly string[],
+): void {
+  if (keptInTrash.length > 0) {
+    const remains = { isWorkStashed: false, strayCommits: 0, otherCommits: 0, keptInTrash };
+    changes.setState({ notice: { kind: 'done_with_remains', change, ...remains } });
+  }
+}
+
 interface Situation {
   /** Vero se l'operazione era già in pausa. */
   readonly isPaused?: boolean;
@@ -40,7 +55,7 @@ interface Situation {
 /** Rilegge il repository e racconta com'è andata. */
 export async function finish(
   changing: Changing,
-  result: Result<ChangeOutcome> | null,
+  result: Result<Moved> | null,
   change: UndoLabel,
   { isPaused = false }: Situation = {},
 ): Promise<boolean> {
@@ -50,12 +65,15 @@ export async function finish(
     return false;
   }
   const outcome = result.value;
+  const { otherCommits = 0 } = outcome;
   switch (outcome.kind) {
     case 'done': {
       await settle(result, EVERYTHING, change);
       const { isWorkStashed, strayCommits, keptInTrash } = outcome;
-      if (isWorkStashed === true || strayCommits > 0 || keptInTrash.length > 0) {
-        changes.setState({ notice: { ...outcome, kind: 'done_with_remains', change } });
+      const hasRemains = isWorkStashed === true || strayCommits > 0 || keptInTrash.length > 0;
+      if (hasRemains === true || otherCommits > 0) {
+        const notice = { ...outcome, kind: 'done_with_remains', change, otherCommits } as const;
+        changes.setState({ notice });
       }
       return true;
     }
@@ -78,7 +96,10 @@ export async function finish(
     case 'unchanged':
       await settle(result, EVERYTHING);
       changes.setState({
-        notice: { kind: changing.isPaused() === true ? 'nothing_left' : 'unchanged' },
+        notice:
+          changing.isPaused() === true
+            ? { kind: 'nothing_left' }
+            : { kind: 'unchanged', otherCommits },
       });
       return true;
     case 'paused':

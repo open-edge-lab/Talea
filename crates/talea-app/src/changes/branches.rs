@@ -50,7 +50,12 @@ pub async fn create_branch(
         created: created().await?,
     };
     turn.journal().record(UndoStep::new(label, vec![back]));
-    Ok(ChangeOutcome::done(turn, false))
+    // Non ha sostituito nessun file: ciò che è nel cestino riguarda un'altra operazione.
+    Ok(ChangeOutcome::Done {
+        is_work_stashed: false,
+        stray_commits: 0,
+        kept_in_trash: Vec::new(),
+    })
 }
 
 pub async fn switch_branch(

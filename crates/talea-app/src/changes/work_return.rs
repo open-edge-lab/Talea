@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
-    Arrival, Clearing, clear_files, find_overwritten, is_work_file, known_contents, read_hidden,
-    read_status, staged_as_in,
+    Arrival, Clearing, Stamps, clear_files, find_overwritten, is_work_file, known_contents,
+    read_hidden, read_status, staged_as_in,
 };
 
 use super::ChangeTurn;
@@ -45,6 +45,16 @@ impl WorkReturn {
             also_changed,
             holds_choices: false,
         })
+    }
+
+    /// Dimentica come sono i file salvati dopo `seen`, che è da quando li ha scritti l'operazione: ciò che contengono è
+    /// dell'utente, e annullando non si sovrascrive.
+    #[must_use]
+    pub fn without_saved_since(mut self, turn: &ChangeTurn, seen: &Stamps) -> Self {
+        let layout = turn.layout();
+        self.after
+            .remember_only(|path| seen.is_current(layout, path));
+        self
     }
 
     #[must_use]

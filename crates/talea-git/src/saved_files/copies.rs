@@ -26,14 +26,14 @@ impl SavedFiles {
     }
 
     /// Scrive ogni file nel posto che gli assegna `place`, e dice quali ha usato. Dev'essere libero: chi c'è già non si
-    /// tocca.
+    /// tocca. Su Unix li legge solo l'utente: non si sa più chi potesse leggere gli originali.
     pub async fn copy_to(
         &self,
         git: &Git,
         repository: &RepositoryLayout,
-        place: impl Fn(&RepositoryPath) -> PathBuf,
+        mut place: impl FnMut(&RepositoryPath) -> PathBuf,
     ) -> Result<Vec<PathBuf>, GitError> {
-        let mut writer = BatchWriter::default();
+        let mut writer = BatchWriter::private();
         let mut places = Vec::new();
         for (path, content) in self.contents() {
             let Content::File {

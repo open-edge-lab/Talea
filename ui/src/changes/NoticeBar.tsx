@@ -128,7 +128,7 @@ function textOf(
         notice.keptInTrash.length > 0 && notices.keptInTrash(notice.keptInTrash),
       ]);
     case 'done_with_remains': {
-      const { change, isWorkStashed, strayCommits, keptInTrash } = notice;
+      const { change, isWorkStashed, strayCommits, keptInTrash, otherCommits } = notice;
       // Riprendendo uno stash le modifiche tornano: può non farlo una versione che era in stage.
       const isStash = change.kind === 'stash_popped' || change.kind === 'stash_applied';
       const stashed = isStash === true ? notices.stagedVersionStashed : notices.workStashed;
@@ -136,6 +136,7 @@ function textOf(
         isWorkStashed === true && stashed,
         strayCommits > 0 && notices.strayCommits(strayCommits),
         keptInTrash.length > 0 && notices.keptInTrash(keptInTrash),
+        otherCommits > 0 && notices.otherCommits(otherCommits),
       ]);
     }
     case 'blocked':
@@ -162,8 +163,10 @@ function textOf(
     }
     case 'drag_hint':
       return notices.dragHint;
-    case 'unchanged':
-      return notices.unchanged;
+    case 'unchanged': {
+      const { otherCommits } = notice;
+      return together(notices.unchanged, [otherCommits > 0 && notices.otherCommits(otherCommits)]);
+    }
     case 'interrupted':
       return notices.interrupted;
     case 'network_interrupted':

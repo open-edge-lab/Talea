@@ -170,6 +170,112 @@ async fn a_pull_does_not_go_into_a_branch_chosen_right_then() {
     }
 }
 
+/// Lo stesso, mentre Talea sta mettendo da parte le modifiche: senza di loro dal terminale si cambia branch più
+/// facilmente.
+#[tokio::test]
+async fn changes_put_aside_come_back_in_the_branch_chosen_right_then() {
+    let team = async || {
+        let team = pulling::team().await;
+        team.bench.test.git(&["branch", "release"]);
+        team.colleague_sends("other.txt", &lines(&[(2, "THEIRS")]));
+        team.bench.test.write("other.txt", &lines(&[(9, "MINE")]));
+        team
+    };
+    for operation in ["pull.merge", "pull.rebase"] {
+        let (team, twin) = (team().await, team().await);
+        let bench = &team.bench;
+        let before = bench.test.git(&["rev-parse", "main", "release"]);
+        let putting_aside = Moment {
+            operation,
+            input: json!({}),
+            step: Step::Reading,
+            // Lo stato si rilegge quando le modifiche non ci sono più.
+            find: |names| {
+                let first = names.iter().position(|name| *name == "status")?;
+                let later = names.iter().skip(first + 1);
+                Some(first + 1 + later.clone().position(|name| *name == "status")?)
+            },
+        };
+        let switching =
+            Elsewhere::of(bench).does(|here| here.git(&["switch", "--quiet", "release"]));
+        let outcome = putting_aside.with(bench, &twin.bench, switching).await;
+        assert_eq!(outcome, Err(ErrorCode::FilesChanged), "{operation}");
+        let after = bench.test.git(&["rev-parse", "main", "release"]);
+        assert_eq!(after, before, "{operation}");
+        let mine = Some(lines(&[(9, "MINE")]));
+        assert_eq!(bench.text("other.txt"), mine, "{operation}");
+        assert_eq!(bench.stashes(), 0, "{operation}");
+    }
+}
+
+/// Il file che l'utente salva mentre Talea conclude il ritorno delle sue modifiche, dopo un pull, non l'ha scritto
+/// l'operazione: annullando finisce in uno stash.
+#[tokio::test]
+async fn undo_keeps_what_was_saved_while_a_return_was_concluded() {
+    const NEWEST: &str = "typed just now\n";
+    let team = async || {
+        let team = pulling::team().await;
+        team.colleague_sends("shared.txt", &lines(&[(2, "THEIRS")]));
+        team.bench.test.write("shared.txt", &lines(&[(2, "MINE")]));
+        assert_eq!(team.pull("merge").await["kind"], "conflicts");
+        let mine = json!({ "path": "shared.txt", "side": "theirs" });
+        team.bench.call("conflict.choose", mine).await;
+        team
+    };
+    let (team, twin) = (team().await, team().await);
+    let bench = &team.bench;
+    let concluding = Moment {
+        operation: "paused.continue",
+        input: json!({}),
+        step: Step::Changing,
+        // Si è già guardato se nei file ci fosse qualcosa di scritto a mano.
+        find: |names| names.iter().position(|name| *name != "config"),
+    };
+    let saving = Elsewhere::of(bench).does(|here| here.write("shared.txt", NEWEST));
+    let outcome = concluding.with(bench, &twin.bench, saving).await;
+    assert_eq!(outcome.unwrap()["kind"], "done");
+    assert_eq!(bench.text("shared.txt").as_deref(), Some(NEWEST));
+    let undone = bench.call("undo.last", json!({})).await;
+    assert_eq!(undone["areChoicesStashed"], true);
+    let kept = bench.test.git(&["show", "stash@{0}:shared.txt"]);
+    assert_eq!(kept + "\n", NEWEST);
+}
+
+/// Un commit fatto dal terminale appena Talea ha creato il suo.
+#[tokio::test]
+async fn undo_of_a_commit_keeps_one_made_right_after() {
+    let moments: [Find; 2] = [
+        |names| Some(last(names, "log")? - 1),
+        |names| last(names, "log"),
+    ];
+    for (index, find) in moments.into_iter().enumerate() {
+        let ready = || {
+            let test = TestRepository::with_commit();
+            test.write("mine.txt", "mine\n");
+            test
+        };
+        let (bench, twin) = (Bench::new(ready()).await, Bench::new(ready()).await);
+        let looking = Moment {
+            operation: "commit.create",
+            input: json!({ "message": "Mine", "files": ["mine.txt"] }),
+            step: Step::Reading,
+            find,
+        };
+        let committing = Elsewhere::of(&bench).does(|here| {
+            let commit = ["commit", "--quiet", "--allow-empty", "--message", "Fix"];
+            here.git(&commit);
+        });
+        let outcome = looking.with(&bench, &twin, committing).await;
+        assert!(outcome.is_ok(), "{index}: {outcome:?}");
+        let undone = bench.try_call("undo.last", json!({})).await;
+        let subjects = bench.subjects();
+        assert!(
+            subjects.starts_with("Fix, Mine"),
+            "{index}: {undone:?} {subjects}"
+        );
+    }
+}
+
 /// Un commit fatto dal terminale appena l'operazione è riuscita, mentre Talea guarda dove è arrivata.
 #[tokio::test]
 async fn undo_keeps_a_commit_made_right_after_the_operation() {

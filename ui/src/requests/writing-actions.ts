@@ -1,7 +1,6 @@
 import type { Changing, ChangingParts } from '../changes/changing';
-import { move } from '../changes/moving';
+import { type Moved, move } from '../changes/moving';
 import type {
-  ChangeOutcome,
   ChangeRequest,
   ListedRequest,
   LocalChanges,
@@ -134,15 +133,16 @@ export function createWritingRequests(
         return;
       }
       const change = { kind: 'switched' as const, to: request.listed.localBranch };
-      const run = async (localChanges: LocalChanges): Promise<Result<ChangeOutcome> | null> => {
+      const run = async (localChanges: LocalChanges): Promise<Result<Moved> | null> => {
         const input = { repository, ...subject(request), localChanges };
         const tried = await overNetwork('receive', () => call('change_request.check_out', input));
         if (tried?.ok !== true) {
           return tried;
         }
         // Quel nome può essere già di altri commit: allora la si prova altrove.
-        change.to = tried.value.branch;
-        return { ok: true, value: tried.value.outcome };
+        const { branch, outcome, otherCommits } = tried.value;
+        change.to = branch;
+        return { ok: true, value: { ...outcome, otherCommits } };
       };
       if ((await move(changing, run, change)) === false) {
         await reading.readRequests();

@@ -11,8 +11,9 @@ use super::attempt::{Plan, attempt, refuse_if_paused};
 use super::discard::Discard;
 use super::hidden::refuse_hidden;
 use super::movers::has_just_reset;
-use super::moving::complete;
+use super::moving::record_step;
 use super::obstacles::still_in_the_way;
+use super::unregistered::telling_of_copies;
 use crate::undo::{Inverse, UndoLabel, UndoStep, short};
 
 /// Riporta il branch a un commit. I file restano come sono: ciò che stava nei commit successivi torna fra
@@ -56,11 +57,17 @@ pub async fn reset_to(turn: &ChangeTurn, commit: CommitId) -> Result<(), Operati
 }
 
 /// Riporta il branch a un commit e rinuncia alle modifiche locali. Restano solo i file nuovi che non sono
-/// mai stati in stage, come fa git.
+/// mai stati in stage, come fa git. Restituisce i file di cui la versione di prima è nel cestino.
 pub async fn reset_to_and_discard(
     turn: &ChangeTurn,
     commit: CommitId,
-) -> Result<(), OperationError> {
+) -> Result<Vec<String>, OperationError> {
+    // In un'allocazione a sé: è grande.
+    telling_of_copies(turn, Box::pin(reset_and_discard(turn, commit))).await?;
+    Ok(turn.kept_in_trash().take())
+}
+
+async fn reset_and_discard(turn: &ChangeTurn, commit: CommitId) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let before = read_status(git.reader(), layout).await?;
     refuse_if_paused(&before)?;
@@ -120,5 +127,6 @@ pub async fn reset_to_and_discard(
         actions.extend(discard.way_back().await?);
     }
     let label = UndoLabel::Reset { to: short(commit) };
-    complete(turn, Some((label, actions)), None).await.map(drop)
+    record_step(turn, label, actions);
+    Ok(())
 }

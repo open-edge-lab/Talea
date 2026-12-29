@@ -1,7 +1,7 @@
 import type { CommitId } from '../generated/api';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import type { Changing } from './changing';
-import { finish } from './moving';
+import { finish, tellOfTrash } from './moving';
 
 const EVERYTHING = { references: true, files: true };
 const REFERENCES = { references: true, files: false };
@@ -20,16 +20,14 @@ export interface StashActions {
 
 export function createStashActions(parts: WorkspaceParts, changing: Changing): StashActions {
   const repository = parts.repository.id;
-  const { ask, call, changes, settle } = changing;
+  const { ask, call, settle } = changing;
   return {
     stash: async () => {
       const result = await call('stash.push', { repository, message: null });
       const change = { kind: 'stashed' } as const;
       await settle(result, EVERYTHING, change);
-      if (result?.ok === true && result.value.keptInTrash.length > 0) {
-        const { keptInTrash } = result.value;
-        const remains = { isWorkStashed: false, strayCommits: 0, keptInTrash };
-        changes.setState({ notice: { kind: 'done_with_remains', change, ...remains } });
+      if (result?.ok === true) {
+        tellOfTrash(changing, change, result.value.keptInTrash);
       }
     },
     popStash: async (stash) => {

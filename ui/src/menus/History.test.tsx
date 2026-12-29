@@ -156,8 +156,10 @@ describe('Actions on the history', () => {
       name: 'Riportare main a bbbbbbb e scartare tutto?',
     });
     expect(sent('branch.reset_hard')).toBeUndefined();
+    engine.answer('branch.reset_hard', () => ({ keptInTrash: ['work.ipynb'] }));
     await user.click(within(question).getByRole('button', { name: 'Scarta tutto' }));
     expect(sent('branch.reset_hard')).toMatchObject({ commit });
+    await screen.findByText(/Nel cestino trovi la versione di prima di work\.ipynb/);
     // Il commit su cui si è già non si copia e non ci si torna.
     const current = await menuOfCommit(/Second commit/);
     expect(current.queryByRole('menuitem', item(/^Copia/))).toBeNull();

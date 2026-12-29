@@ -1,5 +1,6 @@
 //! Cestino per ciò che git non conosce: nessun altro lo potrebbe restituire.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -81,8 +82,13 @@ impl TrashCan {
 }
 
 /// Un posto libero per la copia di un file che può non esserci più, accanto a dove stava. Se ora una delle sue cartelle
-/// è un'altra cosa, per esempio un collegamento che porta fuori dal repository, sta nella cartella principale.
-pub fn free_place(layout: &RepositoryLayout, path: &RepositoryPath) -> PathBuf {
+/// è un'altra cosa, per esempio un collegamento che porta fuori dal repository, sta nella cartella principale. `taken`
+/// sono i posti già dati ad altre copie, che ancora non si vedono.
+pub fn free_place(
+    layout: &RepositoryLayout,
+    path: &RepositoryPath,
+    taken: &BTreeSet<PathBuf>,
+) -> PathBuf {
     let root = layout.root();
     let mut file = root.join(path.as_str());
     if find_obstructed(layout, [path]).is_some()
@@ -90,7 +96,8 @@ pub fn free_place(layout: &RepositoryLayout, path: &RepositoryPath) -> PathBuf {
     {
         file = root.join(name);
     }
-    let free = places_beside(&file).find(|place| place.symlink_metadata().is_err());
+    let is_free = |place: &PathBuf| !taken.contains(place) && place.symlink_metadata().is_err();
+    let free = places_beside(&file).find(is_free);
     free.unwrap_or(file)
 }
 
@@ -195,7 +202,8 @@ mod tests {
         let root = layout.root();
         let place = |name: &str| {
             let path = RepositoryPath::parse(name).unwrap();
-            let place = free_place(&layout, &path);
+            let taken = [root.join("twice.replaced.nb")].into();
+            let place = free_place(&layout, &path, &taken);
             place.strip_prefix(root).unwrap().to_owned()
         };
         // La cartella può non esserci più.
@@ -203,6 +211,8 @@ mod tests {
         assert_eq!(place("notes/work.nb"), beside);
         std::fs::write(root.join("work.replaced.nb"), "taken").unwrap();
         assert_eq!(place("work.nb"), Path::new("work.replaced-2.nb"));
+        // Un'altra copia, che deve ancora nascere, ha già quel posto.
+        assert_eq!(place("twice.nb"), Path::new("twice.replaced-2.nb"));
         // O portare altrove: seguendola si scriverebbe fuori.
         let outside = test.parent().join("outside");
         std::fs::create_dir(&outside).unwrap();

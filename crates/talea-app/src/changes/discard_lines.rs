@@ -23,10 +23,12 @@ pub async fn discard_chosen_lines(
     };
     let before = LocalWork::keep(turn, files, Scope::Files).await?;
     write_work_file(layout, path, &content, &seen)?;
+    let written = Stamps::of(layout, [path]);
     let label = UndoLabel::DiscardLines {
         lines: choice.lines.count(),
     };
     let back = WorkReturn::prepare(turn, before, None).await?;
+    let back = back.without_saved_since(turn, &written);
     let actions = vec![Inverse::RestoreWork(Box::new(back))];
     turn.journal().record(UndoStep::new(label, actions));
     Ok(())

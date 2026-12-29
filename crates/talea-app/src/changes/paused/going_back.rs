@@ -17,6 +17,7 @@ use crate::changes::conflicts::forget_conflicts;
 use crate::changes::hidden::{keep_hidden, refuse_hidden};
 use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason, Restored};
+use crate::changes::unregistered::Fate;
 
 pub async fn go_back(
     turn: &ChangeTurn,
@@ -163,7 +164,7 @@ async fn conclude(
         },
         are_choices_stashed: false,
         files_left_behind: Vec::new(),
-        kept_in_trash: turn.repository().kept_in_trash().take(),
+        kept_in_trash: turn.kept_in_trash().take(),
     })
 }
 
@@ -206,7 +207,9 @@ async fn put_others_aside(
     let mut others = &ChangedFiles::of(&status).tracked - &of_rebase;
     others.extend(own.names());
     let reason = Some(Reason::abandoning());
-    Parked::put_aside(turn, &status, choose(others)?, reason).await
+    // Un'altra versione di questi file non arriva.
+    let fate = Fate::Returning { arrivals: &[] };
+    Parked::put_aside(turn, &status, choose(others)?, reason, fate).await
 }
 
 /// Vero se delle modifiche non sono tornate al loro posto: in quel caso sono nello stash.

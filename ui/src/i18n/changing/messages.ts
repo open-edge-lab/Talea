@@ -60,6 +60,8 @@ export interface ChangingMessages {
     readonly keptInTrash: (files: readonly string[]) => string;
     /** Si aggiunge a ciò che è riuscito, se dei commit non sono più in nessun branch. */
     readonly strayCommits: (count: number) => string;
+    /** Il branch in cui si prova una richiesta ha anche altri commit. */
+    readonly otherCommits: (count: number) => string;
     readonly blocked: (files: readonly string[]) => string;
     /** Un'operazione in pausa non può andare avanti, o tornare indietro, finché questi file sono così. */
     readonly stillPaused: (files: readonly string[]) => string;

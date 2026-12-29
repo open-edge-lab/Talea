@@ -26,6 +26,18 @@ pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
         .make_in(folder, |path| File::create_new(path))
 }
 
+/// Come [`create_beside`], ma su Unix lo può leggere solo l'utente, fin da subito.
+pub fn create_private_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut builder = Builder::new();
+    builder
+        .prefix(PREFIX)
+        .make_in(folder, |path| options.open(path))
+}
+
 /// Mette `new` al posto di un file. `seen` è quando era stato scritto quello che si è guardato.
 pub fn replace(place: &Path, seen: Stamp, new: NamedTempFile<File>) -> Result<(), GitError> {
     // Su Windows un file aperto non cambia nome.

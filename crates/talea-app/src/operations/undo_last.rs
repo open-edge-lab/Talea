@@ -43,7 +43,7 @@ impl Operation for UndoLastInput {
             change: undone.step.label,
             message: undone.step.message,
             are_choices_stashed: undone.are_choices_stashed,
-            kept_in_trash: turn.repository().kept_in_trash().take(),
+            kept_in_trash: turn.kept_in_trash().take(),
         })
     }
 }

@@ -7,17 +7,14 @@ use super::{Parked, Reason, stashed};
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::LocalWork;
 use crate::changes::stash::{KnownStash, is_in_the_folder};
-use crate::changes::unregistered::keep_whole;
 use crate::changes::work_return::are_free;
 
 impl Parked {
     /// L'operazione non è riuscita: le modifiche tornano com'erano, o restano tutte nello stash.
     pub async fn give_back(self, turn: &ChangeTurn) -> Result<(), OperationError> {
-        let unregistered = self.unregistered.clone();
+        let copies = self.copies();
         let outcome = self.bring_back_as_before(turn).await;
-        if outcome.is_err() {
-            keep_whole(turn, &unregistered).await;
-        }
+        copies.settle(turn, outcome.is_ok()).await;
         outcome
     }
 

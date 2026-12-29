@@ -6,7 +6,9 @@ use talea_core::{
     AnyBranch, ChangeRequestSummary, CommitId, ErrorCode, HostingService, OperationError,
     ProjectPlace, ReferenceName, RepositoryId,
 };
-use talea_git::{NamedReference, follow_branch, read_common_commits_of, read_head};
+use talea_git::{
+    NamedReference, count_added_since, follow_branch, read_common_commits_of, read_head,
+};
 use talea_hosting::ReadChangeRequest;
 
 use super::fetching::bring_commits;
@@ -31,9 +33,12 @@ pub struct SeenRequest<'a> {
 
 /// Com'è andata, e in che branch ci si trova.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Tried {
     pub branch: ReferenceName,
     pub outcome: ChangeOutcome,
+    /// Commit del branch che la richiesta non contiene: li ha aggiunti l'utente, o chi l'ha aperta li ha tolti.
+    pub other_commits: u64,
 }
 
 /// Passa a un branch con i commit che l'utente ha visto. Se intanto la richiesta è cambiata non si prova nulla: prima
@@ -160,7 +165,18 @@ async fn go_to(
             (name, outcome)
         }
     };
-    Ok(Tried { branch, outcome })
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let others = count_added_since(git, layout, commit, &branch).await;
+    let other_commits = others.unwrap_or_else(|error| {
+        // Il branch è comunque quello giusto.
+        tracing::warn!(%error, "the other commits of a tried request were not counted");
+        0
+    });
+    Ok(Tried {
+        branch,
+        outcome,
+        other_commits,
+    })
 }
 
 /// Un branch appena creato segue quello del remoto con lo stesso nome. Se non ci riesce lo si può fare dopo.

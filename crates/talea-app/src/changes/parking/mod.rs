@@ -3,6 +3,7 @@
 //! La regola è una: lo stash si elimina solo quando le modifiche sono di nuovo nella cartella, tutte. In
 //! ogni altro caso restano lì, intere, e all'utente lo si dice.
 
+mod copies;
 mod giving_back;
 mod note;
 mod record;
@@ -13,8 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{
-    ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, RepositoryPath,
-    WorkTreeStatus,
+    ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
 };
 use talea_git::{Clearing, GitError, Reach, SavedFiles, Stamps, clear_files, drop_stash};
 
@@ -26,7 +26,7 @@ pub use self::record::stash_files;
 pub use self::restore::{Restored, Returned, Surroundings};
 use super::ChangeTurn;
 use super::local_work::LocalWork;
-use super::unregistered::{find_unregistered, keep_whole};
+use super::unregistered::{Fate, keep_what_a_stash_loses, keep_whole};
 
 /// Che cosa fare delle modifiche locali.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -49,8 +49,10 @@ pub struct Parked {
     /// Falso se non si è riusciti a scrivere l'appunto: se ne ricorda solo questo processo.
     is_noted: bool,
     /// I file che lo stash non contiene interi, com'erano: ciò che toglie un filtro. Se le modifiche non tornano subito
-    /// vanno nel cestino. Mancano quelli di cui c'è già una copia.
+    /// vanno nel cestino. Mancano quelli che ci sono finiti prima ancora di cominciare.
     unregistered: SavedFiles,
+    /// Vero se ci sono già, e alla fine l'utente lo saprà.
+    are_in_trash: bool,
 }
 
 /// Copia esatta delle modifiche che aspettano la fine di un'operazione in pausa.
@@ -73,14 +75,11 @@ impl Parked {
         status: &WorkTreeStatus,
         files: Option<ChosenFiles>,
         reason: Option<Reason>,
+        fate: Fate<'_>,
     ) -> Result<Option<Self>, OperationError> {
         let names = files.iter().flat_map(ChosenFiles::names);
         // Finché sono da parte vale la versione dell'ultimo commit, e l'operazione deve ancora cominciare.
         turn.git().beware_of_files(names, Reach::ManyCommands)?;
-        let unregistered = match &files {
-            Some(files) => find_unregistered(turn, files).await?,
-            None => Vec::new(),
-        };
         let title = reason
             .as_ref()
             .map_or_else(|| Reason::moving().title(), Reason::title);
@@ -96,6 +95,22 @@ impl Parked {
             // Restano comunque nell'elenco degli stash.
             tracing::warn!(%error, "the waiting stash was not written down");
         }
+        let mut parked = Self {
+            stash,
+            work: None,
+            note,
+            is_noted,
+            unregistered: SavedFiles::default(),
+            are_in_trash: false,
+        };
+        match keep_what_a_stash_loses(turn, &work, fate).await {
+            Ok(unregistered) => parked.unregistered = unregistered,
+            Err(error) => {
+                // La cartella è ancora com'era.
+                parked.forget(turn).await;
+                return Err(error);
+            }
+        }
         // Solo ora che sono al sicuro.
         let cleared = clear_files(git, layout, &files, work.stamps(), Clearing::AllOrNone).await;
         let is_whole = match &cleared {
@@ -106,13 +121,7 @@ impl Parked {
                 work.undo_clearing(turn, |_| is_touched).await
             }
         };
-        let parked = Self {
-            stash,
-            unregistered: work.contents_of(&unregistered),
-            work: Some(work),
-            note,
-            is_noted,
-        };
+        parked.work = Some(work);
         let error = match (cleared, is_whole) {
             (Ok(()), _) => return Ok(Some(parked)),
             (Err(error), Ok(true)) => {
@@ -126,11 +135,6 @@ impl Parked {
         Err(stashed(&error))
     }
 
-    /// Di questi file c'è già una copia nel cestino.
-    pub fn has_copies_of(&mut self, files: &[RepositoryPath]) {
-        self.unregistered.forget(files);
-    }
-
     /// Falso se fra le modifiche ce n'è una salvata dopo che si era guardato che cosa contenessero.
     pub fn is_as_seen(&self, seen: &Stamps) -> bool {
         let mut files = self.work.iter().flat_map(|work| {
@@ -142,7 +146,10 @@ impl Parked {
 
     /// L'operazione si è fermata: le modifiche torneranno quando finisce. Nel frattempo Talea può chiudersi.
     pub async fn wait(mut self, turn: &ChangeTurn) {
-        keep_whole(turn, &std::mem::take(&mut self.unregistered)).await;
+        if !self.are_in_trash {
+            keep_whole(turn, &self.unregistered).await;
+            self.are_in_trash = true;
+        }
         turn.repository().waiting().replace(Some(self));
     }
 
@@ -167,13 +174,16 @@ impl Parked {
             return Ok(None);
         };
         let known = known.filter(|known| known.stash == note.stash);
+        let (work, unregistered) =
+            known.map_or_else(Default::default, |known| (known.work, known.unregistered));
         let parked = Self {
             stash: note.stash,
-            work: known.and_then(|known| known.work),
+            work,
             note: Some(note),
             is_noted,
-            // Una copia c'è da quando hanno cominciato ad aspettare.
-            unregistered: SavedFiles::default(),
+            unregistered,
+            // Da quando hanno cominciato ad aspettare.
+            are_in_trash: true,
         };
         Ok((!parked.is_taken_back(turn).await?).then_some(parked))
     }

@@ -29,6 +29,11 @@ impl Stamps {
         files.iter().all(|path| self.is_current(repository, path))
     }
 
+    /// Come [`Self::are_current`], per tutti quelli che si conoscono.
+    pub fn are_all_current(&self, repository: &RepositoryLayout) -> bool {
+        self.0.keys().all(|path| self.is_current(repository, path))
+    }
+
     /// Come [`Self::are_current`], per un file solo.
     pub fn is_current(&self, repository: &RepositoryLayout, path: &RepositoryPath) -> bool {
         let file = repository.root().join(path.as_str());

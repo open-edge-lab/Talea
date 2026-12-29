@@ -933,6 +933,13 @@ export type GitInfo =
   | { readonly danger: GitDanger | null; readonly kind: 'available'; readonly version: string }
   | { readonly code: ErrorCode; readonly detail: string; readonly kind: 'unavailable' };
 
+export interface HardReset {
+  /**
+   * File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra.
+   */
+  readonly keptInTrash: ReadonlyArray<string>;
+}
+
 /**
  * Punto in cui si trova la cartella di lavoro.
  */
@@ -2294,6 +2301,10 @@ export type TransferPhase =
  */
 export interface Tried {
   readonly branch: ReferenceName;
+  /**
+   * Commit del branch che la richiesta non contiene: li ha aggiunti l'utente, o chi l'ha aperta li ha tolti.
+   */
+  readonly otherCommits: number;
   readonly outcome: ChangeOutcome;
 }
 
@@ -2519,7 +2530,7 @@ export interface Operations {
   readonly 'branch.follow': { readonly input: BranchFollowInput; readonly output: null };
   readonly 'branch.rename': { readonly input: BranchRenameInput; readonly output: null };
   readonly 'branch.reset': { readonly input: BranchResetInput; readonly output: null };
-  readonly 'branch.reset_hard': { readonly input: BranchResetHardInput; readonly output: null };
+  readonly 'branch.reset_hard': { readonly input: BranchResetHardInput; readonly output: HardReset };
   readonly 'branch.switch': { readonly input: BranchSwitchInput; readonly output: ChangeOutcome };
   readonly 'branch.track': { readonly input: BranchTrackInput; readonly output: ChangeOutcome };
   readonly 'commands.read': { readonly input: CommandsReadInput; readonly output: CommandNews };
@@ -3138,6 +3149,11 @@ export function isGitInfo(value: unknown): value is GitInfo {
     isErrorCode(value.code) &&
     typeof value.detail === 'string' &&
     value.kind === 'unavailable'));
+}
+
+export function isHardReset(value: unknown): value is HardReset {
+  return isRecord(value) &&
+    Array.isArray(value.keptInTrash) && value.keptInTrash.every((item: unknown) => typeof item === 'string');
 }
 
 export function isHead(value: unknown): value is Head {
@@ -3818,6 +3834,7 @@ export function isTransferPhase(value: unknown): value is TransferPhase {
 export function isTried(value: unknown): value is Tried {
   return isRecord(value) &&
     isReferenceName(value.branch) &&
+    typeof value.otherCommits === 'number' &&
     isChangeOutcome(value.outcome);
 }
 
@@ -3997,7 +4014,7 @@ export const outputGuards: {
   'branch.follow': (value): value is null => value === null,
   'branch.rename': (value): value is null => value === null,
   'branch.reset': (value): value is null => value === null,
-  'branch.reset_hard': (value): value is null => value === null,
+  'branch.reset_hard': isHardReset,
   'branch.switch': isChangeOutcome,
   'branch.track': isChangeOutcome,
   'commands.read': isCommandNews,

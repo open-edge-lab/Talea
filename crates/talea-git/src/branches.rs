@@ -4,6 +4,7 @@ use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::exclusive_commits::{OWN_PLACES, count_commits};
+use crate::named_references::NamedReference;
 use crate::runner::{Answer, ChangingGit, Git};
 
 const COMMAND: &str = "branch";
@@ -73,6 +74,21 @@ pub async fn count_only_in_branch(
         "--all",
     ];
     count_commits(git, repository, &series).await
+}
+
+/// Quanti commit ha un branch locale in più rispetto a uno. Nessuno se il branch non c'è.
+pub async fn count_added_since(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: CommitId,
+    name: &ReferenceName,
+) -> Result<u64, GitError> {
+    let branch = NamedReference::branch(name);
+    let known = NamedReference::read(git, repository, branch).await?;
+    let Some(tip) = known.commit().filter(|tip| *tip != commit) else {
+        return Ok(0);
+    };
+    count_commits(git, repository, &[&format!("{commit}..{tip}")]).await
 }
 
 /// Quanti commit, fino a quello indicato, non si raggiungono né da dove ci si trova né da un riferimento.

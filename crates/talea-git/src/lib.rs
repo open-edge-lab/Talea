@@ -94,8 +94,8 @@ pub use authorship::{
     staged_as_in, written_from, written_from_any,
 };
 pub use branches::{
-    BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
-    delete_branch, read_branch_settings, rename_branch, restore_branch,
+    BranchSettings, count_added_since, count_only_in_branch, count_published, count_unreachable,
+    create_branch, delete_branch, read_branch_settings, rename_branch, restore_branch,
 };
 pub use chosen_versions::{ChosenVersions, forget_chosen_versions};
 pub use clearing::{Clearing, clear_files};

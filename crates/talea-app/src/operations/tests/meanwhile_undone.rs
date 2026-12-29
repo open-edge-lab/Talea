@@ -28,7 +28,11 @@ async fn an_undo_does_not_cover_what_is_being_written() {
 }
 
 /// Dopo uno scarto l'utente ha già ricominciato a scrivere: si torna indietro solo se rinuncia a quello.
-async fn work_after_a_discard(operation: &str, input: impl FnOnce(&TestRepository) -> Value) {
+async fn work_after_a_discard(
+    operation: &str,
+    input: impl FnOnce(&TestRepository) -> Value,
+    expected: Value,
+) {
     let test = with_two_stories();
     test.write("README.md", "older work\n");
     let input = input(&test);
@@ -38,7 +42,7 @@ async fn work_after_a_discard(operation: &str, input: impl FnOnce(&TestRepositor
     let outcome = call_and_act(&bench, operation, input, || {
         bench.test.write("README.md", WRITTEN);
     });
-    assert_eq!(outcome.await, Ok(Value::Null));
+    assert_eq!(outcome.await, Ok(expected));
     assert_eq!(bench.text("README.md").as_deref(), Some(WRITTEN));
     let refused = bench.try_call("undo.last", json!({})).await;
     assert_eq!(refused, Err(ErrorCode::UndoNotPossible));
@@ -51,13 +55,14 @@ async fn work_after_a_discard(operation: &str, input: impl FnOnce(&TestRepositor
 #[tokio::test]
 async fn undoing_a_discard_does_not_cover_newer_work() {
     let input = |_: &TestRepository| json!({ "files": ["README.md"] });
-    work_after_a_discard("discard.files", input).await;
+    work_after_a_discard("discard.files", input, Value::Null).await;
 }
 
 #[tokio::test]
 async fn undoing_a_hard_reset_does_not_cover_newer_work() {
     let input = |test: &TestRepository| json!({ "commit": test.git(&["rev-parse", "HEAD~1"]) });
-    work_after_a_discard("branch.reset_hard", input).await;
+    let expected = json!({ "keptInTrash": [] });
+    work_after_a_discard("branch.reset_hard", input, expected).await;
 }
 
 /// Tenute tutte le mie versioni, nell'unione non resta nulla in stage. Ciò che ci finisce mentre l'hook lavora è mio.

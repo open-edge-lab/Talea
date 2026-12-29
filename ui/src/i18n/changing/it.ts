@@ -61,6 +61,10 @@ export const changingIt: ChangingMessages = {
       `Un altro programma tiene aperto ${files.join(', ')}: è rimasto com’era durante l’operazione. Chiudi quel programma, poi scarta la modifica che vedi.`,
     keptInTrash: (files) =>
       `Nel cestino trovi la versione di prima di ${files.join(', ')}, con ciò che un filtro non registra in Git.`,
+    otherCommits: (count) =>
+      count === 1
+        ? 'Il branch ha anche un commit che nella richiesta non c’è: lo hai aggiunto tu, oppure chi l’ha aperta lo ha tolto.'
+        : `Il branch ha anche ${count} commit che nella richiesta non ci sono: li hai aggiunti tu, oppure chi l’ha aperta li ha tolti.`,
     strayCommits: (count) =>
       count === 1
         ? 'Un commit è rimasto senza branch: per tornarci premi Annulla.'

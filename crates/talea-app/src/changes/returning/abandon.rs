@@ -16,7 +16,7 @@ use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason};
 use crate::changes::paused::Abandonment;
 use crate::changes::stash::{KnownStash, apply_on_top};
-use crate::changes::unregistered::{keep_unregistered_among, telling_of_copies};
+use crate::changes::unregistered::{Fate, telling_of_copies};
 use crate::changes::work_return::WorkReturn;
 use crate::undo::{Inverse, Leaving, go_back_through};
 
@@ -100,7 +100,7 @@ fn abandoned(
         stray_commits: 0,
         are_choices_stashed: has_choices,
         files_left_behind: Vec::new(),
-        kept_in_trash: turn.repository().kept_in_trash().take(),
+        kept_in_trash: turn.kept_in_trash().take(),
     }
 }
 
@@ -174,11 +174,8 @@ impl Abandoning<'_> {
         let status = self.close_conflicts().await?;
         let reason = Reason::undoing(self.has_choices);
         let files = self.changed(&status)?;
-        if let Some(files) = &files {
-            // Non tornano: nello stash resta solo ciò che git registra.
-            keep_unregistered_among(self.turn, files).await?;
-        }
-        let aside = Parked::put_aside(self.turn, &status, files, Some(reason)).await?;
+        let aside = Parked::put_aside(self.turn, &status, files, Some(reason), Fate::Leaving);
+        let aside = aside.await?;
         let Some(aside) = aside else {
             return Ok(());
         };
