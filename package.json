@@ -22,6 +22,7 @@
     "format": "cargo fmt --all && biome check --write",
     "generate": "cargo run -q -p talea-typescript",
     "measure": "node --disable-warning=ExperimentalWarning scripts/measure/main.ts",
+    "pictures": "npm run pretest:e2e && node --disable-warning=ExperimentalWarning scripts/pictures/main.ts",
     "pretest:desktop": "tauri build --debug --no-bundle && cargo build -p talea-testkit --example services",
     "pretest:e2e": "npm run build:ui && cargo build -p talea-cli && cargo build -p talea-testkit --example services",
     "test": "concurrently --group -n rust,ui \"npm:test:rust\" \"npm:test:ui\"",

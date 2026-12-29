@@ -7,6 +7,18 @@ const EXECUTABLE = process.platform === 'win32' ? 'services.exe' : 'services';
 
 export type Service = 'github' | 'gitlab';
 
+export interface NewRequest {
+  readonly project: string;
+  readonly number: number;
+  readonly title: string;
+  readonly author: string;
+  readonly branch: string;
+  /** Controlli riusciti. */
+  readonly passed: readonly string[];
+  /** A chi si è chiesta una revisione. */
+  readonly asked: readonly string[];
+}
+
 /** GitHub e GitLab finti, con un progetto `serra/firmware` che ha già due richieste di unione. */
 export class TestHosting {
   readonly addresses: Readonly<Record<Service, string>>;
@@ -40,6 +52,20 @@ export class TestHosting {
   /** Conferma un codice, come farebbe l'utente sul sito. */
   async confirm(service: Service, code: string, login: string): Promise<void> {
     await this.run({ do: 'confirm', service, code, login });
+  }
+
+  /** `drawing` è un file in PNG. Chi non ne ha uno resta con le iniziali. */
+  async addPerson(service: Service, login: string, name: string, drawing?: string): Promise<void> {
+    await this.run({ do: 'add_person', service, login, name, drawing: drawing ?? null });
+  }
+
+  /** Un progetto con i branch e i tag di un repository del disco. */
+  async addProject(service: Service, project: string, from: string): Promise<void> {
+    await this.run({ do: 'add_project', service, project, from });
+  }
+
+  async addRequest(service: Service, request: NewRequest): Promise<void> {
+    await this.run({ do: 'add_request', service, ...request });
   }
 
   async isOpen(service: Service, number: number): Promise<boolean> {
