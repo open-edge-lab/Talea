@@ -63,7 +63,8 @@ pub async fn finish(
             let Some(parked) = parked else {
                 return Ok(ChangeOutcome::done(turn, false));
             };
-            return Ok(match parked.restore(turn).await? {
+            let surroundings = parked.look_around(turn).await?;
+            return Ok(match parked.restore(turn, surroundings).await? {
                 Restored::Back { .. } => ChangeOutcome::done(turn, false),
                 Restored::Stashed { .. } => ChangeOutcome::done(turn, true),
                 Restored::ToChoose(returned) => {
@@ -81,7 +82,14 @@ pub async fn finish(
     if matches!(paused, PausedOperation::Rebase { .. }) {
         actions.extend(other_branches_moved(turn, known, after).await?);
     }
-    complete(turn, Some((label, actions)), parked).await
+    let returning = match parked {
+        Some(parked) => {
+            let surroundings = parked.look_around(turn).await;
+            Some((parked, surroundings))
+        }
+        None => None,
+    };
+    complete(turn, Some((label, actions)), returning).await
 }
 
 /// Vero se nel commit che ha concluso l'operazione c'è anche un file che poco prima non era in stage. Può avercelo

@@ -82,7 +82,9 @@ pub async fn skip_paused(
     if matches!(paused, PausedOperation::WorkReturn { .. }) {
         return Err(nothing_to_skip());
     }
-    without_announced(turn, paused, async |suspended| skip(turn, suspended).await).await
+    // In un'allocazione a sé: è grande.
+    let skipping = async |suspended| Box::pin(skip(turn, suspended)).await;
+    without_announced(turn, paused, skipping).await
 }
 
 fn nothing_to_skip() -> OperationError {

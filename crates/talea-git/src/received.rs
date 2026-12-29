@@ -17,6 +17,8 @@ pub struct Received {
     /// Punto da cui partono i commit dell'utente, se da lì il remoto è tornato indietro: qualcuno ha riscritto la
     /// storia del branch.
     pub rewritten: Option<Rewritten>,
+    /// Gli ultimi commit in comune: di solito uno.
+    pub bases: Vec<CommitId>,
 }
 
 /// Commit che si erano già ricevuti, e che nel remoto non ci sono più.
@@ -58,6 +60,7 @@ pub async fn read_received(
         new: *new,
         own: *own,
         rewritten,
+        bases,
     })
 }
 

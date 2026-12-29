@@ -4,9 +4,9 @@ use talea_core::{
     AnyBranch, ChosenFiles, CommitMessage, PausedOperation, ReferenceName, RepositoryPath,
 };
 use talea_git::{
-    Clearing, Destination, Pick, Replaying, Rewrite, StagedFiles, Stamps, StashContent, Step,
-    apply_stash, clear_files, create_commit, create_stash, foresee_merge, merge, pick, read_head,
-    read_status, rebase, reset_branch, restore_from_stage, resume, stage_files, switch,
+    Clearing, Destination, Pick, Replaying, Rewrite, StagedFiles, Stamps, StashContent, StashRules,
+    Step, apply_stash, clear_files, create_commit, create_stash, foresee_merge, merge, pick,
+    read_head, read_status, rebase, reset_branch, restore_from_stage, resume, stage_files, switch,
     unstage_files,
 };
 use talea_testkit::TestRepository;
@@ -77,19 +77,24 @@ async fn programs_of_a_nested_repository_are_not_started() {
     harmless("stage");
     unstage_files(git, layout, &all).await.unwrap();
     harmless("unstage");
-    let content = StashContent {
-        head: read_head(git.reader(), layout).await.unwrap(),
-        staged: Some(StagedFiles::default()),
-        tracked: vec![RepositoryPath::parse("README.md").unwrap()],
-        new: vec![RepositoryPath::parse("new.txt").unwrap()],
-    };
-    let stash = create_stash(git, layout, &content, None).await.unwrap();
-    harmless("stash");
-    clear(&all).await;
-    harmless("clear");
-    let reapplied = apply_stash(git, layout, stash).await.unwrap();
-    assert_eq!(reapplied.rewrite, Rewrite::Done);
-    harmless("apply");
+    // Con qualcosa in stage si riparte dal commit, altrimenti dallo stage che c'è.
+    for staged in [Some(StagedFiles::default()), None] {
+        let content = StashContent {
+            head: read_head(git.reader(), layout).await.unwrap(),
+            staged,
+            tracked: vec![RepositoryPath::parse("README.md").unwrap()],
+            new: vec![RepositoryPath::parse("new.txt").unwrap()],
+        };
+        let stash = create_stash(git, layout, &content, None).await.unwrap();
+        harmless("stash");
+        clear(&all).await;
+        harmless("clear");
+        let rules = StashRules::read(git, layout, stash).await.unwrap();
+        let reapplied = apply_stash(git, layout, &rules).await.unwrap();
+        assert_eq!(reapplied.rewrite, Rewrite::Done);
+        harmless("apply");
+        unstage_files(git, layout, &all).await.unwrap();
+    }
     clear(&all).await;
     restore_from_stage(git, layout, &chosen(&["README.md"]))
         .await

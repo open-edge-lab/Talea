@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use talea_core::{AnyBranch, CommitId, Program, ReferenceName, RepositoryLayout, RepositoryPath};
 use talea_git::{
-    ChangingGit, Consent, Foresight, GitError, Pick, Reach, apply_stash, checked_out_from,
-    discover_repository, foresee_merge, known_contents, merge, moved_from, pick, read_programs,
-    read_status, restore_from_stage, save_stage, stage_files, written_from,
+    ChangingGit, Consent, Foresight, GitError, Pick, Reach, StashRules, apply_stash,
+    checked_out_from, discover_repository, foresee_merge, known_contents, merge, moved_from, pick,
+    read_programs, read_status, restore_from_stage, save_stage, stage_files, written_from,
 };
 
 use super::super::{head_of, isolated_git};
@@ -177,7 +177,11 @@ async fn commands_that_may_start_other_programs_are_refused() {
     };
     let merged = merge(&git, &layout, &branch, topic, "Merge", &left_to_git).await;
     assert!(matches!(merged, Err(GitError::SettingsWouldChange)));
-    let applied = apply_stash(&git, &layout, stash).await;
+    let applied = StashRules::read(&git, &layout, stash).await;
+    let applied = match applied {
+        Ok(rules) => apply_stash(&git, &layout, &rules).await,
+        Err(error) => Err(error),
+    };
     assert!(matches!(applied, Err(GitError::SettingsWouldChange)));
     let picked = pick(&git, &layout, topic, false, Pick::Copy).await;
     assert!(matches!(picked, Err(GitError::SettingsWouldChange)));

@@ -10,7 +10,7 @@ use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTree
 use talea_git::{
     Arrival, Clearing, Stamps, clear_files, find_overwritten, is_missing, is_work_file,
     read_filtered, read_registered, registered_names, same_as_staged, same_as_staged_in_any_case,
-    staged_as_in, written_from,
+    staged_as_in, written_from_any,
 };
 
 use super::applying::versions_in;
@@ -156,17 +156,11 @@ pub async fn make_way_for(
 async fn written_as_in(
     turn: &ChangeTurn,
     versions: &[String],
-    mut files: Vec<RepositoryPath>,
+    files: Vec<RepositoryPath>,
 ) -> BTreeSet<RepositoryPath> {
-    let mut same = BTreeSet::new();
-    for commit in versions {
-        // Uno stash ha un commit per i file nuovi solo se ce ne sono: se manca, non se ne sa nulla.
-        let known = written_from(turn.git(), turn.layout(), commit, files.clone()).await;
-        let known = known.unwrap_or_default();
-        files.retain(|path| !known.contains(path));
-        same.extend(known);
-    }
-    same
+    // Uno stash ha un commit per i file nuovi solo se ce ne sono.
+    let same = written_from_any(turn.git(), turn.layout(), versions, files).await;
+    same.unwrap_or_default()
 }
 
 /// Fra i file che non ci sono, quelli che anche lo stage ha già eliminato e che lo stash eliminerà.

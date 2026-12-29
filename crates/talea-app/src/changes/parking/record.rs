@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use talea_core::{
     ChosenFiles, CommitId, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus,
 };
-use talea_git::{StashContent, create_stash, is_work_file};
+use talea_git::{StashContent, is_work_file, prepare_stash, store_stash};
 
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, parse_all};
@@ -37,19 +37,28 @@ pub async fn stash_files(
         let detail = "without commits the local changes cannot be put aside";
         return Err(OperationError::new(ErrorCode::NoCommits, detail));
     }
-    let work = LocalWork::keep(turn, files.clone(), Scope::FilesAndStage(status)).await?;
-    // Di solito in stage non c'è nulla, o solo il nome di un file nuovo, che uno stash non può ricordare.
-    let staged = match (work.stage(), ChosenFiles::try_from(tracked.clone())) {
-        (Some(stage), Ok(tracked)) if !status.staged.is_empty() => Some(stage.only(tracked.iter())),
-        _ => None,
-    };
-    let content = StashContent {
+    let content = |staged| StashContent {
         head: status.head.clone(),
         staged,
-        tracked,
+        tracked: tracked.clone(),
         new,
     };
-    let stash = create_stash(git, layout, &content, message).await?;
+    let copying = LocalWork::keep(turn, files.clone(), Scope::FilesAndStage(status));
+    // In un'allocazione a sé: è grande.
+    let prepare = async |content| Box::pin(prepare_stash(git, layout, &content, message)).await;
+    let (work, (stash, message)) = if status.staged.is_empty() {
+        // Quasi sempre, o c'è solo il nome di un file nuovo, che uno stash non può ricordare. Comincia la copia: prende
+        // le date dei file prima che lo stash li legga, e uno salvato dopo si nota.
+        let preparing = async { Ok(prepare(content(None)).await?) };
+        tokio::try_join!(biased; copying, preparing)?
+    } else {
+        let work = copying.await?;
+        let tracked = ChosenFiles::try_from(tracked.clone()).ok();
+        let stage = work.stage().zip(tracked);
+        let stage = stage.map(|(stage, tracked)| stage.only(tracked.iter()));
+        (work, prepare(content(stage)).await?)
+    };
+    store_stash(git, layout, stash, &message).await?;
     let copies = turn.repository().exact_copies();
     copies.remember(stash, work.clone());
     Ok(Some((files, work, stash)))

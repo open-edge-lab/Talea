@@ -91,7 +91,7 @@ mod work_trees;
 pub use arrivals::{Arrival, read_arriving};
 pub use authorship::{
     checked_out_from, known_contents, moved_from, same_as_staged, same_as_staged_in_any_case,
-    staged_as_in, written_from,
+    staged_as_in, written_from, written_from_any,
 };
 pub use branches::{
     BranchSettings, count_only_in_branch, count_published, count_unreachable, create_branch,
@@ -106,7 +106,7 @@ pub use clone::{
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use comparison::read_difference;
 pub use conflicts::{
-    choose_side, has_conflict_markers, mark_resolved, read_resolved, reopen_conflict,
+    choose_side, has_conflict_markers, has_conflicts, mark_resolved, read_resolved, reopen_conflict,
 };
 pub use credentials::{
     AccountPlace, Keychains, forget_account, read_silent_ssh, would_expose_account,
@@ -185,8 +185,9 @@ pub use stage::{announce_again, stage_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles};
 pub use stamps::Stamps;
 pub use stash::{
-    LeftOut, Reapplied, Settled, StashContent, apply_stash, create_stash, drop_stash, find_absent,
-    list_stashes, settle_choices, settle_stash, stash_files, store_stash, write_left_out,
+    LeftOut, Reapplied, Settled, StashContent, StashPlace, StashRules, StashVersions, apply_stash,
+    create_stash, drop_stash, drop_stash_at, find_absent, is_among_stashes, list_stashes,
+    prepare_stash, settle_choices, settle_stash, stash_files, store_stash, write_left_out,
 };
 pub use status::read_status;
 pub use steps::{is_to_be_retried, read_remaining};

@@ -1,12 +1,14 @@
 //! Ritorno delle modifiche messe da parte, quando l'operazione è riuscita.
 
 use talea_core::{ChosenFiles, CommitId, OperationError, WorkTreeStatus};
-use talea_git::{Rewrite, read_status, settle_stash};
+use talea_git::{
+    GitError, Rewrite, StashPlace, StashVersions, is_among_stashes, read_status, settle_stash,
+};
 
 use super::Parked;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::LocalWork;
-use crate::changes::stash::{Applied, apply_on_top};
+use crate::changes::stash::{Applied, KnownStash, apply_on_top};
 use crate::changes::work_return::WorkReturn;
 use crate::undo::Inverse;
 
@@ -36,21 +38,54 @@ pub struct Returned {
     pub also_changed: Option<ChosenFiles>,
 }
 
+/// Che cosa si trova chi riporta le modifiche, un attimo prima di farlo.
+#[derive(Debug)]
+pub struct Surroundings {
+    status: WorkTreeStatus,
+    stash: KnownStash,
+    /// Falso se lo stash non è più fra gli altri.
+    is_waiting: bool,
+}
+
 impl Parked {
+    /// Da guardare a operazione finita.
+    pub async fn look_around(&self, turn: &ChangeTurn) -> Result<Surroundings, OperationError> {
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        let (is_waiting, status, stash) = tokio::try_join!(
+            is_among_stashes(git, layout, self.stash),
+            read_status(git, layout),
+            KnownStash::read(turn, self.stash),
+        )?;
+        Ok(Surroundings {
+            status,
+            stash,
+            is_waiting,
+        })
+    }
+
     /// L'operazione è riuscita: le modifiche tornano sopra al suo risultato. Se non ci stanno restano nello
     /// stash, e la cartella rimane com'è. O sceglie l'utente, se chi le ha messe da parte ha voluto così.
-    pub async fn restore(self, turn: &ChangeTurn) -> Result<Restored, OperationError> {
-        if self.is_taken_back(turn).await? {
+    pub async fn restore(
+        self,
+        turn: &ChangeTurn,
+        surroundings: Surroundings,
+    ) -> Result<Restored, OperationError> {
+        let Surroundings {
+            status,
+            stash,
+            is_waiting,
+        } = surroundings;
+        if !is_waiting && self.is_taken_back(turn).await? {
             return Ok(Restored::Back {
                 actions: Vec::new(),
             });
         }
-        let status = read_status(turn.git().reader(), turn.layout()).await?;
         let lets_choose = self.note.as_ref().is_some_and(|it| it.reason.lets_choose());
         let applied = if lets_choose {
-            self.apply_everywhere(turn, &status).await?
+            self.apply_everywhere(turn, &status, &stash).await?
         } else {
-            self.apply(turn, &status).await?.map(|it| (it, false))
+            let applied = self.apply(turn, &status, &stash).await?;
+            applied.map(|it| (it, false))
         };
         if let Some((applied, has_conflicts)) = applied {
             let also_changed = applied.also_changed;
@@ -66,8 +101,15 @@ impl Parked {
                 // Tornando indietro si riscrive la copia esatta, al posto di ciò che ne è derivato.
                 Some(work) => {
                     work.announce_again(turn).await;
-                    let back = WorkReturn::after_git(turn, work.clone(), also_changed).await?;
-                    vec![Inverse::RestoreWork(Box::new(back))]
+                    // Lo stash si elimina solo se ora si può tornare indietro senza. Intanto si cerca dov'è.
+                    let (git, layout) = (turn.git().reader(), turn.layout());
+                    let (back, place) = tokio::join!(
+                        WorkReturn::after_git(turn, work.clone(), also_changed),
+                        StashPlace::find(git, layout, self.stash),
+                    );
+                    let actions = vec![Inverse::RestoreWork(Box::new(back?))];
+                    self.forget_at(turn, place).await;
+                    return Ok(Restored::Back { actions });
                 }
                 None => Vec::new(),
             };
@@ -97,13 +139,15 @@ impl Parked {
         &self,
         turn: &ChangeTurn,
         status: &WorkTreeStatus,
+        stash: &KnownStash,
     ) -> Result<Option<Applied>, OperationError> {
         if !turn.is_still_trusted().await {
             // Per scrivere i file partirebbero programmi che l'utente non ha visto. Li vedrà quando
             // riprenderà le modifiche dallo stash.
             return Ok(None);
         }
-        let applied = apply_on_top(turn, status, self.stash).await?;
+        // In un'allocazione a sé: è grande.
+        let applied = Box::pin(apply_on_top(turn, status, stash)).await?;
         match &applied.outcome {
             Ok(Rewrite::Done) if applied.is_whole => return Ok(Some(applied)),
             outcome => tracing::info!(?outcome, "the local changes stay in a stash"),
@@ -118,18 +162,37 @@ impl Parked {
         &self,
         turn: &ChangeTurn,
         status: &WorkTreeStatus,
+        stash: &KnownStash,
     ) -> Result<Option<(Applied, bool)>, OperationError> {
         if !turn.is_still_trusted().await {
             return Ok(None);
         }
-        let applied = apply_on_top(turn, status, self.stash).await?;
+        // Le versioni da confrontare vengono solo da commit: si leggono mentre git lavora.
+        let (git, layout) = (turn.git(), turn.layout());
+        let versions = async {
+            match status.head.commit() {
+                Some(head) => StashVersions::read(git.reader(), layout, self.stash, head)
+                    .await
+                    .map(Some),
+                None => Ok(None),
+            }
+        };
+        let (applied, versions) =
+            tokio::join!(Box::pin(apply_on_top(turn, status, stash)), versions);
+        let applied = applied?;
         let is_applied = match &applied.outcome {
             Ok(Rewrite::Done | Rewrite::Conflicts) => true,
             Ok(Rewrite::Blocked { .. }) => applied.lacks_only_new,
             _ => false,
         };
         let settled = if is_applied {
-            settle_stash(turn.git(), turn.layout(), self.stash).await
+            match versions {
+                Ok(Some(versions)) => settle_stash(git, layout, &versions).await,
+                Ok(None) => Err(GitError::Outdated {
+                    reason: "there is no commit to compare with".to_owned(),
+                }),
+                Err(error) => Err(error),
+            }
         } else {
             tracing::info!(outcome = ?applied.outcome, "the local changes stay in a stash");
             applied.take_away(turn).await?;

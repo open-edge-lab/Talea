@@ -2,7 +2,7 @@
 
 use std::future::ready;
 
-use talea_core::{AnyBranch, CommitId, ErrorCode, OperationError};
+use talea_core::{AnyBranch, CommitId, ErrorCode, Head, OperationError};
 use talea_git::{
     Arrival, ForeseenMerge, GitError, HeadMover, MergeSource, NamedReference, fast_forward,
     foresee_merge, merge, propose_merge_message, read_head, read_merge_bases,
@@ -38,6 +38,25 @@ impl Incoming {
     }
 }
 
+/// Da dove parte un'unione.
+#[derive(Debug)]
+pub struct MergeStart {
+    pub head: Head,
+    /// Gli ultimi commit in comune con quello che arriva.
+    pub bases: Vec<CommitId>,
+}
+
+impl MergeStart {
+    pub async fn read(turn: &ChangeTurn, commit: CommitId) -> Result<Self, OperationError> {
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        let (bases, head) = tokio::try_join!(
+            read_merge_bases(git, layout, commit),
+            read_head(git, layout)
+        )?;
+        Ok(Self { head, bases })
+    }
+}
+
 /// Unisce un branch con un commit di unione.
 pub async fn merge_branch(
     turn: &ChangeTurn,
@@ -53,7 +72,8 @@ pub async fn merge_branch(
         aside: local_changes.into(),
         lets_choose: false,
     };
-    merge_commit(turn, incoming, MergeSource::Branch(branch.clone())).await
+    let start = MergeStart::read(turn, incoming.commit).await?;
+    merge_commit(turn, incoming, MergeSource::Branch(branch.clone()), &start).await
 }
 
 /// Come [`merge_branch`], per un commit che si conosce già. `source` è come lo racconta il messaggio.
@@ -61,18 +81,16 @@ pub async fn merge_commit(
     turn: &ChangeTurn,
     incoming: Incoming,
     source: MergeSource,
+    start: &MergeStart,
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let (commit, branch) = (incoming.commit, &incoming.branch);
-    let (bases, head) = tokio::try_join!(
-        read_merge_bases(git.reader(), layout, commit),
-        read_head(git.reader(), layout),
-    )?;
+    let MergeStart { head, bases } = start;
     if bases.contains(&commit) {
         return Ok(ChangeOutcome::Unchanged);
     }
-    let foreseeing = foresee_merge(git, layout, &head, branch, commit);
-    let (foresight, reach) = MergeReach::read(turn, commit, &bases, foreseeing).await?;
+    let foreseeing = foresee_merge(git, layout, head, branch, commit);
+    let (foresight, reach) = MergeReach::read(turn, commit, bases, foreseeing).await?;
     let foreseen = foresight.known();
     let relocation = Relocation {
         label: incoming.label.clone(),

@@ -3,7 +3,7 @@
 use talea_core::{ChosenFiles, OperationError, RepositoryPath};
 use talea_git::{
     Clearing, Purpose, SavedFiles, Stamps, announce_again, as_staged, clear_files, is_work_file,
-    known_contents, read_head, unstage_files, written_from,
+    known_contents, read_head, unstage_files, written_from_any,
 };
 
 use super::LocalWork;
@@ -157,18 +157,17 @@ impl LocalWork {
         versions: &[String],
         is_wanted: impl Fn(&RepositoryPath) -> bool,
     ) {
+        // Spesso non se ne vuole nessuno.
+        if !self.files.iter().any(&is_wanted) {
+            return;
+        }
         let put_back = async {
-            let seen = Stamps::of(turn.layout(), self.files.iter());
+            let (git, layout) = (turn.git(), turn.layout());
+            let seen = Stamps::of(layout, self.files.iter());
             let (mut present, _) = self.changed(turn).await?;
             present.retain(&is_wanted);
-            let mut written = Vec::new();
-            for commit in versions {
-                // Uno stash ha un commit per i file nuovi solo se ce ne sono: se manca, non se ne sa nulla.
-                let known = written_from(turn.git(), turn.layout(), commit, present.clone()).await;
-                let known = known.unwrap_or_default();
-                present.retain(|path| !known.contains(path));
-                written.extend(known);
-            }
+            // Uno stash ha un commit per i file nuovi solo se ce ne sono.
+            let written = written_from_any(git, layout, versions, present).await?;
             self.put_these_back(turn, &written, &seen).await
         };
         if let Err(error) = put_back.await {

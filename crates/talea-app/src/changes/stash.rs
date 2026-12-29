@@ -9,7 +9,7 @@ use talea_git::{
     Clearing, GitError, Rewrite, clear_files, drop_stash, read_references, read_status,
 };
 
-pub use self::applying::{Applied, apply_on_top, is_in_the_folder, replace_taken_away};
+pub use self::applying::{Applied, KnownStash, apply_on_top, is_in_the_folder, replace_taken_away};
 use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
 use super::local_work::{ChangedFiles, choose};
@@ -126,9 +126,12 @@ async fn apply(
     turn: &ChangeTurn,
     stash: CommitId,
 ) -> Result<(ChangeOutcome, Vec<Inverse>), OperationError> {
-    let status = read_status(turn.git().reader(), turn.layout()).await?;
+    let (status, stash) = tokio::try_join!(
+        read_status(turn.git().reader(), turn.layout()),
+        KnownStash::read(turn, stash),
+    )?;
     refuse_if_paused(&status)?;
-    let applied = apply_on_top(turn, &status, stash).await?;
+    let applied = apply_on_top(turn, &status, &stash).await?;
     let outcome = match &applied.outcome {
         Ok(Rewrite::Done) => ChangeOutcome::done(turn, !applied.is_whole),
         // Restano nella cartella, da risolvere.

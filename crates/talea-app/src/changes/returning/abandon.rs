@@ -15,7 +15,7 @@ use crate::changes::conflicts::forget_conflicts;
 use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason};
 use crate::changes::paused::Abandonment;
-use crate::changes::stash::apply_on_top;
+use crate::changes::stash::{KnownStash, apply_on_top};
 use crate::changes::work_return::WorkReturn;
 use crate::undo::{Inverse, Leaving, go_back_through};
 
@@ -235,8 +235,11 @@ impl Abandoning<'_> {
     async fn is_reapplied(&self) -> bool {
         let (git, layout) = (self.turn.git().reader(), self.turn.layout());
         let reapplied = async {
-            let status = read_status(git, layout).await?;
-            let applied = apply_on_top(self.turn, &status, self.stash).await?;
+            let (status, stash) = tokio::try_join!(
+                read_status(git, layout),
+                KnownStash::read(self.turn, self.stash),
+            )?;
+            let applied = apply_on_top(self.turn, &status, &stash).await?;
             let is_whole = applied.is_whole && applied.outcome == Ok(Rewrite::Done);
             if !is_whole {
                 tracing::warn!(outcome = ?applied.outcome, "the local changes do not fit any more");

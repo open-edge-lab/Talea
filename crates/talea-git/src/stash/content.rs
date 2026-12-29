@@ -13,8 +13,11 @@ use crate::touched::read_renames;
 use crate::version_merge::{Versions, merge_versions};
 
 /// Che cosa contiene uno stash, e che cosa è arrivato da allora.
+#[derive(Debug)]
 pub struct Content {
     pub stash: CommitId,
+    /// Commit su cui torna.
+    pub head: String,
     /// File che erano in stage, con una versione diversa da quella del commit di partenza.
     pub staged: BTreeSet<String>,
     /// File che nella cartella erano diversi da com'erano in stage.
@@ -41,14 +44,16 @@ impl TwoVersions {
 }
 
 impl Content {
+    /// `head` è il commit su cui torna.
     pub async fn read(
         git: &Git,
         repository: &RepositoryLayout,
         stash: CommitId,
+        head: &str,
     ) -> Result<Self, GitError> {
         let [base, stage, new] = [1, 2, 3].map(|parent| format!("{stash}^{parent}"));
-        let has_new = read_commit(git, repository, stash).await?.parents.len() > 2;
         let new = async {
+            let has_new = read_commit(git, repository, stash).await?.parents.len() > 2;
             if has_new {
                 read_registered(git, repository, &new, &[]).await
             } else {
@@ -59,11 +64,12 @@ impl Content {
         let (staged, changed, arrived, new) = tokio::try_join!(
             compare(git, repository, &base, &stage),
             compare(git, repository, &stage, &work),
-            compare(git, repository, &base, "HEAD"),
+            compare(git, repository, &base, head),
             new,
         )?;
         Ok(Self {
             stash,
+            head: head.to_owned(),
             staged: all_names(staged),
             changed: all_names(changed),
             arrived: all_names(arrived),
@@ -123,7 +129,7 @@ impl Content {
         let (base, mut stage, arrived) = tokio::try_join!(
             read_registered(git, repository, &base, &earlier),
             read_registered(git, repository, &stage, &names),
-            read_registered(git, repository, "HEAD", &earlier),
+            read_registered(git, repository, &self.head, &earlier),
         )?;
         for (name, origin) in names.into_iter().zip(earlier) {
             let ready = stage.remove(name);

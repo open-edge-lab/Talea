@@ -3,6 +3,7 @@
 
 use serde_json::json;
 use talea_core::ErrorCode;
+use talea_git::faults::{Fault, Faults, Step};
 use talea_testkit::TestRepository;
 
 use super::bench::{Bench, done, merge_topic as merge, with_two_stories};
@@ -18,13 +19,21 @@ fn with_changes() -> TestRepository {
     test
 }
 
-/// Salva `shared.txt`, una volta sola. Git ne conosce già il contenuto, come se lo si fosse anche messo in stage.
+/// Salva `shared.txt`, una volta sola, quando il file non c'è già più. Git ne conosce il contenuto, come se lo si fosse
+/// anche messo in stage.
 fn save() -> String {
     let text = WRITTEN.trim();
     format!(
-        "[ -e ../once ] || {{ touch ../once; echo '{text}' >shared.txt; \
+        "[ -e shared.txt ] || [ -e ../once ] || {{ touch ../once; echo '{text}' >shared.txt; \
          git hash-object -w shared.txt >/dev/null; }}"
     )
+}
+
+/// Qualcuno salva un file un attimo prima che Talea tolga il primo dalla cartella: ne ha già fatto una copia.
+pub fn saving_before_leaving(bench: &Bench, name: &str, content: &'static str) -> Faults {
+    let place = bench.test.work_tree().join(name);
+    let save = move || std::fs::write(place, content).unwrap();
+    Faults::at(Step::Writing, 0, Fault::Meanwhile(Box::new(save)))
 }
 
 /// La versione nuova è arrivata prima che il file se ne andasse: non è cambiato nulla.
@@ -37,11 +46,15 @@ async fn a_file_saved_just_before_leaving_stays() {
     ];
     for (operation, input) in operations {
         let bench = Bench::new(with_changes()).await;
-        // Lo stage cambia un attimo prima dei file.
-        bench.user_hook("post-index-change", &save());
+        // Git ne conosce già il contenuto, come se lo si fosse anche messo in stage.
+        bench
+            .test
+            .git_reading(&["hash-object", "-w", "--stdin"], WRITTEN);
+        let saving = saving_before_leaving(&bench, "shared.txt", WRITTEN);
         let subjects = bench.subjects();
-        let refused = bench.try_call(operation, input).await;
-        assert_eq!(refused, Err(ErrorCode::FilesChanged), "{operation}");
+        let refused = saving.during(bench.try_call(operation, input)).await;
+        assert!(saving.has_happened(), "{operation}");
+        assert_eq!(refused, Some(Err(ErrorCode::FilesChanged)), "{operation}");
         assert_eq!(bench.text("shared.txt").as_deref(), Some(WRITTEN));
         assert_eq!(bench.text("README.md").as_deref(), Some("mine\n"));
         let status = bench.test.git(&["status", "--porcelain"]);

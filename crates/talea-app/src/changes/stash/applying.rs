@@ -6,9 +6,9 @@ use talea_core::{
     ChosenFiles, CommitId, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus,
 };
 use talea_git::{
-    Clearing, KnownContents, Rewrite, StagedFiles, Stamps, apply_stash, checked_out_from,
-    clear_files, is_missing, is_work_file, known_contents, read_commit, read_status, read_touched,
-    registered_names, stash_files,
+    Clearing, GitError, KnownContents, Rewrite, StagedFiles, Stamps, StashRules, apply_stash,
+    checked_out_from, clear_files, is_missing, is_work_file, known_contents, read_commit,
+    read_status, read_touched, registered_names, stash_files,
 };
 
 use super::completing::JustApplied;
@@ -33,23 +33,50 @@ pub struct Applied {
     pub lacks_only_new: bool,
 }
 
+/// Uno stash, e i file che riguarda.
+#[derive(Debug)]
+pub struct KnownStash {
+    commit: CommitId,
+    files: BTreeSet<String>,
+}
+
+impl KnownStash {
+    pub async fn read(turn: &ChangeTurn, stash: CommitId) -> Result<Self, GitError> {
+        Ok(Self {
+            commit: stash,
+            files: stash_files(turn.git().reader(), turn.layout(), stash).await?,
+        })
+    }
+}
+
 /// Applica uno stash alla cartella di lavoro com'è adesso, cioè come dice `status`, anche se ha altre
 /// modifiche.
 pub async fn apply_on_top(
     turn: &ChangeTurn,
     status: &WorkTreeStatus,
-    stash: CommitId,
+    stash: &KnownStash,
 ) -> Result<Applied, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let incoming = stash_files(git.reader(), layout, stash).await?;
+    let KnownStash {
+        commit: stash,
+        files: incoming,
+    } = stash;
+    let stash = *stash;
     let changed = ChangedFiles::of(status).all();
     let files = incoming.iter().map(String::as_str);
-    let before = match choose(files.clone().chain(changed.iter().copied()))? {
-        Some(files) => Some(LocalWork::keep(turn, files, Scope::FilesAndStage(status)).await?),
-        None => None,
+    let chosen = choose(files.clone().chain(changed.iter().copied()))?;
+    let before = async {
+        match chosen {
+            Some(files) => LocalWork::keep(turn, files, Scope::FilesAndStage(status))
+                .await
+                .map(Some),
+            None => Ok(None),
+        }
     };
+    let (before, rules) = tokio::join!(before, StashRules::read(git, layout, stash));
+    let before = before?;
     let unlisted = match &before {
-        Some(before) => find_unlisted(turn, status, &incoming, before).await?,
+        Some(before) => find_unlisted(turn, status, incoming, before).await?,
         None => BTreeSet::new(),
     };
     let both = files.filter(|name| changed.contains(name));
@@ -58,7 +85,7 @@ pub async fn apply_on_top(
         let seen = before.as_ref().map(LocalWork::stamps);
         let cleared = make_way_for(turn, status, stash, both, seen).await?;
         let mut covered = find_covered(turn, stash, &unlisted, &cleared).await?;
-        covered.extend(find_unregistered(turn, status, &incoming, &cleared).await?);
+        covered.extend(find_unregistered(turn, status, incoming, &cleared).await?);
         Ok((cleared, covered))
     };
     let (cleared, covered) = match made.await {
@@ -77,7 +104,11 @@ pub async fn apply_on_top(
         return Ok(Applied::refused(turn, covered, before));
     }
     let (mut lacks_only_new, mut is_sparse) = (false, false);
-    let (mut outcome, is_whole) = match apply_stash(git, layout, stash).await {
+    let applying = async {
+        let rules = rules?;
+        apply_stash(git, layout, &rules).await
+    };
+    let (mut outcome, is_whole) = match applying.await {
         Ok(reapplied) => {
             (lacks_only_new, is_sparse) = (reapplied.lacks_only_new, reapplied.is_sparse);
             (Ok(reapplied.rewrite), reapplied.is_whole)
@@ -92,7 +123,7 @@ pub async fn apply_on_top(
         let applied = JustApplied {
             turn,
             stash,
-            incoming: &incoming,
+            incoming,
             cleared: &cleared,
             before: before.as_ref(),
             is_sparse,

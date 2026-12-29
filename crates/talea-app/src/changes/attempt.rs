@@ -23,12 +23,15 @@ const TIME_TO_REPAIR: Duration = Duration::from_secs(30);
 /// Rifiuta un'operazione se ce n'è un'altra in pausa, o se restano dei conflitti.
 pub fn refuse_if_paused(status: &WorkTreeStatus) -> Result<(), OperationError> {
     if status.paused.is_none() && status.conflicted.is_empty() {
-        return Ok(());
+        Ok(())
+    } else {
+        Err(still_paused())
     }
-    Err(OperationError::new(
-        ErrorCode::OperationPaused,
-        "the paused operation must be completed or abandoned first",
-    ))
+}
+
+pub fn still_paused() -> OperationError {
+    let detail = "the paused operation must be completed or abandoned first";
+    OperationError::new(ErrorCode::OperationPaused, detail)
 }
 
 /// Che cosa farà un comando.

@@ -1,7 +1,9 @@
 //! Pull: scarica ciò che c'è di nuovo nel remoto seguito dal branch corrente, e lo unisce.
 
+use std::sync::Arc;
+
 use talea_core::{ErrorCode, OperationError, PullWay, RepositoryId, RepositoryLayout, Risk};
-use talea_git::{Followed, Git, read_followed, read_head, read_paused};
+use talea_git::{Followed, Git, read_followed, read_head, read_paused, read_remotes};
 
 use crate::changes::{PullOutcome, receive};
 use crate::network::ChosenRemote;
@@ -18,14 +20,19 @@ pub async fn pull(
     operation: &'static str,
 ) -> Result<PullOutcome, OperationError> {
     let repository = state.repository(id).await?;
-    let reading = find_source(state.git().await?, repository.layout());
-    let (name, followed) = repository.queue().run(Risk::Read, reading).await?;
+    let (git, layout) = (state.git().await?, repository.layout());
+    let reading = async {
+        let remotes = async { Ok(read_remotes(git, layout).await?) };
+        tokio::try_join!(find_source(git, layout), remotes)
+    };
+    let ((name, followed), remotes) = repository.queue().run(Risk::Read, reading).await?;
     let Some(remote) = &followed.remote else {
         // Segue un branch di questo stesso repository: non c'è nulla da scaricare.
         let turn = state.change(id).await?;
         return Box::pin(receive(&turn, &name, &followed, None, way)).await;
     };
-    let remote = ChosenRemote::find(state, id, Some(remote)).await?;
+    let remote =
+        ChosenRemote::among(&remotes, state, Arc::clone(&repository), Some(remote)).await?;
     let connecting = state.connect_for_user(id, operation, remote.name());
     let network = connecting.await?;
     remote.remember(state).await;

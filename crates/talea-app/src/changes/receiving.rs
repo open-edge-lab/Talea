@@ -5,13 +5,13 @@ use serde::Serialize;
 use talea_core::{AnyBranch, CommitId, CommitSummary, ErrorCode, Head, OperationError, PullWay};
 use talea_git::{
     Followed, MergeSource, NamedReference, PullSettings, Received, Replaying, Rewritten,
-    read_pull_settings, read_received, read_status,
+    has_conflicts, read_head, read_paused, read_pull_settings, read_received,
 };
 
 use super::ChangeTurn;
-use super::attempt::refuse_if_paused;
+use super::attempt::still_paused;
 use super::in_the_way::SetAside;
-use super::merging::{Incoming, advance_to, merge_commit};
+use super::merging::{Incoming, MergeStart, advance_to, merge_commit};
 use super::moving::ChangeOutcome;
 use super::obstacles::still_in_the_way;
 use super::replaying::replay_onto;
@@ -66,15 +66,23 @@ pub async fn receive(
     way: Option<PullWay>,
 ) -> Result<PullOutcome, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
-    let status = read_status(git, layout).await?;
-    refuse_if_paused(&status)?;
-    let is_unborn = match &status.head {
+    let tracking = followed.tracking.full_name();
+    // Lo stato di tutti i file si legge più avanti, un attimo prima di toccarne qualcuno.
+    let (head, paused, has_conflicts, commit, mut settings) = tokio::try_join!(
+        read_head(git, layout),
+        read_paused(git, layout),
+        has_conflicts(git, layout),
+        NamedReference::read(git, layout, tracking.clone()),
+        read_pull_settings(git, layout, branch),
+    )?;
+    if paused.is_some() || has_conflicts {
+        return Err(still_paused());
+    }
+    let is_unborn = match &head {
         Head::Branch { name, .. } if name == branch => false,
         Head::Unborn { name } if name == branch => true,
         _ => return Ok(PullOutcome::BranchChanged),
     };
-    let tracking = followed.tracking.full_name();
-    let commit = NamedReference::read(git, layout, tracking.clone()).await?;
     let commit = commit.commit().ok_or_else(|| {
         let detail = format!("{tracking} does not exist");
         OperationError::new(ErrorCode::RemoteBranchMissing, detail)
@@ -93,21 +101,23 @@ pub async fn receive(
         source,
     };
     if is_unborn {
-        let outcome = pulling.attempt(Joining::Advance, SetAside::Nothing).await?;
+        let outcome = pulling
+            .attempt(&Joining::Advance, SetAside::Nothing)
+            .await?;
         return pulling.described(outcome, 0, 0);
     }
     let received = read_received(git, layout, &tracking, commit).await?;
-    let mut settings = read_pull_settings(git, layout, branch).await?;
     settings.way = way.unwrap_or(settings.way);
-    pulling.join(received, settings).await
+    // In un'allocazione a sé: è grande.
+    Box::pin(pulling.join(head, received, settings)).await
 }
 
 /// Come unire ciò che è arrivato.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 enum Joining {
     /// Il branch corrente non ha altro, e basta spostarlo.
     Advance,
-    Merge,
+    Merge(MergeStart),
     Replay(Replaying),
 }
 
@@ -121,6 +131,7 @@ struct Pulling<'a> {
 impl Pulling<'_> {
     async fn join(
         self,
+        head: Head,
         received: Received,
         settings: PullSettings,
     ) -> Result<PullOutcome, OperationError> {
@@ -155,7 +166,10 @@ impl Pulling<'_> {
         let can_advance = received.own == 0;
         let joining = match way {
             PullWay::Merge if can_advance && !always_merges => Joining::Advance,
-            PullWay::Merge => Joining::Merge,
+            PullWay::Merge => Joining::Merge(MergeStart {
+                head,
+                bases: received.bases,
+            }),
             _ if can_advance => Joining::Advance,
             PullWay::Rebase => Joining::Replay(Replaying {
                 after: None,
@@ -171,18 +185,22 @@ impl Pulling<'_> {
     }
 
     /// Mette da parte solo le modifiche d'intralcio. Se git si ferma davanti a una che non lo sembrava, tutte.
-    async fn start(&self, joining: Joining) -> Result<ChangeOutcome, OperationError> {
-        let outcome = self.attempt(joining, SetAside::InTheWay).await?;
-        if matches!(outcome, ChangeOutcome::Blocked { .. }) {
-            tracing::info!(?outcome, "putting every local change aside");
-            return self.attempt(joining, SetAside::Everything).await;
+    async fn start(&self, mut joining: Joining) -> Result<ChangeOutcome, OperationError> {
+        let outcome = self.attempt(&joining, SetAside::InTheWay).await?;
+        if !matches!(outcome, ChangeOutcome::Blocked { .. }) {
+            return Ok(outcome);
         }
-        Ok(outcome)
+        tracing::info!(?outcome, "putting every local change aside");
+        if let Joining::Merge(start) = &mut joining {
+            // Intanto può esserci un altro commit.
+            *start = MergeStart::read(self.turn, self.commit).await?;
+        }
+        self.attempt(&joining, SetAside::Everything).await
     }
 
     async fn attempt(
         &self,
-        joining: Joining,
+        joining: &Joining,
         aside: SetAside,
     ) -> Result<ChangeOutcome, OperationError> {
         let incoming = Incoming {
@@ -196,8 +214,10 @@ impl Pulling<'_> {
         };
         match joining {
             Joining::Advance => advance_to(self.turn, &incoming).await,
-            Joining::Merge => merge_commit(self.turn, incoming, self.source.clone()).await,
-            Joining::Replay(replaying) => replay_onto(self.turn, incoming, replaying).await,
+            Joining::Merge(start) => {
+                merge_commit(self.turn, incoming, self.source.clone(), start).await
+            }
+            Joining::Replay(replaying) => replay_onto(self.turn, incoming, *replaying).await,
         }
     }
 

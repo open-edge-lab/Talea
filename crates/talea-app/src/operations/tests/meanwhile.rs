@@ -7,6 +7,7 @@ use talea_testkit::TestRepository;
 use super::bench::{
     Bench, blocked, done, merge_topic as merge, side, with_conflict, with_two_stories,
 };
+use super::saved_meanwhile::saving_before_leaving;
 use super::trust::switch_to_topic;
 use super::waiting::stashed;
 
@@ -183,12 +184,9 @@ async fn a_file_saved_while_it_is_put_aside_is_not_lost() {
     test.write("README.md", "mine\n");
     test.write("log.txt", "0\n");
     let bench = Bench::new(test).await;
-    // Il primo passo riscrive lo stage: in quel momento un editor salva.
-    let script =
-        "[ -e ../once ] || { touch ../once; echo 'saved by the editor' > README.md; }; exit 0";
-    bench.user_hook("post-index-change", script);
-    let outcome = bench.try_call("merge.start", merge("put_aside")).await;
-    assert_eq!(outcome, Err(ErrorCode::FilesChanged));
+    let saving = saving_before_leaving(&bench, "README.md", "saved by the editor\n");
+    let outcome = saving.during(bench.try_call("merge.start", merge("put_aside")));
+    assert_eq!(outcome.await, Some(Err(ErrorCode::FilesChanged)));
     assert_eq!(bench.stashes(), 0);
     assert_eq!(bench.text("log.txt").unwrap(), "0\n");
     assert_eq!(bench.text("README.md").unwrap(), "saved by the editor\n");

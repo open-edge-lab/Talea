@@ -15,8 +15,8 @@ use talea_core::{
     ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
 };
 use talea_git::{
-    Clearing, GitError, Reach, Stamps, clear_files, drop_stash, list_stashes, read_status,
-    store_stash,
+    Clearing, GitError, Reach, Stamps, StashPlace, clear_files, drop_stash_at, is_among_stashes,
+    read_status, store_stash,
 };
 
 use self::note::Note;
@@ -24,10 +24,10 @@ pub use self::note::{
     Reason, WaitingStashes, forget_left_behind, is_left_behind, read_waiting_stashes,
 };
 pub use self::record::stash_files;
-pub use self::restore::{Restored, Returned};
+pub use self::restore::{Restored, Returned, Surroundings};
 use super::ChangeTurn;
 use super::local_work::LocalWork;
-use super::stash::is_in_the_folder;
+use super::stash::{KnownStash, is_in_the_folder};
 use super::work_return::are_free;
 
 /// Che cosa fare delle modifiche locali.
@@ -175,7 +175,8 @@ impl Parked {
         if base == status.head.commit() && self.is_free(turn, &status).await? {
             return self.put_back_exactly(turn, &seen).await;
         }
-        match self.apply(turn, &status).await? {
+        let stash = KnownStash::read(turn, self.stash).await?;
+        match self.apply(turn, &status, &stash).await? {
             Some(_) => {
                 self.forget(turn).await;
                 Ok(())
@@ -190,8 +191,7 @@ impl Parked {
     /// sa che è questo.
     async fn is_taken_back(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        let stashes = list_stashes(git.reader(), layout).await?;
-        if stashes.contains(&self.stash) {
+        if is_among_stashes(git.reader(), layout, self.stash).await? {
             return Ok(false);
         }
         let is_there = is_in_the_folder(turn, self.stash).await?;
@@ -250,8 +250,15 @@ impl Parked {
 
     /// Le modifiche sono al loro posto: lo stash non serve più.
     pub async fn forget(self, turn: &ChangeTurn) {
+        let place = StashPlace::find(turn.git().reader(), turn.layout(), self.stash).await;
+        self.forget_at(turn, place).await;
+    }
+
+    /// Come [`Self::forget`], se si è già cercato dov'è.
+    async fn forget_at(self, turn: &ChangeTurn, place: Result<StashPlace, GitError>) {
         let (git, layout) = (turn.git(), turn.layout());
-        if let Err(error) = drop_stash(git, layout, self.stash).await {
+        let dropped = async { drop_stash_at(git, layout, place?).await };
+        if let Err(error) = dropped.await {
             tracing::warn!(%error, "the local changes are back, but also in a stash");
         }
         if let Some(note) = &self.note {

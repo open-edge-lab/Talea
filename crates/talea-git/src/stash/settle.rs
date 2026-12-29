@@ -26,24 +26,42 @@ pub struct Settled {
     pub is_whole: bool,
 }
 
-/// Da chiamare dopo che git ha rimesso uno stash, anche se si è fermato per dei conflitti. L'ultimo commit è quello
-/// su cui è tornato.
+/// Le versioni dei file che uno stash contiene, e quelle arrivate intanto. Vengono solo da commit: si possono leggere
+/// anche mentre git lo sta rimettendo.
+#[derive(Debug)]
+pub struct StashVersions(Content);
+
+impl StashVersions {
+    /// `head` è il commit su cui torna.
+    pub async fn read(
+        git: &Git,
+        repository: &RepositoryLayout,
+        stash: CommitId,
+        head: CommitId,
+    ) -> Result<Self, GitError> {
+        let content = Content::read(git, repository, stash, &head.to_string()).await?;
+        Ok(Self(content))
+    }
+}
+
+/// Da chiamare dopo che git ha rimesso uno stash, anche se si è fermato per dei conflitti.
 pub async fn settle_stash(
     git: &ChangingGit,
     repository: &RepositoryLayout,
-    stash: CommitId,
+    StashVersions(content): &StashVersions,
 ) -> Result<Settled, GitError> {
-    let content = Content::read(git.reader(), repository, stash).await?;
     content.write_missing(git, repository).await?;
     content.open_clashes(git, repository).await?;
-    let open = read_entries(git.reader(), repository, "--unmerged", &[]).await?;
+    let (open, staged) = tokio::try_join!(
+        read_entries(git.reader(), repository, "--unmerged", &[]),
+        read_staged(git.reader(), repository),
+    )?;
     let is_open = |name: &str| open.contains_key(name);
-    let staged = read_staged(git.reader(), repository).await?;
     let returned = content.names().chain(&staged);
     let returned = returned.filter(|name| !is_open(name)).cloned().collect();
     let two_versions = content.merge_two_versions(git.reader(), repository).await?;
     content
-        .settle_stage(git, repository, &returned, &two_versions)
+        .settle_stage(git, repository, &returned, &staged, &two_versions)
         .await?;
     Ok(Settled {
         has_conflicts: !open.is_empty(),
@@ -60,12 +78,15 @@ pub async fn settle_choices<'a>(
     stash: CommitId,
     resolved: impl IntoIterator<Item = &'a str>,
 ) -> Result<bool, GitError> {
-    let content = Content::read(git.reader(), repository, stash).await?;
+    let content = Content::read(git.reader(), repository, stash, "HEAD").await?;
     let resolved = resolved.into_iter().map(str::to_owned);
     let returned = resolved.filter(|name| content.contains(name)).collect();
-    let two_versions = content.merge_two_versions(git.reader(), repository).await?;
+    let (staged, two_versions) = tokio::try_join!(
+        read_staged(git.reader(), repository),
+        content.merge_two_versions(git.reader(), repository),
+    )?;
     content
-        .settle_stage(git, repository, &returned, &two_versions)
+        .settle_stage(git, repository, &returned, &staged, &two_versions)
         .await?;
     Ok(two_versions.are_whole())
 }
@@ -108,7 +129,7 @@ impl Content {
         if names.is_empty() {
             return Ok(());
         }
-        let arrived = read_registered(git.reader(), repository, "HEAD", &names).await?;
+        let arrived = read_registered(git.reader(), repository, &self.head, &names).await?;
         let paths = names.iter().filter_map(|name| RepositoryPath::parse(*name));
         let source = format!("{}^3", self.stash);
         let back = written_from(git, repository, &source, paths.collect()).await?;
@@ -134,15 +155,16 @@ impl Content {
         Ok(())
     }
 
-    /// Di questi file in stage torna ciò che c'era, e nient'altro.
+    /// Di questi file in stage torna ciò che c'era, e nient'altro. `staged` sono quelli che adesso ne hanno una versione
+    /// diversa dall'ultimo commit.
     async fn settle_stage(
         &self,
         git: &ChangingGit,
         repository: &RepositoryLayout,
         files: &BTreeSet<String>,
+        staged: &BTreeSet<String>,
         two_versions: &TwoVersions,
     ) -> Result<(), GitError> {
-        let staged = read_staged(git.reader(), repository).await?;
         let (mut out, mut same, mut older) = (Vec::new(), Vec::new(), BTreeMap::new());
         for name in files {
             if let Some(ready) = two_versions.fitting.get(name) {

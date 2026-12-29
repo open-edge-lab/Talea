@@ -6,13 +6,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use futures_util::future::join_all;
 use talea_core::{RepositoryLayout, RepositoryPath};
 
 use crate::checked_out::{checked_out, written_from_stage};
 use crate::error::GitError;
 use crate::hashing::{Purpose, hash_as_registered, hash_files};
 use crate::object_id::ObjectId;
-use crate::registered::read_registered;
+use crate::registered::{Registered, read_registered};
 use crate::runner::{ChangingGit, Git};
 use crate::staged_file::{Entry, SETTLED, read_entries};
 use crate::work_file::{WorkFile, folded, is_readable, is_work_file};
@@ -28,15 +29,48 @@ pub async fn written_from(
     if files.is_empty() {
         return Ok(BTreeSet::new());
     }
-    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
-    let registered = read_registered(git.reader(), repository, commit, &names).await?;
-    let contents = read_contents(git, repository, files).await?;
-    let written = contents.into_iter();
-    let written = written.filter(|(path, content)| {
-        let registered = registered.get(path.as_str());
-        registered.is_some_and(|registered| registered.object == *content)
+    let names: Vec<_> = files.iter().map(|path| path.as_str().to_owned()).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let (registered, contents) = tokio::try_join!(
+        read_registered(git.reader(), repository, commit, &names),
+        read_contents(git, repository, files),
+    )?;
+    Ok(registered_in(&[registered], contents))
+}
+
+/// Come [`written_from`], per più commit insieme: ne basta uno. Di quelli che non ci sono non si sa nulla.
+pub async fn written_from_any(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    commits: &[String],
+    files: Vec<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    if files.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let names: Vec<_> = files.iter().map(|path| path.as_str().to_owned()).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let commits = commits.iter();
+    let registered =
+        commits.map(|commit| read_registered(git.reader(), repository, commit, &names));
+    let contents = read_contents(git, repository, files);
+    let (registered, contents) = tokio::join!(join_all(registered), contents);
+    let registered: Vec<_> = registered.into_iter().flatten().collect();
+    Ok(registered_in(&registered, contents?))
+}
+
+/// File con il contenuto che uno di questi commit registra per loro.
+fn registered_in(
+    commits: &[BTreeMap<String, Registered>],
+    contents: Vec<(RepositoryPath, ObjectId)>,
+) -> BTreeSet<RepositoryPath> {
+    let written = contents.into_iter().filter(|(path, content)| {
+        let mut registered = commits
+            .iter()
+            .filter_map(|commit| commit.get(path.as_str()));
+        registered.any(|registered| registered.object == *content)
     });
-    Ok(written.map(|(path, _)| path).collect())
+    written.map(|(path, _)| path).collect()
 }
 
 /// Come [`written_from`], anche dove dal file non si risale a ciò che il commit registra: con certi filtri, o se lì ci

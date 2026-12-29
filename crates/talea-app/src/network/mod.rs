@@ -55,9 +55,11 @@ impl NetworkTurn {
         askpass: Option<&Path>,
     ) -> Result<Option<Self>, OperationError> {
         let layout = repository.layout();
-        check_kept_apart(git.reader(), layout).await?;
         let is_automatic = task.is_automatic;
-        let keychains = Keychains::read(git.reader(), layout).await?;
+        let ((), keychains) = tokio::try_join!(
+            check_kept_apart(git.reader(), layout),
+            Keychains::read(git.reader(), layout),
+        )?;
         let servers = accounts.connected.servers().await;
         let desk = QuestionDesk::new(accounts, keychains, is_automatic);
         let desk = Arc::new(desk);

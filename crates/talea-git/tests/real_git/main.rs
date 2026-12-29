@@ -19,6 +19,7 @@ mod paused;
 mod programs;
 mod references;
 mod stage;
+mod stashing;
 mod untrusted_repository;
 mod work_tree_status;
 

@@ -11,9 +11,9 @@ use std::collections::BTreeSet;
 use talea_core::{CommitId, RepositoryLayout};
 
 pub use self::absent::find_absent;
-pub use self::create::{StashContent, create_stash};
+pub use self::create::{StashContent, create_stash, prepare_stash};
 pub use self::left_out::{LeftOut, write_left_out};
-pub use self::settle::{Settled, settle_choices, settle_stash};
+pub use self::settle::{Settled, StashVersions, settle_choices, settle_stash};
 use crate::arrivals::Arrival;
 use crate::commit::read_commit;
 use crate::comparison::compare;
@@ -22,7 +22,7 @@ use crate::error::GitError;
 use crate::merging_by_line::{OF_STASH, instead_of_drivers};
 use crate::named_references::NamedReference;
 use crate::rewrite::Rewrite;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::{ChangingGit, ConfigOverride, Git};
 use crate::settings::{is_sparse, read_settings};
 
 const COMMAND: &str = "stash";
@@ -41,20 +41,48 @@ pub struct Reapplied {
     pub is_sparse: bool,
 }
 
+/// Ciò che serve sapere prima di rimettere uno stash nella cartella.
+#[derive(Debug)]
+pub struct StashRules {
+    stash: CommitId,
+    /// Le due versioni di un file si uniscono riga per riga, mai con un programma del repository.
+    by_line: Vec<ConfigOverride>,
+    is_sparse: bool,
+}
+
+impl StashRules {
+    /// Da leggere subito prima. Gli hook che lo stash porta con sé, e che nessuno ha ancora visto, non partiranno.
+    pub async fn read(
+        git: &ChangingGit,
+        repository: &RepositoryLayout,
+        stash: CommitId,
+    ) -> Result<Self, GitError> {
+        let arriving = [Arrival::Stash { stash }];
+        let (settings, ()) = tokio::try_join!(
+            read_settings(git.reader(), repository),
+            git.beware_of(repository, &arriving),
+        )?;
+        Ok(Self {
+            stash,
+            by_line: instead_of_drivers(&settings, OF_STASH),
+            is_sparse: is_sparse(&settings),
+        })
+    }
+}
+
 /// Rimette nella cartella di lavoro delle modifiche messe da parte, che restano comunque nell'elenco.
 ///
 /// Se può rimette in stage ciò che lo era. Se no lo stage non cambia.
 pub async fn apply_stash(
     git: &ChangingGit,
     repository: &RepositoryLayout,
-    stash: CommitId,
+    rules: &StashRules,
 ) -> Result<Reapplied, GitError> {
-    let arriving = [Arrival::Stash { stash }];
-    let (settings, ()) = tokio::try_join!(
-        read_settings(git.reader(), repository),
-        git.beware_of(repository, &arriving),
-    )?;
-    let by_line = instead_of_drivers(&settings, OF_STASH);
+    let StashRules {
+        stash,
+        by_line,
+        is_sparse,
+    } = rules;
     let apply = async |options: &[&str]| {
         let stash = stash.to_string();
         // Senza `--quiet` alla fine git elencherebbe le modifiche locali: per farlo entra nei repository
@@ -63,7 +91,7 @@ pub async fn apply_stash(
         let arguments = options.map(|option| (*option).to_owned()).chain([stash]);
         // Uno scontro che git ha già visto lo risolve da sé, come l'altra volta: deve almeno dirlo.
         git.change(repository, COMMAND, arguments)
-            .with_settings(&by_line)
+            .with_settings(by_line)
             .with_setting("rerere.autoUpdate", "false".to_owned())
             .answer()
             .await
@@ -73,7 +101,7 @@ pub async fn apply_stash(
     if answer.stderr.contains("Try without --index") {
         // Senza dirlo, con `stash.index` acceso lo rifarebbe uguale.
         answer = apply(&["--no-index"]).await?;
-        is_whole = !has_two_versions(git.reader(), repository, stash).await?;
+        is_whole = !has_two_versions(git.reader(), repository, *stash).await?;
     }
     // Un file nuovo al posto di uno che ora esiste: git lo scrive solo così.
     let taken = answer.stderr.lines();
@@ -92,7 +120,7 @@ pub async fn apply_stash(
         rewrite,
         is_whole,
         lacks_only_new,
-        is_sparse: is_sparse(&settings),
+        is_sparse: *is_sparse,
     })
 }
 
@@ -114,11 +142,38 @@ pub async fn drop_stash(
     repository: &RepositoryLayout,
     stash: CommitId,
 ) -> Result<(), GitError> {
-    let list = list_stashes(git.reader(), repository).await?;
-    let position = list.iter().position(|known| *known == stash);
-    let position = position.ok_or_else(|| GitError::Outdated {
-        reason: format!("{stash} is no longer among the stashes"),
-    })?;
+    let place = StashPlace::find(git.reader(), repository, stash).await?;
+    drop_stash_at(git, repository, place).await
+}
+
+/// Il posto di uno stash nell'elenco. Vale finché non se ne aggiunge o non se ne toglie un altro.
+#[derive(Debug, Clone, Copy)]
+pub struct StashPlace {
+    stash: CommitId,
+    position: usize,
+}
+
+impl StashPlace {
+    pub async fn find(
+        git: &Git,
+        repository: &RepositoryLayout,
+        stash: CommitId,
+    ) -> Result<Self, GitError> {
+        let list = read_list(git, repository).await?;
+        let position = list.iter().position(|known| *known == stash);
+        let position = position.ok_or_else(|| GitError::Outdated {
+            reason: format!("{stash} is no longer among the stashes"),
+        })?;
+        Ok(Self { stash, position })
+    }
+}
+
+/// Come [`drop_stash`], se si sa già dov'è.
+pub async fn drop_stash_at(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    StashPlace { stash, position }: StashPlace,
+) -> Result<(), GitError> {
     let entry = format!("stash@{{{position}}}");
     let arguments = ["drop".to_owned(), entry];
     let output = git.change(repository, COMMAND, arguments).run().await?;
@@ -167,12 +222,31 @@ pub async fn list_stashes(
     git: &Git,
     repository: &RepositoryLayout,
 ) -> Result<Vec<CommitId>, GitError> {
+    let latest = NamedReference::read(git, repository, LATEST.to_owned()).await?;
+    if latest.exists() {
+        read_list(git, repository).await
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// Vero se uno stash c'è ancora. Quasi sempre è così: solo se no si controlla che ce ne siano.
+pub async fn is_among_stashes(
+    git: &Git,
+    repository: &RepositoryLayout,
+    stash: CommitId,
+) -> Result<bool, GitError> {
+    let list = match read_list(git, repository).await {
+        Ok(list) => list,
+        Err(_) => list_stashes(git, repository).await?,
+    };
+    Ok(list.contains(&stash))
+}
+
+/// L'elenco degli stash, se ce n'è almeno uno.
+async fn read_list(git: &Git, repository: &RepositoryLayout) -> Result<Vec<CommitId>, GitError> {
     // `git stash list` avvierebbe un altro git, e una lettura non può avviare nulla.
     const COMMAND: &str = "rev-list";
-    let latest = NamedReference::read(git, repository, LATEST.to_owned()).await?;
-    if !latest.exists() {
-        return Ok(Vec::new());
-    }
     let arguments = ["--walk-reflogs", LATEST, "--"];
     let output = git.reading(repository, COMMAND, arguments).output().await?;
     let output = String::from_utf8_lossy(&output);

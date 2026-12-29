@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Remote, RepositoryId};
-use talea_git::{GitError, read_remotes, would_expose_account};
+use talea_git::{GitError, Remotes, read_remotes, would_expose_account};
 
 use crate::open_repositories::OpenRepository;
 use crate::settings::Usage;
@@ -37,6 +37,16 @@ impl ChosenRemote {
         let repository = state.repository(id).await?;
         // Senza mettersi in coda: chi scarica non aspetta un commit fermo su un hook.
         let known = read_remotes(state.git().await?, repository.layout()).await?;
+        Self::among(&known, state, repository, name).await
+    }
+
+    /// Come [`Self::find`], se i remoti si sono già letti.
+    pub async fn among(
+        known: &Remotes,
+        state: &AppState,
+        repository: Arc<OpenRepository>,
+        name: Option<&str>,
+    ) -> Result<Self, OperationError> {
         let found = match name {
             Some(name) => known.named(name),
             None => known.current(),

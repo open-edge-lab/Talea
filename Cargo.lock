@@ -4548,6 +4548,7 @@ dependencies = [
 name = "talea-git"
 version = "0.3.0"
 dependencies = [
+ "futures-util",
  "process-wrap",
  "proptest",
  "rustix",

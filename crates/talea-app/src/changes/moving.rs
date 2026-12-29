@@ -15,7 +15,7 @@ use super::in_the_way::{Ground, Needs, SetAside};
 use super::merge_obstacles::MergeReach;
 use super::movers::find_start;
 use super::obstacles::{or_every_change, refuse_ignored, still_in_the_way};
-use super::parking::{Parked, Reason, Restored};
+use super::parking::{Parked, Reason, Restored, Surroundings};
 use super::returning::pause_return;
 use super::shape::Shape;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
@@ -168,11 +168,25 @@ pub async fn relocate<P>(
     } else {
         Ok(Rewrite::Blocked { files: in_the_way })
     };
+    let mut surroundings = None;
     let (after, start) = match outcome {
-        Ok(Rewrite::Done) => tokio::try_join!(read_head(git.reader(), layout), async {
-            let shape = Shape::left_by(&mover, &arrivals);
-            Ok(find_start(turn, &before.head, &mover, shape).await)
-        },)?,
+        Ok(Rewrite::Done) => {
+            let start = async {
+                let shape = Shape::left_by(&mover, &arrivals);
+                find_start(turn, &before.head, &mover, shape).await
+            };
+            // Quasi sempre le modifiche messe da parte tornano subito: intanto si guarda che cosa c'è.
+            let looking = async {
+                match &parked {
+                    Some(parked) => Some(parked.look_around(turn).await),
+                    None => None,
+                }
+            };
+            let (after, start, looked) =
+                tokio::join!(read_head(git.reader(), layout), start, looking);
+            surroundings = looked;
+            (after?, start)
+        }
         Ok(Rewrite::Conflicts) => {
             if let Some(parked) = parked {
                 parked.wait(turn);
@@ -188,7 +202,7 @@ pub async fn relocate<P>(
         Some(start) => Some((label, back(after, start).await?)),
         None => None,
     };
-    complete(turn, operation, parked).await
+    complete(turn, operation, parked.zip(surroundings)).await
 }
 
 /// Il branch è rimasto dov'era: le modifiche messe da parte tornano, e si dice perché non è cambiato nulla.
@@ -227,16 +241,20 @@ async fn stay(
 /// Come si chiama un'operazione, e che cosa fare per annullarla.
 pub type Reversible = (UndoLabel, Vec<Inverse>);
 
+/// Modifiche che stanno per tornare, e che cosa troveranno.
+pub type Returning = (Parked, Result<Surroundings, OperationError>);
+
 /// Rimette a posto le modifiche messe da parte e rende annullabile l'operazione, se si può.
 pub async fn complete(
     turn: &ChangeTurn,
     operation: Option<Reversible>,
-    parked: Option<Parked>,
+    returning: Option<Returning>,
 ) -> Result<ChangeOutcome, OperationError> {
     let mut is_work_stashed = false;
     let mut work = Vec::new();
-    if let Some(parked) = parked {
-        match parked.restore(turn).await {
+    if let Some((parked, surroundings)) = returning {
+        let restored = async { parked.restore(turn, surroundings?).await };
+        match restored.await {
             Ok(Restored::Back { actions }) => work = actions,
             Ok(Restored::Stashed { actions }) => {
                 work = actions;

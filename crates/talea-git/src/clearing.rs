@@ -5,6 +5,7 @@ use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 use crate::discard::{are_as_staged, find_obstructed};
 use crate::error::GitError;
 use crate::moved_files::MovedFiles;
+use crate::registered::read_registered;
 use crate::runner::{ChangingGit, Reach};
 use crate::stage::unstage_files;
 use crate::staged_file::StagedFiles;
@@ -34,8 +35,7 @@ pub async fn clear_files(
     seen: &Stamps,
     clearing: Clearing,
 ) -> Result<(), GitError> {
-    unstage_files(git, repository, files).await?;
-    let staged = StagedFiles::read(git.reader(), repository, files).await?;
+    let staged = empty_stage(git, repository, files).await?;
     let (known, new): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
     // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un
     // file invece occupa il suo posto.
@@ -66,6 +66,27 @@ pub async fn clear_files(
         Err(_) => Ok(()),
     };
     taken.and(written)
+}
+
+/// Riporta all'ultimo commit lo stage di alcuni file, e dice che cosa contiene allora. Di solito non c'è nulla da
+/// togliere, e `git reset` costa molto più che accorgersene.
+async fn empty_stage(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    files: &ChosenFiles,
+) -> Result<StagedFiles, GitError> {
+    let names: Vec<_> = files.names().collect();
+    let (staged, registered) = tokio::join!(
+        StagedFiles::read(git.reader(), repository, files),
+        read_registered(git.reader(), repository, "HEAD", &names),
+    );
+    let staged = staged?;
+    // Prima del primo commit non c'è nulla di registrato.
+    if registered.is_ok_and(|registered| staged == StagedFiles::registered(files, &registered)) {
+        return Ok(staged);
+    }
+    unstage_files(git, repository, files).await?;
+    StagedFiles::read(git.reader(), repository, files).await
 }
 
 /// Prima quelli nuovi: possono stare in una cartella che ha preso il posto di un file.
