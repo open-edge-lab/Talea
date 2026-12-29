@@ -1,9 +1,12 @@
 //! Le immagini delle persone.
 
+mod size;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use self::size::size_of;
 use crate::commit_id::CommitId;
 
 /// Lunghezza di un'impronta scritta in esadecimale.
@@ -95,62 +98,9 @@ impl Picture {
     }
 }
 
-/// Un'immagine di pochi KB, aperta, può occupare gigabyte: conta la misura, che sta fra i primi byte. Quelle delle persone
-/// si chiedono di 64 punti, ma non tutti i server le rimpiccioliscono.
+/// Un'immagine di pochi KB, aperta, può occupare gigabyte: conta la misura, che sta fra i primi byte. Quelle delle
+/// persone si chiedono di 64 punti, ma non tutti i server le rimpiccioliscono.
 const LARGEST_SIDE: u32 = 1024;
-
-/// Larghezza e altezza. Niente se non sono dove dovrebbero.
-fn size_of(kind: PictureKind, content: &[u8]) -> Option<(u32, u32)> {
-    let byte = |at: usize| content.get(at).copied().map(u32::from);
-    let little = |at: usize| Some(byte(at)? | byte(at + 1)? << 8);
-    let big = |at: usize| Some(byte(at)? << 8 | byte(at + 1)?);
-    match kind {
-        PictureKind::Png => {
-            let side = |at: usize| Some(big(at)? << 16 | big(at + 2)?);
-            Some((side(16)?, side(20)?))
-        }
-        PictureKind::Gif => Some((little(6)?, little(8)?)),
-        PictureKind::Webp => match content.get(12..16)? {
-            b"VP8 " => Some((little(26)? & 0x3fff, little(28)? & 0x3fff)),
-            b"VP8L" => {
-                let sides = little(21)? | little(23)? << 16;
-                Some(((sides & 0x3fff) + 1, (sides >> 14 & 0x3fff) + 1))
-            }
-            b"VP8X" => {
-                let side = |at: usize| Some((little(at)? | byte(at + 2)? << 16) + 1);
-                Some((side(24)?, side(27)?))
-            }
-            _ => None,
-        },
-        PictureKind::Jpeg => size_of_jpeg(content),
-    }
-}
-
-/// Un JPEG è una serie di parti, ognuna con il suo tipo e la sua lunghezza. La misura sta in quella che comincia
-/// l'immagine.
-fn size_of_jpeg(content: &[u8]) -> Option<(u32, u32)> {
-    let mut rest = content.get(2..)?;
-    loop {
-        let [0xff, kind, high, low, inside @ ..] = rest else {
-            return None;
-        };
-        if *kind == 0xff {
-            // Fra una parte e l'altra può esserci del riempimento.
-            rest = &rest[1..];
-            continue;
-        }
-        // Queste tre hanno un numero simile, ma sono altro.
-        if (0xc0..=0xcf).contains(kind) && ![0xc4, 0xc8, 0xcc].contains(kind) {
-            let [_, height @ .., _] = inside.get(..6)? else {
-                return None;
-            };
-            let side = |at: usize| u32::from(height[at]) << 8 | u32::from(height[at + 1]);
-            return Some((side(2), side(0)));
-        }
-        let length = usize::from(*high) << 8 | usize::from(*low);
-        rest = inside.get(length.checked_sub(2)?..)?;
-    }
-}
 
 /// Immagine di chi ha scritto un commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -162,7 +112,7 @@ pub struct CommitPicture {
 
 #[cfg(test)]
 mod tests {
-    use super::{Picture, PictureId, PictureKind};
+    use super::{Picture, PictureId, PictureKind, size_of};
 
     #[test]
     fn a_picture_is_asked_only_by_its_fingerprint() {
@@ -187,7 +137,15 @@ mod tests {
                 PictureKind::Png,
                 b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\x04\0".to_vec(),
             ),
-            (PictureKind::Gif, b"GIF89a\x40\0\0\x04".to_vec()),
+            (
+                PictureKind::Gif,
+                [
+                    // Due colori, poi un'aggiunta di due blocchi.
+                    &b"GIF89a\x40\0\0\x04\x80\0\0abcdef\x21\xf9\x01\x2c\x02ab\0"[..],
+                    b"\x2c\0\0\0\0\x40\0\0\x04\0",
+                ]
+                .concat(),
+            ),
             (
                 PictureKind::Jpeg,
                 b"\xff\xd8\xff\xe0\0\x04ab\xff\xff\xc4\0\x02\xff\xc2\0\x11\x08\x04\0\0\x40\x03"
@@ -210,7 +168,7 @@ mod tests {
     fn only_pictures_are_recognised() {
         let kind = |content: &[u8]| Picture::of(content.to_vec()).map(|picture| picture.kind);
         for (expected, content) in beginnings() {
-            assert_eq!(super::size_of(expected, &content), Some((64, 1024)));
+            assert_eq!(size_of(expected, &content), Some((64, 1024)));
             assert_eq!(kind(&content), Some(expected));
             for end in 0..content.len() {
                 // Un pezzo solo non dice quanto è grande, o non dice nemmeno che cos'è.
@@ -226,6 +184,31 @@ mod tests {
         ] {
             assert_eq!(kind(other), None);
         }
+    }
+
+    /// Ciò che un'immagine dice di sé può non essere ciò che apre il browser.
+    #[test]
+    fn a_picture_that_lies_about_its_size_is_refused() {
+        let gif = |image: &[u8]| {
+            let start = &b"GIF89a\x40\0\x40\0\0\0\0"[..];
+            Picture::of([start, image].concat())
+        };
+        assert!(gif(b"\x2c\0\0\0\0\x40\0\x40\0\0").is_some());
+        // La prima immagine è di 8000 punti, o comincia molto più in là.
+        assert!(gif(b"\x2c\0\0\0\0\x40\x1f\x40\x1f\0").is_none());
+        assert!(gif(b"\x2c\x40\x1f\0\0\x40\0\x40\0\0").is_none());
+        assert!(gif(b"\x3b").is_none());
+        // Una parte senza lunghezza porterebbe a una misura falsa: quella vera viene dopo.
+        let small = b"\xff\xc0\0\x11\x08\0\x40\0\x40\x03";
+        for marker in [0x00, 0x01, 0xd0, 0xd7, 0xd8, 0xd9] {
+            let start = [0xff, 0xd8, 0xff, 0xe0, 0, 2, 0xff, marker, 0, 2];
+            assert!(
+                Picture::of([&start[..], small].concat()).is_none(),
+                "{marker:x}"
+            );
+        }
+        let start = &b"\x89PNG\r\n\x1a\n\0\0\0\x08tEXt\0\0\0\x40\0\0\0\x40"[..];
+        assert!(Picture::of(start.to_vec()).is_none());
     }
 
     /// Pochi byte possono promettere un'immagine enorme.

@@ -1,8 +1,9 @@
 //! Le immagini delle persone: si scaricano una volta, e poi stanno su disco.
 
+use std::cmp::Reverse;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use talea_core::{CommitId, CommitPicture, ErrorCode, OperationError, Picture, PictureId};
@@ -19,12 +20,17 @@ const AT_ONCE: usize = 6;
 /// Chi cambia immagine ne ha una con un altro indirizzo: quella vecchia non la chiede più nessuno.
 const LASTING: Duration = Duration::from_hours(30 * 24);
 
+/// Quanto occupano tutte insieme: basta per migliaia di persone. Un server potrebbe dare un indirizzo nuovo a ogni
+/// domanda.
+const MOST_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Dove stanno le immagini già scaricate.
 #[derive(Debug, Clone)]
 pub struct PictureShelf {
     /// Senza, si scaricano ogni volta.
     folder: Option<PathBuf>,
-    is_tidy: Arc<OnceLock<()>>,
+    /// Quanto spazio occupano. Manca finché non si è guardato che cosa è rimasto dalle altre volte.
+    used: Arc<Mutex<Option<u64>>>,
     downloads: Arc<Semaphore>,
 }
 
@@ -32,7 +38,7 @@ impl PictureShelf {
     pub fn new(folder: Option<PathBuf>) -> Self {
         Self {
             folder,
-            is_tidy: Arc::default(),
+            used: Arc::default(),
             downloads: Arc::new(Semaphore::new(AT_ONCE)),
         }
     }
@@ -40,9 +46,9 @@ impl PictureShelf {
     /// Un disco che non va non impedisce di vedere un'immagine: al più si scarica di nuovo.
     async fn find(&self, id: &PictureId) -> Option<Picture> {
         let folder = self.folder.clone()?;
-        let (place, is_tidy) = (folder.join(id.as_str()), Arc::clone(&self.is_tidy));
+        let (place, used) = (folder.join(id.as_str()), Arc::clone(&self.used));
         let reading = tokio::task::spawn_blocking(move || {
-            is_tidy.get_or_init(|| forget_old(&folder));
+            lock(&used).get_or_insert_with(|| tidy(&folder, MOST_BYTES));
             std::fs::read(place).ok().and_then(Picture::of)
         });
         reading.await.ok().flatten()
@@ -53,7 +59,20 @@ impl PictureShelf {
             return;
         };
         let (place, content) = (folder.join(id.as_str()), picture.content.clone());
-        let writing = tokio::task::spawn_blocking(move || write(&folder, &place, &content));
+        let used = Arc::clone(&self.used);
+        let writing = tokio::task::spawn_blocking(move || {
+            write(&folder, &place, &content)?;
+            let mut used = lock(&used);
+            let size = u64::try_from(content.len()).unwrap_or(u64::MAX);
+            let now = used.unwrap_or(0).saturating_add(size);
+            // Lasciandone la metà non si ricomincia subito.
+            *used = Some(if now > MOST_BYTES {
+                tidy(&folder, MOST_BYTES / 2)
+            } else {
+                now
+            });
+            Ok::<_, io::Error>(())
+        });
         if let Ok(Err(error)) = writing.await {
             tracing::warn!(%error, "a picture was not kept");
         }
@@ -69,17 +88,30 @@ fn write(folder: &Path, place: &Path, content: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-fn forget_old(folder: &Path) {
-    let is_old = |entry: &std::fs::DirEntry| {
-        let written = entry.metadata().and_then(|metadata| metadata.modified());
-        written.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > LASTING))
-    };
+/// Toglie quelle vecchie, e le meno recenti di quelle che non ci stanno. Restituisce quanto occupano le altre.
+fn tidy(folder: &Path, most: u64) -> u64 {
     let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-    for entry in entries.filter(is_old) {
-        if let Err(error) = std::fs::remove_file(entry.path()) {
+    let known = entries.filter_map(|entry| {
+        let found = entry.metadata().ok()?;
+        Some((found.modified().ok()?, found.len(), entry.path()))
+    });
+    let mut known: Vec<_> = known.collect();
+    known.sort_by_key(|(written, ..)| Reverse(*written));
+    let mut used = 0;
+    for (written, size, place) in known {
+        let is_old = written.elapsed().is_ok_and(|age| age > LASTING);
+        if !is_old && used + size <= most {
+            used += size;
+        } else if let Err(error) = std::fs::remove_file(place) {
             tracing::debug!(%error, "an old picture is still there");
         }
     }
+    used
+}
+
+fn lock(used: &Mutex<Option<u64>>) -> MutexGuard<'_, Option<u64>> {
+    // Dentro c'è solo un numero, sempre valido.
+    used.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Accounts {
@@ -128,7 +160,7 @@ mod tests {
 
     use talea_core::{Picture, PictureId, PictureKind};
 
-    use super::{LASTING, PictureShelf};
+    use super::{LASTING, PictureShelf, tidy};
 
     /// Un'immagine di 64 punti per 64, o almeno il suo inizio.
     const CONTENT: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40and so on";
@@ -175,5 +207,38 @@ mod tests {
         let picture = Picture::of(CONTENT.to_vec()).unwrap();
         shelf.keep(&id(1), &picture).await;
         assert_eq!(shelf.find(&id(1)).await, None);
+    }
+
+    #[test]
+    fn only_the_newest_pictures_stay() {
+        let folder = tempfile::tempdir().unwrap();
+        let hours = |count| Duration::from_hours(count);
+        for (name, age) in [
+            ("newest", hours(1)),
+            ("new", hours(2)),
+            ("later", hours(3)),
+            ("old", LASTING + hours(1)),
+        ] {
+            let place = folder.path().join(name);
+            std::fs::write(&place, [0; 100]).unwrap();
+            let file = File::options().write(true).open(place).unwrap();
+            file.set_modified(SystemTime::now() - age).unwrap();
+        }
+        let left = || {
+            let entries = std::fs::read_dir(folder.path()).unwrap();
+            let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+            let mut names: Vec<_> = names.collect();
+            names.sort();
+            names.join(" ")
+        };
+        assert_eq!(
+            (tidy(folder.path(), 1000), left()),
+            (300, "later new newest".to_owned())
+        );
+        assert_eq!(
+            (tidy(folder.path(), 250), left()),
+            (200, "new newest".to_owned())
+        );
+        assert_eq!(tidy(&folder.path().join("missing"), 1000), 0);
     }
 }
