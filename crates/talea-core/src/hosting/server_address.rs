@@ -73,6 +73,11 @@ impl ServerAddress {
         host.split_once(':').map_or(host, |(name, _)| name)
     }
 
+    /// Vero se il servizio è solo in una cartella: lo stesso server può ospitare anche le pagine di altri.
+    pub fn shares_its_host(&self) -> bool {
+        !self.path().is_empty()
+    }
+
     /// Cartella del server da cui comincia il servizio: di solito è vuota, altrimenti è come `gitlab`.
     pub fn path(&self) -> &str {
         self.parts().2
@@ -85,8 +90,8 @@ impl ServerAddress {
     }
 }
 
-/// Solo lettere del nostro alfabeto: in altri ce ne sono di uguali, e un nome sembrerebbe quello di un altro server. Chi
-/// ne ha uno così lo scrive come `xn--…`.
+/// Solo lettere del nostro alfabeto: in altri ce ne sono di uguali, e un nome sembrerebbe quello di un altro server.
+/// Chi ne ha uno così lo scrive come `xn--…`.
 fn is_name(name: &str) -> bool {
     let is_label = |label: &str| {
         let is_letter = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';

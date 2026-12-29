@@ -55,9 +55,9 @@ pub struct KnownAccounts(Mutex<Known>);
 struct Known {
     /// Account con cui ci si è già fatti riconoscere, per chi non ha un portachiavi.
     accounts: HashMap<AccountPlace, Account>,
-    /// Posti per cui i portachiavi dell'utente non conoscono nulla, mentre l'account collegato va bene. Chiederlo ogni
-    /// volta costerebbe mezzo secondo.
-    unknown_to_keychains: HashSet<AccountPlace>,
+    /// Posti per cui i portachiavi dell'utente non conoscono nulla, mentre l'account collegato va bene, e il nome che
+    /// aveva chiesto git. Chiederlo ogni volta costerebbe mezzo secondo.
+    unknown_to_keychains: HashSet<(AccountPlace, Option<String>)>,
 }
 
 impl KnownAccounts {
@@ -77,17 +77,20 @@ impl KnownAccounts {
         }
     }
 
-    pub fn is_unknown_to_keychains(&self, place: &AccountPlace) -> bool {
-        self.lock().unknown_to_keychains.contains(place)
+    pub fn is_unknown_to_keychains(&self, place: &AccountPlace, user: Option<&str>) -> bool {
+        let asked = (place.clone(), user.map(str::to_owned));
+        self.lock().unknown_to_keychains.contains(&asked)
     }
 
-    pub fn set_unknown_to_keychains(&self, place: &AccountPlace, is_unknown: bool) {
+    pub fn is_no_use_asking_keychains(&self, place: &AccountPlace, user: Option<&str>) {
+        let asked = (place.clone(), user.map(str::to_owned));
+        self.lock().unknown_to_keychains.insert(asked);
+    }
+
+    /// Per quel server possono avere qualcosa di nuovo.
+    pub fn ask_keychains_again(&self, place: &AccountPlace) {
         let places = &mut self.lock().unknown_to_keychains;
-        if is_unknown {
-            places.insert(place.clone());
-        } else {
-            places.remove(place);
-        }
+        places.retain(|(known, _)| known != place);
     }
 
     fn lock(&self) -> MutexGuard<'_, Known> {

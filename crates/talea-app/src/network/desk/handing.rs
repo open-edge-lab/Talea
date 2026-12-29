@@ -10,6 +10,8 @@ use crate::network::accounts::Account;
 #[derive(Debug, Clone)]
 pub(super) struct UsedAccount {
     place: AccountPlace,
+    /// Il nome che voleva git, se ne aveva già uno.
+    asked: Option<String>,
     account: Account,
     source: Source,
     /// Vero se git si è rivolto solo a Talea, e gli altri portachiavi non ne sanno nulla.
@@ -29,8 +31,8 @@ enum Source {
 }
 
 impl QuestionDesk {
-    /// Account per git. Niente se l'utente non vuole darlo. `alone_at` c'è dove git si rivolge solo a questo banco: è il
-    /// posto del server fra quelli con un account collegato.
+    /// Account per git. Niente se l'utente non vuole darlo. `alone_at` c'è dove git si rivolge solo a questo banco: è
+    /// il posto del server fra quelli con un account collegato.
     pub async fn account(
         &self,
         place: AccountPlace,
@@ -42,27 +44,31 @@ impl QuestionDesk {
             return None;
         }
         let _turn = self.turn.lock().await;
-        // Durante un comando può chiederlo più di un programma.
-        if let Some(given) = self.last_used(&place, user.as_deref()) {
+        // Durante un comando può chiederlo più di un programma. Se però git lo consegnerebbe anche ad altri, uno dato
+        // solo a Talea non va bene.
+        let is_alone = alone_at.is_some();
+        let given = self.last_used(&place, user.as_deref());
+        if let Some(given) = given.filter(|given| given.is_alone == is_alone) {
             return Some(given.account);
         }
         let server = alone_at.and_then(|number| self.connected.get(number));
         let server = server.filter(|server| place.is_at(server));
         let (account, source) = match self.known(&place, user.as_deref(), server).await {
             Some(known) => known,
-            None => self.ask_account(&place, user).await?,
+            None => self.ask_account(&place, user.clone()).await?,
         };
         self.state().used.push(UsedAccount {
             place,
+            asked: user,
             account: account.clone(),
             source,
-            is_alone: alone_at.is_some(),
+            is_alone,
         });
         Some(account)
     }
 
-    /// Un account che si conosce senza disturbare l'utente. Quello collegato solo per il suo server, e solo dove git non
-    /// lo consegnerebbe anche ad altri.
+    /// Un account che si conosce senza disturbare l'utente. Quello collegato solo per il suo server, e solo dove git
+    /// non lo consegnerebbe anche ad altri.
     async fn known(
         &self,
         place: &AccountPlace,
@@ -94,7 +100,8 @@ impl QuestionDesk {
         server: &ServerAddress,
     ) -> Option<KeptAccount> {
         let others = self.others.as_ref()?;
-        if !self.keychains.include(place) || self.accounts.known.is_unknown_to_keychains(place) {
+        let known = &self.accounts.known;
+        if !self.keychains.include(place) || known.is_unknown_to_keychains(place, user) {
             return None;
         }
         tracing::debug!(server = server.host(), "asking the keychains of the user");
@@ -107,15 +114,17 @@ impl QuestionDesk {
         state.used.iter().rfind(is_same).cloned()
     }
 
-    /// Il server lo ha riconosciuto. Di solito, se c'è un portachiavi, lo sta già conservando git. Dove si è rivolto solo
-    /// a questo banco tocca a Talea.
+    /// Il server lo ha riconosciuto. Di solito, se c'è un portachiavi, lo sta già conservando git. Dove si è rivolto
+    /// solo a questo banco tocca a Talea.
     pub async fn accepted(&self, place: &AccountPlace, user: Option<&str>) {
         let Some(given) = self.last_used(place, user) else {
             return;
         };
         let known = &self.accounts.known;
         match given.source {
-            Source::Connected => known.set_unknown_to_keychains(place, true),
+            Source::Connected => {
+                known.is_no_use_asking_keychains(place, given.asked.as_deref());
+            }
             Source::Kept(account) => self.tell_others(&account, AccountVerdict::Accepted).await,
             Source::Written if !self.keychains.include(place) => {
                 known.remember(given.place, given.account);
@@ -124,6 +133,8 @@ impl QuestionDesk {
                 let Account { user, password } = &given.account;
                 if let Some(account) = KeptAccount::written(place, user, password) {
                     self.tell_others(&account, AccountVerdict::Accepted).await;
+                    // Da ora lo sanno.
+                    known.ask_keychains_again(place);
                 }
             }
             Source::Written | Source::WrittenOnce => {}
@@ -137,7 +148,7 @@ impl QuestionDesk {
         for used in wrong {
             let known = &self.accounts.known;
             known.forget(&used.place, &used.account);
-            known.set_unknown_to_keychains(&used.place, false);
+            known.ask_keychains_again(&used.place);
             match used.source {
                 Source::Connected => {
                     let token = &used.account.password;

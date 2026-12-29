@@ -1,3 +1,5 @@
+use talea_core::ServerAddress;
+
 use super::{AccountPlace, Keychains, is_openssh, would_expose_account};
 use crate::settings::Setting;
 
@@ -23,6 +25,34 @@ fn a_deceptive_address_is_not_a_place() {
     let one = AccountPlace::new("https", "a.b", Some("team/one.git")).unwrap();
     assert_eq!(one.server(), "a.b/team/one.git");
     assert_eq!(place("[::1]:8443").server(), "[::1]:8443");
+}
+
+/// La porta di sempre e il punto in fondo al nome non cambiano server. Tutto il resto sì.
+#[test]
+fn the_same_server_can_be_written_in_more_ways() {
+    let github = ServerAddress::parse("https://github.com").unwrap();
+    for host in [
+        "github.com",
+        "GitHub.com",
+        "github.com:443",
+        "github.com.",
+        "github.com.:443",
+    ] {
+        assert!(place(host).is_at(&github), "{host}");
+    }
+    for host in [
+        "github.com:8443",
+        "github.com..",
+        "gist.github.com",
+        "github.co",
+        "github.com.x",
+    ] {
+        assert!(!place(host).is_at(&github), "{host}");
+    }
+    let plain = AccountPlace::new("http", "github.com", None).unwrap();
+    assert!(!plain.is_at(&github));
+    let other = ServerAddress::parse("https://example.com:8443").unwrap();
+    assert!(place("example.com:8443").is_at(&other) && !place("example.com").is_at(&other));
 }
 
 #[test]

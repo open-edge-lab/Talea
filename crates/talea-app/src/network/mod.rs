@@ -62,7 +62,14 @@ impl NetworkTurn {
             check_kept_apart(git.reader(), layout),
             Keychains::read(git.reader(), layout),
         )?;
+        // Dove il servizio divide il server con altri l'account collegato non passa da git, che non saprebbe tenerlo in
+        // una cartella: basta un rinvio, o una riga in un progetto da clonare, perché lo consegni alla pagina di un
+        // altro.
         let servers = accounts.connected.servers().await;
+        let servers = servers
+            .into_iter()
+            .filter(|server| !server.shares_its_host());
+        let servers: Vec<_> = servers.collect();
         let others = OtherKeychains::new(Arc::clone(&repository), git.clone());
         let desk = QuestionDesk::new(accounts, keychains, is_automatic);
         let desk = Arc::new(desk.alone_at(servers.clone(), others));

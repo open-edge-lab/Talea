@@ -44,9 +44,16 @@ impl AccountPlace {
         })
     }
 
-    /// Vero se è proprio quel server, porta compresa.
+    /// Vero se è proprio quel server, porta compresa. Chi ha scritto l'indirizzo può averci messo anche la porta di
+    /// sempre, o un punto in fondo al nome: per git non cambia nulla.
     pub fn is_at(&self, server: &ServerAddress) -> bool {
-        self.protocol == server.protocol() && self.host.eq_ignore_ascii_case(server.host())
+        let (name, port) = match self.host.split_once(':') {
+            Some((name, port)) => (name, format!(":{port}")),
+            None => (self.host.as_str(), String::new()),
+        };
+        let name = name.strip_suffix('.').unwrap_or(name);
+        let own = ServerAddress::parse(&format!("{}://{name}{port}", self.protocol));
+        own.is_some_and(|own| (own.protocol(), own.host()) == (server.protocol(), server.host()))
     }
 
     /// Come lo riconosce l'utente.
