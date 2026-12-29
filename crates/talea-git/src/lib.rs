@@ -123,7 +123,7 @@ pub use editor::read_editor;
 pub use error::GitError;
 pub use exclusive_commits::{read_missing_from, read_only_in};
 pub use fetch::{fetch, fetch_branch, fetch_everything, is_in_remote};
-pub use filters::uses_filters;
+pub use filters::{read_filtered, uses_filters};
 pub use first_commit::read_first_change;
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{

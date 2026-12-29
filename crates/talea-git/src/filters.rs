@@ -37,11 +37,14 @@ pub async fn uses_filters(
 }
 
 /// Fra i file indicati, quelli che passano da un filtro installato su questo computer.
-pub(crate) async fn read_filtered(
+pub async fn read_filtered(
     git: &Git,
     repository: &RepositoryLayout,
     paths: &[RepositoryPath],
 ) -> Result<BTreeSet<String>, GitError> {
+    if paths.is_empty() {
+        return Ok(BTreeSet::new());
+    }
     let settings = read_settings(git, repository).await?;
     let names = settings.iter().map(|setting| setting.key.as_str());
     let filters = names.filter_map(filter_name).collect();

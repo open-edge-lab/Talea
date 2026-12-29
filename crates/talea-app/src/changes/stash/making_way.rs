@@ -9,8 +9,8 @@ use std::collections::BTreeSet;
 use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
     Arrival, Clearing, Stamps, clear_files, find_overwritten, is_missing, is_work_file,
-    read_registered, registered_names, same_as_staged, same_as_staged_in_any_case, staged_as_in,
-    written_from,
+    read_filtered, read_registered, registered_names, same_as_staged, same_as_staged_in_any_case,
+    staged_as_in, written_from,
 };
 
 use super::applying::versions_in;
@@ -87,13 +87,17 @@ pub async fn find_unregistered(
     incoming: &BTreeSet<String>,
     cleared: &Cleared,
 ) -> Result<Vec<String>, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
     // Di uno solo annunciato in stage non c'è ancora nulla.
     let announced = announced_files(&status.unstaged);
     let modified = status.unstaged.iter().map(|it| it.path.as_str());
     let modified = modified.filter(|name| incoming.contains(*name) && !announced.contains(name));
     let mut files = parse_all(modified)?;
-    files.retain(|path| !cleared.is_present(path));
-    let same = same_as_staged(turn.git(), turn.layout(), files).await?;
+    files.retain(|path| !cleared.present.contains(path) && !cleared.removed.contains(path));
+    // Se cambiano solo i fine riga non si perde nulla.
+    let filtered = read_filtered(git.reader(), layout, &files).await?;
+    files.retain(|path| filtered.contains(path.as_str()));
+    let same = same_as_staged(git, layout, files).await?;
     Ok(same.iter().map(ToString::to_string).collect())
 }
 

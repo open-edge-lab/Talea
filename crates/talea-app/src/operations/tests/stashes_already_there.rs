@@ -197,6 +197,46 @@ async fn new_results_of_the_registered_code_are_not_covered() {
     }
 }
 
+/// Un editor ha riscritto il file cambiando solo i fine riga: non c'è nulla da difendere.
+#[tokio::test]
+async fn line_endings_alone_do_not_stop_a_stash() {
+    let windows = |text: String| text.replace('\n', "\r\n");
+    let test = TestRepository::with_commit();
+    test.git(&["config", "core.autocrlf", "true"]);
+    test.write(NAME, &windows(lines(&[])));
+    test.commit("Second");
+    test.write(NAME, &windows(lines(&[(9, "WORK")])));
+    test.git(&["add", NAME]);
+    let bench = Bench::new(test).await;
+    bench.call("stash.push", json!({ "message": null })).await;
+    let stash = bench.test.git(&["rev-parse", "stash@{0}"]);
+    bench.test.write(NAME, &lines(&[]));
+    let outcome = bench.call("stash.pop", json!({ "stash": stash })).await;
+    assert_eq!(outcome, done(false));
+    assert!(bench.text(NAME).unwrap().contains("WORK"));
+}
+
+/// Fra le modifiche c'è un file eliminato, in stage o no: ripreso due volte, resta eliminato.
+#[tokio::test]
+async fn a_deleted_file_is_not_in_the_way() {
+    for is_staged in [false, true] {
+        let test = with_file();
+        std::fs::remove_file(test.work_tree().join(NAME)).unwrap();
+        if is_staged {
+            test.git(&["add", "--all"]);
+        }
+        let bench = Bench::new(test).await;
+        let before = bench.test.git(&["status", "--porcelain"]);
+        let stash = json!({ "stash": put_aside_and_back(&bench).await });
+        let outcome = bench.call("stash.pop", stash).await;
+        assert_eq!(outcome, done(false), "staged: {is_staged}");
+        assert_eq!(bench.text(NAME), None, "staged: {is_staged}");
+        let status = bench.test.git(&["status", "--porcelain"]);
+        assert_eq!(status, before, "staged: {is_staged}");
+        assert_eq!(bench.stashes(), 0, "staged: {is_staged}");
+    }
+}
+
 /// Una parte delle modifiche è già in un commit: il resto torna.
 #[tokio::test]
 async fn a_stash_comes_back_after_committing_a_part_of_it() {
