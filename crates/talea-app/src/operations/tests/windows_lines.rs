@@ -4,7 +4,8 @@
 use serde_json::json;
 use talea_testkit::TestRepository;
 
-use super::bench::{Bench, merge_topic as merge, rebase_topic as rebase};
+use super::bench::{Bench, merge_topic as merge, rebase_topic as rebase, side};
+use super::pulling::{lines, team};
 
 fn with_windows_lines() -> TestRepository {
     let test = TestRepository::with_commit();
@@ -63,5 +64,45 @@ async fn a_file_in_use_leaves_everything_as_it_was() {
         bench.try_call(operation, input).await.unwrap_err();
         drop(held);
         assert_eq!(bench.picture(), before, "{operation}");
+    }
+}
+
+/// Mettendo da parte una riga sola non deve sembrare cambiato tutto il file: se no si scontrerebbe con ciò che ha fatto
+/// un collega altrove, e scegliendo la propria versione il suo lavoro sparirebbe.
+#[tokio::test]
+async fn only_the_changed_lines_are_put_aside() {
+    let windows = |changed: &[(usize, &str)]| lines(changed).replace('\n', "\r\n");
+    for (setting, value) in [
+        ("core.autocrlf", "true"),
+        ("core.autocrlf", "input"),
+        ("core.attributesFile", "../attributes"),
+    ] {
+        for is_clashing in [false, true] {
+            let case = format!("{setting}={value}, clashing: {is_clashing}");
+            let team = team().await;
+            let bench = &team.bench;
+            team.colleague_sends("shared.txt", &windows(&[]));
+            assert_eq!(team.pull("merge").await["kind"], "done", "{case}");
+            let attributes = bench.test.parent().join("attributes");
+            std::fs::write(attributes, "* text=auto\n").unwrap();
+            bench.test.git(&["config", setting, value]);
+
+            let line = if is_clashing { 9 } else { 12 };
+            let theirs = [(2, "THEIRS"), (9, "THEIRS")];
+            team.colleague_sends("shared.txt", &windows(&theirs));
+            bench.test.write("shared.txt", &windows(&[(line, "MINE")]));
+            let outcome = team.pull("merge").await;
+            let expected = if is_clashing {
+                assert_eq!(outcome["kind"], "conflicts", "{case}");
+                bench.call("conflict.choose", side("theirs")).await;
+                windows(&[(2, "THEIRS"), (9, "MINE")])
+            } else {
+                assert_eq!(outcome["kind"], "done", "{case}: {outcome}");
+                windows(&[(2, "THEIRS"), (9, "THEIRS"), (12, "MINE")])
+            };
+            let now = bench.text("shared.txt").unwrap();
+            let same = |text: &str| text.replace("\r\n", "\n");
+            assert_eq!(same(&now), same(&expected), "{case}");
+        }
     }
 }

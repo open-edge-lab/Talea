@@ -36,8 +36,8 @@ pub struct Tried {
     pub outcome: ChangeOutcome,
 }
 
-/// Passa a un branch con i commit che l'utente ha visto. Se intanto la richiesta è cambiata non si prova nulla: prima va
-/// guardata.
+/// Passa a un branch con i commit che l'utente ha visto. Se intanto la richiesta è cambiata non si prova nulla: prima
+/// va guardata.
 pub async fn try_request(
     state: &AppState,
     id: &RepositoryId,
@@ -151,6 +151,7 @@ async fn go_to(
                 branch,
                 aside: local_changes.into(),
                 lets_choose: false,
+                into: Some(name.to_string()),
             };
             let outcome = advance_to(turn, &incoming).await?;
             (name, outcome)
@@ -163,8 +164,8 @@ async fn go_to(
     Ok(Tried { branch, outcome })
 }
 
-/// Il branch scelto, se si può usare. Se no il primo con il numero della richiesta: chi l'ha aperta può aver riscritto i
-/// suoi commit, l'utente può averne aggiunti altri, e un altro progetto può avere una richiesta con lo stesso numero.
+/// Il branch scelto, se si può usare. Se no il primo con il numero della richiesta: chi l'ha aperta può aver riscritto
+/// i suoi commit, l'utente può averne aggiunti altri, e un altro progetto può avere una richiesta con lo stesso numero.
 async fn find_place(
     turn: &ChangeTurn,
     trial: TrialBranch,

@@ -30,6 +30,8 @@ pub struct Applied {
     seen: Stamps,
     /// Vero se manca solo qualche file nuovo, perché ne è arrivato un altro con lo stesso nome.
     pub lacks_only_new: bool,
+    /// Ultimo commit dopo il ritorno: intanto l'utente può averne creato uno.
+    pub head: Option<CommitId>,
 }
 
 /// Uno stash, e i file che riguarda.
@@ -100,7 +102,7 @@ pub async fn apply_on_top(
         }
     };
     if !covered.is_empty() {
-        return Ok(Applied::refused(turn, covered, before));
+        return Ok(Applied::refused(turn, covered, before, status));
     }
     let (mut lacks_only_new, mut is_sparse) = (false, false);
     let applying = async {
@@ -146,6 +148,7 @@ pub async fn apply_on_top(
         also_changed: written_by_git(turn, &after, stash, also_changed).await?,
         before,
         lacks_only_new,
+        head: after.head.commit(),
     })
 }
 
@@ -212,7 +215,12 @@ pub fn versions_in(stash: CommitId) -> [String; 2] {
 
 impl Applied {
     /// Al posto di questi file c'è altro: git non ha ancora scritto nulla.
-    fn refused(turn: &ChangeTurn, files: Vec<String>, before: Option<LocalWork>) -> Self {
+    fn refused(
+        turn: &ChangeTurn,
+        files: Vec<String>,
+        before: Option<LocalWork>,
+        status: &WorkTreeStatus,
+    ) -> Self {
         Self {
             outcome: Ok(Rewrite::Blocked { files }),
             is_whole: false,
@@ -220,6 +228,7 @@ impl Applied {
             also_changed: None,
             seen: Stamps::of(turn.layout(), []),
             lacks_only_new: false,
+            head: status.head.commit(),
         }
     }
 

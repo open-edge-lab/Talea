@@ -17,7 +17,7 @@ use super::attempt::refuse_if_paused;
 use super::local_work::{ChangedFiles, choose};
 use super::moving::ChangeOutcome;
 use super::parking::{self, forget_left_behind, is_left_behind};
-use super::unregistered::keep_unregistered_among;
+use super::unregistered::{keep_unregistered_among, telling_of_copies};
 use super::work_return::WorkReturn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
@@ -27,12 +27,20 @@ pub async fn stash_everything(
     turn: &ChangeTurn,
     message: Option<&str>,
 ) -> Result<Vec<String>, OperationError> {
+    telling_of_copies(turn, put_everything_aside(turn, message)).await?;
+    Ok(turn.repository().kept_in_trash().take())
+}
+
+async fn put_everything_aside(
+    turn: &ChangeTurn,
+    message: Option<&str>,
+) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let status = read_status(git.reader(), layout).await?;
     refuse_if_paused(&status)?;
     let files = choose(ChangedFiles::of(&status).all())?;
     if let Some(files) = &files {
-        keep_unregistered_among(turn, files, None).await?;
+        keep_unregistered_among(turn, files).await?;
     }
     let stashed = parking::stash_files(turn, &status, files, message).await?;
     let (files, before, stash) = stashed.ok_or_else(|| {
@@ -53,7 +61,7 @@ pub async fn stash_everything(
     let back = Inverse::RestoreWork(Box::new(back));
     let actions = vec![back, Inverse::DropStash { stash }];
     record(turn, UndoLabel::Stashed, actions);
-    Ok(turn.repository().kept_in_trash().take())
+    Ok(())
 }
 
 /// Rimette al loro posto delle modifiche, che restano anche da parte.

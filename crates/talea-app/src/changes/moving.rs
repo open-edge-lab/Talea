@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{Head, OperationError, WorkTreeStatus};
+use talea_core::{ErrorCode, Head, OperationError, WorkTreeStatus};
 use talea_git::{
     Arrival, GitError, HeadMover, Rewrite, can_follow_folders, find_overwritten,
     find_overwritten_by_first, read_head, read_status,
@@ -65,6 +65,8 @@ pub struct Relocation {
     pub label: UndoLabel,
     pub arrivals: Vec<Arrival>,
     pub aside: SetAside,
+    /// Branch per cui la si è decisa: se intanto l'utente è passato a un altro non parte. Manca se vale per qualsiasi.
+    pub into: Option<String>,
     /// Come si riconoscerà l'operazione, se si ferma.
     pub reason: Reason,
     /// Per un'unione, i file che cambierà.
@@ -88,6 +90,7 @@ pub async fn relocate<P>(
         label,
         arrivals,
         aside,
+        into,
         reason,
         merge,
         mover,
@@ -108,6 +111,10 @@ pub async fn relocate<P>(
     );
     let before = before?;
     refuse_if_paused(&before)?;
+    if into.is_some_and(|into| before.head.branch() != Some(&into)) {
+        let detail = "another branch was chosen in the meantime";
+        return Err(OperationError::new(ErrorCode::FilesChanged, detail));
+    }
     // Se non si riesce a saperlo i file nuovi restano nella loro cartella, ed è la scelta più prudente.
     if matches!(can_follow, Ok(true)) {
         git.follow_folders();
@@ -141,17 +148,14 @@ pub async fn relocate<P>(
             rewritten: None,
             mover: &mover,
         };
-        attempt(turn, &before, plan, work(prepared)).await
+        // In un'allocazione a sé: è grande.
+        Box::pin(attempt(turn, &before, plan, work(prepared))).await
     } else {
         Ok(Rewrite::Blocked { files: in_the_way })
     };
-    let mut surroundings = None;
-    let (after, start) = match outcome {
+    let (place, surroundings) = match outcome {
         Ok(Rewrite::Done) => {
-            let start = async {
-                let shape = Shape::left_by(&mover, &arrivals);
-                find_start(turn, &before.head, &mover, shape).await
-            };
+            let shape = Shape::left_by(&mover, &arrivals);
             // Quasi sempre le modifiche messe da parte tornano subito: intanto si guarda che cosa c'è.
             let looking = async {
                 match &parked {
@@ -159,27 +163,56 @@ pub async fn relocate<P>(
                     None => None,
                 }
             };
-            let (after, start, looked) =
-                tokio::join!(read_head(git.reader(), layout), start, looking);
-            surroundings = looked;
-            (after?, start)
+            let (place, looked) =
+                tokio::join!(Place::reached(turn, &before.head, &mover, shape), looking);
+            (place?, looked)
         }
         Ok(Rewrite::Conflicts) => {
             if let Some(parked) = parked {
-                parked.wait(turn);
+                parked.wait(turn).await;
             }
             return Ok(ChangeOutcome::Conflicts);
         }
-        _ => (before.head.clone(), None),
+        _ => (Place::same(&before.head), None),
     };
-    if after == before.head {
+    if place.head == before.head {
         return stay(turn, outcome, parked, &before, aside).await;
     }
-    let operation = match start {
-        Some(start) => Some((label, back(after, start).await?)),
+    let operation = match place.start {
+        Some(start) => Some((label, back(place.head, start).await?)),
         None => None,
     };
     complete(turn, operation, parked.zip(surroundings)).await
+}
+
+/// Dove si trova la testa dopo un'operazione.
+struct Place {
+    head: Head,
+    /// Da dove è partita. Manca se non ci si può tornare.
+    start: Option<Head>,
+}
+
+impl Place {
+    fn same(head: &Head) -> Self {
+        Self {
+            head: head.clone(),
+            start: None,
+        }
+    }
+
+    async fn reached(
+        turn: &ChangeTurn,
+        before: &Head,
+        mover: &HeadMover,
+        shape: Option<Shape>,
+    ) -> Result<Self, GitError> {
+        // In quest'ordine: un commit creato intanto da qualcun altro si trova fra gli spostamenti, e allora non si può
+        // tornare indietro. Letto per ultimo sembrerebbe dell'operazione, e resterebbe senza branch.
+        Ok(Self {
+            head: read_head(turn.git().reader(), turn.layout()).await?,
+            start: find_start(turn, before, mover, shape).await,
+        })
+    }
 }
 
 /// Il branch è rimasto dov'era: le modifiche messe da parte tornano, e si dice perché non è cambiato nulla.
@@ -190,8 +223,6 @@ async fn stay(
     before: &WorkTreeStatus,
     aside: SetAside,
 ) -> Result<ChangeOutcome, OperationError> {
-    // Nessun file è stato sostituito: le copie restano nel cestino, ma non c'è nulla da dire.
-    turn.repository().kept_in_trash().take();
     let was_put_aside = parked.is_some();
     if let Some(parked) = parked
         && let Err(error) = parked.give_back(turn).await
@@ -200,6 +231,8 @@ async fn stay(
         tracing::warn!(?outcome, "the operation failed too");
         return Err(error);
     }
+    // Nessun file è stato sostituito: le copie restano nel cestino, ma non c'è nulla da dire.
+    turn.repository().kept_in_trash().take();
     match outcome? {
         Rewrite::Blocked { files } => {
             refuse_hidden(turn, &files).await?;
@@ -230,8 +263,7 @@ pub async fn complete(
     let mut is_work_stashed = false;
     let mut work = Vec::new();
     if let Some((parked, surroundings)) = returning {
-        let restored = async { parked.restore(turn, surroundings?).await };
-        match restored.await {
+        match parked.restore(turn, surroundings).await {
             Ok(Restored::Back { actions }) => work = actions,
             Ok(Restored::Stashed { actions }) => {
                 work = actions;

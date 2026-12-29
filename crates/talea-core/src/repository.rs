@@ -136,6 +136,18 @@ impl Head {
             Self::Detached { .. } => None,
         }
     }
+
+    /// La stessa testa, su un altro commit.
+    #[must_use]
+    pub fn moved_to(&self, commit: CommitId) -> Self {
+        match self {
+            Self::Branch { name, .. } | Self::Unborn { name } => Self::Branch {
+                name: name.clone(),
+                commit,
+            },
+            Self::Detached { .. } => Self::Detached { commit },
+        }
+    }
 }
 
 #[cfg(test)]

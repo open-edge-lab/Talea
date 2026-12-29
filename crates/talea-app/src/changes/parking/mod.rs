@@ -3,6 +3,7 @@
 //! La regola è una: lo stash si elimina solo quando le modifiche sono di nuovo nella cartella, tutte. In
 //! ogni altro caso restano lì, intere, e all'utente lo si dice.
 
+mod giving_back;
 mod note;
 mod record;
 mod restore;
@@ -12,12 +13,10 @@ use std::sync::{Mutex, PoisonError};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{
-    ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
+    ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, RepositoryPath,
+    WorkTreeStatus,
 };
-use talea_git::{
-    Clearing, GitError, Reach, Stamps, StashPlace, clear_files, drop_stash_at, is_among_stashes,
-    read_status, store_stash,
-};
+use talea_git::{Clearing, GitError, Reach, SavedFiles, Stamps, clear_files, drop_stash};
 
 use self::note::Note;
 pub use self::note::{
@@ -27,8 +26,7 @@ pub use self::record::stash_files;
 pub use self::restore::{Restored, Returned, Surroundings};
 use super::ChangeTurn;
 use super::local_work::LocalWork;
-use super::stash::{KnownStash, is_in_the_folder};
-use super::work_return::are_free;
+use super::unregistered::{find_unregistered, keep_whole};
 
 /// Che cosa fare delle modifiche locali.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -50,6 +48,9 @@ pub struct Parked {
     note: Option<Note>,
     /// Falso se non si è riusciti a scrivere l'appunto: se ne ricorda solo questo processo.
     is_noted: bool,
+    /// I file che lo stash non contiene interi, com'erano: ciò che toglie un filtro. Se le modifiche non tornano subito
+    /// vanno nel cestino. Mancano quelli di cui c'è già una copia.
+    unregistered: SavedFiles,
 }
 
 /// Copia esatta delle modifiche che aspettano la fine di un'operazione in pausa.
@@ -76,6 +77,10 @@ impl Parked {
         let names = files.iter().flat_map(ChosenFiles::names);
         // Finché sono da parte vale la versione dell'ultimo commit, e l'operazione deve ancora cominciare.
         turn.git().beware_of_files(names, Reach::ManyCommands)?;
+        let unregistered = match &files {
+            Some(files) => find_unregistered(turn, files).await?,
+            None => Vec::new(),
+        };
         let title = reason
             .as_ref()
             .map_or_else(|| Reason::moving().title(), Reason::title);
@@ -103,19 +108,27 @@ impl Parked {
         };
         let parked = Self {
             stash,
+            unregistered: work.contents_of(&unregistered),
             work: Some(work),
             note,
             is_noted,
         };
-        match (cleared, is_whole) {
-            (Ok(()), _) => Ok(Some(parked)),
+        let error = match (cleared, is_whole) {
+            (Ok(()), _) => return Ok(Some(parked)),
             (Err(error), Ok(true)) => {
                 parked.forget(turn).await;
-                Err(error.into())
+                return Err(error.into());
             }
-            (Err(error), Ok(false)) => Err(stashed(&error.to_string())),
-            (Err(_), Err(error)) => Err(stashed(&error.to_string())),
-        }
+            (Err(error), Ok(false)) => error.to_string(),
+            (Err(_), Err(error)) => error.to_string(),
+        };
+        keep_whole(turn, &parked.unregistered).await;
+        Err(stashed(&error))
+    }
+
+    /// Di questi file c'è già una copia nel cestino.
+    pub fn has_copies_of(&mut self, files: &[RepositoryPath]) {
+        self.unregistered.forget(files);
     }
 
     /// Falso se fra le modifiche ce n'è una salvata dopo che si era guardato che cosa contenessero.
@@ -127,8 +140,9 @@ impl Parked {
         files.all(|(path, stamp)| !seen.knows(path) || seen.of_file(path) == stamp)
     }
 
-    /// L'operazione si è fermata: le modifiche torneranno quando finisce.
-    pub fn wait(self, turn: &ChangeTurn) {
+    /// L'operazione si è fermata: le modifiche torneranno quando finisce. Nel frattempo Talea può chiudersi.
+    pub async fn wait(mut self, turn: &ChangeTurn) {
+        keep_whole(turn, &std::mem::take(&mut self.unregistered)).await;
         turn.repository().waiting().replace(Some(self));
     }
 
@@ -158,83 +172,10 @@ impl Parked {
             work: known.and_then(|known| known.work),
             note: Some(note),
             is_noted,
+            // Una copia c'è da quando hanno cominciato ad aspettare.
+            unregistered: SavedFiles::default(),
         };
         Ok((!parked.is_taken_back(turn).await?).then_some(parked))
-    }
-
-    /// L'operazione non è riuscita: le modifiche tornano com'erano, o restano tutte nello stash.
-    pub async fn give_back(self, turn: &ChangeTurn) -> Result<(), OperationError> {
-        if self.is_taken_back(turn).await? {
-            return Ok(());
-        }
-        let files = self.work.iter().flat_map(|work| work.files().iter());
-        let seen = Stamps::of(turn.layout(), files);
-        let status = read_status(turn.git().reader(), turn.layout()).await?;
-        // Se l'operazione si è fermata a metà, e non si è potuto rimediare, si è ancora su un altro commit.
-        let base = self.work.as_ref().and_then(LocalWork::head);
-        if base == status.head.commit() && self.is_free(turn, &status).await? {
-            return self.put_back_exactly(turn, &seen).await;
-        }
-        let stash = KnownStash::read(turn, self.stash).await?;
-        match self.apply(turn, &status, &stash).await? {
-            Some(_) => {
-                self.forget(turn).await;
-                Ok(())
-            }
-            None => Err(stashed("they do not fit any more")),
-        }
-    }
-
-    /// Vero se intanto l'utente le ha riprese da sé, con il terminale: nella cartella ci sono già, identiche.
-    ///
-    /// Se lo stash è stato solo eliminato torna fra gli altri: `git stash drop` toglie il più recente, e l'utente non
-    /// sa che è questo.
-    async fn is_taken_back(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
-        let (git, layout) = (turn.git(), turn.layout());
-        if is_among_stashes(git.reader(), layout, self.stash).await? {
-            return Ok(false);
-        }
-        let is_there = is_in_the_folder(turn, self.stash).await?;
-        if !is_there {
-            let reason = self.note.as_ref().map(|note| &note.reason);
-            let title = reason.map_or_else(|| Reason::moving().title(), Reason::title);
-            store_stash(git, layout, self.stash, title).await?;
-        } else if let Some(note) = &self.note {
-            note.remove(layout);
-        }
-        Ok(is_there)
-    }
-
-    /// Vero se c'è la copia esatta, e al posto dei suoi file non c'è altro: riscriverli lo perderebbe.
-    async fn is_free(
-        &self,
-        turn: &ChangeTurn,
-        status: &WorkTreeStatus,
-    ) -> Result<bool, OperationError> {
-        match &self.work {
-            Some(work) => are_free(turn, status, work.files().names()).await,
-            None => Ok(false),
-        }
-    }
-
-    /// Rimette le modifiche identiche, senza passare dallo stash. Se un file non si può riscrivere restano
-    /// tutte lì: metà nella cartella e metà nello stash non servirebbero a nessuno.
-    async fn put_back_exactly(
-        self,
-        turn: &ChangeTurn,
-        seen: &Stamps,
-    ) -> Result<(), OperationError> {
-        let Some(work) = &self.work else {
-            return Err(stashed("there is no exact copy"));
-        };
-        if let Err(error) = work.put_back(turn, seen).await {
-            if let Err(problem) = work.take_away(turn).await {
-                tracing::error!(%problem, "some of the local changes are both here and in a stash");
-            }
-            return Err(stashed(&error.to_string()));
-        }
-        self.forget(turn).await;
-        Ok(())
     }
 
     /// Resta fra gli stash solo se contiene ciò che l'utente ha scritto per risolvere dei conflitti. Nessuno lo
@@ -250,15 +191,8 @@ impl Parked {
 
     /// Le modifiche sono al loro posto: lo stash non serve più.
     pub async fn forget(self, turn: &ChangeTurn) {
-        let place = StashPlace::find(turn.git().reader(), turn.layout(), self.stash).await;
-        self.forget_at(turn, place).await;
-    }
-
-    /// Come [`Self::forget`], se si è già cercato dov'è.
-    async fn forget_at(self, turn: &ChangeTurn, place: Result<StashPlace, GitError>) {
         let (git, layout) = (turn.git(), turn.layout());
-        let dropped = async { drop_stash_at(git, layout, place?).await };
-        if let Err(error) = dropped.await {
+        if let Err(error) = drop_stash(git, layout, self.stash).await {
             tracing::warn!(%error, "the local changes are back, but also in a stash");
         }
         if let Some(note) = &self.note {

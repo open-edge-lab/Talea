@@ -35,10 +35,10 @@ pub enum Trouble {
 
 impl Trouble {
     /// Quelli che ha senso provare a un passo. Leggere non cambia nulla: chiudersi lì è come farlo al passo dopo. Ma
-    /// fra ciò che si è letto e ciò che si fa dopo, l'utente può scrivere.
+    /// fra ciò che si è letto e ciò che si fa dopo, l'utente può scrivere o creare un commit.
     pub fn at(step: Step) -> &'static [Self] {
         match step {
-            Step::Reading => &[Self::Fails, Self::Writes("shared.txt")],
+            Step::Reading => &[Self::Fails, Self::Writes("shared.txt"), Self::Commits],
             Step::Writing => &[
                 Self::Closes,
                 Self::Fails,

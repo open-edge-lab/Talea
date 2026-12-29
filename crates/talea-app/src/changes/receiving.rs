@@ -108,6 +108,7 @@ pub async fn receive(
     })?;
     let pulling = Pulling {
         turn,
+        into: branch,
         commit,
         from: &followed.tracking,
         source,
@@ -135,6 +136,8 @@ enum Joining {
 
 struct Pulling<'a> {
     turn: &'a ChangeTurn,
+    /// Branch che riceve.
+    into: &'a str,
     commit: CommitId,
     from: &'a AnyBranch,
     source: MergeSource,
@@ -223,6 +226,7 @@ impl Pulling<'_> {
             },
             aside,
             lets_choose: true,
+            into: Some(self.into.to_owned()),
         };
         match joining {
             Joining::Advance => advance_to(self.turn, &incoming).await,

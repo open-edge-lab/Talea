@@ -75,7 +75,12 @@ async fn unrelated_notebook(is_conflicting: bool) {
     let outcome = bench
         .call("branch.switch", switch_to_topic("put_aside"))
         .await;
-    assert_eq!(outcome, done(is_conflicting));
+    let mut expected = done(is_conflicting);
+    if is_conflicting {
+        // Se Talea si chiudesse prima che l'utente le riprenda, nello stash i risultati non ci sarebbero.
+        expected["keptInTrash"] = json!(["work.nb"]);
+    }
+    assert_eq!(outcome, expected);
     if is_conflicting {
         let stash = bench.test.git(&["rev-parse", "stash@{0}"]);
         let popped = bench.call("stash.pop", json!({ "stash": stash })).await;

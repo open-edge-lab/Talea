@@ -9,10 +9,10 @@ use talea_testkit::TestRepository;
 use super::{Team, lines, undo};
 use crate::operations::tests::bench::Bench;
 
-const NOTEBOOK: &str = "work.nb";
+pub const NOTEBOOK: &str = "work.nb";
 /// Il nome della copia che va nel cestino.
 const COPY: &str = "work.replaced.nb";
-const RESULT: &str = "result of a night\n";
+pub const RESULT: &str = "result of a night\n";
 
 fn with_filter(clean: &str, smudge: &str, attributes: &str) -> TestRepository {
     let test = TestRepository::with_commit();
@@ -25,11 +25,11 @@ fn with_filter(clean: &str, smudge: &str, attributes: &str) -> TestRepository {
     test
 }
 
-fn with_results() -> TestRepository {
+pub fn with_results() -> TestRepository {
     with_filter("sed -e /^result/d", "cat", "*.nb filter=results\n")
 }
 
-async fn team_with(test: TestRepository) -> Team {
+pub async fn team_with(test: TestRepository) -> Team {
     let team = Team::sharing(test).await;
     team.bench.trust().await;
     team
@@ -37,7 +37,7 @@ async fn team_with(test: TestRepository) -> Team {
 
 impl Bench {
     /// La copia nel cestino, che da lì si toglie.
-    fn copy_in_trash(&self) -> Option<String> {
+    pub fn copy_in_trash(&self) -> Option<String> {
         let place = self.test.parent().join("trash").join(COPY);
         let content = std::fs::read_to_string(&place).ok()?;
         std::fs::remove_file(place).unwrap();

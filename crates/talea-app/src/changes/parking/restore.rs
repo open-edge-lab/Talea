@@ -1,14 +1,13 @@
 //! Ritorno delle modifiche messe da parte, quando l'operazione è riuscita.
 
 use talea_core::{ChosenFiles, CommitId, OperationError, WorkTreeStatus};
-use talea_git::{
-    GitError, Rewrite, StashPlace, StashVersions, is_among_stashes, read_status, settle_stash,
-};
+use talea_git::{GitError, Rewrite, StashVersions, is_among_stashes, read_status, settle_stash};
 
 use super::Parked;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::LocalWork;
 use crate::changes::stash::{Applied, KnownStash, apply_on_top};
+use crate::changes::unregistered::keep_whole;
 use crate::changes::work_return::WorkReturn;
 use crate::undo::Inverse;
 
@@ -68,6 +67,20 @@ impl Parked {
     pub async fn restore(
         self,
         turn: &ChangeTurn,
+        surroundings: Result<Surroundings, OperationError>,
+    ) -> Result<Restored, OperationError> {
+        let unregistered = self.unregistered.clone();
+        let restored = async { self.bring_back(turn, surroundings?).await };
+        let restored = restored.await;
+        if matches!(restored, Ok(Restored::Stashed { .. }) | Err(_)) {
+            keep_whole(turn, &unregistered).await;
+        }
+        restored
+    }
+
+    async fn bring_back(
+        self,
+        turn: &ChangeTurn,
         surroundings: Surroundings,
     ) -> Result<Restored, OperationError> {
         let Surroundings {
@@ -101,30 +114,27 @@ impl Parked {
                 // Tornando indietro si riscrive la copia esatta, al posto di ciò che ne è derivato.
                 Some(work) => {
                     work.announce_again(turn).await;
-                    // Lo stash si elimina solo se ora si può tornare indietro senza. Intanto si cerca dov'è.
-                    let (git, layout) = (turn.git().reader(), turn.layout());
-                    let (back, place) = tokio::join!(
-                        WorkReturn::after_git(turn, work.clone(), also_changed),
-                        StashPlace::find(git, layout, self.stash),
-                    );
-                    let actions = vec![Inverse::RestoreWork(Box::new(back?))];
-                    self.forget_at(turn, place).await;
-                    return Ok(Restored::Back { actions });
+                    let back = WorkReturn::after_git(turn, work.clone(), also_changed).await?;
+                    vec![Inverse::RestoreWork(Box::new(back))]
                 }
                 None => Vec::new(),
             };
+            // Solo ora che si può tornare indietro senza.
             self.forget(turn).await;
             return Ok(Restored::Back { actions });
         }
         let mut actions = Vec::new();
         // Se durante la pausa l'utente ha modificato gli stessi file, tornando indietro li perderebbe: allora
         // si annulla solo l'operazione.
-        if let Some(work) = &self.work
-            && self.is_free(turn, &status).await?
-        {
+        if let Some(work) = &self.work {
+            // Prima si ricorda com'è la cartella, e poi si guarda se è libera: ciò che l'utente ha salvato mentre le
+            // modifiche provavano a tornare sembrerebbe scritto dall'operazione, e tornando indietro sparirebbe.
             let back = WorkReturn::prepare(turn, work.clone(), None).await?;
-            actions.push(Inverse::RestoreWork(Box::new(back)));
-            actions.push(Inverse::DropStash { stash: self.stash });
+            let now = read_status(turn.git().reader(), turn.layout()).await?;
+            if self.is_free(turn, &now).await? {
+                actions.push(Inverse::RestoreWork(Box::new(back)));
+                actions.push(Inverse::DropStash { stash: self.stash });
+            }
         }
         if let Some(note) = &self.note {
             // Chi ha chiesto l'operazione saprà che le modifiche sono rimaste lì.
@@ -180,6 +190,14 @@ impl Parked {
         let (applied, versions) =
             tokio::join!(Box::pin(apply_on_top(turn, status, stash)), versions);
         let applied = applied?;
+        // Se intanto è arrivato un altro commit, ciò che era in stage si confronta con quello.
+        let versions = match applied.head {
+            Some(head) if applied.head != status.head.commit() => {
+                let versions = StashVersions::read(git.reader(), layout, self.stash, head);
+                versions.await.map(Some)
+            }
+            _ => versions,
+        };
         let is_applied = match &applied.outcome {
             Ok(Rewrite::Done | Rewrite::Conflicts) => true,
             Ok(Rewrite::Blocked { .. }) => applied.lacks_only_new,

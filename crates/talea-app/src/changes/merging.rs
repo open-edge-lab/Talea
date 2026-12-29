@@ -25,6 +25,8 @@ pub struct Incoming {
     pub aside: SetAside,
     /// Vero se, dove le modifiche locali si scontrano con ciò che arriva, l'utente sceglie subito.
     pub lets_choose: bool,
+    /// Nome del branch in cui portarlo, se da quando lo si è deciso l'utente può essere passato a un altro.
+    pub into: Option<String>,
 }
 
 impl Incoming {
@@ -71,6 +73,7 @@ pub async fn merge_branch(
         },
         aside: local_changes.into(),
         lets_choose: false,
+        into: None,
     };
     let start = MergeStart::read(turn, incoming.commit).await?;
     merge_commit(turn, incoming, MergeSource::Branch(branch.clone()), &start).await
@@ -96,6 +99,7 @@ pub async fn merge_commit(
         label: incoming.label.clone(),
         arrivals: vec![foreseen.map_or(Arrival::Merge { commit }, ForeseenMerge::arrival)],
         aside: incoming.aside,
+        into: incoming.into.clone(),
         reason: incoming.reason(Reason::merging(commit)),
         merge: Some(reach),
         mover: HeadMover::Merge(branch.clone()),
@@ -136,6 +140,7 @@ pub async fn fast_forward_to(
         },
         aside: local_changes.into(),
         lets_choose: false,
+        into: None,
     };
     advance_to(turn, &incoming).await
 }
@@ -153,6 +158,7 @@ pub async fn advance_to(
             commit: commit.to_string(),
         }],
         aside: incoming.aside,
+        into: incoming.into.clone(),
         reason: incoming.reason(Reason::moving()),
         merge: None,
         mover: HeadMover::Merge(branch.clone()),

@@ -1,12 +1,12 @@
 //! Cestino per ciò che git non conosce: nessun altro lo potrebbe restituire.
 
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use talea_core::{ErrorCode, OperationError, RepositoryPath};
-use talea_git::remove_empty_folders;
+use talea_core::{ErrorCode, OperationError, RepositoryLayout, RepositoryPath};
+use talea_git::{find_obstructed, remove_empty_folders};
 
 #[derive(Debug, Clone)]
 pub enum TrashCan {
@@ -80,26 +80,54 @@ impl TrashCan {
     }
 }
 
-/// Copia un file accanto a sé, con un nome che nessuno usa: `analysis.replaced.ipynb`.
-fn copy_beside(file: &Path) -> io::Result<PathBuf> {
+/// Un posto libero per la copia di un file che può non esserci più, accanto a dove stava. Se ora una delle sue cartelle
+/// è un'altra cosa, per esempio un collegamento che porta fuori dal repository, sta nella cartella principale.
+pub fn free_place(layout: &RepositoryLayout, path: &RepositoryPath) -> PathBuf {
+    let root = layout.root();
+    let mut file = root.join(path.as_str());
+    if find_obstructed(layout, [path]).is_some()
+        && let Some(name) = file.file_name()
+    {
+        file = root.join(name);
+    }
+    let free = places_beside(&file).find(|place| place.symlink_metadata().is_err());
+    free.unwrap_or(file)
+}
+
+/// I posti per una copia accanto a un file: `analysis.replaced.ipynb`, poi `analysis.replaced-2.ipynb`.
+fn places_beside(file: &Path) -> impl Iterator<Item = PathBuf> {
     let part = |part: Option<&OsStr>| part.map(|part| part.to_string_lossy().into_owned());
     let name = part(file.file_stem()).unwrap_or_default();
     let extension = part(file.extension()).map_or_else(String::new, |it| format!(".{it}"));
-    let mut source = File::open(file)?;
-    let mut number = 1;
-    let (place, mut copy) = loop {
+    (1..u32::MAX).map(move |number| {
         let count = if number == 1 {
             String::new()
         } else {
             format!("-{number}")
         };
-        let place = file.with_file_name(format!("{name}.replaced{count}{extension}"));
-        match File::create_new(&place) {
-            Ok(copy) => break (place, copy),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
-            Err(error) => return Err(error),
-        }
-    };
+        file.with_file_name(format!("{name}.replaced{count}{extension}"))
+    })
+}
+
+/// Copia un file accanto a sé, con un nome che nessuno usa.
+fn copy_beside(file: &Path) -> io::Result<PathBuf> {
+    let mut source = File::open(file)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // Uno che può leggere solo il suo autore resta così anche mentre lo si copia, e nel cestino.
+        options.mode(source.metadata()?.permissions().mode() & 0o777);
+    }
+    let mut places = places_beside(file);
+    let created = places.find_map(|place| match options.open(&place) {
+        Ok(copy) => Some(Ok((place, copy))),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => None,
+        Err(error) => Some(Err(error)),
+    });
+    let taken = || Err(io::ErrorKind::AlreadyExists.into());
+    let (place, mut copy) = created.unwrap_or_else(taken)?;
     if let Err(error) = io::copy(&mut source, &mut copy) {
         drop(copy);
         let _ = std::fs::remove_file(&place);
@@ -124,9 +152,12 @@ fn system() -> trash::TrashContext {
 
 #[cfg(test)]
 mod tests {
-    use talea_core::RepositoryPath;
+    use std::path::Path;
 
-    use super::TrashCan;
+    use talea_core::{RepositoryLayout, RepositoryPath};
+    use talea_testkit::{TestRepository, link_folder};
+
+    use super::{TrashCan, free_place};
 
     #[tokio::test]
     async fn a_copy_goes_to_the_trash_and_the_file_stays() {
@@ -150,6 +181,48 @@ mod tests {
         assert_eq!(names(&folder), ["plain", "work.nb", "work.replaced.nb"]);
         let copy = std::fs::read_to_string(trash.path().join("work.replaced-2.nb"));
         assert_eq!(copy.unwrap(), "work.nb");
+    }
+
+    #[test]
+    fn a_copy_never_leaves_the_repository() {
+        let test = TestRepository::with_commit();
+        let git_dir = test.work_tree().join(".git");
+        let layout = RepositoryLayout::WorkTree {
+            work_tree: test.work_tree().to_owned(),
+            common_dir: git_dir.clone(),
+            git_dir,
+        };
+        let root = layout.root();
+        let place = |name: &str| {
+            let path = RepositoryPath::parse(name).unwrap();
+            let place = free_place(&layout, &path);
+            place.strip_prefix(root).unwrap().to_owned()
+        };
+        // La cartella può non esserci più.
+        let beside = Path::new("notes").join("work.replaced.nb");
+        assert_eq!(place("notes/work.nb"), beside);
+        std::fs::write(root.join("work.replaced.nb"), "taken").unwrap();
+        assert_eq!(place("work.nb"), Path::new("work.replaced-2.nb"));
+        // O portare altrove: seguendola si scriverebbe fuori.
+        let outside = test.parent().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        link_folder(&outside, &root.join("notes"));
+        assert_eq!(place("notes/other.nb"), Path::new("other.replaced.nb"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_copy_can_be_read_only_by_whoever_could_read_the_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let (folder, trash) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let file = folder.path().join("work.nb");
+        std::fs::write(&file, "secret").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let can = TrashCan::Folder(trash.path().to_owned());
+        let files = [RepositoryPath::parse("work.nb").unwrap()];
+        can.take_copies(folder.path(), &files).await.unwrap();
+        let copy = trash.path().join("work.replaced.nb").metadata().unwrap();
+        assert_eq!(copy.permissions().mode() & 0o777, 0o600);
     }
 
     /// Senza un cestino non si sostituisce nulla, e non resta niente a metà.

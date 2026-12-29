@@ -3,7 +3,7 @@
 use talea_core::{CommitId, Head, OperationError, ReferenceName};
 use talea_git::{
     Arrival, Destination, HeadMover, Rewrite, SavedStage, find_overwritten, picture_stage,
-    read_head, read_status, reset_branch, save_stage, switch,
+    read_status, reset_branch, save_stage, switch,
 };
 
 use super::ChangeTurn;
@@ -45,7 +45,7 @@ pub async fn reset_to(turn: &ChangeTurn, commit: CommitId) -> Result<(), Operati
             after: picture_stage(git, layout).await?,
         },
         Inverse::MoveHead {
-            from: read_head(git.reader(), layout).await?,
+            from: before.head.moved_to(commit),
             to: before.head.commit(),
             was_stage_empty: false,
         },
@@ -113,7 +113,7 @@ pub async fn reset_to_and_discard(
         return Ok(());
     }
     let mut actions = vec![Inverse::GoBack {
-        from: read_head(git.reader(), layout).await?,
+        from: before.head.moved_to(commit),
         to: before.head.clone(),
     }];
     if let Some(discard) = discard {

@@ -106,11 +106,8 @@ pub async fn go_back(
     let mut is_work_stashed = are_still_stashed(turn, &autostashes).await?;
     is_work_stashed |= bring_back_waiting(turn, suspended).await?;
     if let Some(aside) = aside {
-        let restored = async {
-            let surroundings = aside.look_around(turn).await?;
-            aside.restore(turn, surroundings).await
-        };
-        let restored = restored.await;
+        let surroundings = aside.look_around(turn).await;
+        let restored = aside.restore(turn, surroundings).await;
         is_work_stashed |= is_left(&restored);
         is_work_stashed |= matches!(restored, Ok(Restored::Stashed { .. }));
     }

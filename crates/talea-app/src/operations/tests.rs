@@ -27,6 +27,7 @@ mod continuing;
 mod crashes;
 mod discards;
 mod editors;
+mod exact_moments;
 #[cfg(windows)]
 mod files_in_use;
 mod foreign_references;
@@ -47,6 +48,7 @@ mod merges_halfway;
 mod merges_interfered;
 mod merges_unusual;
 mod network;
+mod notebooks_aside;
 mod own_changes;
 mod parked_and_touched;
 mod parking;

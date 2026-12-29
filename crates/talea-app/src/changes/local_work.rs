@@ -119,6 +119,11 @@ impl LocalWork {
         contents.into_iter().chain(staged).collect()
     }
 
+    /// Che cosa contenevano alcuni dei file.
+    pub fn contents_of(&self, files: &[RepositoryPath]) -> SavedFiles {
+        self.contents.only(files)
+    }
+
     /// Per i file che ci sono anche in una copia più recente, ricorda quella.
     pub fn update(&mut self, newer: Self) {
         self.contents.update(newer.contents);

@@ -1,6 +1,7 @@
 //! Un'operazione a cui qualcosa va storto, in ognuno dei suoi passi: Talea si chiude, un comando non riesce, l'utente
 //! scrive proprio in quel momento. Poi si fa ciò che propone l'interfaccia, e non deve mancare nulla.
 
+mod once_lost;
 mod scenes;
 
 use std::env;
@@ -12,6 +13,7 @@ use talea_git::faults::{Faults, Step};
 use talea_testkit::TestRepository;
 use tokio::runtime::Runtime;
 
+use self::once_lost::ONCE_LOST;
 use self::scenes::{Action, SCENES, Scene};
 use super::chance::both_versions;
 use super::many::{Case, try_out, try_out_everything};
@@ -21,42 +23,10 @@ use super::trial::{takes_away_theirs, tell};
 use super::troubles::{Trouble, Troubled};
 use crate::operations::tests::bench::Bench;
 
-/// Scena, comando e guasto con cui una volta si perdeva qualcosa. `file` è uno scritto o tolto da Talea.
-const ONCE_LOST: &[(&str, &str, Trouble)] = &[
-    ("advancing", "checkout-index", Trouble::Closes),
-    ("giving up a merge", "reset", Trouble::Stages),
-    (
-        "giving up a merge",
-        "checkout-index",
-        Trouble::Writes("shared.txt"),
-    ),
-    ("giving up a rebase", "checkout-index", Trouble::Closes),
-    ("giving up a rebase", "checkout", Trouble::Closes),
-    (
-        "giving up a rebase",
-        "checkout",
-        Trouble::Writes("shared.txt"),
-    ),
-    (
-        "skipping my commit",
-        "rebase",
-        Trouble::Writes("shared.txt"),
-    ),
-    ("giving up the choice", "switch", Trouble::Commits),
-    ("undoing", "file", Trouble::Writes("shared.txt")),
-    ("onto my lines", "stash", Trouble::Stages),
-    ("onto my lines", "merge-file", Trouble::Writes("shared.txt")),
-    (
-        "going on with a merge onto my lines",
-        "merge",
-        Trouble::Stages,
-    ),
-    ("rebasing", "commit-tree", Trouble::Commits),
-];
-
 /// Che cosa fa l'utente se dopo resta un'operazione in pausa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reaction {
+    /// Se invece è riuscita, la annulla.
     GivesUp,
     GoesOn,
 }
@@ -132,6 +102,13 @@ impl Case for Interruption {
             ));
         }
         problems.extend(troubled.lost(&bench).map(|lost| format!("at once: {lost}")));
+        let is_done = matches!(&answer, Some(Ok(answer)) if answer["kind"] == "done");
+        if is_done && self.reaction == Reaction::GivesUp {
+            // Può non essere possibile, ma non deve sparire nulla.
+            let undone = bench.try_call("undo.last", json!({})).await;
+            tell(&bench, "undone", &undone);
+            problems.extend(troubled.lost(&bench).map(|lost| format!("undoing: {lost}")));
+        }
         let followed = self.follow(&bench, &troubled).await;
         tell(&bench, "followed", &followed);
         problems.extend(followed.err());

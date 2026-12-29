@@ -11,6 +11,7 @@ use super::suspended::Suspended;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::parse_all;
 use crate::changes::parking::Reason;
+use crate::changes::unregistered::keep_unregistered_among;
 
 /// Abbandonando l'operazione, o saltando il commit su cui si è fermata, sparirebbe: finisce in uno stash. Scegliere una
 /// delle due versioni si rifà in un attimo, e non conta.
@@ -43,6 +44,10 @@ pub async fn keep_choices(
     let written = find_hand_written(git, layout, &files, &versions).await?;
     if written.is_empty() {
         return Ok(None);
+    }
+    if let Ok(files) = ChosenFiles::try_from(written.clone()) {
+        // Uno stash contiene solo ciò che git registra, e nella cartella non resteranno.
+        keep_unregistered_among(turn, &files).await?;
     }
     // Di un conflitto ancora aperto in stage ci sono solo le versioni di partenza.
     let settled = written.iter().filter(|path| !is_open(path)).cloned();

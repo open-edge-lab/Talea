@@ -16,6 +16,7 @@ use crate::changes::local_work::{ChangedFiles, choose};
 use crate::changes::parking::{Parked, Reason};
 use crate::changes::paused::Abandonment;
 use crate::changes::stash::{KnownStash, apply_on_top};
+use crate::changes::unregistered::{keep_unregistered_among, telling_of_copies};
 use crate::changes::work_return::WorkReturn;
 use crate::undo::{Inverse, Leaving, go_back_through};
 
@@ -61,10 +62,12 @@ pub async fn abandon_return(
         seen: choices.stamps().clone(),
         has_choices,
     };
-    let outcome = match way {
+    let outcome = if let Some(way) = way {
         // In un'allocazione a sé: è grande.
-        Some(way) => Box::pin(abandoning.go_back(way, known)).await,
-        None => abandoning.leave_aside().await.map(|()| true),
+        Box::pin(abandoning.go_back(way, known)).await
+    } else {
+        let left = telling_of_copies(turn, abandoning.leave_aside()).await;
+        left.map(|()| true)
     };
     match outcome {
         Ok(is_work_stashed) => {
@@ -171,6 +174,10 @@ impl Abandoning<'_> {
         let status = self.close_conflicts().await?;
         let reason = Reason::undoing(self.has_choices);
         let files = self.changed(&status)?;
+        if let Some(files) = &files {
+            // Non tornano: nello stash resta solo ciò che git registra.
+            keep_unregistered_among(self.turn, files).await?;
+        }
         let aside = Parked::put_aside(self.turn, &status, files, Some(reason)).await?;
         let Some(aside) = aside else {
             return Ok(());

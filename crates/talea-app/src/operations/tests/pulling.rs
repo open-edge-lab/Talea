@@ -11,7 +11,7 @@ mod finishing;
 mod gone;
 mod interruptions;
 mod many;
-mod notebooks;
+pub mod notebooks;
 mod one_version;
 mod outside_the_cone;
 mod real_merges;
@@ -32,7 +32,7 @@ use super::bench::Bench;
 use super::team::Team;
 
 /// Dodici righe, di cui alcune cambiate.
-fn lines(changed: &[(usize, &str)]) -> String {
+pub fn lines(changed: &[(usize, &str)]) -> String {
     let line = |number: usize| {
         let mine = changed.iter().find(|(known, _)| *known == number);
         mine.map_or_else(
@@ -44,7 +44,7 @@ fn lines(changed: &[(usize, &str)]) -> String {
 }
 
 /// `shared.txt`, `other.txt` e `third.txt` ci sono da entrambe le parti.
-async fn team() -> Team {
+pub async fn team() -> Team {
     let test = TestRepository::with_commit();
     for name in ["shared.txt", "other.txt", "third.txt"] {
         test.write(name, &lines(&[]));
@@ -66,7 +66,7 @@ fn received(count: u64) -> Value {
 }
 
 impl Team {
-    async fn pull(&self, way: &str) -> Value {
+    pub async fn pull(&self, way: &str) -> Value {
         self.bench.call(&format!("pull.{way}"), json!({})).await
     }
 

@@ -142,13 +142,7 @@ fn tell_apart(
         return Movers::Mixed;
     }
     let commit = earlier.last().map_or(known, |movement| movement.to);
-    let start = match before {
-        Head::Branch { name, .. } | Head::Unborn { name } => Head::Branch {
-            name: name.clone(),
-            commit,
-        },
-        Head::Detached { .. } => Head::Detached { commit },
-    };
+    let start = before.moved_to(commit);
     Movers::Command { start }
 }
 

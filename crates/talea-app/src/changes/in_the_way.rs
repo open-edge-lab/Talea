@@ -10,7 +10,7 @@ use super::ChangeTurn;
 use super::local_work::{ChangedFiles, choose};
 use super::merge_obstacles::MergeReach;
 use super::parking::{LocalChanges, Parked, Reason};
-use super::unregistered::keep_unregistered_among;
+use super::unregistered::{keep_unregistered_changing, telling_of_copies};
 
 /// Che cosa fare delle modifiche locali.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +56,18 @@ impl Ground {
         aside: SetAside,
         reason: Reason,
     ) -> Result<Self, OperationError> {
+        // In un'allocazione a sé: è grande.
+        let clearing = Box::pin(self.clear(turn, needs, aside, reason));
+        telling_of_copies(turn, clearing).await
+    }
+
+    async fn clear(
+        self,
+        turn: &ChangeTurn,
+        needs: Needs<'_>,
+        aside: SetAside,
+        reason: Reason,
+    ) -> Result<Self, OperationError> {
         let found = self.with_obstacles_to(turn.layout(), needs.merge);
         let status = &found.before;
         let files = match aside {
@@ -67,13 +79,15 @@ impl Ground {
             }
             SetAside::Everything => choose(ChangedFiles::of(status).all())?,
         };
-        if let Some(files) = &files {
-            keep_unregistered_among(turn, files, Some(needs.arrivals)).await?;
-        }
+        let copied = match &files {
+            Some(files) => keep_unregistered_changing(turn, files, needs.arrivals).await?,
+            None => Vec::new(),
+        };
         let parked = Parked::put_aside(turn, status, files, Some(reason)).await?;
-        let Some(parked) = parked else {
+        let Some(mut parked) = parked else {
             return Ok(found);
         };
+        parked.has_copies_of(&copied);
         let (git, layout) = (turn.git().reader(), turn.layout());
         let looked = tokio::try_join!(
             read_status(git, layout),

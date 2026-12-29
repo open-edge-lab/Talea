@@ -28,6 +28,7 @@ pub async fn rebase_onto(
         },
         aside: local_changes.into(),
         lets_choose: false,
+        into: None,
     };
     replay_onto(turn, incoming, Replaying::default()).await
 }
@@ -53,6 +54,7 @@ pub async fn replay_onto(
             },
         ],
         aside: incoming.aside,
+        into: incoming.into,
         merge: None,
         mover: HeadMover::Rebase,
     };
@@ -64,10 +66,13 @@ pub async fn replay_onto(
     })
     .await;
     if outcome.is_err() {
-        // Il branch corrente è già tornato dov'era.
+        // Se il branch corrente non è tornato dov'era il rebase è riuscito, e gli altri lo hanno seguito: si è fermato
+        // qualcosa che veniva dopo.
         let current = read_head(git.reader(), layout).await?;
-        for action in other_branches_moved(turn, &known, &current).await? {
-            action.apply(turn).await?;
+        if current == known.head {
+            for action in other_branches_moved(turn, &known, &current).await? {
+                action.apply(turn).await?;
+            }
         }
     }
     outcome
@@ -137,6 +142,7 @@ pub async fn pick_commit(
         },
         arrivals,
         aside: local_changes.into(),
+        into: None,
         reason: match kind {
             Pick::Copy => Reason::copying(commit),
             Pick::Opposite => Reason::reverting(commit),

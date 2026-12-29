@@ -5,6 +5,7 @@
 //! settimane, molto più di quanto dura Annulla.
 
 mod batch;
+mod copies;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -16,12 +17,12 @@ use crate::error::GitError;
 use crate::hashing::{Purpose, hash_files};
 use crate::object_id::ObjectId;
 use crate::replacing;
-use crate::runner::ChangingGit;
+use crate::runner::{ChangingGit, Git};
 use crate::stamps::{Stamp, Stamps};
 use crate::work_file::{self, WorkFile, folded, is_exact_name, is_readable};
 
 /// Alcuni file di lavoro com'erano in un certo momento, compresi quelli che mancavano.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SavedFiles(BTreeMap<RepositoryPath, Content>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,19 +155,29 @@ impl SavedFiles {
         if writer.is_empty() {
             return outcome;
         }
-        let reading = git.reader().reading(repository, "cat-file", ["--batch"]);
-        let reading = reading.of_real_objects();
-        let reading = reading.about(writer.request().into_bytes());
-        let mut answer = Ok(());
-        reading
-            .stream(|part| {
-                if answer.is_ok() {
-                    answer = writer.receive(part);
-                }
-            })
-            .await?;
-        outcome.and(answer).and_then(|()| writer.finish())
+        let written = write_objects(git.reader(), repository, writer).await;
+        outcome.and(written)
     }
+}
+
+/// Chiede a git i contenuti che `writer` aspetta, e li scrive.
+async fn write_objects(
+    git: &Git,
+    repository: &RepositoryLayout,
+    mut writer: BatchWriter,
+) -> Result<(), GitError> {
+    let reading = git.reading(repository, "cat-file", ["--batch"]);
+    let reading = reading.of_real_objects();
+    let reading = reading.about(writer.request().into_bytes());
+    let mut answer = Ok(());
+    reading
+        .stream(|part| {
+            if answer.is_ok() {
+                answer = writer.receive(part);
+            }
+        })
+        .await?;
+    answer.and_then(|()| writer.finish())
 }
 
 impl Content {

@@ -158,6 +158,7 @@ async fn go_with(
             commit: destination.start(),
         }],
         aside: local_changes.into(),
+        into: None,
         reason: Reason::moving(),
         merge: None,
         mover: HeadMover::Switch,
