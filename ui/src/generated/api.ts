@@ -570,6 +570,15 @@ export type ErrorCode =
   | 'access_denied'
   | 'server_not_trusted'
   | 'remote_branches_elsewhere'
+  | 'service_unreachable'
+  | 'service_answer_invalid'
+  | 'service_refused'
+  | 'account_not_connected'
+  | 'account_not_accepted'
+  | 'account_not_allowed'
+  | 'organization_not_approved'
+  | 'project_not_found'
+  | 'too_many_requests'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -2340,6 +2349,15 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'access_denied') ||
     (value === 'server_not_trusted') ||
     (value === 'remote_branches_elsewhere') ||
+    (value === 'service_unreachable') ||
+    (value === 'service_answer_invalid') ||
+    (value === 'service_refused') ||
+    (value === 'account_not_connected') ||
+    (value === 'account_not_accepted') ||
+    (value === 'account_not_allowed') ||
+    (value === 'organization_not_approved') ||
+    (value === 'project_not_found') ||
+    (value === 'too_many_requests') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||

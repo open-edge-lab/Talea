@@ -1,4 +1,4 @@
-//! Quanto basta di HTTP per parlare con `git`: una richiesta per connessione.
+//! Quanto basta di HTTP per i server di prova: una richiesta per connessione.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -15,6 +15,17 @@ pub struct Request {
 }
 
 impl Request {
+    /// Una richiesta mai arrivata dalla rete.
+    #[cfg(test)]
+    pub fn about(path: &str, body: String) -> Self {
+        Self {
+            method: "POST".to_owned(),
+            path: path.to_owned(),
+            headers: Vec::new(),
+            body: body.into_bytes(),
+        }
+    }
+
     /// Niente se la connessione si chiude prima della fine.
     pub fn read(stream: &mut TcpStream) -> Option<Self> {
         let mut reader = BufReader::new(stream.try_clone().ok()?);
@@ -75,6 +86,15 @@ impl Request {
     pub fn line(&self) -> String {
         format!("{} {}", self.method, self.path)
     }
+
+    /// Valore di una casella, in un modulo o in fondo all'indirizzo.
+    pub fn field(&self, name: &str) -> Option<String> {
+        let body = String::from_utf8_lossy(&self.body);
+        let query = self.path.split_once('?').map_or("", |(_, query)| query);
+        let mut fields = body.split('&').chain(query.split('&'));
+        let found = fields.find_map(|field| field.split_once('=').filter(|(key, _)| *key == name));
+        found.map(|(_, value)| decoded(value))
+    }
 }
 
 fn read_line(reader: &mut impl BufRead) -> Option<String> {
@@ -98,6 +118,22 @@ fn read_chunks(reader: &mut impl BufRead) -> Option<Vec<u8>> {
     }
 }
 
+fn decoded(text: &str) -> String {
+    let mut plain = Vec::new();
+    let mut bytes = text.bytes();
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'+' => plain.push(b' '),
+            b'%' => {
+                let code: String = bytes.by_ref().take(2).map(char::from).collect();
+                plain.push(u8::from_str_radix(&code, 16).expect("a code after the percent sign"));
+            }
+            byte => plain.push(byte),
+        }
+    }
+    String::from_utf8(plain).expect("text")
+}
+
 /// Comincia una risposta. `headers` sono righe complete.
 pub fn start(stream: &mut TcpStream, code: u16, headers: &str, length: usize) {
     let head = format!(
@@ -110,6 +146,12 @@ pub fn start(stream: &mut TcpStream, code: u16, headers: &str, length: usize) {
 pub fn answer(stream: &mut TcpStream, code: u16, headers: &str, content: &[u8]) {
     start(stream, code, headers, content.len());
     let _ = stream.write_all(content);
+}
+
+pub fn wait_until_closed(stream: &mut TcpStream) {
+    let mut rest = Vec::new();
+    // Finisce anche con un errore, se chi aspetta viene chiuso di forza.
+    let _ = stream.read_to_end(&mut rest);
 }
 
 /// Intestazione con cui ci si fa riconoscere: nome e password in base 64.

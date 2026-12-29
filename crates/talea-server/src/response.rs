@@ -78,6 +78,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::RemoteBranchMissing
         | ErrorCode::NoCommits
         | ErrorCode::UndoBlocked
+        | ErrorCode::AccountNotConnected
         | ErrorCode::NothingToUndo
         | ErrorCode::NothingToStash
         | ErrorCode::UndoNotPossible
@@ -89,11 +90,19 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::WorkTreeElsewhere => StatusCode::CONFLICT,
         // Un accesso negato non è 401 né 403: lo nega un altro server, e quello a Talea vale ancora.
         ErrorCode::AccessDenied
+        | ErrorCode::AccountNotAccepted
+        | ErrorCode::AccountNotAllowed
         | ErrorCode::GitCommandFailed
         | ErrorCode::GitOutputInvalid
+        | ErrorCode::OrganizationNotApproved
+        | ErrorCode::ProjectNotFound
         | ErrorCode::RemoteNotFound
         | ErrorCode::RemoteUnreachable
-        | ErrorCode::ServerNotTrusted => StatusCode::BAD_GATEWAY,
+        | ErrorCode::ServerNotTrusted
+        | ErrorCode::ServiceAnswerInvalid
+        | ErrorCode::ServiceRefused
+        | ErrorCode::ServiceUnreachable
+        | ErrorCode::TooManyRequests => StatusCode::BAD_GATEWAY,
         ErrorCode::GitNotFound | ErrorCode::GitVersionUnsupported => {
             StatusCode::SERVICE_UNAVAILABLE
         }

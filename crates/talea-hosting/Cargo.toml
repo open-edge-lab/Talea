@@ -1,0 +1,31 @@
+[package]
+name = "talea-hosting"
+description = "Accounts, projects and change requests on GitHub and GitLab"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+talea-core.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower-service.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+talea-testkit.workspace = true

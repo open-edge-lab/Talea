@@ -144,11 +144,12 @@ il piano.**
 ```
 crates/talea-core/        tipi di dominio, errori, costanti del prodotto; nessun I/O
 crates/talea-git/         avvio di git e lettura del suo output
+crates/talea-hosting/     account, progetti e richieste di unione su GitHub e GitLab
 crates/talea-app/         operazioni, registro, coda per repository, log
 crates/talea-server/      servizio HTTPS per il browser
 crates/talea-cli/         comando `talea`
 crates/talea-typescript/  genera i tipi e i controlli usati dalla UI
-crates/talea-testkit/     repository temporanei per i test
+crates/talea-testkit/     repository temporanei e servizi finti per i test
 apps/desktop/             finestra Tauri
 ui/                       interfaccia React, comune a desktop e browser
 e2e/                      prove Playwright
@@ -157,7 +158,7 @@ scripts/release/          licenze di terzi e raccolta dei pacchetti
 docs/                     guide, misure e knowledge base
 ```
 
-Le dipendenze vanno in una sola direzione: `core` ← `git` ← `app` ← `server`, `cli`, `desktop`.
+Le dipendenze vanno in una sola direzione: `core` ← `git`, `hosting` ← `app` ← `server`, `cli`, `desktop`.
 
 ## Comandi
 

@@ -1,7 +1,5 @@
 //! Server Git di prova: risponde come GitHub o GitLab, ma solo a questo computer, e sa anche comportarsi male.
 
-mod http;
-
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -12,7 +10,7 @@ use std::time::Duration;
 
 use tempfile::TempDir;
 
-use self::http::Request;
+use crate::http::{self, Request};
 use crate::isolated_git;
 
 /// Che cosa va storto, da qui in poi.
@@ -191,7 +189,7 @@ impl Site {
         };
         match mischief {
             Mischief::Refuses(code) => return http::answer(&mut stream, code, "", b""),
-            Mischief::Hangs => return wait_until_closed(&mut stream),
+            Mischief::Hangs => return http::wait_until_closed(&mut stream),
             Mischief::SendsAPage => {
                 let kind = "Content-Type: text/html\r\n";
                 return http::answer(
@@ -288,12 +286,6 @@ impl<'a> Asked<'a> {
             self.service
         )
     }
-}
-
-fn wait_until_closed(stream: &mut TcpStream) {
-    let mut rest = Vec::new();
-    // Finisce anche con un errore, se chi aspetta viene chiuso di forza.
-    let _ = stream.read_to_end(&mut rest);
 }
 
 #[cfg(test)]

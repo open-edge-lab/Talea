@@ -282,6 +282,19 @@ export const en: Messages = {
       'The server does not recognize you, or you do not have permission. Check your username, password and SSH key.',
     server_not_trusted:
       'The identity of the server cannot be verified: its certificate, or its SSH key, is not the expected one.',
+    service_unreachable: 'The service does not answer, or the connection dropped.',
+    service_answer_invalid:
+      'The service answered in a way that Talea does not understand. If your network asks you to sign in, open a page in the browser and try again.',
+    service_refused: 'The service refused to do it: the reason is in the details.',
+    account_not_connected:
+      'No account is connected for this server. You can connect one from the button at the top right.',
+    account_not_accepted:
+      'The service does not accept this account any more: the permission expired, or was removed. Connect it again.',
+    account_not_allowed: 'This account does not have permission to do it.',
+    organization_not_approved:
+      'The organization has not approved Talea yet. Whoever manages it can do so on GitHub. Or you can connect with a personal token.',
+    project_not_found: 'The project does not exist, or this account cannot see it.',
+    too_many_requests: 'Too many requests in a short time. Try again in a few minutes.',
     settings_not_saved: 'Talea could not save its settings.',
     operation_unknown: 'This feature is not available in the current version.',
     operation_input_invalid: 'The request is not valid.',

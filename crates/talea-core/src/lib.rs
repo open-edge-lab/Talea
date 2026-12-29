@@ -10,6 +10,7 @@ pub mod difference;
 pub mod error;
 pub mod first_files;
 pub mod history;
+pub mod hosting;
 pub mod logged_command;
 pub mod network_question;
 pub mod paused;
@@ -38,6 +39,10 @@ pub use commit_summary::{CommitSummary, MissingCommits};
 pub use difference::{DifferencePart, FileDifference, PartKind};
 pub use error::{AppError, ErrorCode, OperationError, RequestId};
 pub use first_files::FirstFiles;
+pub use hosting::{
+    ConnectedAccount, HostingService, InvalidServerAddress, Person, PictureId, ProjectPath,
+    ServerAddress,
+};
 pub use logged_command::{CommandEnding, CommandOutcome, LoggedCommand};
 pub use network_question::{NetworkQuestion, QuestionAbout, QuestionAnswer, SecretText};
 pub use paused::PausedOperation;

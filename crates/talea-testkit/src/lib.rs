@@ -4,6 +4,8 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
 
 mod git_server;
+mod hosting;
+mod http;
 
 use std::env;
 use std::ffi::OsString;
@@ -17,6 +19,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 pub use self::git_server::{GitServer, Mischief};
+pub use self::hosting::{HostingKind, HostingMischief, HostingServer};
 
 /// Configurazione globale di git durante le prove, al posto di quella del PC.
 const GLOBAL_CONFIG: &str = "[user]

@@ -1,0 +1,197 @@
+//! Un servizio finto, come GitHub o GitLab, che risponde solo a questo computer e sa anche comportarsi male.
+//!
+//! Di una domanda controlla ogni campo: se l'interfaccia vera ne chiede uno che non c'è, o ne legge uno che non ha
+//! chiesto, la prova fallisce.
+
+mod github;
+mod gitlab;
+mod graphql;
+mod people;
+mod sign_in;
+#[cfg(test)]
+mod tests;
+
+use std::io::Write;
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+
+use serde_json::Value;
+
+use self::people::People;
+use self::sign_in::Accesses;
+use crate::http::{self, Request};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostingKind {
+    GitHub,
+    GitLab,
+}
+
+/// Che cosa va storto, da qui in poi.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum HostingMischief {
+    #[default]
+    None,
+    /// Riceve la richiesta e non risponde più.
+    Hangs,
+    /// Rifiuta tutto con questo codice, e questo testo.
+    Refuses(u16, String),
+    /// Risponde con una pagina, come fanno le reti degli alberghi.
+    SendsAPage,
+    /// Risponde con questi byte, senza dire prima quanti sono.
+    SendsTooMuch(usize),
+    /// La connessione cade a metà della risposta.
+    FallsHalfWay,
+    /// Dice di chiedere a qualcun altro.
+    RedirectsTo(String),
+}
+
+/// Risposta a una richiesta: codice, intestazioni e contenuto.
+#[derive(Debug)]
+struct Reply {
+    code: u16,
+    headers: String,
+    content: Vec<u8>,
+}
+
+impl Reply {
+    fn json(code: u16, content: &Value) -> Self {
+        Self {
+            code,
+            headers: "Content-Type: application/json\r\n".to_owned(),
+            content: content.to_string().into_bytes(),
+        }
+    }
+
+    fn not_found() -> Self {
+        Self::json(404, &serde_json::json!({ "message": "Not Found" }))
+    }
+}
+
+#[derive(Debug)]
+struct Site {
+    kind: HostingKind,
+    /// Da dove comincia, come `http://127.0.0.1:1234`.
+    address: String,
+    mischief: HostingMischief,
+    /// Richieste ricevute. Quelle in GraphQL hanno in fondo il loro nome.
+    requests: Vec<String>,
+    people: People,
+    accesses: Accesses,
+}
+
+/// Finisce insieme alla prova.
+#[derive(Debug)]
+pub struct HostingServer {
+    address: String,
+    site: Arc<Mutex<Site>>,
+}
+
+impl HostingServer {
+    pub fn start(kind: HostingKind) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("free port");
+        let port = listener.local_addr().expect("address of the server").port();
+        let address = format!("http://127.0.0.1:{port}");
+        let site = Arc::new(Mutex::new(Site {
+            kind,
+            address: address.clone(),
+            mischief: HostingMischief::None,
+            requests: Vec::new(),
+            people: People::default(),
+            accesses: Accesses::default(),
+        }));
+        let served = Arc::clone(&site);
+        // Il processo della prova finisce senza aspettarlo.
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let site = Arc::clone(&served);
+                thread::spawn(move || serve(&site, stream));
+            }
+        });
+        Self { address, site }
+    }
+
+    /// Da dove comincia il servizio.
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
+    pub fn misbehave(&self, mischief: HostingMischief) {
+        self.site().mischief = mischief;
+    }
+
+    /// Richieste ricevute, come `POST /api/graphql Viewer`.
+    pub fn requests(&self) -> Vec<String> {
+        self.site().requests.clone()
+    }
+
+    fn site(&self) -> MutexGuard<'_, Site> {
+        lock(&self.site)
+    }
+}
+
+fn lock(site: &Mutex<Site>) -> MutexGuard<'_, Site> {
+    site.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn serve(site: &Mutex<Site>, mut stream: TcpStream) {
+    let Some(request) = Request::read(&mut stream) else {
+        return;
+    };
+    let mischief = {
+        let mut site = lock(site);
+        let name = graphql::name_of(&request);
+        let name = name.map_or_else(String::new, |name| format!(" {name}"));
+        site.requests.push(format!("{}{name}", request.line()));
+        site.mischief.clone()
+    };
+    let page = "Content-Type: text/html\r\n";
+    match mischief {
+        HostingMischief::None => {
+            let Reply {
+                code,
+                headers,
+                content,
+            } = lock(site).answer(&request);
+            http::answer(&mut stream, code, &headers, &content);
+        }
+        HostingMischief::Hangs => http::wait_until_closed(&mut stream),
+        HostingMischief::Refuses(code, text) => {
+            http::answer(&mut stream, code, "", text.as_bytes());
+        }
+        HostingMischief::SendsAPage => {
+            http::answer(&mut stream, 200, page, b"<html>Welcome to the hotel</html>");
+        }
+        HostingMischief::SendsTooMuch(bytes) => {
+            // Chi ascolta può andarsene prima della fine.
+            let head = "HTTP/1.1 200 Answer\r\nConnection: close\r\n\r\n\"";
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&vec![b'x'; bytes]);
+        }
+        HostingMischief::FallsHalfWay => {
+            let content = lock(site).answer(&request).content;
+            http::start(&mut stream, 200, "", content.len() + 1);
+            let _ = stream.write_all(&content[..content.len() / 2]);
+        }
+        HostingMischief::RedirectsTo(place) => {
+            let headers = format!("Location: {place}\r\n");
+            http::answer(&mut stream, 307, &headers, b"");
+        }
+    }
+}
+
+impl Site {
+    fn answer(&mut self, request: &Request) -> Reply {
+        match self.kind {
+            HostingKind::GitHub => self.answer_as_github(request),
+            HostingKind::GitLab => self.answer_as_gitlab(request),
+        }
+    }
+
+    /// Chi fa la richiesta, se il suo token vale ancora.
+    fn caller(&self, request: &Request) -> Option<String> {
+        let token = request.header("authorization")?.strip_prefix("Bearer ")?;
+        self.accesses.login_of(token)
+    }
+}
