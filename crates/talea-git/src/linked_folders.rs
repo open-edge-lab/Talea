@@ -7,7 +7,7 @@ use talea_core::{RepositoryLayout, RepositoryPath, WorkTreeStatus};
 
 use crate::discover::discover_repository;
 use crate::error::GitError;
-use crate::hashing::hash_as_registered;
+use crate::hashing::{Purpose, hash_as_registered};
 use crate::hidden_files::read_hidden;
 use crate::runner::{ChangingGit, Git};
 use crate::staged_file::read_entries;
@@ -130,7 +130,7 @@ async fn has_hidden_changes(git: &Git, linked: &RepositoryLayout) -> Result<bool
         return Ok(false);
     }
     let names: Vec<_> = present.iter().map(ToString::to_string).collect();
-    let contents = hash_as_registered(git, linked, &names).await?;
+    let contents = hash_as_registered(git, linked, &names, Purpose::Recognise).await?;
     let names: Vec<_> = names.iter().map(String::as_str).collect();
     let staged = read_entries(git, linked, "--stage", &names).await?;
     let mut found = names.iter().zip(contents);

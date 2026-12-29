@@ -32,7 +32,12 @@ const choose = async (user: UserEvent, name: RegExp) => {
   await user.click(button('Altri modi di ricevere'));
   await user.click(screen.getByRole('menuitem', { name }));
 };
-const received = { kind: 'done', from: 'origin/main', isWorkStashed: false } as const;
+const received = {
+  kind: 'done',
+  from: 'origin/main',
+  isWorkStashed: false,
+  keptInTrash: [],
+} as const;
 
 describe('Pull', () => {
   it('says how many commits wait, and how many arrived', async () => {
@@ -153,6 +158,7 @@ describe('Pull', () => {
       strayCommits: 0,
       areChoicesStashed: true,
       filesLeftBehind: [],
+      keptInTrash: [],
     }));
     await user.click(button('Annulla il pull'));
     const question = await screen.findByRole('dialog', { name: 'Annullare il pull?' });

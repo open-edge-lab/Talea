@@ -39,7 +39,7 @@ pub async fn abandon_return(
     let Some(files) = files else {
         // Uno stash vuoto Talea non lo crea.
         forget(turn);
-        return Ok(abandoned(false, way.is_none(), false));
+        return Ok(abandoned(turn, false, way.is_none(), false));
     };
     // Prima la copia, poi si guarda che cosa contengono: ciò che l'utente salva dopo si nota.
     let choices = Choices::keep(turn, &files).await?;
@@ -70,7 +70,12 @@ pub async fn abandon_return(
         Ok(is_work_stashed) => {
             forget(turn);
             forget_conflicts(turn);
-            Ok(abandoned(is_work_stashed, is_branch_back, has_choices))
+            Ok(abandoned(
+                turn,
+                is_work_stashed,
+                is_branch_back,
+                has_choices,
+            ))
         }
         Err(error) => {
             // Il pull è ancora lì, e con lui i conflitti: si può riprovare.
@@ -80,13 +85,19 @@ pub async fn abandon_return(
     }
 }
 
-fn abandoned(is_work_stashed: bool, is_branch_back: bool, has_choices: bool) -> Abandonment {
+fn abandoned(
+    turn: &ChangeTurn,
+    is_work_stashed: bool,
+    is_branch_back: bool,
+    has_choices: bool,
+) -> Abandonment {
     Abandonment::Done {
         is_work_stashed,
         is_branch_back,
         stray_commits: 0,
         are_choices_stashed: has_choices,
         files_left_behind: Vec::new(),
+        kept_in_trash: turn.repository().kept_in_trash().take(),
     }
 }
 

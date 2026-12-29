@@ -10,6 +10,7 @@ use super::ChangeTurn;
 use super::local_work::{ChangedFiles, choose};
 use super::merge_obstacles::MergeReach;
 use super::parking::{LocalChanges, Parked, Reason};
+use super::unregistered::keep_unregistered_among;
 
 /// Che cosa fare delle modifiche locali.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +67,9 @@ impl Ground {
             }
             SetAside::Everything => choose(ChangedFiles::of(status).all())?,
         };
+        if let Some(files) = &files {
+            keep_unregistered_among(turn, files, Some(needs.arrivals)).await?;
+        }
         let parked = Parked::put_aside(turn, status, files, Some(reason)).await?;
         let Some(parked) = parked else {
             return Ok(found);

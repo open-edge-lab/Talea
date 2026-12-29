@@ -111,6 +111,7 @@ describe('Paused operations', () => {
       strayCommits: 0,
       areChoicesStashed: false,
       filesLeftBehind: [],
+      keptInTrash: [],
     } as const;
     engine.answer('paused.abort', () => done);
     await abandon();

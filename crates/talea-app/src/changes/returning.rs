@@ -202,7 +202,7 @@ pub async fn finish_return(
         drop_stash(git, layout, stash).await?;
     }
     forget(turn);
-    Ok(ChangeOutcome::done(!is_whole))
+    Ok(ChangeOutcome::done(turn, !is_whole))
 }
 
 impl Returning {

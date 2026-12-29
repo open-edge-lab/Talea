@@ -13,6 +13,7 @@ use talea_git::{
 use super::ChangeTurn;
 use super::half_written::{HalfWritten, LeftStage};
 use super::movers::{find_home, has_left_commits_behind};
+use super::unregistered::keep_unregistered;
 use super::work_return::changed_since;
 
 /// Attesa che un altro programma liberi lo stage, quando c'è da rimediare a un comando non riuscito. È più lunga del
@@ -64,6 +65,7 @@ where
         _ => save_stage(turn.git(), turn.layout()).await?,
     };
     turn.beware_of(arrivals).await?;
+    keep_unregistered(turn, arrivals).await?;
     let mut outcome = work.await.map_err(OperationError::from);
     if let Ok(Rewrite::Unsure { reason }) = outcome {
         let now = read_status(turn.git().reader(), turn.layout()).await?;

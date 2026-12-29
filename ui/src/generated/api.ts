@@ -5,7 +5,7 @@
  * Com'è andato l'abbandono di un'operazione in pausa.
  */
 export type Abandonment =
-  | { readonly areChoicesStashed: boolean; readonly filesLeftBehind: ReadonlyArray<string>; readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly kind: 'done'; readonly strayCommits: number }
+  | { readonly areChoicesStashed: boolean; readonly filesLeftBehind: ReadonlyArray<string>; readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly keptInTrash: ReadonlyArray<string>; readonly kind: 'done'; readonly strayCommits: number }
   | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' };
 
 export interface AccountAwaitInput {
@@ -189,7 +189,7 @@ export type ChangeKind =
  * Com'è andata un'operazione che riscrive dei file di lavoro.
  */
 export type ChangeOutcome =
-  | { readonly isWorkStashed: boolean; readonly kind: 'done'; readonly strayCommits: number }
+  | { readonly isWorkStashed: boolean; readonly keptInTrash: ReadonlyArray<string>; readonly kind: 'done'; readonly strayCommits: number }
   | { readonly kind: 'unchanged' }
   | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' }
   | { readonly kind: 'conflicts' }
@@ -1608,7 +1608,7 @@ export interface PullMergeInput {
  */
 export type PullOutcome =
   | { readonly kind: 'up_to_date' }
-  | { readonly from: string; readonly isWorkStashed: boolean; readonly kind: 'done'; readonly received: number; readonly withdrawn: number }
+  | { readonly from: string; readonly isWorkStashed: boolean; readonly keptInTrash: ReadonlyArray<string>; readonly kind: 'done'; readonly received: number; readonly withdrawn: number }
   | { readonly kind: 'conflicts' }
   | { readonly kind: 'paused' }
   | { readonly kind: 'refused'; readonly output: string }
@@ -1705,6 +1705,13 @@ export interface PushTagInput {
    */
   readonly remote?: string | null;
   readonly repository: RepositoryId;
+}
+
+export interface PutAside {
+  /**
+   * File di cui una copia è nel cestino: contengono qualcosa che git non registra, e che nello stash non c'è.
+   */
+  readonly keptInTrash: ReadonlyArray<string>;
 }
 
 /**
@@ -2350,6 +2357,10 @@ export interface Undone {
   readonly areChoicesStashed: boolean;
   readonly change: UndoLabel;
   /**
+   * File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra.
+   */
+  readonly keptInTrash: ReadonlyArray<string>;
+  /**
    * Messaggio del commit annullato, per poterlo riprendere.
    */
   readonly message: CommitMessage | null;
@@ -2570,7 +2581,7 @@ export interface Operations {
   readonly 'stash.apply': { readonly input: StashApplyInput; readonly output: ChangeOutcome };
   readonly 'stash.drop': { readonly input: StashDropInput; readonly output: null };
   readonly 'stash.pop': { readonly input: StashPopInput; readonly output: ChangeOutcome };
-  readonly 'stash.push': { readonly input: StashPushInput; readonly output: null };
+  readonly 'stash.push': { readonly input: StashPushInput; readonly output: PutAside };
   readonly 'tag.create': { readonly input: TagCreateInput; readonly output: null };
   readonly 'tag.delete': { readonly input: TagDeleteInput; readonly output: null };
   readonly 'undo.last': { readonly input: UndoLastInput; readonly output: Undone };
@@ -2673,6 +2684,7 @@ export function isAbandonment(value: unknown): value is Abandonment {
     Array.isArray(value.filesLeftBehind) && value.filesLeftBehind.every((item: unknown) => typeof item === 'string') &&
     typeof value.isBranchBack === 'boolean' &&
     typeof value.isWorkStashed === 'boolean' &&
+    Array.isArray(value.keptInTrash) && value.keptInTrash.every((item: unknown) => typeof item === 'string') &&
     value.kind === 'done' &&
     typeof value.strayCommits === 'number') ||
     (isRecord(value) &&
@@ -2757,6 +2769,7 @@ export function isChangeKind(value: unknown): value is ChangeKind {
 export function isChangeOutcome(value: unknown): value is ChangeOutcome {
   return ((isRecord(value) &&
     typeof value.isWorkStashed === 'boolean' &&
+    Array.isArray(value.keptInTrash) && value.keptInTrash.every((item: unknown) => typeof item === 'string') &&
     value.kind === 'done' &&
     typeof value.strayCommits === 'number') ||
     (isRecord(value) &&
@@ -3459,6 +3472,7 @@ export function isPullOutcome(value: unknown): value is PullOutcome {
     (isRecord(value) &&
     typeof value.from === 'string' &&
     typeof value.isWorkStashed === 'boolean' &&
+    Array.isArray(value.keptInTrash) && value.keptInTrash.every((item: unknown) => typeof item === 'string') &&
     value.kind === 'done' &&
     typeof value.received === 'number' &&
     typeof value.withdrawn === 'number') ||
@@ -3503,6 +3517,11 @@ export function isPushOutcome(value: unknown): value is PushOutcome {
     (isRecord(value) &&
     value.kind === 'refused' &&
     typeof value.output === 'string'));
+}
+
+export function isPutAside(value: unknown): value is PutAside {
+  return isRecord(value) &&
+    Array.isArray(value.keptInTrash) && value.keptInTrash.every((item: unknown) => typeof item === 'string');
 }
 
 export function isQuestionAbout(value: unknown): value is QuestionAbout {
@@ -3883,6 +3902,7 @@ export function isUndone(value: unknown): value is Undone {
   return isRecord(value) &&
     typeof value.areChoicesStashed === 'boolean' &&
     isUndoLabel(value.change) &&
+    Array.isArray(value.keptInTrash) && value.keptInTrash.every((item: unknown) => typeof item === 'string') &&
     ((isCommitMessage(value.message)) ||
     (value.message === null));
 }
@@ -4034,7 +4054,7 @@ export const outputGuards: {
   'stash.apply': isChangeOutcome,
   'stash.drop': (value): value is null => value === null,
   'stash.pop': isChangeOutcome,
-  'stash.push': (value): value is null => value === null,
+  'stash.push': isPutAside,
   'tag.create': (value): value is null => value === null,
   'tag.delete': (value): value is null => value === null,
   'undo.last': isUndone,

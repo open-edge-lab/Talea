@@ -44,7 +44,12 @@ pub fn side(side: &str) -> Value {
 
 /// Risposta di un'operazione riuscita.
 pub fn done(is_work_stashed: bool) -> Value {
-    json!({ "kind": "done", "isWorkStashed": is_work_stashed, "strayCommits": 0 })
+    json!({
+        "kind": "done",
+        "isWorkStashed": is_work_stashed,
+        "strayCommits": 0,
+        "keptInTrash": [],
+    })
 }
 
 /// Risposta di un'operazione abbandonata.
@@ -56,6 +61,7 @@ pub fn abandoned(is_work_stashed: bool) -> Value {
         "strayCommits": 0,
         "areChoicesStashed": false,
         "filesLeftBehind": [],
+        "keptInTrash": [],
     })
 }
 

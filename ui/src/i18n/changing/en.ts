@@ -57,6 +57,8 @@ export const changingEn: ChangingMessages = {
     choicesStashed: 'What you wrote to resolve the conflicts is in Stashes.',
     filesLeftBehind: (files) =>
       `Another program is using ${files.join(', ')}, which stayed as it was during the operation. Close that program, then discard the change you see.`,
+    keptInTrash: (files) =>
+      `The previous version of ${files.join(', ')} is in the trash, with what a filter does not record in Git.`,
     strayCommits: (count) =>
       count === 1
         ? 'One commit was left without a branch: press Undo to go back to it.'

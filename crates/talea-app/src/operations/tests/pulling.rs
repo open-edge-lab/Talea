@@ -61,6 +61,7 @@ fn received(count: u64) -> Value {
         "received": count,
         "withdrawn": 0,
         "isWorkStashed": false,
+        "keptInTrash": [],
     })
 }
 

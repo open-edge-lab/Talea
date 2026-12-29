@@ -36,6 +36,8 @@ pub enum Abandonment {
         are_choices_stashed: bool,
         /// File rimasti com'erano durante l'operazione, perché li tiene aperti un altro programma: sembrano modificati.
         files_left_behind: Vec<String>,
+        /// File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra.
+        kept_in_trash: Vec<String>,
     },
     /// L'operazione è ancora in pausa: questi file andrebbero persi.
     Blocked { files: Vec<String> },

@@ -27,7 +27,7 @@ impl ChangingGit {
         I::Item: Into<OsString>,
     {
         Change {
-            git: &self.0,
+            git: &self.git,
             repository,
             command,
             arguments: arguments.into_iter().map(Into::into).collect(),

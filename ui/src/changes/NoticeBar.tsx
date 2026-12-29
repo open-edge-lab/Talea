@@ -125,15 +125,17 @@ function textOf(
     case 'undone':
       return together(notices.undone(notice.change), [
         notice.areChoicesStashed === true && notices.choicesStashed,
+        notice.keptInTrash.length > 0 && notices.keptInTrash(notice.keptInTrash),
       ]);
     case 'done_with_remains': {
-      const { change, isWorkStashed, strayCommits } = notice;
+      const { change, isWorkStashed, strayCommits, keptInTrash } = notice;
       // Riprendendo uno stash le modifiche tornano: può non farlo una versione che era in stage.
       const isStash = change.kind === 'stash_popped' || change.kind === 'stash_applied';
       const stashed = isStash === true ? notices.stagedVersionStashed : notices.workStashed;
       return together(notices.done(change), [
         isWorkStashed === true && stashed,
         strayCommits > 0 && notices.strayCommits(strayCommits),
+        keptInTrash.length > 0 && notices.keptInTrash(keptInTrash),
       ]);
     }
     case 'blocked':
@@ -148,13 +150,14 @@ function textOf(
       return notices.conflicts;
     case 'abandoned': {
       const { isPull, isBranchBack, isWorkStashed, strayCommits, areChoicesStashed } = notice;
-      const { filesLeftBehind } = notice;
+      const { filesLeftBehind, keptInTrash } = notice;
       const abandoned = isPull === true ? remotes.notices.pullAbandoned : notices.abandoned;
       return together(isBranchBack === true ? abandoned : notices.abandonedWithCommits, [
         isWorkStashed === true && notices.workStashed,
         areChoicesStashed === true && notices.choicesStashed,
         strayCommits > 0 && notices.strayCommits(strayCommits),
         filesLeftBehind.length > 0 && notices.filesLeftBehind(filesLeftBehind),
+        keptInTrash.length > 0 && notices.keptInTrash(keptInTrash),
       ]);
     }
     case 'drag_hint':
@@ -173,10 +176,11 @@ function textOf(
     case 'fetched':
       return remotes.notices.fetched;
     case 'pulled': {
-      const { from, received, withdrawn, isWorkStashed } = notice.outcome;
+      const { from, received, withdrawn, isWorkStashed, keptInTrash } = notice.outcome;
       return together(remotes.notices.pulled(from, received), [
         withdrawn > 0 && remotes.notices.withdrawn(withdrawn),
         isWorkStashed === true && notices.workStashed,
+        keptInTrash.length > 0 && notices.keptInTrash(keptInTrash),
       ]);
     }
     case 'up_to_date':

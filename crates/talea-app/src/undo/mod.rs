@@ -23,7 +23,7 @@ pub use self::label::{UndoLabel, short};
 pub use self::remotes::RemoteInverse;
 use crate::changes::{
     ChangeTurn, ChangedFiles, LocalWork, OtherRules, Parked, Plan, Reason, Scope, WorkReturn,
-    attempt, choose, forget_choice, parse_all,
+    attempt, choose, forget_choice, keep_unregistered_among, parse_all,
 };
 
 /// Modifica annullata.
@@ -139,6 +139,9 @@ pub async fn go_back_through(
     } = leaving;
     let arrivals: Vec<_> = actions.iter().filter_map(Inverse::arrival).collect();
     refuse_overwriting(turn, &arrivals, derived.as_ref()).await?;
+    if let Some(files) = &derived {
+        keep_unregistered_among(turn, files, None).await?;
+    }
     let reason = Reason::undoing(holds_choices);
     let aside = Parked::put_aside(turn, &status, derived.clone(), Some(reason)).await?;
     let known = status.head.clone();

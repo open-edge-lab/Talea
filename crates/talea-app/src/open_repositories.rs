@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use talea_core::{ErrorCode, OperationError, Repository, RepositoryId, RepositoryLayout};
 use tokio_util::sync::CancellationToken;
 
-use crate::changes::{ExactCopies, ReturningWork, WaitingChanges};
+use crate::changes::{ExactCopies, KeptInTrash, ReturningWork, WaitingChanges};
 use crate::history::History;
 use crate::network::NetworkSlot;
 use crate::repo_queue::RepositoryQueue;
@@ -25,6 +25,7 @@ pub struct OpenRepository {
     waiting: WaitingChanges,
     returning: ReturningWork,
     exact_copies: ExactCopies,
+    kept_in_trash: KeptInTrash,
     /// Con cui fermare il commit in corso, se c'è.
     interruption: Mutex<Option<CancellationToken>>,
 }
@@ -67,6 +68,10 @@ impl OpenRepository {
         &self.exact_copies
     }
 
+    pub fn kept_in_trash(&self) -> &KeptInTrash {
+        &self.kept_in_trash
+    }
+
     pub fn interruption(&self) -> &Mutex<Option<CancellationToken>> {
         &self.interruption
     }
@@ -106,6 +111,7 @@ impl OpenRepositories {
             waiting: WaitingChanges::default(),
             returning: ReturningWork::default(),
             exact_copies: ExactCopies::default(),
+            kept_in_trash: KeptInTrash::default(),
             interruption: Mutex::default(),
         };
         inner.by_id.insert(id, Arc::new(opened));

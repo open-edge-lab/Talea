@@ -9,13 +9,18 @@ use super::watch::{Consent, Watch};
 use super::{Git, Permissions};
 use crate::error::GitError;
 use crate::programs::{Affected, ProgramSources, RepositoryPrograms};
+use crate::unregistered::StrippingFilters;
 
 /// Git con cui si può modificare un repository: hook, filtri e firme lavorano come dal terminale.
 ///
 /// Prima di ogni comando si accorge se i file di lavoro da cui dipendono i programmi sono cambiati. Resta da
 /// dirgli quali file arrivano durante un comando, con [`Self::beware_of`].
 #[derive(Debug, Clone)]
-pub struct ChangingGit(pub(super) Git);
+pub struct ChangingGit {
+    pub(super) git: Git,
+    /// Filtri per cui, sostituendo un file, si può perdere qualcosa che git non registra.
+    stripping: Arc<StrippingFilters>,
+}
 
 /// Chi legge le impostazioni, mentre si scrivono dei file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,34 +45,46 @@ impl Git {
             hooks: true.into(),
             ..Permissions::default()
         };
-        ChangingGit(Self {
-            watch: Some(Watch::new(repository, programs, consent).into()),
-            ..self.with(permissions)
-        })
+        ChangingGit {
+            git: Self {
+                watch: Some(Watch::new(repository, programs, consent).into()),
+                ..self.with(permissions)
+            },
+            stripping: Arc::new(StrippingFilters::among(&programs.list)),
+        }
     }
 }
 
 impl ChangingGit {
     /// Per le letture che accompagnano una modifica: restano protette come tutte le altre.
     pub fn reader(&self) -> &Git {
-        &self.0
+        &self.git
+    }
+
+    pub fn stripping_filters(&self) -> &StrippingFilters {
+        &self.stripping
     }
 
     /// Vero se l'utente ha approvato le impostazioni con cui git legge e scrive i file. Possono non esserlo
     /// più dopo essere passati a un altro commit: allora è meglio non toccarne altri.
     pub async fn is_trusted(&self, repository: &RepositoryLayout) -> bool {
-        self.0.look_again(repository).await;
-        self.0.runs_filters()
+        self.git.look_again(repository).await;
+        self.git.runs_filters()
     }
 
     /// Vero se un commit può avviare degli hook.
     pub fn may_run_hooks(&self) -> bool {
-        self.0.runs_hooks() && self.0.watch.as_ref().is_some_and(|watch| watch.has_hooks())
+        self.git.runs_hooks()
+            && self
+                .git
+                .watch
+                .as_ref()
+                .is_some_and(|watch| watch.has_hooks())
     }
 
     /// File di lavoro da cui dipende che cosa può partire. Niente se non ce ne sono: è così quasi sempre.
     pub(crate) fn sources(&self) -> Option<ProgramSources> {
-        let sources = self.0.watch.as_ref()?.sources();
+        let sources = self.git.watch.as_ref()?.sources();
         sources.can_change().then_some(sources)
     }
 
@@ -92,7 +109,7 @@ impl ChangingGit {
             .sources()
             .is_some_and(|sources| sources.affected_by_anything().hooks)
         {
-            self.0.silence_hooks();
+            self.git.silence_hooks();
         }
     }
 
@@ -106,7 +123,7 @@ impl ChangingGit {
         }
         if affected.hooks || affected.settings {
             tracing::info!("the hooks may change: none runs until the user has seen them");
-            self.0.silence_hooks();
+            self.git.silence_hooks();
         }
         Ok(())
     }
@@ -114,17 +131,20 @@ impl ChangingGit {
     /// Da qui in poi le unioni portano i file nuovi nelle cartelle che l'altro branch ha rinominato, come
     /// chiede la configurazione dell'utente. Solo dopo aver controllato che lì non ne coprano altri.
     pub fn follow_folders(&self) {
-        let permissions = &self.0.permissions;
+        let permissions = &self.git.permissions;
         permissions.followed_folders.store(true, Ordering::Relaxed);
     }
 
     pub(crate) fn follows_folders(&self) -> bool {
-        self.0.permissions.followed_folders.load(Ordering::Relaxed)
+        self.git
+            .permissions
+            .followed_folders
+            .load(Ordering::Relaxed)
     }
 
     /// Da qui in poi i file nuovi restano nella loro cartella.
     pub(crate) fn leave_folders(&self) {
-        let permissions = &self.0.permissions;
+        let permissions = &self.git.permissions;
         permissions.followed_folders.store(false, Ordering::Relaxed);
     }
 }

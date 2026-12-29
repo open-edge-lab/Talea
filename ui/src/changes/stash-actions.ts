@@ -20,11 +20,17 @@ export interface StashActions {
 
 export function createStashActions(parts: WorkspaceParts, changing: Changing): StashActions {
   const repository = parts.repository.id;
-  const { ask, call, settle } = changing;
+  const { ask, call, changes, settle } = changing;
   return {
     stash: async () => {
       const result = await call('stash.push', { repository, message: null });
-      await settle(result, EVERYTHING, { kind: 'stashed' });
+      const change = { kind: 'stashed' } as const;
+      await settle(result, EVERYTHING, change);
+      if (result?.ok === true && result.value.keptInTrash.length > 0) {
+        const { keptInTrash } = result.value;
+        const remains = { isWorkStashed: false, strayCommits: 0, keptInTrash };
+        changes.setState({ notice: { kind: 'done_with_remains', change, ...remains } });
+      }
     },
     popStash: async (stash) => {
       const result = await call('stash.pop', { repository, stash });

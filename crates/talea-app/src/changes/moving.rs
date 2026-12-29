@@ -34,6 +34,8 @@ pub enum ChangeOutcome {
         is_work_stashed: bool,
         /// Quanti commit si è lasciato indietro chi lavorava senza branch: nella storia non si vedono più.
         stray_commits: u64,
+        /// File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra.
+        kept_in_trash: Vec<String>,
     },
     /// Non c'era nulla da fare: il branch contiene già tutto.
     Unchanged,
@@ -48,12 +50,11 @@ pub enum ChangeOutcome {
 }
 
 impl ChangeOutcome {
-    pub const DONE: Self = Self::done(false);
-
-    pub const fn done(is_work_stashed: bool) -> Self {
+    pub fn done(turn: &ChangeTurn, is_work_stashed: bool) -> Self {
         Self::Done {
             is_work_stashed,
             stray_commits: 0,
+            kept_in_trash: turn.repository().kept_in_trash().take(),
         }
     }
 
@@ -64,14 +65,17 @@ impl ChangeOutcome {
                 Self::Done {
                     is_work_stashed,
                     stray_commits,
+                    kept_in_trash,
                 },
                 Self::Done {
                     is_work_stashed: is_next_stashed,
                     stray_commits: next_stray,
+                    kept_in_trash: next_kept,
                 },
             ) => Self::Done {
                 is_work_stashed: is_work_stashed || is_next_stashed,
                 stray_commits: stray_commits + next_stray,
+                kept_in_trash: [kept_in_trash, next_kept].concat(),
             },
             (_, next) => next,
         }
@@ -195,6 +199,8 @@ async fn stay(
     before: &WorkTreeStatus,
     aside: SetAside,
 ) -> Result<ChangeOutcome, OperationError> {
+    // Nessun file è stato sostituito: le copie restano nel cestino, ma non c'è nulla da dire.
+    turn.repository().kept_in_trash().take();
     let was_put_aside = parked.is_some();
     if let Some(parked) = parked
         && let Err(error) = parked.give_back(turn).await
@@ -251,7 +257,7 @@ pub async fn complete(
         actions.extend(work);
         record_step(turn, label, actions);
     }
-    Ok(ChangeOutcome::done(is_work_stashed))
+    Ok(ChangeOutcome::done(turn, is_work_stashed))
 }
 
 /// Rende annullabile un'operazione. I nomi per ultimi: se i file non tornano al loro posto, non si possono più

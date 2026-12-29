@@ -51,7 +51,7 @@ pub async fn read_filtered(
     read_filtered_by(git, repository, &filters, paths).await
 }
 
-async fn read_filtered_by(
+pub async fn read_filtered_by(
     git: &Git,
     repository: &RepositoryLayout,
     filters: &BTreeSet<&str>,

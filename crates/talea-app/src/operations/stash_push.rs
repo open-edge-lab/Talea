@@ -1,7 +1,7 @@
 //! `stash.push`: mette da parte tutte le modifiche locali, anche ai file nuovi.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use talea_core::{CommitMessage, OperationError, RepositoryId, Risk};
 
 use crate::changes::stash_everything;
@@ -16,15 +16,23 @@ pub struct StashPushInput {
     pub message: Option<CommitMessage>,
 }
 
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PutAside {
+    /// File di cui una copia è nel cestino: contengono qualcosa che git non registra, e che nello stash non c'è.
+    pub kept_in_trash: Vec<String>,
+}
+
 impl Operation for StashPushInput {
     const NAME: &'static str = "stash.push";
     const RISK: Risk = Risk::LocalWrite;
 
-    type Output = ();
+    type Output = PutAside;
 
-    async fn run(self, state: &AppState) -> Result<(), OperationError> {
+    async fn run(self, state: &AppState) -> Result<PutAside, OperationError> {
         let turn = state.change(&self.repository).await?;
         let message = self.message.as_ref().map(CommitMessage::as_str);
-        stash_everything(&turn, message).await
+        let kept_in_trash = stash_everything(&turn, message).await?;
+        Ok(PutAside { kept_in_trash })
     }
 }

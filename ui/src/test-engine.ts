@@ -26,7 +26,12 @@ type Answers = {
 };
 
 /** Risposta di un'operazione riuscita. */
-export const DONE = { kind: 'done', isWorkStashed: false, strayCommits: 0 } as const;
+export const DONE = {
+  kind: 'done',
+  isWorkStashed: false,
+  strayCommits: 0,
+  keptInTrash: [],
+} as const;
 
 const PULLED = {
   kind: 'done',
@@ -34,6 +39,7 @@ const PULLED = {
   received: 1,
   withdrawn: 0,
   isWorkStashed: false,
+  keptInTrash: [],
 } as const;
 
 const PUSHED = {
@@ -133,7 +139,7 @@ const ANSWERS: Answers = {
   'head.detach': () => DONE,
   'tag.create': () => null,
   'tag.delete': () => null,
-  'stash.push': () => null,
+  'stash.push': () => ({ keptInTrash: [] }),
   'stash.apply': () => DONE,
   'stash.pop': () => DONE,
   'stash.drop': () => null,
@@ -190,6 +196,7 @@ const ANSWERS: Answers = {
     strayCommits: 0,
     areChoicesStashed: false,
     filesLeftBehind: [],
+    keptInTrash: [],
   }),
   'conflict.choose': () => null,
   'conflict.resolve': () => null,
@@ -205,6 +212,7 @@ const ANSWERS: Answers = {
     change: { kind: 'commit', subject: 'New' },
     message: 'New',
     areChoicesStashed: false,
+    keptInTrash: [],
   }),
   'undo.next': () => null,
   'waiting.read': () => ({ returning: null, leftBehind: null }),

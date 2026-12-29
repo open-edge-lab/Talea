@@ -51,14 +51,14 @@ export async function finish(
   }
   const outcome = result.value;
   switch (outcome.kind) {
-    case 'done':
+    case 'done': {
       await settle(result, EVERYTHING, change);
-      if (outcome.isWorkStashed === true || outcome.strayCommits > 0) {
-        const { isWorkStashed, strayCommits } = outcome;
-        const notice = { kind: 'done_with_remains', change, isWorkStashed, strayCommits } as const;
-        changes.setState({ notice });
+      const { isWorkStashed, strayCommits, keptInTrash } = outcome;
+      if (isWorkStashed === true || strayCommits > 0 || keptInTrash.length > 0) {
+        changes.setState({ notice: { ...outcome, kind: 'done_with_remains', change } });
       }
       return true;
+    }
     case 'blocked': {
       const { files } = outcome;
       if (isPaused === false) {

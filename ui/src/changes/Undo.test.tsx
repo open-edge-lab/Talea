@@ -38,7 +38,12 @@ function twoCommits() {
   });
   engine.answer('undo.last', () => {
     const subject = subjects.pop() ?? '';
-    return { change: { kind: 'commit', subject }, message: null, areChoicesStashed: false };
+    return {
+      change: { kind: 'commit', subject },
+      message: null,
+      areChoicesStashed: false,
+      keptInTrash: [],
+    };
   });
 }
 
@@ -77,6 +82,7 @@ describe('Undo', () => {
       change,
       message: 'Old\n\nBody',
       areChoicesStashed: false,
+      keptInTrash: [],
     }));
     const user = await open();
     const undo = await screen.findByTitle('Annulla: commit «Old»');

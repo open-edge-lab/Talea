@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { References } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
 import { DONE, startEngine, type TestEngine } from '../test-engine';
-import { commitId } from '../test-samples';
+import { cleanStatus, commitId } from '../test-samples';
 import { Workspace } from '../workspace/Workspace';
 
 const references: References = {
@@ -72,6 +72,23 @@ describe('Menus', () => {
     await user.click(within(question).getByRole('button', { name: 'Mettile da parte e procedi' }));
     expect(sent('branch.switch')).toMatchObject({ name: 'topic', localChanges: 'put_aside' });
     await screen.findByText(/^Ora sei su topic\. Le modifiche locali non potevano tornare/);
+  });
+
+  it('says when a version that git does not record went to the trash', async () => {
+    const user = await open();
+    const keptInTrash = ['analysis.ipynb'];
+    engine.answer('branch.switch', () => ({ ...DONE, keptInTrash }));
+    await user.dblClick(await panel().findByTitle('topic'));
+    await screen.findByText(
+      /^Ora sei su topic\. Nel cestino trovi la versione di prima di analysis\.ipynb/,
+    );
+    engine.answer('stash.push', () => ({ keptInTrash }));
+    engine.answer('repo.status', () => ({ ...cleanStatus, untracked: ['a.txt'] }));
+    await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
+    const stash = screen.getByRole('button', { name: 'Stash' });
+    await waitFor(() => expect(stash).toHaveProperty('disabled', false));
+    await user.click(stash);
+    await screen.findByText(/da parte.*Nel cestino trovi/);
   });
 
   it('switches with a double click, creating the branch of a remote', async () => {

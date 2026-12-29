@@ -40,6 +40,7 @@ export type Notice =
       readonly change: UndoLabel;
       /** Vero se ciò che era stato scritto per risolvere dei conflitti è in uno stash. */
       readonly areChoicesStashed: boolean;
+      readonly keptInTrash: readonly string[];
     }
   /** Riuscita, ma qualcosa è rimasto indietro. */
   | {
@@ -49,6 +50,8 @@ export type Notice =
       readonly isWorkStashed: boolean;
       /** Commit che nessun branch contiene: nella storia non si vedono più. */
       readonly strayCommits: number;
+      /** File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra. */
+      readonly keptInTrash: readonly string[];
     }
   /** Non è cambiato nulla: queste modifiche locali andrebbero perse. */
   | { readonly kind: 'blocked'; readonly files: readonly string[] }
@@ -72,6 +75,7 @@ export type Notice =
       readonly areChoicesStashed: boolean;
       /** File rimasti com'erano durante l'operazione, perché li tiene aperti un altro programma. */
       readonly filesLeftBehind: readonly string[];
+      readonly keptInTrash: readonly string[];
       /** Vero se si è rinunciato a un pull già riuscito, mentre tornavano le modifiche locali. */
       readonly isPull: boolean;
     }

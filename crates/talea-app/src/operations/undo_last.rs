@@ -26,6 +26,8 @@ pub struct Undone {
     pub message: Option<CommitMessage>,
     /// Vero se ciò che l'utente aveva scritto per risolvere dei conflitti è ora in uno stash.
     pub are_choices_stashed: bool,
+    /// File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra.
+    pub kept_in_trash: Vec<String>,
 }
 
 impl Operation for UndoLastInput {
@@ -41,6 +43,7 @@ impl Operation for UndoLastInput {
             change: undone.step.label,
             message: undone.step.message,
             are_choices_stashed: undone.are_choices_stashed,
+            kept_in_trash: turn.repository().kept_in_trash().take(),
         })
     }
 }

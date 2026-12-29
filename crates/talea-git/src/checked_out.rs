@@ -120,6 +120,18 @@ fn divide(files: impl Iterator<Item = Candidate>) -> Vec<Vec<Candidate>> {
     groups
 }
 
+/// Ciò che git scriverebbe in un file partendo da un contenuto registrato.
+pub async fn write_as_checked_out(
+    git: &Git,
+    repository: &RepositoryLayout,
+    path: &RepositoryPath,
+    object: &ObjectId,
+) -> Result<Vec<u8>, GitError> {
+    let (path, object) = (format!("--path={path}"), object.to_string());
+    let reading = git.reading(repository, COMMAND, ["--filters", &path, &object]);
+    reading.of_work_files().output().await
+}
+
 async fn compare(
     git: &Git,
     repository: &RepositoryLayout,
@@ -127,9 +139,7 @@ async fn compare(
 ) -> Result<Vec<RepositoryPath>, GitError> {
     let mut same = Vec::new();
     if let [file] = files {
-        let (path, object) = (format!("--path={}", file.path), file.object.to_string());
-        let reading = git.reading(repository, COMMAND, ["--filters", &path, &object]);
-        let written = reading.of_work_files().output().await?;
+        let written = write_as_checked_out(git, repository, &file.path, &file.object).await?;
         same.extend(file.is_like(&written).await.then(|| file.path.clone()));
         return Ok(same);
     }

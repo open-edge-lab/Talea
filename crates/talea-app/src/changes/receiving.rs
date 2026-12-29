@@ -36,6 +36,8 @@ pub enum PullOutcome {
         withdrawn: usize,
         /// Vero se le modifiche locali, messe da parte, sono rimaste in uno stash.
         is_work_stashed: bool,
+        /// File di cui la versione di prima è nel cestino: conteneva qualcosa che git non registra.
+        kept_in_trash: Vec<String>,
     },
     /// Alcuni file hanno due versioni fra cui scegliere: fra i commit, o fra quelli e le modifiche locali.
     Conflicts,
@@ -207,12 +209,15 @@ impl Pulling<'_> {
     ) -> Result<PullOutcome, OperationError> {
         Ok(match outcome {
             ChangeOutcome::Done {
-                is_work_stashed, ..
+                is_work_stashed,
+                kept_in_trash,
+                ..
             } => PullOutcome::Done {
                 from: self.from.to_string(),
                 received,
                 withdrawn,
                 is_work_stashed,
+                kept_in_trash,
             },
             ChangeOutcome::Unchanged => PullOutcome::UpToDate,
             ChangeOutcome::Conflicts => PullOutcome::Conflicts,

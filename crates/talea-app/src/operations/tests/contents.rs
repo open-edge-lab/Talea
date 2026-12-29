@@ -38,7 +38,12 @@ async fn stripped_outputs(is_tracked: bool) {
     let outcome = bench
         .call("branch.switch", switch_to_topic("put_aside"))
         .await;
-    assert_eq!(outcome, done(is_tracked));
+    let mut expected = done(is_tracked);
+    if is_tracked {
+        // Nello stash i risultati non ci sono: chiudendo Talea resterebbero solo nel cestino.
+        expected["keptInTrash"] = json!(["work.nb"]);
+    }
+    assert_eq!(outcome, expected);
     if is_tracked {
         // Il file non c'è nell'altro branch: le modifiche restano da parte, e tornano annullando.
         bench.call("undo.last", json!({})).await;

@@ -58,11 +58,14 @@ pub async fn hash_as_registered(
     git: &Git,
     repository: &RepositoryLayout,
     names: &[String],
+    purpose: Purpose,
 ) -> Result<Vec<ObjectId>, GitError> {
     if names.is_empty() {
         return Ok(Vec::new());
     }
-    let reading = git.reading(repository, HASH, ["--stdin-paths"]);
+    let keep = (purpose == Purpose::Keep).then_some("-w");
+    let arguments = ["--stdin-paths"].into_iter().chain(keep);
+    let reading = git.reading(repository, HASH, arguments);
     let input = names.iter().map(|name| quoted(name)).collect::<Vec<_>>();
     let reading = reading.about(input.join("\n").into_bytes());
     let output = reading.of_work_files().output().await?;

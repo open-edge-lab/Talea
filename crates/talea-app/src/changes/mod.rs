@@ -31,6 +31,7 @@ mod stash;
 mod tags;
 mod trash;
 mod turn;
+mod unregistered;
 mod work_return;
 mod work_trees;
 
@@ -67,6 +68,7 @@ pub use self::stash::{
 pub use self::tags::{create_new_tag, delete_known_tag};
 pub use self::trash::TrashCan;
 pub use self::turn::ChangeTurn;
+pub use self::unregistered::{KeptInTrash, keep_unregistered_among};
 pub use self::work_return::WorkReturn;
 pub use self::work_trees::{
     add_linked_folder, is_linked, is_open_elsewhere, remove_folder, remove_linked_folder,

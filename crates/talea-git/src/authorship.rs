@@ -290,7 +290,7 @@ pub(crate) async fn read_contents(
         }
     }
     let names: Vec<_> = regular.iter().map(ToString::to_string).collect();
-    let objects = hash_as_registered(git.reader(), repository, &names).await?;
+    let objects = hash_as_registered(git.reader(), repository, &names, Purpose::Recognise).await?;
     contents.extend(regular.into_iter().zip(objects));
     Ok(contents)
 }

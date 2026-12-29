@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ChangeRequest, ListedRequest } from '../generated/api';
-import { startEngine, type TestEngine } from '../test-engine';
+import { DONE, startEngine, type TestEngine } from '../test-engine';
 import { changeRequest, foundRequests, hostedProject, requestSummary } from '../test-requests';
 import { commitId, references } from '../test-samples';
 import { detailsPanel, openRepository } from '../test-screen';
@@ -126,9 +126,7 @@ describe('Requests', () => {
     const user = await openRepository(engine);
     await open(user);
     engine.answer('change_request.check_out', ({ localChanges }) =>
-      localChanges === 'keep'
-        ? { kind: 'blocked', files: ['app.txt'] }
-        : { kind: 'done', isWorkStashed: false, strayCommits: 0 },
+      localChanges === 'keep' ? { kind: 'blocked', files: ['app.txt'] } : DONE,
     );
     engine.answer('refs.list', () => ({
       ...references,

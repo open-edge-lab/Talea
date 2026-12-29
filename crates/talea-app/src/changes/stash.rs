@@ -15,18 +15,23 @@ use super::attempt::refuse_if_paused;
 use super::local_work::{ChangedFiles, choose};
 use super::moving::ChangeOutcome;
 use super::parking::{self, forget_left_behind, is_left_behind};
+use super::unregistered::keep_unregistered_among;
 use super::work_return::WorkReturn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
-/// Mette da parte tutte le modifiche locali, anche ai file nuovi.
+/// Mette da parte tutte le modifiche locali, anche ai file nuovi. Restituisce i file di cui una copia è nel cestino,
+/// perché lo stash non li può contenere interi.
 pub async fn stash_everything(
     turn: &ChangeTurn,
     message: Option<&str>,
-) -> Result<(), OperationError> {
+) -> Result<Vec<String>, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let status = read_status(git.reader(), layout).await?;
     refuse_if_paused(&status)?;
     let files = choose(ChangedFiles::of(&status).all())?;
+    if let Some(files) = &files {
+        keep_unregistered_among(turn, files, None).await?;
+    }
     let stashed = parking::stash_files(turn, &status, files, message).await?;
     let (files, before, stash) = stashed.ok_or_else(|| {
         let detail = "there are no local changes to put aside";
@@ -46,7 +51,7 @@ pub async fn stash_everything(
     let back = Inverse::RestoreWork(Box::new(back));
     let actions = vec![back, Inverse::DropStash { stash }];
     record(turn, UndoLabel::Stashed, actions);
-    Ok(())
+    Ok(turn.repository().kept_in_trash().take())
 }
 
 /// Rimette al loro posto delle modifiche, che restano anche da parte.
@@ -70,7 +75,14 @@ pub async fn pop_kept_stash(
         replace_taken_away(turn, stash).await?;
     }
     let (outcome, mut actions) = apply(turn, stash).await?;
-    if outcome == ChangeOutcome::DONE {
+    let is_whole = matches!(
+        outcome,
+        ChangeOutcome::Done {
+            is_work_stashed: false,
+            ..
+        }
+    );
+    if is_whole {
         drop_stash(turn.git(), turn.layout(), stash).await?;
         // Prima di tutto, tornando indietro: se qualcosa va storto le modifiche sono di nuovo lì.
         actions.insert(0, Inverse::StoreStash { stash, message });
@@ -118,7 +130,7 @@ async fn apply(
     refuse_if_paused(&status)?;
     let applied = apply_on_top(turn, &status, stash).await?;
     let outcome = match &applied.outcome {
-        Ok(Rewrite::Done) => ChangeOutcome::done(!applied.is_whole),
+        Ok(Rewrite::Done) => ChangeOutcome::done(turn, !applied.is_whole),
         // Restano nella cartella, da risolvere.
         Ok(Rewrite::Conflicts) => ChangeOutcome::Conflicts,
         refusal => {

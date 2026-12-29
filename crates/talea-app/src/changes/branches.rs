@@ -49,7 +49,7 @@ pub async fn create_branch(
         created: created().await?,
     };
     turn.journal().record(UndoStep::new(label, vec![back]));
-    Ok(ChangeOutcome::DONE)
+    Ok(ChangeOutcome::done(turn, false))
 }
 
 pub async fn switch_branch(
