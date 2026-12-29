@@ -5,11 +5,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use talea_core::{CreatedRequest, MergeWay, ProjectPath, Verdict};
 
-use super::missing;
+use super::{missing, read};
 use crate::error::HostingError;
 use crate::talk::Talk;
 use crate::writing_requests::{
-    CreateChangeRequest, MergeChangeRequest, ReviewChangeRequest, explain_refusal,
+    CreateChangeRequest, MergeChangeRequest, ReviewChangeRequest, check_commit, check_place,
+    explain_refusal,
 };
 
 pub async fn create(
@@ -59,6 +60,10 @@ pub async fn review(talk: Talk<'_>, review: &ReviewChangeRequest) -> Result<(), 
     let ReviewChangeRequest {
         project, number, ..
     } = review;
+    if review.verdict == Verdict::Approve {
+        // GitHub accetta un parere su qualsiasi commit della richiesta, e poi lo mostra come se valesse per tutta.
+        check_commit(&read(talk, project, *number).await?, review.head)?;
+    }
     let event = match review.verdict {
         Verdict::Approve => "APPROVE",
         Verdict::RequestChanges => "REQUEST_CHANGES",
@@ -104,6 +109,7 @@ pub async fn merge(talk: Talk<'_>, merge: &MergeChangeRequest) -> Result<(), Hos
     let MergeChangeRequest {
         project, number, ..
     } = merge;
+    check_place(&read(talk, project, *number).await?, &merge.into)?;
     let method = match merge.way {
         MergeWay::Usual | MergeWay::Merge => "merge",
         MergeWay::Squash => "squash",

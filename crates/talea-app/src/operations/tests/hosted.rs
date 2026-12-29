@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
+use talea_core::ErrorCode;
 use talea_testkit::{HostingKind, HostingServer, TestRepository, TestRequest};
 
 use super::bench::Bench;
@@ -78,11 +79,34 @@ impl Team {
         self.bench.call("change_request.read", input).await
     }
 
+    /// Prova una richiesta com'è adesso.
     pub async fn check_out(&self, number: u32, local_changes: &str) -> Value {
+        let read = self.read("team/app", number).await;
+        let head = &read["request"]["summary"]["head"];
+        let tried = self.check_out_at(number, head, local_changes).await;
+        let tried = tried.unwrap();
+        let outcome = tried["outcome"].clone();
+        if ["done", "unchanged"]
+            .map(Value::from)
+            .contains(&outcome["kind"])
+        {
+            assert_eq!(tried["branch"], self.branch());
+        }
+        outcome
+    }
+
+    /// Come [`Self::check_out`], per chi l'ha guardata quando il suo ultimo commit era questo.
+    pub async fn check_out_at(
+        &self,
+        number: u32,
+        head: &Value,
+        local_changes: &str,
+    ) -> Result<Value, ErrorCode> {
         let input = json!({
-            "place": self.place("team/app"), "number": number, "localChanges": local_changes,
+            "place": self.place("team/app"), "number": number, "head": head,
+            "localChanges": local_changes,
         });
-        self.bench.call("change_request.check_out", input).await
+        self.bench.try_call("change_request.check_out", input).await
     }
 
     /// Bruno propone un commit dalla sua copia, che il repository di Giulia non conosce.

@@ -1,8 +1,17 @@
 import type { Changing, ChangingParts } from '../changes/changing';
 import { move } from '../changes/moving';
-import type { ChangeRequest, LocalChanges, MergeWay, Verdict } from '../generated/api';
+import type {
+  ChangeOutcome,
+  ChangeRequest,
+  ListedRequest,
+  LocalChanges,
+  MergeWay,
+  References,
+  Verdict,
+} from '../generated/api';
 import { createNetwork } from '../remotes/network';
-import type { Failure } from '../transport/transport';
+import type { Loadable } from '../state/loadable';
+import type { Failure, Result } from '../transport/transport';
 import type { OpenedRequest } from './opened-request';
 import { type AroundRequests, createProposing } from './proposing-actions';
 
@@ -35,7 +44,7 @@ export function createWritingRequests(
     changes.setState({ notice: { kind: 'failed', failure } });
   }
 
-  /** Come la richiesta aperta si indica al motore. */
+  /** Come la richiesta aperta si indica al motore: con i commit che l'utente sta guardando. */
   function subject({ project, listed }: OpenedRequest) {
     const { number, head } = listed.request;
     return { place: project.place, number, head };
@@ -50,6 +59,8 @@ export function createWritingRequests(
   ): Promise<Failure | null> {
     const result = await call('change_request.review', { ...subject(opened), verdict, text });
     if (result?.ok !== true) {
+      // Se è perché è cambiata, ora l'utente lo sa.
+      void reading.readRequests();
       return result?.failure ?? null;
     }
     const { service } = opened.project;
@@ -64,14 +75,13 @@ export function createWritingRequests(
   async function merge(opened: OpenedRequest, request: ChangeRequest): Promise<void> {
     const { project, listed } = opened;
     const { summary } = request;
-    const { references } = state.getState();
-    const head = references.kind === 'ready' ? references.value.head : null;
-    const isHere = head?.kind === 'branch' && head.name === listed.localBranch;
     const remote = summary.source.kind === 'same_project' ? project.remote : null;
+    const isHere = isWorkedOn(state.getState().references, remote, listed);
     const chosen = { isDeleting: false };
     const confirm = async (way: MergeWay, isDeleting: boolean) => {
       chosen.isDeleting = isDeleting;
-      const merged = await call('change_request.merge', { ...subject(opened), way });
+      const { into } = summary;
+      const merged = await call('change_request.merge', { ...subject(opened), into, way });
       return merged?.ok === false ? merged.failure : null;
     };
     const isMerged = await ask({
@@ -83,7 +93,7 @@ export function createWritingRequests(
       confirm,
     });
     if (isMerged === false) {
-      // Se nel frattempo è cambiata, ora l'utente la vede com'è.
+      // Se nel frattempo è cambiata, ora l'utente lo sa.
       await reading.readRequests();
       return;
     }
@@ -123,12 +133,20 @@ export function createWritingRequests(
       if (request === null || changes.getState().network !== null) {
         return;
       }
-      const { place, number } = subject(request);
-      const run = (localChanges: LocalChanges) => {
-        const input = { repository, place, number, localChanges };
-        return overNetwork('receive', () => call('change_request.check_out', input));
+      const change = { kind: 'switched' as const, to: request.listed.localBranch };
+      const run = async (localChanges: LocalChanges): Promise<Result<ChangeOutcome> | null> => {
+        const input = { repository, ...subject(request), localChanges };
+        const tried = await overNetwork('receive', () => call('change_request.check_out', input));
+        if (tried?.ok !== true) {
+          return tried;
+        }
+        // Quel nome può essere già di altri commit: allora la si prova altrove.
+        change.to = tried.value.branch;
+        return { ok: true, value: tried.value.outcome };
       };
-      await move(changing, run, { kind: 'switched', to: request.listed.localBranch });
+      if ((await move(changing, run, change)) === false) {
+        await reading.readRequests();
+      }
     },
     proposeRequest: createProposing(parts, changing, around),
     approveRequest: async () => {
@@ -168,4 +186,18 @@ export function createWritingRequests(
       }
     },
   };
+}
+
+/** Vero se l'utente sta lavorando sul branch di una richiesta: quello del remoto gli serve ancora. */
+function isWorkedOn(
+  references: Loadable<References>,
+  remote: string | null,
+  { request, localBranch }: ListedRequest,
+): boolean {
+  if (references.kind !== 'ready' || references.value.head.kind !== 'branch') {
+    return false;
+  }
+  const { head, branches } = references.value;
+  const current = branches.find(({ name }) => name === head.name);
+  return head.name === localBranch || current?.upstream === `${remote}/${request.branch}`;
 }

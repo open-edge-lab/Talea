@@ -19,8 +19,8 @@ Se il tuo Git ha falle note nel clone, Talea ti avvisa. Dalla versione 2.56.1 so
 ## Account di GitHub e GitLab
 
 Il pulsante in alto a destra collega un account. Talea mostra un codice e apre la pagina del servizio: scrivilo e
-conferma lì. La tua password non la vede mai. Riceve un permesso, lo tiene nel portachiavi del computer, e puoi
-toglierlo quando vuoi, da Talea o dal sito.
+conferma lì. La tua password non la vede mai. Riceve un permesso e lo tiene nel portachiavi del computer. Scollegando
+l'account Talea lo dimentica: per togliere il permesso del tutto c'è la pagina del sito, che Talea ti apre.
 
 Con un account collegato:
 
@@ -117,12 +117,15 @@ del progetto da cui nasce, e puoi passare alle tue.
 Scegliendone una, a destra leggi la descrizione, i controlli, le revisioni e i file che cambia: si aprono come quelli di
 un commit. Da lì puoi:
 
-- **provarla**: Talea passa al suo branch, anche se arriva dal fork di qualcun altro. Se porta con sé dei programmi,
-  come un hook, non partono finché non li hai visti;
+- **provarla**: Talea passa al suo branch, anche se arriva dal fork di qualcun altro. Se qui quel nome è già di altri
+  commit usa un branch con il numero della richiesta, come `pr/12`. Se porta con sé dei programmi, come un hook, non
+  partono finché non li hai visti;
 - **approvarla**, **chiedere modifiche** o **commentare**. La revisione vale per i commit che stai guardando;
-- **unirla**, con un'unione, in un solo commit o con un rebase, secondo ciò che permette il progetto. Se intanto sono
-  arrivati altri commit non succede nulla: si unisce solo ciò che hai visto. Avviene sul servizio e vale per tutti,
-  quindi Annulla non può tornare indietro.
+- **unirla**, con un'unione, in un solo commit o con un rebase, secondo ciò che permette il progetto. Avviene sul
+  servizio e vale per tutti, quindi Annulla non può tornare indietro.
+
+Provi, approvi e unisci sempre e solo ciò che hai visto. Se mentre guardi una richiesta arrivano altri commit, o viene
+mandata in un altro branch, Talea te lo dice e aspetta che tu li abbia guardati.
 
 Con **+** proponi il branch su cui lavori. Titolo e descrizione partono dai tuoi commit; scegli dove unirlo, a chi
 chiedere una revisione, e se è ancora una bozza. Se nel remoto manca qualcosa, prima lo invia.

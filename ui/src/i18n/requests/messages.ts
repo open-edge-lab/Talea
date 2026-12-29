@@ -47,6 +47,9 @@ export interface RequestMessages {
     readonly from: string;
     readonly tryIt: string;
     readonly isHere: string;
+    /** Sul servizio c'è altro, e qui si vede ancora ciò che l'utente guardava. */
+    readonly hasMoved: string;
+    readonly showNewer: string;
     readonly ready: string;
     readonly merge: string;
     readonly approve: string;

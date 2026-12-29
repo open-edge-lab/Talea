@@ -112,6 +112,7 @@ async fn a_request_goes_from_opened_to_merged() {
 
         let mut merge = request;
         merge["head"] = json!(team.tip());
+        merge["into"] = json!("main");
         merge["way"] = json!("squash");
         let before = team.git(&["for-each-ref"]);
         let merged = team.try_call("change_request.merge", merge).await;
@@ -140,6 +141,7 @@ async fn what_the_user_did_not_see_is_not_merged() {
             "place": team.place("team/app"),
             "number": 1,
             "head": read["request"]["summary"]["head"],
+            "into": "main",
             "way": "squash",
         });
         team.server

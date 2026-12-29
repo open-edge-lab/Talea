@@ -38,7 +38,7 @@ mod work_trees;
 pub use self::attempt::{Plan, attempt};
 pub use self::branches::{
     BranchDeletion, StartOfBranch, create_branch, delete_branch, delete_merged_branch, detach_head,
-    rename_branch, switch_branch, track_branch,
+    rename_branch, switch_branch, switch_branch_at, track_branch,
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
 pub use self::conflicts::{

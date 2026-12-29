@@ -3,6 +3,7 @@ import { PersonPicture } from '../accounts/PersonPicture';
 import { nameOf } from '../accounts/person';
 import { SERVICE_NAMES } from '../accounts/services';
 import { FailureNotice } from '../components/FailureNotice';
+import { revealed } from '../components/Revealed';
 import type { MergeWay } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { Field, textOf } from '../questions/NameField';
@@ -158,8 +159,10 @@ export function MergeRequestQuestion({ question, close }: Asked<'merge_request'>
   const { project, request, remote, isHere, confirm } = question;
   const { requests: messages } = useMessages();
   const { merge, no } = messages.questions;
-  const { branch, into } = request.summary;
   const { mergeWays, deletesBranch } = request;
+  // I nomi li ha scelti chi l'ha aperta.
+  const branch = revealed(request.summary.branch);
+  const into = revealed(request.summary.into);
   const service = SERVICE_NAMES[project.service];
   const [way, setWay] = useState<MergeWay | undefined>(mergeWays[0]);
   // GitHub lo elimina da sé: dopo non ci sarebbe più nulla da eliminare.

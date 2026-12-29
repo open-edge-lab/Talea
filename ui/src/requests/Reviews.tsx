@@ -10,8 +10,10 @@ export function Reviews(props: {
   readonly reviews: readonly Review[];
   /** Falso per chi l'ha aperta: può solo commentare. */
   readonly canReview: boolean;
+  /** Vero se intanto sono arrivati altri commit: prima di approvare vanno guardati. */
+  readonly hasMoved: boolean;
 }) {
-  const { reviews, canReview } = props;
+  const { reviews, canReview, hasMoved } = props;
   const { requests: messages, number } = useMessages();
   const { detail } = messages;
   const changes = useChanges();
@@ -30,7 +32,12 @@ export function Reviews(props: {
       </ul>
       <div className="mt-1 flex flex-wrap gap-2">
         {canReview === true && own?.opinion !== 'approved' && (
-          <button type="button" onClick={() => void changes.approveRequest()} className="button">
+          <button
+            type="button"
+            disabled={hasMoved}
+            onClick={() => void changes.approveRequest()}
+            className="button"
+          >
             {detail.approve}
           </button>
         )}

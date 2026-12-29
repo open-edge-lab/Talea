@@ -230,6 +230,10 @@ export interface ChangeRequest {
 
 export interface ChangeRequestCheckOutInput {
   /**
+   * Ultimo commit che l'utente ha visto. Se intanto ce n'è un altro non succede nulla.
+   */
+  readonly head: CommitId;
+  /**
    * Che cosa fare se delle modifiche locali sono d'intralcio.
    */
   readonly localChanges: LocalChanges;
@@ -293,6 +297,10 @@ export interface ChangeRequestMergeInput {
    * Ultimo commit che l'utente ha guardato: se ne è arrivato un altro non si unisce nulla.
    */
   readonly head: CommitId;
+  /**
+   * Branch in cui l'utente ha visto che va: chi l'ha aperta può averlo cambiato.
+   */
+  readonly into: ReferenceName;
   readonly number: number;
   readonly place: ProjectPlace;
   readonly way: MergeWay;
@@ -2282,6 +2290,14 @@ export type TransferPhase =
   | 'joining';
 
 /**
+ * Com'è andata, e in che branch ci si trova.
+ */
+export interface Tried {
+  readonly branch: ReferenceName;
+  readonly outcome: ChangeOutcome;
+}
+
+/**
  * Un branch mai inviato, o che ne segue uno con un altro nome.
  */
 export interface UndecidedPlace {
@@ -2482,7 +2498,7 @@ export interface Operations {
   readonly 'account.disconnect': { readonly input: AccountDisconnectInput; readonly output: null };
   readonly 'account.interrupt': { readonly input: AccountInterruptInput; readonly output: null };
   readonly 'account.list': { readonly input: AccountListInput; readonly output: ReadonlyArray<ConnectedAccount> };
-  readonly 'change_request.check_out': { readonly input: ChangeRequestCheckOutInput; readonly output: ChangeOutcome };
+  readonly 'change_request.check_out': { readonly input: ChangeRequestCheckOutInput; readonly output: Tried };
   readonly 'change_request.create': { readonly input: ChangeRequestCreateInput; readonly output: CreatedRequest };
   readonly 'change_request.fetch': { readonly input: ChangeRequestFetchInput; readonly output: FetchedRequest };
   readonly 'change_request.list': { readonly input: ChangeRequestListInput; readonly output: OpenRequests };
@@ -3799,6 +3815,12 @@ export function isTransferPhase(value: unknown): value is TransferPhase {
     (value === 'joining'));
 }
 
+export function isTried(value: unknown): value is Tried {
+  return isRecord(value) &&
+    isReferenceName(value.branch) &&
+    isChangeOutcome(value.outcome);
+}
+
 export function isUndecidedPlace(value: unknown): value is UndecidedPlace {
   return isRecord(value) &&
     typeof value.branch === 'string' &&
@@ -3953,7 +3975,7 @@ export const outputGuards: {
   'account.disconnect': (value): value is null => value === null,
   'account.interrupt': (value): value is null => value === null,
   'account.list': (value): value is ReadonlyArray<ConnectedAccount> => Array.isArray(value) && value.every((item: unknown) => isConnectedAccount(item)),
-  'change_request.check_out': isChangeOutcome,
+  'change_request.check_out': isTried,
   'change_request.create': isCreatedRequest,
   'change_request.fetch': isFetchedRequest,
   'change_request.list': isOpenRequests,

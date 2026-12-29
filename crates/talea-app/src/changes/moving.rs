@@ -57,29 +57,6 @@ impl ChangeOutcome {
             kept_in_trash: turn.repository().kept_in_trash().take(),
         }
     }
-
-    /// Com'è andata tutta insieme un'operazione fatta di due spostamenti.
-    pub fn followed_by(self, next: Self) -> Self {
-        match (self, next) {
-            (
-                Self::Done {
-                    is_work_stashed,
-                    stray_commits,
-                    kept_in_trash,
-                },
-                Self::Done {
-                    is_work_stashed: is_next_stashed,
-                    stray_commits: next_stray,
-                    kept_in_trash: next_kept,
-                },
-            ) => Self::Done {
-                is_work_stashed: is_work_stashed || is_next_stashed,
-                stray_commits: stray_commits + next_stray,
-                kept_in_trash: [kept_in_trash, next_kept].concat(),
-            },
-            (_, next) => next,
-        }
-    }
 }
 
 /// Spostamento da eseguire.

@@ -63,6 +63,34 @@ pub async fn switch_branch(
     go(turn, Destination::Branch(name), label, local_changes).await
 }
 
+/// Come [`switch_branch`], dopo aver portato il branch da `known` a un commit che ne è la continuazione. Succedono
+/// tutte e due le cose, o nessuna.
+pub async fn switch_branch_at(
+    turn: &ChangeTurn,
+    name: &ReferenceName,
+    (known, commit): (&NamedReference, CommitId),
+    local_changes: LocalChanges,
+) -> Result<ChangeOutcome, OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let label = UndoLabel::Switched {
+        to: name.to_string(),
+    };
+    let advanced = NamedReference::at(known.name.clone(), commit);
+    advanced.restore(git, layout, known).await?;
+    let back = Inverse::SetReference {
+        before: known.clone(),
+        after: advanced.clone(),
+    };
+    let destination = Destination::Branch(name);
+    let outcome = go_with(turn, destination, label, local_changes, Some(back)).await;
+    if !matches!(outcome, Ok(ChangeOutcome::Done { .. }))
+        && let Err(error) = known.restore(git, layout, &advanced).await
+    {
+        tracing::warn!(%error, "a branch stays ahead of where it was");
+    }
+    outcome
+}
+
 /// Crea il branch locale che segue quello di un remoto, e ci passa.
 pub async fn track_branch(
     turn: &ChangeTurn,
@@ -96,6 +124,17 @@ async fn go(
     destination: Destination<'_>,
     label: UndoLabel,
     local_changes: LocalChanges,
+) -> Result<ChangeOutcome, OperationError> {
+    go_with(turn, destination, label, local_changes, None).await
+}
+
+/// `also` è ciò che va annullato insieme allo spostamento.
+async fn go_with(
+    turn: &ChangeTurn,
+    destination: Destination<'_>,
+    label: UndoLabel,
+    local_changes: LocalChanges,
+    also: Option<Inverse>,
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let created = match destination {
@@ -157,7 +196,7 @@ async fn go(
                 from: after,
                 to: before,
             };
-            Ok([back].into_iter().chain(created).collect())
+            Ok([back].into_iter().chain(created).chain(also).collect())
         },
     )
     .await;

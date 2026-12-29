@@ -10,7 +10,7 @@ use crate::error::{HostingError, brief};
 use crate::http::encoded;
 use crate::talk::Talk;
 use crate::writing_requests::{
-    CreateChangeRequest, MergeChangeRequest, ReviewChangeRequest, explain_refusal,
+    CreateChangeRequest, MergeChangeRequest, ReviewChangeRequest, check_place, explain_refusal,
 };
 
 pub async fn create(
@@ -187,9 +187,11 @@ pub async fn merge(talk: Talk<'_>, merge: &MergeChangeRequest) -> Result<(), Hos
         project,
         number,
         head,
+        into,
         way,
     } = merge;
     let known = read(talk, project, *number).await?;
+    check_place(&known, into)?;
     if known.merge_ways.is_empty() {
         let reason = "this account cannot merge here".to_owned();
         return Err(HostingError::NotAllowed { reason });

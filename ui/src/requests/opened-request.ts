@@ -1,10 +1,13 @@
 import type {
   ChangeRequest,
+  CommitId,
   HostedProject,
   HostingService,
   LineCount,
   ListedRequest,
   OpenRequests,
+  References,
+  WorkTreeStatus,
 } from '../generated/api';
 import type { RequestMessages } from '../i18n/requests/messages';
 import type { Loadable } from '../state/loadable';
@@ -17,6 +20,11 @@ export interface OpenedRequest {
   readonly listed: ListedRequest;
   readonly details: Loadable<ChangeRequest>;
   readonly files: Loadable<RequestFiles>;
+  /**
+   * Vero se intanto sul servizio è arrivato altro. Qui resta ciò che l'utente sta guardando: approvandola e unendola vale
+   * solo quello.
+   */
+  readonly hasMoved: boolean;
 }
 
 /** Ciò che una richiesta cambia. */
@@ -24,6 +32,25 @@ export interface RequestFiles {
   readonly list: readonly ListedFile[];
   /** Arrivano dopo: richiedono il contenuto dei file. */
   readonly lineCounts: ReadonlyMap<string, LineCount> | null;
+}
+
+/** Vero se il branch corrente contiene già i commit di una richiesta: è fermo lì, o continua da lì. */
+export function isTriedHere(
+  { head, remoteBranches }: References,
+  { upstream }: WorkTreeStatus,
+  commit: CommitId,
+): boolean {
+  if (head.kind === 'unborn' || head.commit === commit) {
+    return head.kind !== 'unborn';
+  }
+  // Con sopra dei commit dell'utente: ha tutto ciò che ha il branch del remoto, che è fermo a quello.
+  return (
+    upstream?.kind === 'tracked' &&
+    upstream.behind === 0 &&
+    remoteBranches.some(
+      (branch) => `${branch.remote}/${branch.name}` === upstream.name && branch.commit === commit,
+    )
+  );
 }
 
 /** Le richieste di un progetto, se si conoscono. */

@@ -4,8 +4,8 @@
 //! fallire.
 
 use talea_core::{
-    CommitId, CreatedRequest, HostingService, MergeWay, ProjectPath, ReferenceName, RequestTarget,
-    Verdict,
+    ChangeRequest, CommitId, CreatedRequest, HostingService, MergeWay, ProjectPath, ReferenceName,
+    RequestTarget, Verdict,
 };
 
 use crate::error::HostingError;
@@ -108,12 +108,13 @@ impl ServiceCall for MarkRequestReady {
     }
 }
 
-/// Unisce una richiesta, se il suo ultimo commit è quello che l'utente ha visto. Il suo branch resta.
+/// Unisce una richiesta, se l'ultimo commit e il branch in cui va sono quelli che l'utente ha visto. Il suo branch resta.
 #[derive(Debug, Clone)]
 pub struct MergeChangeRequest {
     pub project: ProjectPath,
     pub number: u32,
     pub head: CommitId,
+    pub into: ReferenceName,
     pub way: MergeWay,
 }
 
@@ -126,6 +127,23 @@ impl ServiceCall for MergeChangeRequest {
             HostingService::GitLab => gitlab::change_requests::merge(talk, self).await,
         }
     }
+}
+
+/// Chi ha aperto una richiesta può mandarla in un altro branch senza cambiarne i commit, e il servizio la unirebbe lì.
+pub(crate) fn check_place(known: &ChangeRequest, into: &ReferenceName) -> Result<(), HostingError> {
+    if known.summary.into == *into {
+        return Ok(());
+    }
+    let reason = format!("it now goes into {}", known.summary.into);
+    Err(HostingError::Changed { reason })
+}
+
+pub(crate) fn check_commit(known: &ChangeRequest, head: CommitId) -> Result<(), HostingError> {
+    if known.summary.head == head {
+        return Ok(());
+    }
+    let reason = format!("its last commit is now {}", known.summary.head);
+    Err(HostingError::Changed { reason })
 }
 
 /// Un servizio risponde così se l'ultimo commit non è quello indicato, o se una regola non permette di unire.

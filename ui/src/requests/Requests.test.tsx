@@ -125,21 +125,88 @@ describe('Requests', () => {
     engine.answer('change_request.list', () => foundRequests([listed]));
     const user = await openRepository(engine);
     await open(user);
-    engine.answer('change_request.check_out', ({ localChanges }) =>
-      localChanges === 'keep' ? { kind: 'blocked', files: ['app.txt'] } : DONE,
-    );
+    // Il nome del suo branch è già di altri commit: il motore ne ha scelto un altro.
+    engine.answer('change_request.check_out', ({ localChanges }) => ({
+      branch: 'pr/12-2',
+      outcome: localChanges === 'keep' ? { kind: 'blocked', files: ['app.txt'] } : DONE,
+    }));
     engine.answer('refs.list', () => ({
       ...references,
-      head: { kind: 'branch', name: 'feature/one', commit: commitId('b') },
+      head: { kind: 'branch', name: 'pr/12-2', commit: commitId('b') },
     }));
     await user.click(button('Provala: passa al branch'));
     const question = await screen.findByRole('dialog');
     await user.click(within(question).getByRole('button', { name: /^Mettile da parte/ }));
-    await detailsPanel().findByText('Stai lavorando su questo branch');
+    await detailsPanel().findByText('Ci stai lavorando');
+    expect(screen.getByText(/pr\/12-2$/)).toBeDefined();
     expect(inputs('change_request.check_out').at(-1)).toMatchObject({
       number: 12,
+      head: commitId('b'),
       localChanges: 'put_aside',
     });
+  });
+
+  it('stay as the user is seeing them when other commits arrive', async () => {
+    engine.answer('change_request.list', () => foundRequests([listed]));
+    const user = await openRepository(engine);
+    await open(user);
+    await detailsPanel().findByTitle(/src\/main\.rs/);
+    const newer = { ...requestSummary, head: commitId('d'), title: 'Something else' };
+    engine.answer('change_request.read', () => ({
+      request: { ...changeRequest, summary: newer },
+      localBranch: 'feature/one',
+    }));
+    engine.refuse('change_request.review', 'change_request_changed');
+    await user.click(button('Approva'));
+    expect(await detailsPanel().findByText(/^Nel frattempo è cambiata/)).toBeDefined();
+    expect(detailsPanel().getByText(requestSummary.title)).toBeDefined();
+    for (const name of ['Approva', 'Unisci…', 'Provala: passa al branch']) {
+      expect(button(name).matches(':disabled')).toBe(true);
+    }
+    // I file che si vedono sono ancora quelli dei commit di prima.
+    expect(inputs('change_request.fetch')).toHaveLength(1);
+
+    await user.click(button('Mostra com’è adesso'));
+    expect(await detailsPanel().findByText('Something else')).toBeDefined();
+    expect(detailsPanel().queryByText(/^Nel frattempo è cambiata/)).toBeNull();
+    expect(inputs('change_request.fetch').at(-1)).toMatchObject({ head: commitId('d') });
+    engine.answer('change_request.review', () => null);
+    await user.click(button('Approva'));
+    await screen.findByText('Pull request #12 approvata');
+    expect(inputs('change_request.review').at(-1)).toMatchObject({ head: commitId('d') });
+  });
+
+  it('say so also when they now go into another branch', async () => {
+    engine.answer('change_request.list', () => foundRequests([listed]));
+    const user = await openRepository(engine);
+    await open(user);
+    engine.answer('change_request.read', () => ({
+      request: { ...changeRequest, summary: { ...requestSummary, into: 'release' } },
+      localBranch: 'feature/one',
+    }));
+    await user.click(button('Unisci…'));
+    const question = within(
+      await screen.findByRole('dialog', { name: 'Unire feature/one in main?' }),
+    );
+    await user.click(question.getByRole('button', { name: 'Non ora' }));
+    expect(await detailsPanel().findByText(/^Nel frattempo è cambiata/)).toBeDefined();
+    expect(button('Unisci…').matches(':disabled')).toBe(true);
+  });
+
+  it('show what a stranger wrote for what it is', async () => {
+    engine.answer('change_request.list', () => foundRequests([listed]));
+    const user = await openRepository(engine);
+    // Con un'espressione regolare, questa descrizione terrebbe ferma la finestra per minuti.
+    const endless = '<!-- '.repeat(100_000);
+    const branch = 'fix\u202egnp';
+    await open(user, {
+      summary: { ...requestSummary, branch },
+      body: `The phone kept ringing.\n\n${endless}`,
+    });
+    expect(detailsPanel().getByText('U+202E')).toBeDefined();
+    await user.click(button('Unisci…'));
+    const name = 'Unire fix[U+202E]gnp in main?';
+    expect(await screen.findByRole('dialog', { name })).toBeDefined();
   });
 
   it('can be approved, or sent back with a reason', async () => {
@@ -197,6 +264,7 @@ describe('Requests', () => {
       place: hostedProject.place,
       number: 12,
       head: commitId('b'),
+      into: 'main',
       way: 'squash',
     });
     expect(inputs('push.delete_branch')).toEqual([
@@ -212,6 +280,10 @@ describe('Requests', () => {
     const user = await openRepository(engine);
     await open(user);
     await detailsPanel().findByRole('alert');
+    // Rileggendola da sé Talea non ci riprova: potrebbe servire una password.
+    await user.click(button('Approva'));
+    await screen.findByText('Pull request #12 approvata');
+    expect(inputs('change_request.fetch')).toHaveLength(1);
     engine.answer('change_request.fetch', ({ base, head }) => ({ commit: head, since: base }));
     await user.click(button('Riprova'));
     expect(await detailsPanel().findByTitle(/src\/main\.rs/)).toBeDefined();

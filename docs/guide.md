@@ -19,8 +19,9 @@ If your Git has known flaws in cloning, Talea warns you. They are fixed since ve
 ## GitHub and GitLab accounts
 
 The button at the top right connects an account. Talea shows a code and opens the page of the service: type it there
-and confirm. It never sees your password. It receives a permission, keeps it in the keychain of the computer, and you
-can take it away whenever you want, from Talea or from the site.
+and confirm. It never sees your password. It receives a permission and keeps it in the keychain of the computer.
+Disconnecting the account, Talea forgets it: to take the permission away for good use the page of the site that Talea
+opens for you.
 
 With a connected account:
 
@@ -117,12 +118,15 @@ are the ones of the project it comes from, and you can switch to yours.
 Choose one, and on the right you read its description, checks, reviews and the files it changes, which open like those
 of a commit. From there you can:
 
-- **try it**: Talea switches to its branch, even when it comes from somebody else's fork. If it brings programs with it,
+- **try it**: Talea switches to its branch, even when it comes from somebody else's fork. If that name already belongs to
+  other commits here, it uses a branch with the number of the request, such as `pr/12`. If it brings programs with it,
   such as a hook, they do not start until you have seen them;
 - **approve it**, **ask for changes** or **comment**. The review is about the commits you are looking at;
-- **merge it**, with a merge, in a single commit or with a rebase, as the project allows. If other commits arrived in
-  the meantime nothing happens: only what you have seen is merged. It takes place on the service and counts for
-  everybody, so Undo cannot go back.
+- **merge it**, with a merge, in a single commit or with a rebase, as the project allows. It takes place on the service
+  and counts for everybody, so Undo cannot go back.
+
+What you try, approve or merge is always what you have seen. If other commits arrive while you are looking at a request,
+or it is sent into another branch, Talea tells you and waits until you have looked at them.
 
 **+** proposes the branch you are working on. Title and description start from your commits; choose where it goes,
 whom to ask for a review, and whether it is still a draft. If the remote lacks something, Talea sends it first.

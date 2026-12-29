@@ -4,7 +4,7 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{CommitId, MergeWay, OperationError, ProjectPlace, Risk};
+use talea_core::{CommitId, MergeWay, OperationError, ProjectPlace, ReferenceName, Risk};
 use talea_hosting::MergeChangeRequest;
 
 use crate::operation::Operation;
@@ -17,6 +17,8 @@ pub struct ChangeRequestMergeInput {
     pub number: u32,
     /// Ultimo commit che l'utente ha guardato: se ne è arrivato un altro non si unisce nulla.
     pub head: CommitId,
+    /// Branch in cui l'utente ha visto che va: chi l'ha aperta può averlo cambiato.
+    pub into: ReferenceName,
     pub way: MergeWay,
 }
 
@@ -31,6 +33,7 @@ impl Operation for ChangeRequestMergeInput {
             project: self.place.project,
             number: self.number,
             head: self.head,
+            into: self.into,
             way: self.way,
         };
         state.accounts().call(&self.place.server, &merge).await

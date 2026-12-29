@@ -33,15 +33,125 @@ async fn a_request_is_tried_in_a_branch_that_follows_it() {
     assert_eq!(team.check_out(1, "keep").await, done(false));
     assert_eq!((team.branch(), team.tip()), ("topic".to_owned(), newest));
 
-    // I commit dell'utente restano dove sono, anche se il collega va avanti.
+    // Annullando torna indietro anche il branch, che era rimasto a prima.
+    let before = team.git(&["rev-parse", "topic~1"]);
+    team.bench.call("undo.last", json!({})).await;
+    assert_eq!(team.branch(), "main");
+    assert_eq!(team.git(&["rev-parse", "topic"]), before);
+    assert_eq!(team.check_out(1, "keep").await, done(false));
+
+    // Con sopra dei commit dell'utente contiene comunque la richiesta.
     team.bench.test.write("mine.txt", "mine\n");
     team.bench.test.commit("Mine");
     let mine = team.tip();
-    team.server
-        .commit("team/app", "topic", "topic.txt", "further\n");
     team.git(&["switch", "--quiet", "main"]);
     assert_eq!(team.check_out(1, "keep").await, done(false));
-    assert_eq!((team.branch(), team.tip()), ("topic".to_owned(), mine));
+    assert_eq!(
+        (team.branch(), team.tip()),
+        ("topic".to_owned(), mine.clone())
+    );
+
+    // Se il collega va avanti la si prova altrove: quelli dell'utente restano dove sono.
+    let further = team
+        .server
+        .commit("team/app", "topic", "topic.txt", "further\n");
+    assert_eq!(team.check_out(1, "keep").await, done(false));
+    assert_eq!((team.branch(), team.tip()), ("pr/1".to_owned(), further));
+    assert_eq!(team.git(&["rev-parse", "topic"]), mine);
+}
+
+/// Si prova ciò che si è visto: se intanto è arrivato altro prima va guardato.
+#[tokio::test]
+async fn commits_nobody_has_seen_are_not_tried() {
+    let team = Team::new(HostingKind::GitLab).await;
+    team.connect().await;
+    team.server.add_request(TestRequest::default());
+    let seen = team.read("team/app", 1).await["request"]["summary"]["head"].clone();
+    team.server
+        .commit("team/app", "topic", "topic.txt", "newer\n");
+    let refused = team.check_out_at(1, &seen, "keep").await;
+    assert_eq!(refused, Err(ErrorCode::ChangeRequestChanged));
+    assert_eq!(team.branch(), "main");
+    assert_eq!(team.git(&["branch", "--list", "topic"]), "");
+}
+
+/// Chi l'ha aperta può riscriverla, e un altro progetto può averne una con lo stesso numero: il branch di allora non
+/// basta a provarla.
+#[tokio::test]
+async fn a_rewritten_request_is_tried_somewhere_else() {
+    let team = Team::new(HostingKind::GitHub).await;
+    team.connect().await;
+    let first = team.propose_from_fork(7);
+    assert_eq!(team.check_out(7, "keep").await, done(false));
+    let rewritten = {
+        let parent = team
+            .server
+            .git()
+            .git("bruno/app.git", &["rev-parse", "fix~1"]);
+        let set = ["update-ref", "refs/heads/fix", &parent];
+        team.server.git().git("bruno/app.git", &set);
+        team.server
+            .commit("bruno/app", "fix", "fix.txt", "from the beginning\n")
+    };
+    for expected in ["done", "unchanged"] {
+        let outcome = team.check_out(7, "keep").await;
+        assert_eq!(outcome["kind"], expected);
+        let place = (team.branch(), team.tip());
+        assert_eq!(place, ("pr/7-2".to_owned(), rewritten.clone()));
+    }
+    assert_eq!(team.git(&["rev-parse", "pr/7"]), first);
+}
+
+/// Un file cambiato qui, che solo i commit nuovi toccano: o si passa al branch aggiornato, o non cambia nulla.
+#[tokio::test]
+async fn a_branch_that_cannot_be_reached_stays_where_it_was() {
+    let team = Team::new(HostingKind::GitHub).await;
+    team.connect().await;
+    team.server.add_request(TestRequest::default());
+    assert_eq!(team.check_out(1, "keep").await, done(false));
+    let before = team.tip();
+    team.git(&["switch", "--quiet", "main"]);
+    let newest = team
+        .server
+        .commit("team/app", "topic", "app.txt", "theirs\n");
+    team.bench.test.write("app.txt", "mine\n");
+    assert_eq!(team.check_out(1, "keep").await, blocked(&["app.txt"]));
+    assert_eq!(team.branch(), "main");
+    assert_eq!(team.git(&["rev-parse", "topic"]), before);
+    assert_eq!(team.check_out(1, "put_aside").await, done(true));
+    assert_eq!((team.branch(), team.tip()), ("topic".to_owned(), newest));
+}
+
+/// Uno sconosciuto può chiamare il suo branch come vuole. `Main` su Windows è lo stesso file di `main`, e `origin/main`
+/// dal terminale prenderebbe il posto di quello vero.
+#[tokio::test]
+async fn a_name_chosen_to_confuse_is_not_used() {
+    let team = Team::new(HostingKind::GitHub).await;
+    team.connect().await;
+    let mut names = vec!["origin/main"];
+    if cfg!(any(windows, target_os = "macos")) {
+        names.push("Main");
+    }
+    let known = || team.git(&["rev-parse", "main", "refs/remotes/origin/main"]);
+    let before = known();
+    for (number, name) in (1..).zip(names) {
+        let place = format!("strange-{number}");
+        let commit = team
+            .server
+            .commit("team/app", &place, "strange.txt", "strange\n");
+        team.server.git().add_packed("team/app.git", name, &commit);
+        team.server.add_request(TestRequest {
+            number,
+            branch: name.to_owned(),
+            ..TestRequest::default()
+        });
+        assert_eq!(team.check_out(number, "keep").await, done(false));
+        assert_eq!(
+            (team.branch(), team.tip()),
+            (format!("pr/{number}"), commit)
+        );
+        assert_eq!(known(), before, "{name}");
+    }
 }
 
 #[tokio::test]

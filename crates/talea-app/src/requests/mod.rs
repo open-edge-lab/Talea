@@ -8,4 +8,4 @@ mod trying;
 pub use self::fetching::fetch_request;
 pub use self::projects::{HostedProject, HostedProjects};
 pub use self::proposing::{Proposal, propose};
-pub use self::trying::try_request;
+pub use self::trying::{SeenRequest, Tried, try_request};

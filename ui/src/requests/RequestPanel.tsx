@@ -4,6 +4,7 @@ import { nameOf } from '../accounts/person';
 import { SERVICE_NAMES } from '../accounts/services';
 import { FailureNotice } from '../components/FailureNotice';
 import { Icon } from '../components/Icon';
+import { Revealed } from '../components/Revealed';
 import { useNow } from '../components/use-now';
 import { FileList } from '../details/FileList';
 import type { ChangeRequest } from '../generated/api';
@@ -56,6 +57,7 @@ export function RequestPanel(props: { readonly opened: OpenedRequest }) {
           </button>
         </div>
         <Heading opened={opened} />
+        {opened.hasMoved === true && <Moved />}
         {details.kind === 'loading' && (
           <p className="appear-late px-4 pb-4 text-muted">{commit.loading}</p>
         )}
@@ -72,6 +74,29 @@ export function RequestPanel(props: { readonly opened: OpenedRequest }) {
   );
 }
 
+/** Qui si vede ancora ciò che l'utente stava guardando: passa ai commit nuovi quando vuole. */
+function Moved() {
+  const { detail } = useMessages().requests;
+  const changes = useChanges();
+  return (
+    <div role="status" className="mx-4 mb-3 grid gap-2 rounded-md border border-line p-2.5">
+      <p className="flex gap-1.75">
+        <span className="mt-0.5 text-changed">
+          <Icon name="warning" />
+        </span>
+        {detail.hasMoved}
+      </p>
+      <button
+        type="button"
+        onClick={() => void changes.showNewerRequest()}
+        className="button justify-self-start"
+      >
+        {detail.showNewer}
+      </button>
+    </div>
+  );
+}
+
 function Heading(props: { readonly opened: OpenedRequest }) {
   const { request } = props.opened.listed;
   const { author, createdAt, branch, into, source, title } = request;
@@ -84,17 +109,23 @@ function Heading(props: { readonly opened: OpenedRequest }) {
       <div className="flex items-center gap-2.5">
         <PersonPicture name={name} picture={author?.picture ?? null} />
         <p className="min-w-0 wrap-anywhere">
-          <strong className="font-[650]">{name}</strong>
+          <strong className="font-[650]">
+            <bdi>{name}</bdi>
+          </strong>
           {createdAt !== null && (
             <span className="text-muted" title={dates.full(createdAt)}>
               {` ${dates.elapsed(createdAt, now)}`}
             </span>
           )}
           <br />
-          <span className="font-mono text-[12.5px]">{branch}</span>
+          <span className="font-mono text-[12.5px]">
+            <Revealed text={branch} />
+          </span>
           {source.kind === 'fork' && ` ${messages.detail.from} ${source.project}`}
           {` ${messages.detail.into} `}
-          <span className="font-mono text-[12.5px]">{into}</span>
+          <span className="font-mono text-[12.5px]">
+            <Revealed text={into} />
+          </span>
         </p>
       </div>
     </div>
@@ -126,7 +157,11 @@ function Details(props: {
       {request.checks.length > 0 && (
         <Checks title={messages.names[service].checks} checks={request.checks} />
       )}
-      <Reviews reviews={request.reviews} canReview={request.isOwn === false} />
+      <Reviews
+        reviews={request.reviews}
+        canReview={request.isOwn === false}
+        hasMoved={opened.hasMoved}
+      />
       <Files opened={opened} viewport={viewport} />
       <p className="border-t border-line px-4 py-3 text-muted">
         {messages.detail.comments(request.comments, SERVICE_NAMES[service])}
@@ -178,14 +213,28 @@ function Files(props: {
   }
 }
 
-/** Note di un modello che chi scrive non ha tolto: sul sito non si vedono. */
-const HIDDEN_NOTES = /<!--[\s\S]*?-->/g;
+/**
+ * Toglie le note di un modello che chi scrive ha lasciato: sul sito non si vedono. Una che non finisce resta.
+ *
+ * Con un'espressione regolare un testo fatto apposta, pieno di note mai chiuse, fermerebbe la finestra per minuti.
+ */
+function withoutNotes(body: string): string {
+  let text = '';
+  let from = 0;
+  for (;;) {
+    const start = body.indexOf('<!--', from);
+    const end = start < 0 ? -1 : body.indexOf('-->', start + 4);
+    if (end < 0) {
+      return text + body.slice(from);
+    }
+    text += body.slice(from, start);
+    from = end + 3;
+  }
+}
 
 /** I paragrafi di una descrizione, che resta com'è scritta: solo testo. */
 function textOf(body: string): readonly string[] {
-  return body
-    .replaceAll('\r\n', '\n')
-    .replace(HIDDEN_NOTES, '')
+  return withoutNotes(body.replaceAll('\r\n', '\n'))
     .split(/\n\s*\n/)
     .map((paragraph) => paragraph.trim())
     .filter((paragraph) => paragraph !== '');

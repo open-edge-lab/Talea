@@ -28,13 +28,26 @@ export function Revealed(props: { readonly text: string }) {
   );
 }
 
+/** Come {@link Revealed}, dove può esserci solo un testo: per esempio nel titolo di una domanda. */
+export function revealed(text: string): string {
+  const pieces = text.split(HIDDEN_IN_COMMANDS);
+  return pieces
+    .map((piece) => (HIDDEN_IN_COMMANDS.test(piece) === true ? `[${codeOf(piece)}]` : piece))
+    .join('');
+}
+
 /** Al posto di un carattere invisibile, il suo codice. */
 export function HiddenCharacter(props: { readonly character: string }) {
   const { hiddenCharacter } = useMessages();
-  const code = props.character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0');
   return (
     <span title={hiddenCharacter} className="hidden-character">
-      U+{code}
+      {codeOf(props.character)}
     </span>
   );
+}
+
+/** Per esempio `U+202E`. */
+function codeOf(character: string): string {
+  const code = character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0');
+  return `U+${code}`;
 }

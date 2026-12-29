@@ -65,7 +65,10 @@ export const requestsIt: RequestMessages = {
     into: 'verso',
     from: 'da',
     tryIt: 'Provala: passa al branch',
-    isHere: 'Stai lavorando su questo branch',
+    isHere: 'Ci stai lavorando',
+    hasMoved:
+      'Nel frattempo è cambiata: ci sono altri commit, o va in un altro branch. Qui vedi ancora quella di prima.',
+    showNewer: 'Mostra com’è adesso',
     ready: 'È pronta',
     merge: 'Unisci…',
     approve: 'Approva',

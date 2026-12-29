@@ -65,7 +65,10 @@ export const requestsEn: RequestMessages = {
     into: 'into',
     from: 'from',
     tryIt: 'Try it: switch to its branch',
-    isHere: 'You are working on this branch',
+    isHere: 'You are working on it',
+    hasMoved:
+      'It has changed in the meantime: there are other commits, or it goes into another branch. Here you still see the one of before.',
+    showNewer: 'Show it as it is now',
     ready: 'It is ready',
     merge: 'Merge…',
     approve: 'Approve',

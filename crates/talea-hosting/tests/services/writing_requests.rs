@@ -160,6 +160,17 @@ async fn a_request_is_reviewed() {
         };
         assert!(is_written, "{written:?}");
 
+        // Un'approvazione vale per ciò che si è visto. GitHub, da solo, l'accetterebbe lo stesso.
+        let outdated = review(Verdict::Approve, "");
+        bench
+            .server
+            .commit("team/app", "topic", "topic.txt", "newer");
+        let refused = bench.make(&token, &outdated).await.unwrap_err();
+        assert!(matches!(refused, HostingError::Changed { .. }), "{refused}");
+        let request = bench.read(&project, &token, 1).await;
+        let own = request.reviews.iter().find(|review| review.is_own).unwrap();
+        assert_eq!(own.opinion, Opinion::ChangesRequested);
+
         bench
             .make(&token, &review(Verdict::Approve, ""))
             .await
@@ -179,6 +190,7 @@ async fn a_request_is_merged_only_as_it_was_seen() {
             project: project.clone(),
             number: 1,
             head,
+            into: ReferenceName::parse("main").unwrap(),
             way,
         };
         let seen = bench.head("team/app", "topic");
@@ -189,7 +201,22 @@ async fn a_request_is_merged_only_as_it_was_seen() {
         let changed = changed.unwrap_err();
         assert!(matches!(changed, HostingError::Changed { .. }), "{changed}");
 
+        // Chi l'ha aperta può mandarla altrove, senza cambiarne i commit.
         let head = bench.head("team/app", "topic");
+        let send_to = |into: &str| {
+            let into = into.to_owned();
+            bench
+                .server
+                .change_request(1, |request| request.into = into);
+        };
+        bench.server.commit("team/app", "release", "a.txt", "a");
+        send_to("release");
+        let changed = bench.make(&token, &merge(head, MergeWay::Merge)).await;
+        let changed = changed.unwrap_err();
+        assert!(matches!(changed, HostingError::Changed { .. }), "{changed}");
+        assert!(bench.server.request(1).is_open);
+        send_to("main");
+
         let stop = |obstacle| {
             bench
                 .server
@@ -240,6 +267,7 @@ async fn who_can_only_read_does_not_merge() {
             project: project.clone(),
             number: 1,
             head,
+            into: ReferenceName::parse("main").unwrap(),
             way: MergeWay::Merge,
         };
         let refused = bench.make(&token, &merge).await.unwrap_err();

@@ -9,7 +9,7 @@ use talea_core::{
     ChangeRequestSummary, CommitId, HostingService, LocalBranch, OperationError, ProjectPath,
     ProjectPlace, ReferenceName, Remote, RemoteBranch, RepositoryId, RequestSource, Risk,
 };
-use talea_git::{Git, PushDestination, read_destination, read_references, read_remotes};
+use talea_git::{Git, PushDestination, folded, read_destination, read_references, read_remotes};
 use talea_hosting::HostingSite;
 
 use crate::open_repositories::OpenRepository;
@@ -126,13 +126,15 @@ impl HostedProjects {
     }
 
     /// Branch locale in cui provare una richiesta: quello che già segue il suo, uno con lo stesso nome, oppure uno con
-    /// il suo numero se il nome è già preso o non c'è nulla da seguire.
+    /// il suo numero se il nome è già preso, se si confonde con un altro o se non c'è nulla da seguire.
     pub async fn trial_branch(
         &self,
         hosted: &HostedProject,
         request: &ChangeRequestSummary,
     ) -> Result<TrialBranch, OperationError> {
-        let Some(remote) = self.remote_of(hosted, request) else {
+        let remote = self.remote_of(hosted, request);
+        let remote = remote.filter(|remote| !self.is_confusing(remote, &request.branch));
+        let Some(remote) = remote else {
             return Ok(numbered_branch(hosted.service, request));
         };
         let followed = format!("{remote}/{}", request.branch);
@@ -153,6 +155,23 @@ impl HostedProjects {
         };
         let remote = Some(remote);
         Ok(TrialBranch { name, remote })
+    }
+
+    /// Vero se il nome di un branch, che può averlo scelto uno sconosciuto, qui indicherebbe anche altro. Dove il sistema
+    /// non distingue le maiuscole `Main` e `main` sono lo stesso file: scaricando il primo si riscriverebbe il secondo. E
+    /// un branch `origin/main` dal terminale prenderebbe il posto di quello del remoto.
+    fn is_confusing(&self, remote: &ReferenceName, name: &ReferenceName) -> bool {
+        let own = self.branches.iter().map(|branch| branch.name.as_str());
+        let known = self.remote_branches.iter();
+        let known = known.filter(|branch| branch.remote == remote.as_str());
+        let known = known.map(|branch| branch.name.as_str());
+        let mut remotes = self.remotes.iter();
+        own.chain(known)
+            .any(|known| is_another_way_to_write(known, name.as_str()))
+            || remotes.any(|remote| {
+                let folder = folded(name.as_str());
+                folder.starts_with(&format!("{}/", folded(&remote.name)))
+            })
     }
 
     /// Vero se un branch locale con lo stesso nome è proprio quello della richiesta: chi lavora partendo da
@@ -219,17 +238,60 @@ impl HostedProjects {
 
 /// Branch per una richiesta che arriva da un progetto senza un remoto.
 pub fn numbered_branch(service: HostingService, request: &ChangeRequestSummary) -> TrialBranch {
-    let folder = match service {
-        HostingService::GitHub => "pr",
-        HostingService::GitLab => "mr",
-    };
-    let name = ReferenceName::parse(format!("{folder}/{}", request.number));
+    let name = numbered_names(service, request.number).next();
     TrialBranch {
         name: name.unwrap_or_else(|| request.branch.clone()),
         remote: None,
     }
 }
 
+/// Nomi per provare una richiesta: `pr/12`, e se è già di altri `pr/12-2`.
+pub fn numbered_names(service: HostingService, number: u32) -> impl Iterator<Item = ReferenceName> {
+    const MOST: u32 = 99;
+    let folder = match service {
+        HostingService::GitHub => "pr",
+        HostingService::GitLab => "mr",
+    };
+    let first = format!("{folder}/{number}");
+    let others = (2..=MOST).map(move |count| format!("{folder}/{number}-{count}"));
+    [first]
+        .into_iter()
+        .chain(others)
+        .filter_map(ReferenceName::parse)
+}
+
+/// Vero se per questo sistema due nomi sono lo stesso, o lo è una delle cartelle in cui stanno, ma sono scritti in modo
+/// diverso. O se dove uno è un branch l'altro ha una cartella.
+fn is_another_way_to_write(one: &str, other: &str) -> bool {
+    let parts = one.split('/').zip(other.split('/'));
+    let mut alike = parts.take_while(|(one, other)| folded(one) == folded(other));
+    if alike.any(|(one, other)| one != other) {
+        return true;
+    }
+    let is_folder =
+        |name: &str, inside: &str| folded(inside).starts_with(&format!("{}/", folded(name)));
+    is_folder(one, other) || is_folder(other, one)
+}
+
 fn is_same(one: &ProjectPlace, other: &ProjectPlace) -> bool {
     one.server == other.server && one.project.is_same_as(other.project.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_another_way_to_write;
+
+    #[test]
+    fn names_that_the_system_confuses_are_noticed() {
+        for (one, other) in [("main", "main/x"), ("team/app", "team")] {
+            assert!(is_another_way_to_write(one, other), "{one} {other}");
+        }
+        for (one, other) in [("main", "main"), ("main", "mainly"), ("a/b", "a/c")] {
+            assert!(!is_another_way_to_write(one, other), "{one} {other}");
+        }
+        let is_confused = cfg!(any(windows, target_os = "macos"));
+        for (one, other) in [("main", "Main"), ("feature/one", "Feature/two")] {
+            assert_eq!(is_another_way_to_write(one, other), is_confused);
+        }
+    }
 }

@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import type { ChangeRequest } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useChanges, useChangesState, useWorkspaceState } from '../workspace/context';
-import type { OpenedRequest } from './opened-request';
+import { isTriedHere, type OpenedRequest } from './opened-request';
 
 /** Provare una richiesta, dirla pronta, unirla. E che cosa ancora lo impedisce. */
 export function RequestCommands(props: {
@@ -17,10 +17,10 @@ export function RequestCommands(props: {
   const changes = useChanges();
   const isBusy = useChangesState(({ network }) => network !== null);
   const isHere = useWorkspaceState(
-    ({ references }) =>
+    ({ references, status }) =>
       references.kind === 'ready' &&
-      references.value.head.kind === 'branch' &&
-      references.value.head.name === opened.listed.localBranch,
+      status?.kind === 'ready' &&
+      isTriedHere(references.value, status.value, summary.head),
   );
   if (state !== 'open') {
     return <p className="mb-3.5 text-muted">{messages.states[state]}</p>;
@@ -32,7 +32,7 @@ export function RequestCommands(props: {
       ) : (
         <button
           type="button"
-          disabled={isBusy}
+          disabled={isBusy === true || opened.hasMoved === true}
           onClick={() => void changes.tryRequest()}
           className="button"
         >
@@ -47,6 +47,7 @@ export function RequestCommands(props: {
       {summary.isDraft === false && mergeWays.length > 0 && (
         <button
           type="button"
+          disabled={opened.hasMoved}
           onClick={() => void changes.mergeRequest(request)}
           className={obstacle === null ? 'button button-primary' : 'button'}
         >
