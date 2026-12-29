@@ -39,6 +39,8 @@ export const logEn: LogMessages = {
     'branch.reset_hard': 'Branch reset, discarding everything',
     'branch.switch': 'Branch switch',
     'branch.track': 'New branch from a remote one',
+    'change_request.check_out': 'Trying a pull request',
+    'change_request.fetch': 'Commits of a pull request',
     'commit.amend': 'Last commit amended',
     'commit.cherry_pick': 'Commit copied',
     'commit.create': 'Commit',

@@ -9,7 +9,7 @@ use serde_json::json;
 use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath};
 
 use self::details::Details;
-use self::request::MergeRequest;
+use self::request::{MergeRequest, Placed};
 use crate::error::HostingError;
 use crate::page::Page;
 use crate::talk::Talk;
@@ -34,6 +34,8 @@ pub async fn list(
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Requests {
+        /// Manca se non è un fork, o se il progetto da cui nasce non si può vedere.
+        forked_from: Option<Placed>,
         /// Manca se il progetto non ne ammette.
         merge_requests: Option<Counted>,
     }
@@ -47,19 +49,18 @@ pub async fn list(
     let variables = json!({ "project": project });
     let data: Data = talk.ask(&query, variables).await?;
     let viewer = data.current_user.map(|viewer| viewer.username);
-    let requests = data.project.ok_or_else(|| missing(project))?.merge_requests;
-    let Some(Counted { count, page }) = requests else {
-        return Ok(ChangeRequestList {
-            requests: Vec::new(),
-            total: 0,
-        });
+    let found = data.project.ok_or_else(|| missing(project))?;
+    let (total, page) = match found.merge_requests {
+        Some(Counted { count, page }) => (count, Some(page)),
+        None => (0, None),
     };
-    let summaries = page.into_items();
+    let summaries = page.into_iter().flat_map(Page::into_items);
     let summaries =
         summaries.filter_map(|request| request.summary(talk, project, viewer.as_deref()));
     Ok(ChangeRequestList {
         requests: summaries.collect(),
-        total: count,
+        total,
+        parent: found.forked_from.as_ref().and_then(Placed::project),
     })
 }
 

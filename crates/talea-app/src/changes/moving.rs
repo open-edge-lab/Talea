@@ -58,6 +58,26 @@ impl ChangeOutcome {
             stray_commits: 0,
         }
     }
+
+    /// Com'è andata tutta insieme un'operazione fatta di due spostamenti.
+    pub fn followed_by(self, next: Self) -> Self {
+        match (self, next) {
+            (
+                Self::Done {
+                    is_work_stashed,
+                    stray_commits,
+                },
+                Self::Done {
+                    is_work_stashed: is_next_stashed,
+                    stray_commits: next_stray,
+                },
+            ) => Self::Done {
+                is_work_stashed: is_work_stashed || is_next_stashed,
+                stray_commits: stray_commits + next_stray,
+            },
+            (_, next) => next,
+        }
+    }
 }
 
 /// Spostamento da eseguire.

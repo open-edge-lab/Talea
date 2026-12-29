@@ -20,7 +20,7 @@ use self::new_folder::NewFolder;
 pub use self::slot::CloneSlot;
 use crate::addresses;
 use crate::changes::ChangeTurn;
-use crate::network::{ChosenRemote, NetworkTask, NetworkTurn};
+use crate::network::{ChosenRemote, NetworkTurn};
 use crate::settings::Approvals;
 use crate::state::AppState;
 
@@ -105,15 +105,9 @@ struct Cloning<'a> {
 impl Cloning<'_> {
     async fn download(&self, address: &RemoteAddress) -> Result<FirstFiles, OperationError> {
         let remote = self.add_remote(address).await?;
-        let task = NetworkTask {
-            operation: self.operation,
-            remote: remote.to_string(),
-            is_automatic: false,
-        };
-        let network = self.state.connect(self.id, task).await?.ok_or_else(|| {
-            let detail = "another transfer is in progress";
-            OperationError::new(ErrorCode::RepositoryBusy, detail)
-        })?;
+        let name = remote.to_string();
+        let connecting = self.state.connect_for_user(self.id, self.operation, &name);
+        let network = connecting.await?;
         self.state.cloning().stop_if_asked()?;
         let head = network.read_head_of(remote.as_str()).await?;
         if head.format() == Some(ObjectFormat::Sha256) {

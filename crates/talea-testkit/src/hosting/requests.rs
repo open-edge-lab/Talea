@@ -145,6 +145,21 @@ impl HostingServer {
 
     /// Crea un commit che scrive un file, in cima a un branch o a `main` se il branch non c'è. Restituisce chi è.
     pub fn commit(&self, project: &str, branch: &str, file: &str, content: &str) -> String {
+        self.commit_as("100644", (project, branch), (file, content))
+    }
+
+    /// Come [`Self::commit`], per un programma da avviare.
+    pub fn commit_script(&self, project: &str, branch: &str, file: &str, commands: &str) -> String {
+        let content = format!("#!/bin/sh\n{commands}\n");
+        self.commit_as("100755", (project, branch), (file, &content))
+    }
+
+    fn commit_as(
+        &self,
+        mode: &str,
+        (project, branch): (&str, &str),
+        (file, content): (&str, &str),
+    ) -> String {
         let repository = format!("{project}.git");
         let folder = self.git.repository(&repository);
         let git = |arguments: &[&str]| self.git.git(&repository, arguments);
@@ -161,7 +176,7 @@ impl HostingServer {
             Some(parent) => git(&["read-tree", parent]),
             None => git(&["read-tree", "--empty"]),
         };
-        let entry = format!("100644,{blob},{file}");
+        let entry = format!("{mode},{blob},{file}");
         git(&["update-index", "--add", "--cacheinfo", &entry]);
         let tree = git(&["write-tree"]);
         let message = format!("Write {file}");

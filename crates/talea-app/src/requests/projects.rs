@@ -1,0 +1,189 @@
+//! A quali progetti di GitHub e GitLab portano i remoti di un repository.
+
+use std::slice;
+
+use schemars::JsonSchema;
+use serde::Serialize;
+use talea_core::{
+    ChangeRequestSummary, HostingService, LocalBranch, OperationError, ProjectPath, ProjectPlace,
+    ReferenceName, Remote, RepositoryId, RequestSource, Risk,
+};
+use talea_git::{read_references, read_remotes};
+use talea_hosting::HostingSite;
+
+use crate::state::AppState;
+
+/// Nome che si dà al remoto del progetto da cui nasce il proprio fork.
+const SOURCE: &str = "upstream";
+
+/// Un progetto di un servizio, visto da un repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct HostedProject {
+    pub service: HostingService,
+    pub place: ProjectPlace,
+    /// Remoto che ci porta. Manca se il repository non ne ha, come per il progetto da cui nasce un fork.
+    pub remote: Option<String>,
+}
+
+/// I progetti di un repository, per cui l'utente ha un account.
+#[derive(Debug)]
+pub struct HostedProjects {
+    /// Per primo quello in cui di solito si aprono le richieste.
+    pub known: Vec<HostedProject>,
+    /// Servizio a cui porta un remoto, se l'utente non ha un account per nessuno.
+    pub without_account: Option<HostingSite>,
+    remotes: Vec<Remote>,
+    branches: Vec<LocalBranch>,
+}
+
+/// Branch locale in cui provare una richiesta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrialBranch {
+    pub name: ReferenceName,
+    /// Remoto con il branch della richiesta, se si può seguire.
+    pub remote: Option<ReferenceName>,
+}
+
+impl HostedProjects {
+    pub async fn read(state: &AppState, id: &RepositoryId) -> Result<Self, OperationError> {
+        let repository = state.repository(id).await?;
+        let (git, layout) = (state.git().await?, repository.layout());
+        let reading = async {
+            let found = tokio::try_join!(read_remotes(git, layout), read_references(git, layout));
+            found.map_err(OperationError::from)
+        };
+        let reading = repository.queue().run(Risk::Read, reading);
+        let (remotes, references) = reading.await?;
+        let mut remotes = remotes.all;
+        remotes.sort_by_key(|remote| match remote.name.as_str() {
+            SOURCE => 0,
+            "origin" => 1,
+            _ => 2,
+        });
+        let accounts = state.accounts();
+        let sites = accounts.sites().await?;
+        let mut projects = Self {
+            known: Vec::new(),
+            without_account: None,
+            remotes,
+            branches: references.branches,
+        };
+        projects.known = projects.reached_from(&sites);
+        if projects.known.is_empty() {
+            let mut public = accounts.public_sites();
+            let leads_there = |site: &&HostingSite| {
+                let reached = projects.reached_from(slice::from_ref(*site));
+                !reached.is_empty()
+            };
+            let reached = public.find(leads_there);
+            projects.without_account = reached.cloned();
+        }
+        Ok(projects)
+    }
+
+    /// Progetti di alcuni servizi, ognuno una volta sola.
+    fn reached_from(&self, sites: &[HostingSite]) -> Vec<HostedProject> {
+        let mut found: Vec<HostedProject> = Vec::new();
+        for remote in &self.remotes {
+            let project = sites.iter().find_map(|site| {
+                let project = ProjectPath::of_remote(site.service, &site.server, &remote.url)?;
+                Some((site, project))
+            });
+            let Some((HostingSite { service, server }, project)) = project else {
+                continue;
+            };
+            let place = ProjectPlace {
+                server: server.clone(),
+                project,
+            };
+            if found.iter().all(|known| !is_same(&known.place, &place)) {
+                found.push(HostedProject {
+                    service: *service,
+                    place,
+                    remote: Some(remote.name.clone()),
+                });
+            }
+        }
+        found
+    }
+
+    /// Un progetto qualsiasi, con il remoto che ci porta se c'è.
+    pub fn at(&self, service: HostingService, place: &ProjectPlace) -> HostedProject {
+        let known = self.known.iter().find(|known| is_same(&known.place, place));
+        known.cloned().unwrap_or_else(|| HostedProject {
+            service,
+            place: place.clone(),
+            remote: None,
+        })
+    }
+
+    /// Branch locale in cui provare una richiesta: quello che già segue il suo, uno con lo stesso nome, oppure uno con
+    /// il suo numero se il nome è già preso o non c'è nulla da seguire.
+    pub fn trial_branch(
+        &self,
+        hosted: &HostedProject,
+        request: &ChangeRequestSummary,
+    ) -> TrialBranch {
+        let Some(remote) = self.remote_of(hosted, request) else {
+            return numbered_branch(hosted.service, request);
+        };
+        let followed = format!("{remote}/{}", request.branch);
+        let is_named = |branch: &&LocalBranch| branch.name == request.branch.as_str();
+        let follows = |branch: &&LocalBranch| branch.upstream.as_ref() == Some(&followed);
+        let branches = self.branches.iter();
+        let following = branches
+            .clone()
+            .find(|branch| follows(branch) && is_named(branch))
+            .or_else(|| branches.clone().find(follows))
+            .and_then(|branch| ReferenceName::parse(branch.name.as_str()));
+        let name = match following {
+            Some(name) => name,
+            None if branches.clone().any(|branch| is_named(&branch)) => {
+                return numbered_branch(hosted.service, request);
+            }
+            None => request.branch.clone(),
+        };
+        let remote = Some(remote);
+        TrialBranch { name, remote }
+    }
+
+    /// Remoto con il branch di una richiesta. Può essere quello di un collega.
+    fn remote_of(
+        &self,
+        hosted: &HostedProject,
+        request: &ChangeRequestSummary,
+    ) -> Option<ReferenceName> {
+        let project = match &request.source {
+            RequestSource::SameProject => hosted.place.project.clone(),
+            RequestSource::Fork { project } => project.clone(),
+            RequestSource::Unknown => return None,
+        };
+        let place = ProjectPlace {
+            server: hosted.place.server.clone(),
+            project,
+        };
+        ReferenceName::parse(self.at(hosted.service, &place).remote?)
+    }
+
+    /// Vero se è il progetto da cui l'utente ha detto che nasce il suo.
+    pub fn is_source(hosted: &HostedProject) -> bool {
+        hosted.remote.as_deref() == Some(SOURCE)
+    }
+}
+
+/// Branch per una richiesta che arriva da un progetto senza un remoto.
+pub fn numbered_branch(service: HostingService, request: &ChangeRequestSummary) -> TrialBranch {
+    let folder = match service {
+        HostingService::GitHub => "pr",
+        HostingService::GitLab => "mr",
+    };
+    let name = ReferenceName::parse(format!("{folder}/{}", request.number));
+    TrialBranch {
+        name: name.unwrap_or_else(|| request.branch.clone()),
+        remote: None,
+    }
+}
+
+fn is_same(one: &ProjectPlace, other: &ProjectPlace) -> bool {
+    one.server == other.server && one.project.is_same_as(other.project.as_str())
+}

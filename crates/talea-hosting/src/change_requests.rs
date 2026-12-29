@@ -41,11 +41,3 @@ impl ServiceCall for ReadChangeRequest {
         }
     }
 }
-
-/// Nome del riferimento in cui un servizio tiene l'ultimo commit di una richiesta, anche se arriva da una copia.
-pub fn reference_of_request(service: HostingService, number: u32) -> String {
-    match service {
-        HostingService::GitHub => format!("refs/pull/{number}/head"),
-        HostingService::GitLab => format!("refs/merge-requests/{number}/head"),
-    }
-}

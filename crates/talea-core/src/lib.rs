@@ -41,9 +41,9 @@ pub use error::{AppError, ErrorCode, OperationError, RequestId};
 pub use first_files::FirstFiles;
 pub use hosting::{
     AccountState, ChangeRequest, ChangeRequestList, ChangeRequestSummary, Check, CheckState,
-    ChecksState, ConnectedAccount, HostingService, InvalidServerAddress, MergeObstacle, MergeWay,
-    Opinion, Person, PictureId, Project, ProjectPage, ProjectPath, RequestSource, Review, Reviewer,
-    ServerAddress,
+    ChecksState, ConnectedAccount, HostingService, InvalidProjectPath, InvalidServerAddress,
+    MergeObstacle, MergeWay, Opinion, Person, PictureId, Project, ProjectPage, ProjectPath,
+    ProjectPlace, RequestSource, Review, Reviewer, ServerAddress,
 };
 pub use logged_command::{CommandEnding, CommandOutcome, LoggedCommand};
 pub use network_question::{NetworkQuestion, QuestionAbout, QuestionAnswer, SecretText};

@@ -16,6 +16,10 @@ fn visit_services(visitor: &mut impl OperationVisitor) {
     visitor.visit::<super::AccountDisconnectInput>();
     visitor.visit::<super::AccountInterruptInput>();
     visitor.visit::<super::AccountListInput>();
+    visitor.visit::<super::ChangeRequestCheckOutInput>();
+    visitor.visit::<super::ChangeRequestFetchInput>();
+    visitor.visit::<super::ChangeRequestListInput>();
+    visitor.visit::<super::ChangeRequestReadInput>();
     visitor.visit::<super::PageOpenInput>();
     visitor.visit::<super::ProjectListInput>();
 }

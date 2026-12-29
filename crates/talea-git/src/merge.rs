@@ -19,8 +19,27 @@ pub async fn read_merge_bases(
     repository: &RepositoryLayout,
     commit: CommitId,
 ) -> Result<Vec<CommitId>, GitError> {
+    read_common_commits(git, repository, "HEAD", commit).await
+}
+
+/// Lo stesso fra due commit qualsiasi: ciò che porta un branch comincia dal primo.
+pub async fn read_common_commits_of(
+    git: &Git,
+    repository: &RepositoryLayout,
+    one: CommitId,
+    other: CommitId,
+) -> Result<Vec<CommitId>, GitError> {
+    read_common_commits(git, repository, &one.to_string(), other).await
+}
+
+async fn read_common_commits(
+    git: &Git,
+    repository: &RepositoryLayout,
+    one: &str,
+    other: CommitId,
+) -> Result<Vec<CommitId>, GitError> {
     const COMMAND: &str = "merge-base";
-    let arguments = ["--all", "HEAD", &commit.to_string()].map(str::to_owned);
+    let arguments = ["--all", one, &other.to_string()].map(str::to_owned);
     let output = match git.reading(repository, COMMAND, arguments).output().await {
         // È la risposta prevista per due storie che non si toccano.
         Err(GitError::Failed {

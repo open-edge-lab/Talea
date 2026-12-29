@@ -4,7 +4,7 @@ use talea_core::{ErrorCode, OperationError, PullWay, RepositoryId, RepositoryLay
 use talea_git::{Followed, Git, read_followed, read_head, read_paused};
 
 use crate::changes::{PullOutcome, receive};
-use crate::network::{ChosenRemote, NetworkTask};
+use crate::network::ChosenRemote;
 use crate::state::AppState;
 
 /// `operation` è il nome di quella che l'utente ha chiesto. Senza `way` si unisce come vuole la sua configurazione.
@@ -26,15 +26,8 @@ pub async fn pull(
         return Box::pin(receive(&turn, &name, &followed, None, way)).await;
     };
     let remote = ChosenRemote::find(state, id, Some(remote)).await?;
-    let task = NetworkTask {
-        operation,
-        remote: remote.name().to_owned(),
-        is_automatic: false,
-    };
-    let network = state.connect(id, task).await?.ok_or_else(|| {
-        let detail = "another transfer is in progress";
-        OperationError::new(ErrorCode::RepositoryBusy, detail)
-    })?;
+    let connecting = state.connect_for_user(id, operation, remote.name());
+    let network = connecting.await?;
     remote.remember(state).await;
     network.fetch(remote.name()).await?;
     network.start_joining();

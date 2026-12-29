@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 use talea_core::{
-    ChangeRequest, ChangeRequestSummary, Check, ChecksState, MergeObstacle, MergeWay, Opinion,
-    ProjectPath, Review, Reviewer,
+    ChangeRequest, ChangeRequestSummary, Check, ChecksState, CommitId, MergeObstacle, MergeWay,
+    Opinion, ProjectPath, Review, Reviewer,
 };
 
 use super::checks::Context;
@@ -47,6 +47,7 @@ enum Method {
 pub struct Details {
     #[serde(flatten)]
     summary: PullRequest,
+    base_ref_oid: String,
     body: String,
     mergeable: String,
     merge_state_status: String,
@@ -132,6 +133,7 @@ impl Details {
         );
         Some(ChangeRequest {
             summary,
+            base: CommitId::parse(&self.base_ref_oid)?,
             body: self.body,
             is_own,
             checks,

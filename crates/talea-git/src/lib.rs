@@ -33,6 +33,7 @@ mod hidden_files;
 mod history;
 mod identity;
 mod kept_apart;
+mod known_commits;
 mod known_contents;
 mod leaving;
 mod leftovers;
@@ -122,7 +123,7 @@ pub use discover::discover_repository;
 pub use editor::read_editor;
 pub use error::GitError;
 pub use exclusive_commits::{read_missing_from, read_only_in};
-pub use fetch::{fetch, fetch_branch, fetch_everything, is_in_remote};
+pub use fetch::{fetch, fetch_branch, fetch_commits, fetch_everything, is_in_remote};
 pub use filters::{read_filtered, uses_filters};
 pub use first_commit::read_first_change;
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
@@ -137,6 +138,7 @@ pub use hidden_files::read_hidden;
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
 pub use kept_apart::check_kept_apart;
+pub use known_commits::read_absent;
 pub use known_contents::KnownContents;
 pub use leaving::leave_rebase;
 pub use leftovers::{Replayed, count_own_commits, is_already_applied, read_current, read_incoming};
@@ -144,7 +146,10 @@ pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
 pub use local_settings::{LocalSettings, SettingsChange, read_local_settings};
 pub use locate::{GitInstallation, SearchEnvironment};
 pub use maintenance::tidy_up;
-pub use merge::{MergeSource, fast_forward, merge, propose_merge_message, read_merge_bases};
+pub use merge::{
+    MergeSource, fast_forward, merge, propose_merge_message, read_common_commits_of,
+    read_merge_bases,
+};
 pub use moved_files::return_moved_files;
 pub use moved_folders::can_follow_folders;
 pub use movements::{HeadMover, Movement, read_last_movement, read_movements, read_movements_of};

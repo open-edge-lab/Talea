@@ -61,6 +61,12 @@ pub enum ReviewState {
     Awaited,
 }
 
+impl Placed {
+    pub fn project(&self) -> Option<ProjectPath> {
+        ProjectPath::parse(HostingService::GitLab, &self.full_path)
+    }
+}
+
 impl MergeRequest {
     /// Niente se un branch o un commit hanno un nome che git non accetterebbe.
     pub fn summary(
@@ -74,12 +80,11 @@ impl MergeRequest {
             review.is_own && review.opinion == Opinion::Awaited
         });
         let source = match &self.source_project {
-            Some(source) if source.full_path == project.as_str() => RequestSource::SameProject,
-            Some(source) => ProjectPath::parse(HostingService::GitLab, &source.full_path)
-                .map_or(RequestSource::Unknown, |project| RequestSource::Fork {
-                    project,
-                }),
-            None => RequestSource::Unknown,
+            Some(source) if project.is_same_as(&source.full_path) => RequestSource::SameProject,
+            source => match source.as_ref().and_then(Placed::project) {
+                Some(project) => RequestSource::Fork { project },
+                None => RequestSource::Unknown,
+            },
         };
         let checks = self.head_pipeline.as_ref();
         Some(ChangeRequestSummary {

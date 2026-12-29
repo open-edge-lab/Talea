@@ -10,7 +10,7 @@ use talea_git::{
 };
 
 use super::PushOutcome;
-use crate::network::{ChosenRemote, NamedBy, NetworkTask, NetworkTurn};
+use crate::network::{ChosenRemote, NamedBy, NetworkTurn};
 use crate::state::AppState;
 
 /// Che cosa si invia, e dove.
@@ -50,15 +50,8 @@ impl<'a> Connection<'a> {
         if let Some(remote) = remote.unconfirmed(state, named_by).await? {
             return Ok(Destination::Unconfirmed(remote));
         }
-        let task = NetworkTask {
-            operation,
-            remote: remote.name().to_owned(),
-            is_automatic: false,
-        };
-        let network = state.connect(id, task).await?.ok_or_else(|| {
-            let detail = "another transfer is in progress";
-            OperationError::new(ErrorCode::RepositoryBusy, detail)
-        })?;
+        let connecting = state.connect_for_user(id, operation, remote.name());
+        let network = connecting.await?;
         Ok(Destination::Open(Box::new(Self {
             state,
             network,

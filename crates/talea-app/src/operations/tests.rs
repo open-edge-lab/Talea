@@ -59,6 +59,7 @@ mod refused_merges;
 mod remote_settings;
 mod renamed_folders;
 mod replays;
+mod requests;
 mod rewritten_files;
 mod saved_meanwhile;
 mod skipping;

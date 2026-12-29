@@ -2,6 +2,8 @@
 
 mod samples;
 
+use std::sync::{Arc, Mutex};
+
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_git::SearchEnvironment;
@@ -12,7 +14,10 @@ pub use self::samples::{
     abandoned, abandoned_with_choices, blocked, conflicts, done, merge_topic, rebase_topic, side,
     with_conflict, with_topic, with_two_stories,
 };
-use crate::{App, AppParts, EditorEnvironment, FolderAccess, Settings, TrashCan};
+use crate::{
+    App, AppParts, Browser, EditorEnvironment, FolderAccess, HostingServices, Settings, TrashCan,
+    Vault,
+};
 
 /// Repository aperto, con il git che lo modifica isolato dal PC e una cartella al posto del cestino.
 pub struct Bench {
@@ -45,12 +50,38 @@ impl Bench {
         }
     }
 
+    /// Con dei servizi finti, un portachiavi vuoto e un elenco al posto del browser.
+    pub async fn with_services(
+        test: TestRepository,
+        services: HostingServices,
+        opened: Arc<Mutex<Vec<String>>>,
+    ) -> Self {
+        let settings = Settings::forgetful();
+        let parts = AppParts {
+            services,
+            vault: Vault::forgetful(),
+            browser: Browser::Memory(opened),
+            ..Self::parts(&test, &settings)
+        };
+        let (app, id) = Self::open_with(&test, parts).await;
+        Self {
+            app,
+            id,
+            test,
+            settings,
+        }
+    }
+
     async fn open(test: &TestRepository, settings: &Settings) -> (App, Value) {
+        Self::open_with(test, Self::parts(test, settings)).await
+    }
+
+    fn parts(test: &TestRepository, settings: &Settings) -> AppParts {
         let trash = test.parent().join("trash");
         std::fs::create_dir_all(&trash).unwrap();
         let programs = test.parent().join("programs");
         let parts = AppParts::of_this_computer(FolderAccess::Everywhere, settings.clone());
-        let app = App::new(AppParts {
+        AppParts {
             search: SearchEnvironment {
                 variables: test.variables(),
                 ..parts.search
@@ -63,7 +94,11 @@ impl Bench {
                 ..EditorEnvironment::default()
             },
             ..parts
-        });
+        }
+    }
+
+    async fn open_with(test: &TestRepository, parts: AppParts) -> (App, Value) {
+        let app = App::new(parts);
         let input = json!({ "path": test.work_tree() });
         let id = app.call("repo.open", input).await.unwrap()["id"].clone();
         (app, id)

@@ -19,6 +19,7 @@ mod private_folder;
 mod pulling;
 mod pushing;
 mod repo_queue;
+mod requests;
 mod settings;
 mod state;
 mod undo;

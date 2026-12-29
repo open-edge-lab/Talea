@@ -13,6 +13,8 @@ pub struct TestProject {
     /// Un progetto privato risponde solo a chi si fa riconoscere.
     pub is_private: bool,
     pub description: Option<String>,
+    /// Progetto da cui nasce, se è un fork.
+    pub parent: Option<String>,
 }
 
 /// Quanti progetti stanno in una parte dell'elenco. Quelli veri ne mettono cento.
@@ -36,6 +38,19 @@ impl Site {
 
     pub(super) fn knows(&self, project: &str) -> bool {
         self.projects.iter().any(|known| known.path == project)
+    }
+
+    pub(super) fn parent_of(&self, project: &str) -> Option<&str> {
+        let known = self.projects.iter().find(|known| known.path == project)?;
+        known.parent.as_deref()
+    }
+
+    /// Ultimo commit di un branch.
+    pub(super) fn tip(&self, project: &str, branch: &str) -> Option<String> {
+        let name = format!("refs/heads/{branch}");
+        let arguments = ["for-each-ref", "--format=%(objectname)", &name];
+        let found = self.git.git(&format!("{project}.git"), &arguments);
+        (!found.is_empty()).then_some(found)
     }
 
     /// Vero se chi parla con git può usare un progetto.
@@ -64,8 +79,22 @@ impl HostingServer {
             path: path.to_owned(),
             is_private,
             description: is_private.then(|| "Only for us".to_owned()),
+            parent: None,
         });
         format!("{}/{path}.git", self.address)
+    }
+
+    /// Come [`Self::add_project`], copiando ciò che c'è in un altro.
+    pub fn fork(&self, parent: &str, path: &str) -> String {
+        let address = self.add_project(path, false);
+        let source = self.git.repository(&format!("{parent}.git"));
+        let source = source.to_str().expect("a plain folder");
+        let copy = ["fetch", "--quiet", source, "+refs/heads/*:refs/heads/*"];
+        self.git.git(&format!("{path}.git"), &copy);
+        let mut site = self.site();
+        let added = site.projects.last_mut().expect("the new project");
+        added.parent = Some(parent.to_owned());
+        address
     }
 
     /// Il proprietario lo elimina. I commit delle richieste già aperte restano.
@@ -79,6 +108,7 @@ impl HostingServer {
             path: path.to_owned(),
             is_private: false,
             description: None,
+            parent: None,
         });
     }
 

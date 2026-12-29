@@ -174,6 +174,25 @@ impl AppState {
         NetworkTurn::begin(repository, git, task, accounts, self.askpass.as_deref()).await
     }
 
+    /// Come [`Self::connect`], per ciò che ha chiesto l'utente: aspetta finché tocca a lui. `remote` è il nome di un
+    /// remoto, o un indirizzo senza password.
+    pub(crate) async fn connect_for_user(
+        &self,
+        id: &RepositoryId,
+        operation: &'static str,
+        remote: &str,
+    ) -> Result<NetworkTurn, OperationError> {
+        let task = NetworkTask {
+            operation,
+            remote: remote.to_owned(),
+            is_automatic: false,
+        };
+        self.connect(id, task).await?.ok_or_else(|| {
+            let detail = "another transfer is in progress";
+            OperationError::new(ErrorCode::RepositoryBusy, detail)
+        })
+    }
+
     /// Chi parla con un altro computer per un repository aperto, o per quello che si sta clonando. Niente se non se ne
     /// sta clonando nessuno.
     pub(crate) async fn transferring(

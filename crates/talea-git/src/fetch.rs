@@ -142,6 +142,33 @@ pub async fn fetch_branch(
     Ok(known.commit())
 }
 
+/// Scarica dei commit precisi, con tutto ciò che serve a leggerli. Nessun branch ci porta: dopo qualche settimana, se
+/// nessuno li ha voluti, git li elimina. `place` è un remoto o un indirizzo.
+pub async fn fetch_commits(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    place: &str,
+    commits: &[CommitId],
+    network: &Network,
+) -> Result<(), GitError> {
+    let fixed = [
+        "--progress",
+        "--no-write-fetch-head",
+        "--no-tags",
+        "--end-of-options",
+        place,
+    ];
+    let commits = commits.iter().map(ToString::to_string);
+    let arguments = fixed.map(str::to_owned).into_iter().chain(commits);
+    let change = git.change(repository, COMMAND, arguments);
+    let answer = change.over(network).answer().await?;
+    if answer.exit_code == Some(0) {
+        Ok(())
+    } else {
+        Err(network_failure(answer, COMMAND))
+    }
+}
+
 /// Vero se nel remoto c'è un branch, o un tag, con quel nome completo.
 pub async fn is_in_remote(
     git: &ChangingGit,

@@ -61,6 +61,7 @@ impl Site {
                 Ok(json!({
                     "currentUser": { "username": login },
                     "project": self.knows(project).then(|| json!({
+                        "forkedFrom": self.parent_of(project).map(|parent| json!({ "fullPath": parent })),
                         "mergeRequests": { "count": requests.len(), "nodes": requests },
                     })),
                 }))
@@ -142,6 +143,7 @@ impl Site {
             "sourceBranch": request.branch,
             "targetBranch": request.into,
             "diffHeadSha": request.head(&self.git)?,
+            "diffRefs": { "startSha": self.tip(&request.project, &request.into) },
             "sourceProject": self.knows(source).then(|| json!({ "fullPath": source })),
             "reviewers": { "nodes": asked.chain(given).collect::<Vec<_>>() },
             "approvedBy": { "nodes": approved.collect::<Vec<_>>() },

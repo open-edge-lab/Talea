@@ -46,6 +46,11 @@ impl Accounts {
         Ok(second?)
     }
 
+    /// Servizio che risponde su un server, se l'utente ci ha un account.
+    pub async fn site(&self, server: &ServerAddress) -> Result<HostingSite, OperationError> {
+        Ok(HostingSite::of(&self.known(server).await?))
+    }
+
     async fn known(&self, server: &ServerAddress) -> Result<KnownAccount, OperationError> {
         let known = self.settings.known_accounts().await?;
         let found = known.into_iter().find(|account| account.server == *server);

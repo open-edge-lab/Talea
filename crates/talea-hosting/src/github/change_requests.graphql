@@ -3,6 +3,9 @@ query ChangeRequests($owner: String!, $name: String!) {
     login
   }
   repository(owner: $owner, name: $name) {
+    parent {
+      nameWithOwner
+    }
     pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) {
       totalCount
       nodes {

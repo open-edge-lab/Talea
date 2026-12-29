@@ -1,0 +1,9 @@
+//! Le richieste di unione viste da un repository: di che progetto sono, che cosa portano, e in che branch provarle.
+
+mod fetching;
+mod projects;
+mod trying;
+
+pub use self::fetching::fetch_request;
+pub use self::projects::{HostedProject, HostedProjects};
+pub use self::trying::try_request;

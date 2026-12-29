@@ -46,7 +46,7 @@ pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;
 pub use self::exact_copies::ExactCopies;
 pub use self::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
-pub use self::merging::{fast_forward_to, merge_branch};
+pub use self::merging::{Incoming, advance_to, fast_forward_to, merge_branch};
 pub use self::moving::ChangeOutcome;
 pub use self::parking::{
     LocalChanges, Parked, Reason, WaitingChanges, WaitingStashes, read_waiting_stashes,

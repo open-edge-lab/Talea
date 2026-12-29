@@ -31,8 +31,10 @@ async fn names_in_a_commit_are_not_looked_up_on_the_disk() {
     let git = installed_git().await;
     let repository = discover_repository(&git, test.work_tree()).await.unwrap();
     let id = CommitId::parse(&last).unwrap();
-    let files = read_commit_files(&git, &repository, id).await.unwrap();
-    let counts = read_commit_line_counts(&git, &repository, id)
+    let files = read_commit_files(&git, &repository, id, None)
+        .await
+        .unwrap();
+    let counts = read_commit_line_counts(&git, &repository, id, None)
         .await
         .unwrap();
 

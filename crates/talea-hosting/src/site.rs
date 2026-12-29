@@ -52,7 +52,7 @@ impl HostingSite {
     }
 
     /// Pagina di una richiesta di unione.
-    pub fn request_page(&self, project: &ProjectPath, number: u64) -> String {
+    pub fn request_page(&self, project: &ProjectPath, number: u32) -> String {
         match self.service {
             HostingService::GitHub => format!("{}/{project}/pull/{number}", self.server),
             HostingService::GitLab => {

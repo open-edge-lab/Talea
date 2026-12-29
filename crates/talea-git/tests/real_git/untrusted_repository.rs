@@ -143,14 +143,26 @@ async fn difference_programs_are_not_started() {
         previous_path: None,
     };
     read_commit(&git, &repository, head).await.unwrap();
-    read_commit_files(&git, &repository, head).await.unwrap();
-    read_commit_line_counts(&git, &repository, head)
+    read_commit_files(&git, &repository, head, None)
+        .await
+        .unwrap();
+    read_commit_line_counts(&git, &repository, head, None)
+        .await
+        .unwrap();
+    // Anche fra due commit qualsiasi, come per una richiesta di unione.
+    let first = trap.test.git(&["rev-list", "--max-parents=0", "HEAD"]);
+    let since = CommitId::parse(&first);
+    read_commit_files(&git, &repository, head, since)
+        .await
+        .unwrap();
+    read_commit_line_counts(&git, &repository, head, since)
         .await
         .unwrap();
     let changing = read_commits_changing(&git, &repository, &[head], &path).await;
     assert_eq!(changing.unwrap().len(), 2);
     for difference in [
-        read_commit_difference(&git, &repository, head, file).await,
+        read_commit_difference(&git, &repository, head, None, file).await,
+        read_commit_difference(&git, &repository, head, since, file).await,
         read_staged_difference(&git, &repository, file).await,
         read_unstaged_difference(&git, &repository, &path).await,
     ] {

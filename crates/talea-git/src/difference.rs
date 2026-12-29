@@ -11,7 +11,7 @@ use tokio::io::AsyncReadExt;
 
 pub(crate) use self::parser::version_of;
 use self::parser::{Patch, describe};
-use crate::commit::{COMMIT_CHANGES, COMPARE};
+use crate::commit::{COMMIT_CHANGES, COMPARE, ends};
 use crate::error::GitError;
 use crate::runner::Git;
 
@@ -34,16 +34,18 @@ pub struct ComparedFile<'a> {
     pub previous_path: Option<&'a RepositoryPath>,
 }
 
-/// Che cosa ha cambiato un commit in un file.
+/// Che cosa ha cambiato un commit in un file rispetto al precedente, o a `since` se c'è.
 pub async fn read_commit_difference(
     git: &Git,
     repository: &RepositoryLayout,
     commit: CommitId,
+    since: Option<CommitId>,
     file: ComparedFile<'_>,
 ) -> Result<FileDifference, GitError> {
-    let id = commit.to_string();
     let options = COMMIT_CHANGES.iter().chain(FORMAT).copied();
-    let arguments = options.chain([id.as_str(), "--"]).chain(names(file));
+    let arguments = options.map(str::to_owned).chain(ends(commit, since));
+    let files = ["--"].into_iter().chain(names(file)).map(str::to_owned);
+    let arguments = arguments.chain(files);
     let reading = git.reading(repository, COMPARE, arguments);
     let reading = reading.of_commit(commit).up_to(LARGEST_BYTES);
     explain(reading.output().await, Choices::None)

@@ -19,7 +19,7 @@ mod site;
 mod talk;
 
 pub use self::access::{Access, renew};
-pub use self::change_requests::{ListChangeRequests, ReadChangeRequest, reference_of_request};
+pub use self::change_requests::{ListChangeRequests, ReadChangeRequest};
 pub use self::error::HostingError;
 pub use self::http::HttpClient;
 pub use self::people::ReadViewer;

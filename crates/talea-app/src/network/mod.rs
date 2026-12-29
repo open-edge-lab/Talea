@@ -19,8 +19,8 @@ use talea_core::{
 };
 use talea_git::{
     Assistant, ChangingGit, GitError, Keychains, Network, Push, PushAnswer, Questions,
-    check_kept_apart, fetch, fetch_branch, forget_account, is_in_remote, push, read_silent_ssh,
-    tidy_up,
+    check_kept_apart, fetch, fetch_branch, fetch_commits, forget_account, is_in_remote, push,
+    read_silent_ssh, tidy_up,
 };
 
 pub use self::accounts::{Account, AccountSources, KnownAccounts};
@@ -121,6 +121,16 @@ impl NetworkTurn {
         name: &ReferenceName,
     ) -> Result<Option<CommitId>, OperationError> {
         let fetching = fetch_branch(&self.git, self.layout(), remote, name, &self.network);
+        self.run(fetching).await
+    }
+
+    /// Scarica dei commit precisi da un remoto, o da un indirizzo. Nessun branch cambia.
+    pub async fn fetch_commits(
+        &self,
+        place: &str,
+        commits: &[CommitId],
+    ) -> Result<(), OperationError> {
+        let fetching = fetch_commits(&self.git, self.layout(), place, commits, &self.network);
         self.run(fetching).await
     }
 

@@ -126,6 +126,10 @@ impl HostingServer {
         Self { address, site, git }
     }
 
+    pub fn kind(&self) -> HostingKind {
+        self.site().kind
+    }
+
     /// Da dove comincia il servizio.
     pub fn address(&self) -> &str {
         &self.address

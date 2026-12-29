@@ -107,6 +107,17 @@ impl Accounts {
         }
     }
 
+    /// Servizi in cui l'utente ha un account.
+    pub async fn sites(&self) -> Result<Vec<HostingSite>, OperationError> {
+        let known = self.settings.known_accounts().await?;
+        Ok(known.iter().map(HostingSite::of).collect())
+    }
+
+    /// Servizi in cui si entra con un codice, che l'utente li usi già o no.
+    pub fn public_sites(&self) -> impl Iterator<Item = &HostingSite> {
+        self.services.sites()
+    }
+
     /// Chiede un codice da scrivere sul sito.
     pub async fn offer(&self, service: HostingService) -> Result<SignInOffer, OperationError> {
         let known = self.services.of(service).and_then(|site| {

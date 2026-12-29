@@ -5,6 +5,9 @@ query ChangeRequest($project: ID!, $number: String!) {
   project(fullPath: $project) {
     mergeRequest(iid: $number) {
       ...Summary
+      diffRefs {
+        startSha
+      }
       description
       detailedMergeStatus
       userNotesCount

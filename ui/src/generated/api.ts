@@ -196,10 +196,136 @@ export type ChangeOutcome =
   | { readonly kind: 'paused' }
   | { readonly kind: 'refused'; readonly output: string };
 
+/**
+ * Tutto ciò che si mostra di una richiesta.
+ */
+export interface ChangeRequest {
+  /**
+   * Commit del branch in cui va unita con cui confrontarla: ciò che porta comincia dall'ultimo in comune.
+   */
+  readonly base: CommitId;
+  readonly body: string;
+  readonly checks: ReadonlyArray<Check>;
+  readonly comments: number;
+  /**
+   * Vero se di solito il progetto elimina il branch dopo averlo unito.
+   */
+  readonly deletesBranch: boolean;
+  /**
+   * Vero se l'ha aperta chi guarda.
+   */
+  readonly isOwn: boolean;
+  /**
+   * Modi in cui chi guarda può unirla, dal consueto. Nessuno, se non ha il permesso.
+   */
+  readonly mergeWays: ReadonlyArray<MergeWay>;
+  /**
+   * Perché adesso il servizio non la unirebbe, per quanto se ne sa.
+   */
+  readonly obstacle: MergeObstacle | null;
+  readonly reviews: ReadonlyArray<Review>;
+  readonly summary: ChangeRequestSummary;
+}
+
+export interface ChangeRequestCheckOutInput {
+  /**
+   * Che cosa fare se delle modifiche locali sono d'intralcio.
+   */
+  readonly localChanges: LocalChanges;
+  readonly number: number;
+  readonly place: ProjectPlace;
+  readonly repository: RepositoryId;
+}
+
+export interface ChangeRequestFetchInput {
+  /**
+   * Come li dice `change_request.read`.
+   */
+  readonly base: CommitId;
+  readonly head: CommitId;
+  readonly place: ProjectPlace;
+  readonly repository: RepositoryId;
+}
+
+export interface ChangeRequestListInput {
+  /**
+   * Uno dei progetti proposti. Se manca è quello in cui di solito si aprono.
+   */
+  readonly place?: ProjectPlace | null;
+  readonly repository: RepositoryId;
+}
+
+export interface ChangeRequestReadInput {
+  readonly number: number;
+  readonly place: ProjectPlace;
+  readonly repository: RepositoryId;
+}
+
+/**
+ * Una richiesta aperta, per un elenco.
+ */
+export interface ChangeRequestSummary {
+  /**
+   * Manca se il suo account non c'è più.
+   */
+  readonly author: Person | null;
+  /**
+   * Branch da unire, e dove si trova.
+   */
+  readonly branch: ReferenceName;
+  readonly checks: ChecksState;
+  /**
+   * Secondi dal 1970.
+   */
+  readonly createdAt: number | null;
+  /**
+   * Ultimo commit del branch da unire.
+   */
+  readonly head: CommitId;
+  /**
+   * Branch in cui unirlo.
+   */
+  readonly into: ReferenceName;
+  readonly isDraft: boolean;
+  /**
+   * Vero se qualcuno ha chiesto una revisione a chi guarda, e non l'ha ancora data.
+   */
+  readonly isWaitingForMe: boolean;
+  /**
+   * Con cui la si riconosce nel suo progetto, come 12 in `#12`.
+   */
+  readonly number: number;
+  readonly source: RequestSource;
+  readonly title: string;
+}
+
 export interface ChangedLines {
   readonly added: number;
   readonly removed: number;
 }
+
+/**
+ * Un controllo: la compilazione, le prove, …
+ */
+export interface Check {
+  readonly name: string;
+  /**
+   * Quanto è durato, se è finito.
+   */
+  readonly seconds: number | null;
+  readonly state: CheckState;
+}
+
+export type CheckState =
+  | 'running' | 'passed' | 'failed'
+  | 'skipped';
+
+/**
+ * Com'è andato, tutto insieme, ciò che il servizio controlla da sé.
+ */
+export type ChecksState =
+  | 'running' | 'passed' | 'failed'
+  | 'none';
 
 /**
  * File scelti dall'utente: sempre almeno uno.
@@ -311,6 +437,10 @@ export interface CommitDetails {
 export interface CommitFilesInput {
   readonly commit: CommitId;
   readonly repository: RepositoryId;
+  /**
+   * Con che commit confrontarlo. Se manca è quello che lo precede.
+   */
+  readonly since?: CommitId | null;
 }
 
 /**
@@ -327,6 +457,10 @@ export interface CommitInterruptInput {
 export interface CommitLineCountsInput {
   readonly commit: CommitId;
   readonly repository: RepositoryId;
+  /**
+   * Con che commit confrontarlo. Se manca è quello che lo precede.
+   */
+  readonly since?: CommitId | null;
 }
 
 /**
@@ -449,6 +583,10 @@ export interface DiffCommitInput {
    */
   readonly previousPath?: RepositoryPath | null;
   readonly repository: RepositoryId;
+  /**
+   * Con che commit confrontarlo. Se manca è quello che lo precede.
+   */
+  readonly since?: CommitId | null;
 }
 
 export interface DiffConflictedInput {
@@ -635,6 +773,14 @@ export type ErrorCode =
 export type FetchOutcome =
   | 'done'
   | 'skipped';
+
+/**
+ * Ciò che porta una richiesta: i cambiamenti di `commit` rispetto a `since`.
+ */
+export interface FetchedRequest {
+  readonly commit: CommitId;
+  readonly since: CommitId;
+}
 
 /**
  * Modifica di un singolo file.
@@ -847,6 +993,18 @@ export interface HistoryView {
 }
 
 /**
+ * Un progetto di un servizio, visto da un repository.
+ */
+export interface HostedProject {
+  readonly place: ProjectPlace;
+  /**
+   * Remoto che ci porta. Manca se il repository non ne ha, come per il progetto da cui nasce un fork.
+   */
+  readonly remote: string | null;
+  readonly service: HostingService;
+}
+
+/**
  * Di che servizio si tratta. Lo stesso programma può girare su più server.
  */
 export type HostingService =
@@ -936,6 +1094,14 @@ export interface LinkedWorkTree {
   readonly path: string;
 }
 
+export interface ListedRequest {
+  /**
+   * Branch locale in cui la si prova. Può non esserci ancora.
+   */
+  readonly localBranch: ReferenceName;
+  readonly request: ChangeRequestSummary;
+}
+
 export interface LocalBranch {
   readonly commit: CommitId;
   readonly name: string;
@@ -1004,6 +1170,13 @@ export interface MergeFastForwardInput {
   readonly repository: RepositoryId;
 }
 
+export type MergeObstacle =
+  | 'draft' | 'conflicts' | 'checks_failed' | 'checks_running' | 'review_missing' | 'changes_requested'
+  | 'discussions_open'
+  | 'outdated'
+  | 'undecided'
+  | 'other_rule';
+
 export interface MergeStartInput {
   readonly branch: AnyBranch;
   /**
@@ -1012,6 +1185,15 @@ export interface MergeStartInput {
   readonly localChanges: LocalChanges;
   readonly repository: RepositoryId;
 }
+
+/**
+ * Come unire una richiesta.
+ */
+export type MergeWay =
+  | 'usual'
+  | 'merge'
+  | 'squash'
+  | 'rebase';
 
 /**
  * Commit che da una parte ci sono, e dall'altra mancano.
@@ -1092,6 +1274,16 @@ export interface NextUndo {
   readonly step: number;
 }
 
+export type OpenRequests =
+  | { readonly kind: 'no_service' }
+  | { readonly kind: 'no_account'; readonly server: ServerAddress; readonly service: HostingService }
+  | { readonly current: HostedProject; readonly kind: 'found'; readonly projects: ReadonlyArray<HostedProject>; readonly requests: ReadonlyArray<ListedRequest>; readonly total: number };
+
+export type Opinion =
+  | 'approved' | 'changes_requested'
+  | 'awaited'
+  | 'commented';
+
 /**
  * Che cosa andrebbe perso mettendo il branch corrente al posto di quello del remoto.
  */
@@ -1102,7 +1294,8 @@ export type OverwriteForecast =
 
 export type Page =
   | { readonly kind: 'sign_in' }
-  | { readonly kind: 'permissions'; readonly server: ServerAddress };
+  | { readonly kind: 'permissions'; readonly server: ServerAddress }
+  | { readonly kind: 'change_request'; readonly number: number; readonly place: ProjectPlace };
 
 export interface PageOpenInput {
   readonly page: Page;
@@ -1263,6 +1456,14 @@ export interface ProjectPage {
  */
 export type ProjectPath = string;
 
+/**
+ * Dove si trova un progetto.
+ */
+export interface ProjectPlace {
+  readonly project: ProjectPath;
+  readonly server: ServerAddress;
+}
+
 export interface PullMergeInput {
   readonly repository: RepositoryId;
 }
@@ -1388,6 +1589,14 @@ export type QuestionAnswer =
   | { readonly kind: 'text'; readonly text: SecretText }
   | { readonly kind: 'confirmed' }
   | { readonly kind: 'refused' };
+
+export interface ReadRequest {
+  /**
+   * Branch locale in cui la si prova. Può non esserci ancora.
+   */
+  readonly localBranch: ReferenceName;
+  readonly request: ChangeRequest;
+}
 
 export interface RebaseStartInput {
   /**
@@ -1680,6 +1889,14 @@ export type RepositoryPath = string;
 export type RequestId = string;
 
 /**
+ * Da che progetto arriva una richiesta.
+ */
+export type RequestSource =
+  | { readonly kind: 'same_project' }
+  | { readonly kind: 'fork'; readonly project: ProjectPath }
+  | { readonly kind: 'unknown' };
+
+/**
  * Come è stato risolto un conflitto.
  */
 export type Resolution =
@@ -1694,6 +1911,26 @@ export interface ResolvedConflict {
   readonly path: string;
   readonly resolution: Resolution;
 }
+
+/**
+ * Che cosa pensa qualcuno di una richiesta.
+ */
+export interface Review {
+  /**
+   * Vero se è di chi guarda.
+   */
+  readonly isOwn: boolean;
+  readonly opinion: Opinion;
+  readonly reviewer: Reviewer;
+  /**
+   * Vuoto se non ha scritto nulla.
+   */
+  readonly text: string;
+}
+
+export type Reviewer =
+  | { readonly kind: 'person'; readonly person: Person }
+  | { readonly kind: 'team'; readonly name: string };
 
 export type RowKind =
   | 'commit'
@@ -2058,6 +2295,10 @@ export interface Operations {
   readonly 'account.disconnect': { readonly input: AccountDisconnectInput; readonly output: null };
   readonly 'account.interrupt': { readonly input: AccountInterruptInput; readonly output: null };
   readonly 'account.list': { readonly input: AccountListInput; readonly output: ReadonlyArray<ConnectedAccount> };
+  readonly 'change_request.check_out': { readonly input: ChangeRequestCheckOutInput; readonly output: ChangeOutcome };
+  readonly 'change_request.fetch': { readonly input: ChangeRequestFetchInput; readonly output: FetchedRequest };
+  readonly 'change_request.list': { readonly input: ChangeRequestListInput; readonly output: OpenRequests };
+  readonly 'change_request.read': { readonly input: ChangeRequestReadInput; readonly output: ReadRequest };
   readonly 'page.open': { readonly input: PageOpenInput; readonly output: null };
   readonly 'project.list': { readonly input: ProjectListInput; readonly output: ProjectPage };
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
@@ -2166,6 +2407,8 @@ export type ChangingOperation =
   | 'account.connect_with_token'
   | 'account.disconnect'
   | 'account.interrupt'
+  | 'change_request.check_out'
+  | 'change_request.fetch'
   | 'page.open'
   | 'branch.create'
   | 'branch.delete'
@@ -2343,10 +2586,64 @@ export function isChangeOutcome(value: unknown): value is ChangeOutcome {
     typeof value.output === 'string'));
 }
 
+export function isChangeRequest(value: unknown): value is ChangeRequest {
+  return isRecord(value) &&
+    isCommitId(value.base) &&
+    typeof value.body === 'string' &&
+    Array.isArray(value.checks) && value.checks.every((item: unknown) => isCheck(item)) &&
+    typeof value.comments === 'number' &&
+    typeof value.deletesBranch === 'boolean' &&
+    typeof value.isOwn === 'boolean' &&
+    Array.isArray(value.mergeWays) && value.mergeWays.every((item: unknown) => isMergeWay(item)) &&
+    ((isMergeObstacle(value.obstacle)) ||
+    (value.obstacle === null)) &&
+    Array.isArray(value.reviews) && value.reviews.every((item: unknown) => isReview(item)) &&
+    isChangeRequestSummary(value.summary);
+}
+
+export function isChangeRequestSummary(value: unknown): value is ChangeRequestSummary {
+  return isRecord(value) &&
+    ((isPerson(value.author)) ||
+    (value.author === null)) &&
+    isReferenceName(value.branch) &&
+    isChecksState(value.checks) &&
+    ((typeof value.createdAt === 'number') ||
+    (value.createdAt === null)) &&
+    isCommitId(value.head) &&
+    isReferenceName(value.into) &&
+    typeof value.isDraft === 'boolean' &&
+    typeof value.isWaitingForMe === 'boolean' &&
+    typeof value.number === 'number' &&
+    isRequestSource(value.source) &&
+    typeof value.title === 'string';
+}
+
 export function isChangedLines(value: unknown): value is ChangedLines {
   return isRecord(value) &&
     typeof value.added === 'number' &&
     typeof value.removed === 'number';
+}
+
+export function isCheck(value: unknown): value is Check {
+  return isRecord(value) &&
+    typeof value.name === 'string' &&
+    ((typeof value.seconds === 'number') ||
+    (value.seconds === null)) &&
+    isCheckState(value.state);
+}
+
+export function isCheckState(value: unknown): value is CheckState {
+  return ((((value === 'running') ||
+    (value === 'passed') ||
+    (value === 'failed'))) ||
+    (value === 'skipped'));
+}
+
+export function isChecksState(value: unknown): value is ChecksState {
+  return ((((value === 'running') ||
+    (value === 'passed') ||
+    (value === 'failed'))) ||
+    (value === 'none'));
 }
 
 export function isCloned(value: unknown): value is Cloned {
@@ -2554,6 +2851,12 @@ export function isFetchOutcome(value: unknown): value is FetchOutcome {
     (value === 'skipped'));
 }
 
+export function isFetchedRequest(value: unknown): value is FetchedRequest {
+  return isRecord(value) &&
+    isCommitId(value.commit) &&
+    isCommitId(value.since);
+}
+
 export function isFileChange(value: unknown): value is FileChange {
   return isRecord(value) &&
     isChangeKind(value.change) &&
@@ -2652,6 +2955,14 @@ export function isHistoryRows(value: unknown): value is HistoryRows {
     Array.isArray(value.rows) && value.rows.every((item: unknown) => isHistoryRow(item));
 }
 
+export function isHostedProject(value: unknown): value is HostedProject {
+  return isRecord(value) &&
+    isProjectPlace(value.place) &&
+    ((typeof value.remote === 'string') ||
+    (value.remote === null)) &&
+    isHostingService(value.service);
+}
+
 export function isHostingService(value: unknown): value is HostingService {
   return ((value === 'github') ||
     (value === 'gitlab'));
@@ -2706,6 +3017,12 @@ export function isLinkedWorkTree(value: unknown): value is LinkedWorkTree {
     typeof value.path === 'string';
 }
 
+export function isListedRequest(value: unknown): value is ListedRequest {
+  return isRecord(value) &&
+    isReferenceName(value.localBranch) &&
+    isChangeRequestSummary(value.request);
+}
+
 export function isLocalBranch(value: unknown): value is LocalBranch {
   return isRecord(value) &&
     isCommitId(value.commit) &&
@@ -2729,6 +3046,26 @@ export function isLoggedCommand(value: unknown): value is LoggedCommand {
     ((isRequestId(value.request)) ||
     (value.request === null)) &&
     typeof value.startedAt === 'number';
+}
+
+export function isMergeObstacle(value: unknown): value is MergeObstacle {
+  return ((((value === 'draft') ||
+    (value === 'conflicts') ||
+    (value === 'checks_failed') ||
+    (value === 'checks_running') ||
+    (value === 'review_missing') ||
+    (value === 'changes_requested'))) ||
+    (value === 'discussions_open') ||
+    (value === 'outdated') ||
+    (value === 'undecided') ||
+    (value === 'other_rule'));
+}
+
+export function isMergeWay(value: unknown): value is MergeWay {
+  return ((value === 'usual') ||
+    (value === 'merge') ||
+    (value === 'squash') ||
+    (value === 'rebase'));
 }
 
 export function isMissingCommits(value: unknown): value is MissingCommits {
@@ -2758,6 +3095,28 @@ export function isNextUndo(value: unknown): value is NextUndo {
   return isRecord(value) &&
     isUndoLabel(value.change) &&
     typeof value.step === 'number';
+}
+
+export function isOpenRequests(value: unknown): value is OpenRequests {
+  return ((isRecord(value) &&
+    value.kind === 'no_service') ||
+    (isRecord(value) &&
+    value.kind === 'no_account' &&
+    isServerAddress(value.server) &&
+    isHostingService(value.service)) ||
+    (isRecord(value) &&
+    isHostedProject(value.current) &&
+    value.kind === 'found' &&
+    Array.isArray(value.projects) && value.projects.every((item: unknown) => isHostedProject(item)) &&
+    Array.isArray(value.requests) && value.requests.every((item: unknown) => isListedRequest(item)) &&
+    typeof value.total === 'number'));
+}
+
+export function isOpinion(value: unknown): value is Opinion {
+  return ((((value === 'approved') ||
+    (value === 'changes_requested'))) ||
+    (value === 'awaited') ||
+    (value === 'commented'));
 }
 
 export function isOverwriteForecast(value: unknown): value is OverwriteForecast {
@@ -2867,6 +3226,12 @@ export function isProjectPath(value: unknown): value is ProjectPath {
   return typeof value === 'string';
 }
 
+export function isProjectPlace(value: unknown): value is ProjectPlace {
+  return isRecord(value) &&
+    isProjectPath(value.project) &&
+    isServerAddress(value.server);
+}
+
 export function isPullOutcome(value: unknown): value is PullOutcome {
   return ((isRecord(value) &&
     value.kind === 'up_to_date') ||
@@ -2937,6 +3302,12 @@ export function isQuestionAbout(value: unknown): value is QuestionAbout {
     (isRecord(value) &&
     value.kind === 'other' &&
     typeof value.text === 'string'));
+}
+
+export function isReadRequest(value: unknown): value is ReadRequest {
+  return isRecord(value) &&
+    isReferenceName(value.localBranch) &&
+    isChangeRequest(value.request);
 }
 
 export function isRecentRepository(value: unknown): value is RecentRepository {
@@ -3040,6 +3411,16 @@ export function isRequestId(value: unknown): value is RequestId {
   return typeof value === 'string';
 }
 
+export function isRequestSource(value: unknown): value is RequestSource {
+  return ((isRecord(value) &&
+    value.kind === 'same_project') ||
+    (isRecord(value) &&
+    value.kind === 'fork' &&
+    isProjectPath(value.project)) ||
+    (isRecord(value) &&
+    value.kind === 'unknown'));
+}
+
 export function isResolution(value: unknown): value is Resolution {
   return ((((value === 'theirs'))) ||
     (value === 'ours') ||
@@ -3050,6 +3431,23 @@ export function isResolvedConflict(value: unknown): value is ResolvedConflict {
   return isRecord(value) &&
     typeof value.path === 'string' &&
     isResolution(value.resolution);
+}
+
+export function isReview(value: unknown): value is Review {
+  return isRecord(value) &&
+    typeof value.isOwn === 'boolean' &&
+    isOpinion(value.opinion) &&
+    isReviewer(value.reviewer) &&
+    typeof value.text === 'string';
+}
+
+export function isReviewer(value: unknown): value is Reviewer {
+  return ((isRecord(value) &&
+    value.kind === 'person' &&
+    isPerson(value.person)) ||
+    (isRecord(value) &&
+    value.kind === 'team' &&
+    typeof value.name === 'string'));
 }
 
 export function isRowKind(value: unknown): value is RowKind {
@@ -3292,6 +3690,10 @@ export const outputGuards: {
   'account.disconnect': (value): value is null => value === null,
   'account.interrupt': (value): value is null => value === null,
   'account.list': (value): value is ReadonlyArray<ConnectedAccount> => Array.isArray(value) && value.every((item: unknown) => isConnectedAccount(item)),
+  'change_request.check_out': isChangeOutcome,
+  'change_request.fetch': isFetchedRequest,
+  'change_request.list': isOpenRequests,
+  'change_request.read': isReadRequest,
   'page.open': (value): value is null => value === null,
   'project.list': isProjectPage,
   'app.info': isAppInfo,

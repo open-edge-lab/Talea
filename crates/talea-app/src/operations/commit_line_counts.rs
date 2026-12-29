@@ -13,6 +13,8 @@ use crate::state::AppState;
 pub struct CommitLineCountsInput {
     pub repository: RepositoryId,
     pub commit: CommitId,
+    /// Con che commit confrontarlo. Se manca è quello che lo precede.
+    pub since: Option<CommitId>,
 }
 
 impl Operation for CommitLineCountsInput {
@@ -24,7 +26,7 @@ impl Operation for CommitLineCountsInput {
     async fn run(self, state: &AppState) -> Result<Self::Output, OperationError> {
         let repository = state.repository(&self.repository).await?;
         let git = state.git().await?;
-        let read = read_commit_line_counts(git, repository.layout(), self.commit);
+        let read = read_commit_line_counts(git, repository.layout(), self.commit, self.since);
         Ok(repository.queue().run(Self::RISK, read).await?)
     }
 }

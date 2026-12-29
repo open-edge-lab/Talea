@@ -58,6 +58,7 @@ impl Site {
                 Ok(json!({
                     "viewer": { "login": login },
                     "repository": self.knows(&project).then(|| json!({
+                        "parent": self.parent_of(&project).map(|parent| json!({ "nameWithOwner": parent })),
                         "pullRequests": { "totalCount": requests.len(), "nodes": requests },
                     })),
                 }))
@@ -151,6 +152,7 @@ impl Site {
             "isCrossRepository": request.fork.is_some(),
             "headRepository": self.knows(source).then(|| json!({ "nameWithOwner": source })),
             "baseRefName": request.into,
+            "baseRefOid": self.tip(&request.project, &request.into),
             "reviewRequests": { "nodes": asked.collect::<Vec<_>>() },
             "latestReviews": { "nodes": reviews.collect::<Vec<_>>() },
             "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] },

@@ -55,6 +55,12 @@ pub enum Asked {
     Other,
 }
 
+impl Named {
+    pub fn project(&self) -> Option<ProjectPath> {
+        ProjectPath::parse(HostingService::GitHub, &self.name_with_owner)
+    }
+}
+
 impl PullRequest {
     /// Niente se un branch o un commit hanno un nome che git non accetterebbe.
     pub fn summary(
@@ -67,14 +73,13 @@ impl PullRequest {
         let is_waiting_for_me = self.asked().any(|asked| asked.login() == Some(viewer));
         let source = match self.head_repository {
             _ if !self.is_cross_repository => RequestSource::SameProject,
-            Some(source) if source.name_with_owner == project.as_str() => {
+            Some(source) if project.is_same_as(&source.name_with_owner) => {
                 RequestSource::SameProject
             }
-            Some(source) => ProjectPath::parse(HostingService::GitHub, &source.name_with_owner)
-                .map_or(RequestSource::Unknown, |project| RequestSource::Fork {
-                    project,
-                }),
-            None => RequestSource::Unknown,
+            source => match source.as_ref().and_then(Named::project) {
+                Some(project) => RequestSource::Fork { project },
+                None => RequestSource::Unknown,
+            },
         };
         Some(ChangeRequestSummary {
             number: self.number,

@@ -3,6 +3,9 @@ query ChangeRequests($project: ID!) {
     username
   }
   project(fullPath: $project) {
+    forkedFrom {
+      fullPath
+    }
     mergeRequests(state: opened, first: 50, sort: UPDATED_DESC) {
       count
       nodes {

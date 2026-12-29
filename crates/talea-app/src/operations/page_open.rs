@@ -4,7 +4,7 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{ErrorCode, OperationError, Risk, ServerAddress};
+use talea_core::{ErrorCode, OperationError, ProjectPlace, Risk, ServerAddress};
 
 use crate::operation::Operation;
 use crate::state::AppState;
@@ -22,6 +22,8 @@ pub enum Page {
     SignIn,
     /// Dove si vedono i permessi dati a Talea, e si chiede a un'organizzazione di approvarla.
     Permissions { server: ServerAddress },
+    /// Una richiesta di unione, con tutto ciò che Talea non mostra.
+    ChangeRequest { place: ProjectPlace, number: u32 },
 }
 
 impl Operation for PageOpenInput {
@@ -34,6 +36,10 @@ impl Operation for PageOpenInput {
         let address = match self.page {
             Page::SignIn => state.accounts().sign_in_page(),
             Page::Permissions { server } => state.accounts().permissions_page(&server),
+            Page::ChangeRequest { place, number } => {
+                let site = state.accounts().site(&place.server).await?;
+                Some(site.request_page(&place.project, number))
+            }
         };
         let address = address.ok_or_else(|| {
             let detail = "there is no such page";

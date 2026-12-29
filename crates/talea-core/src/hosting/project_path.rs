@@ -4,6 +4,7 @@ use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use super::{HostingService, ServerAddress};
 use crate::remote_address::has_clear_server;
@@ -16,8 +17,20 @@ const OTHER_NAMES: [(&str, &str); 2] = [
 
 /// Posto di un progetto in un servizio, come `team/app`. Su GitLab i gruppi possono essere più di uno.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(transparent)]
+#[serde(try_from = "String")]
 pub struct ProjectPath(String);
+
+#[derive(Debug, Error)]
+#[error("a project has at least two plain names, like team/app")]
+pub struct InvalidProjectPath;
+
+impl TryFrom<String> for ProjectPath {
+    type Error = InvalidProjectPath;
+
+    fn try_from(path: String) -> Result<Self, InvalidProjectPath> {
+        Self::parse(HostingService::GitLab, &path).ok_or(InvalidProjectPath)
+    }
+}
 
 impl ProjectPath {
     /// Accetta solo i caratteri che i servizi ammettono in un nome.
@@ -32,6 +45,12 @@ impl ProjectPath {
             HostingService::GitLab => names >= 2,
         };
         (is_deep_enough && path.split('/').all(is_name)).then(|| Self(path.to_owned()))
+    }
+
+    /// Vero se è lo stesso progetto: per i servizi maiuscole e minuscole non contano, e in un remoto possono essere
+    /// diverse.
+    pub fn is_same_as(&self, other: &str) -> bool {
+        self.0.eq_ignore_ascii_case(other)
     }
 
     /// Progetto a cui porta l'indirizzo di un remoto, se sta proprio su quel server.

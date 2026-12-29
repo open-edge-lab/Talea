@@ -71,13 +71,14 @@ fn parse_commit(id: CommitId, output: &str) -> Option<CommitDetails> {
     })
 }
 
-/// File cambiati da un commit.
+/// File cambiati da un commit rispetto al precedente, o a `since` se c'è.
 pub async fn read_commit_files(
     git: &Git,
     repository: &RepositoryLayout,
     commit: CommitId,
+    since: Option<CommitId>,
 ) -> Result<Vec<FileChange>, GitError> {
-    let output = compare(git, repository, commit, "--raw").await?;
+    let output = compare(git, repository, commit, since, "--raw").await?;
     parse_raw_changes(COMPARE, &output)
 }
 
@@ -86,20 +87,26 @@ pub async fn read_commit_line_counts(
     git: &Git,
     repository: &RepositoryLayout,
     commit: CommitId,
+    since: Option<CommitId>,
 ) -> Result<Vec<LineCount>, GitError> {
-    let output = compare(git, repository, commit, "--numstat").await?;
+    let output = compare(git, repository, commit, since, "--numstat").await?;
     parse_line_counts(COMPARE, &output)
+}
+
+/// Che cosa si confronta: due commit, o uno solo con ciò che lo precede.
+pub(crate) fn ends(commit: CommitId, since: Option<CommitId>) -> impl Iterator<Item = String> {
+    since.into_iter().chain([commit]).map(|it| it.to_string())
 }
 
 async fn compare(
     git: &Git,
     repository: &RepositoryLayout,
     commit: CommitId,
+    since: Option<CommitId>,
     format: &str,
 ) -> Result<Vec<u8>, GitError> {
-    let id = commit.to_string();
-    let arguments = [format, "-z", id.as_str()].into_iter();
-    let arguments = COMMIT_CHANGES.iter().copied().chain(arguments);
+    let options = COMMIT_CHANGES.iter().copied().chain([format, "-z"]);
+    let arguments = options.map(str::to_owned).chain(ends(commit, since));
     git.reading(repository, COMPARE, arguments)
         .of_commit(commit)
         .output()

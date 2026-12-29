@@ -41,7 +41,7 @@ async fn read(test: &TestRepository, compare: Compare<'_>) -> Result<FileDiffere
     match compare {
         Compare::LastCommit(_) | Compare::Renamed { .. } => {
             let head = CommitId::parse(&test.git(&["rev-parse", "HEAD"])).unwrap();
-            read_commit_difference(&git, &repository, head, file).await
+            read_commit_difference(&git, &repository, head, None, file).await
         }
         Compare::Staged(_) => read_staged_difference(&git, &repository, file).await,
         Compare::Unstaged(_) => read_unstaged_difference(&git, &repository, &path).await,

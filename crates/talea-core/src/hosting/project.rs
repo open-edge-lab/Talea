@@ -1,9 +1,17 @@
-//! Un progetto, per chi deve sceglierlo da un elenco.
+//! Un progetto: dove si trova, e com'è in un elenco.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use super::ProjectPath;
+use super::{ProjectPath, ServerAddress};
+
+/// Dove si trova un progetto.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectPlace {
+    pub server: ServerAddress,
+    pub project: ProjectPath,
+}
 
 /// Progetto su cui un account può lavorare.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]

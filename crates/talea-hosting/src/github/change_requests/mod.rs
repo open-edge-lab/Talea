@@ -9,7 +9,7 @@ use serde_json::json;
 use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath};
 
 use self::details::Rules;
-use self::request::PullRequest;
+use self::request::{Named, PullRequest};
 use crate::error::HostingError;
 use crate::page::Page;
 use crate::talk::Talk;
@@ -33,6 +33,8 @@ pub async fn list(
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Repository {
+        /// Manca se non è un fork, o se il progetto da cui nasce non si può vedere.
+        parent: Option<Named>,
         pull_requests: Counted,
     }
     #[derive(Deserialize)]
@@ -45,12 +47,14 @@ pub async fn list(
     let query = [include_str!("../change_requests.graphql"), SUMMARY].concat();
     let variables = json!({ "owner": project.owner(), "name": project.name() });
     let Data { viewer, repository } = talk.ask(&query, variables).await?;
-    let requests = repository.ok_or_else(|| missing(project))?.pull_requests;
+    let repository = repository.ok_or_else(|| missing(project))?;
+    let requests = repository.pull_requests;
     let summaries = requests.page.into_items();
     let summaries = summaries.filter_map(|request| request.summary(talk, project, &viewer.login));
     Ok(ChangeRequestList {
         requests: summaries.collect(),
         total: requests.total_count,
+        parent: repository.parent.as_ref().and_then(Named::project),
     })
 }
 

@@ -63,6 +63,8 @@ pub struct ChangeRequestList {
     pub requests: Vec<ChangeRequestSummary>,
     /// Quante ce ne sono: possono essere più di quelle elencate.
     pub total: u32,
+    /// Progetto da cui nasce, se è un fork: di solito le richieste si aprono là.
+    pub parent: Option<ProjectPath>,
 }
 
 /// Tutto ciò che si mostra di una richiesta.
@@ -70,6 +72,8 @@ pub struct ChangeRequestList {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeRequest {
     pub summary: ChangeRequestSummary,
+    /// Commit del branch in cui va unita con cui confrontarla: ciò che porta comincia dall'ultimo in comune.
+    pub base: CommitId,
     pub body: String,
     /// Vero se l'ha aperta chi guarda.
     pub is_own: bool,

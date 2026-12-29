@@ -1,4 +1,5 @@
 import type { ErrorCode, HistoryRows, RepositoryChange } from './generated/api';
+import { changeRequest, requestSummary } from './test-requests';
 import {
   account,
   appInfo,
@@ -106,6 +107,13 @@ const ANSWERS: Answers = {
   'branch.create': () => DONE,
   'branch.switch': () => DONE,
   'branch.track': () => DONE,
+  'change_request.check_out': () => DONE,
+  'change_request.fetch': ({ base, head }) => ({ commit: head, since: base }),
+  'change_request.list': () => ({ kind: 'no_service' }),
+  'change_request.read': ({ number }) => ({
+    request: { ...changeRequest, summary: { ...requestSummary, number } },
+    localBranch: requestSummary.branch,
+  }),
   'branch.rename': () => null,
   'branch.follow': () => null,
   'branch.delete': () => ({ kind: 'deleted' }),

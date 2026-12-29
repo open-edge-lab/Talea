@@ -13,6 +13,8 @@ use crate::state::AppState;
 pub struct DiffCommitInput {
     pub repository: RepositoryId,
     pub commit: CommitId,
+    /// Con che commit confrontarlo. Se manca è quello che lo precede.
+    pub since: Option<CommitId>,
     /// Percorso relativo alla radice, come compare nell'elenco dei file.
     pub path: RepositoryPath,
     /// Nome precedente, se il file è stato rinominato.
@@ -32,6 +34,7 @@ impl Operation for DiffCommitInput {
             git,
             repository.layout(),
             self.commit,
+            self.since,
             ComparedFile {
                 path: &self.path,
                 previous_path: self.previous_path.as_ref(),

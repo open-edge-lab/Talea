@@ -12,8 +12,8 @@ pub use self::change_request::{
     ChangeRequest, ChangeRequestList, ChangeRequestSummary, Check, CheckState, ChecksState,
     MergeObstacle, MergeWay, Opinion, RequestSource, Review, Reviewer,
 };
-pub use self::project::{Project, ProjectPage};
-pub use self::project_path::ProjectPath;
+pub use self::project::{Project, ProjectPage, ProjectPlace};
+pub use self::project_path::{InvalidProjectPath, ProjectPath};
 pub use self::server_address::{InvalidServerAddress, ServerAddress};
 
 /// Di che servizio si tratta. Lo stesso programma può girare su più server.

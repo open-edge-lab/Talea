@@ -39,6 +39,8 @@ export const logIt: LogMessages = {
     'branch.reset_hard': 'Reset del branch, scartando tutto',
     'branch.switch': 'Cambio di branch',
     'branch.track': 'Nuovo branch da un remoto',
+    'change_request.check_out': 'Prova di una pull request',
+    'change_request.fetch': 'Commit di una pull request',
     'commit.amend': 'Correzione dell’ultimo commit',
     'commit.cherry_pick': 'Copia di un commit',
     'commit.create': 'Commit',

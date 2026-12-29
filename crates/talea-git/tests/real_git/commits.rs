@@ -2,7 +2,8 @@
 
 use talea_core::{ChangeKind, ChangedLines, CommitDetails, CommitId, FileChange, LineCount};
 use talea_git::{
-    count_unreachable, discover_repository, read_commit, read_commit_files, read_commit_line_counts,
+    count_unreachable, discover_repository, read_absent, read_commit, read_commit_files,
+    read_commit_line_counts, read_common_commits_of,
 };
 use talea_testkit::TestRepository;
 
@@ -16,8 +17,8 @@ async fn read(test: &TestRepository, name: &str) -> Changes {
     let commit = CommitId::parse(&test.git(&["rev-parse", name])).unwrap();
     tokio::try_join!(
         read_commit(&git, &repository, commit),
-        read_commit_files(&git, &repository, commit),
-        read_commit_line_counts(&git, &repository, commit),
+        read_commit_files(&git, &repository, commit, None),
+        read_commit_line_counts(&git, &repository, commit, None),
     )
     .unwrap()
 }
@@ -133,4 +134,35 @@ async fn a_broken_reference_does_not_hide_stray_commits() {
     let stray = count_unreachable(&git, &repository, work).await;
 
     assert_eq!(stray.unwrap(), 1);
+}
+
+/// Ciò che porta un branch si guarda da dove è nato, non dal suo ultimo commit.
+#[tokio::test]
+async fn a_commit_is_compared_with_any_other() {
+    let test = TestRepository::with_commit();
+    let first = test.git(&["rev-parse", "HEAD"]);
+    test.write("one.txt", "one\n");
+    test.commit("One");
+    test.write("two.txt", "two\n");
+    test.commit("Two");
+    let git = installed_git().await;
+    let repository = discover_repository(&git, test.work_tree()).await.unwrap();
+    let last = CommitId::parse(&test.git(&["rev-parse", "HEAD"])).unwrap();
+    let since = CommitId::parse(&first);
+    let files = read_commit_files(&git, &repository, last, since).await;
+    let files = files.unwrap();
+    let names: Vec<_> = files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(names, ["one.txt", "two.txt"]);
+    let counts = read_commit_line_counts(&git, &repository, last, since).await;
+    assert_eq!(counts.unwrap().len(), 2);
+    // Al contrario, è ciò che manca.
+    let back = read_commit_files(&git, &repository, since.unwrap(), Some(last)).await;
+    let back = back.unwrap();
+    assert!(back.iter().all(|file| file.change == ChangeKind::Deleted));
+
+    let common = read_common_commits_of(&git, &repository, since.unwrap(), last).await;
+    assert_eq!(common.unwrap(), [since.unwrap()]);
+    let elsewhere = CommitId::parse(&"1".repeat(40)).unwrap();
+    let absent = read_absent(&git, &repository, &[last, elsewhere, since.unwrap()]).await;
+    assert_eq!(absent.unwrap(), [elsewhere]);
 }
