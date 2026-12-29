@@ -89,6 +89,12 @@ impl Inverse {
         matches!(self, Self::DeleteBranch { .. } | Self::SetReference { .. })
     }
 
+    /// Vero se va fatto solo dopo aver visto che i file sono davvero tornati: se no, ciò che toglie non lo rimetterebbe
+    /// nessuno.
+    pub fn is_final(&self) -> bool {
+        matches!(self, Self::DropStash { .. }) || self.is_about_a_name()
+    }
+
     /// Vero se riporta altrove il branch corrente, o il commit corrente di chi lavora senza branch.
     pub fn moves_branch(&self) -> bool {
         matches!(self, Self::GoBack { from, to } if branch_of(from) == branch_of(to))

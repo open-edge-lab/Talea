@@ -76,6 +76,8 @@ mod taken_back_paused;
 mod team;
 mod trust;
 mod undoing;
+#[cfg(windows)]
+mod undoing_held;
 mod undoing_later;
 mod undoing_shapes;
 mod undoing_whole;

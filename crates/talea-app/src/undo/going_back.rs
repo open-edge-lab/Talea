@@ -31,14 +31,35 @@ pub async fn go_back_through(
     status: WorkTreeStatus,
     leaving: Leaving,
 ) -> Result<(), OperationError> {
+    // Git può rispondere di sì anche se non ha sostituito un file che un altro programma tiene aperto. Uno stash e un
+    // branch eliminati prima di accorgersene non li rimetterebbe nessuno.
+    let (last, first): (Vec<_>, Vec<_>) = actions.iter().partition(|action| action.is_final());
     // In un'allocazione a sé: è grande.
-    let replacing = Box::pin(replace_with_before(turn, actions, status, leaving));
-    telling_of_copies(turn, replacing).await
+    let replacing = Box::pin(replace_with_before(turn, &first, status, leaving));
+    telling_of_copies(turn, replacing).await?;
+    finish(turn, &last).await
 }
 
+/// Si è già tornati indietro: qui non si tocca più nessun file, e non c'è nulla da rimediare. Se un nome non può cambiare,
+/// annullando di nuovo si riprende da lì.
+async fn finish(turn: &ChangeTurn, actions: &[&Inverse]) -> Result<(), OperationError> {
+    let mut outcome = Ok(());
+    for action in actions {
+        match action.apply(turn).await {
+            Err(error) if action.is_about_a_name() => outcome = outcome.and(Err(error)),
+            Err(error) => {
+                tracing::warn!(%error, "the local changes are back, but also in a stash");
+            }
+            Ok(_) => {}
+        }
+    }
+    outcome
+}
+
+/// `actions` sono quelle che cambiano commit e riscrivono file.
 async fn replace_with_before(
     turn: &ChangeTurn,
-    actions: &[Inverse],
+    actions: &[&Inverse],
     status: WorkTreeStatus,
     leaving: Leaving,
 ) -> Result<(), OperationError> {
@@ -47,7 +68,7 @@ async fn replace_with_before(
         seen,
         holds_choices,
     } = leaving;
-    let arrivals: Vec<_> = actions.iter().filter_map(Inverse::arrival).collect();
+    let arrivals: Vec<_> = actions.iter().filter_map(|it| it.arrival()).collect();
     refuse_overwriting(turn, &arrivals, derived.as_ref()).await?;
     if let Some(files) = &derived {
         keep_unregistered_among(turn, files).await?;
@@ -89,12 +110,12 @@ async fn replace_with_before(
         }
         Ok::<_, OperationError>(rewrite)
     };
-    let rewritten = actions.iter().filter_map(Inverse::work);
+    let rewritten = actions.iter().filter_map(|it| it.work());
     let rewritten = choose(rewritten.flat_map(WorkReturn::files))?;
     let plan = Plan {
         arrivals: &arrivals,
         rewritten: rewritten.as_ref(),
-        mover: if actions.iter().any(Inverse::moves_branch) {
+        mover: if actions.iter().any(|it| it.moves_branch()) {
             &HeadMover::Reset
         } else {
             &HeadMover::Switch
@@ -102,7 +123,7 @@ async fn replace_with_before(
     };
     let done = attempt(turn, &status, plan, work).await;
     if done.is_err()
-        && let Some(work) = actions.iter().find_map(Inverse::work)
+        && let Some(work) = actions.iter().find_map(|it| it.work())
         && let Err(error) = clear_half_written(turn, work, &status).await
     {
         // Le modifiche di adesso, se non trovano posto, restano nello stash.
