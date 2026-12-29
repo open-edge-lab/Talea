@@ -13,8 +13,8 @@
   <img src="docs/images/graph-light.png" alt="La storia di un repository: a sinistra i branch, al centro il grafo, a destra il commit scelto">
 </picture>
 
-Talea è open source ed è ancora giovane. **Oggi fa tutto il lavoro su un repository, compreso quello con i
-colleghi**: le pull request sono il prossimo passo. Ogni aiuto è [ben accetto](#contribuire).
+Talea è open source ed è ancora giovane. **Oggi fa tutto il lavoro su un repository, dai commit alle pull
+request**: il prossimo passo è un editor per i conflitti. Ogni aiuto è [ben accetto](#contribuire).
 
 ## Che cosa fa
 
@@ -29,6 +29,8 @@ colleghi**: le pull request sono il prossimo passo. Ogni aiuto è [ben accetto](
 - Clona, riceve e invia. Un pull funziona anche con modifiche che non hai ancora in un commit: le mette da parte
   solo se sono d'intralcio, le rimette al loro posto, e ti chiede solo dove tu e un collega avete cambiato le
   stesse righe.
+- Si collega a GitHub e GitLab: cloni scegliendo fra i tuoi progetti, e leggi, provi, proponi, rivedi e unisci le
+  pull request. Chi scrive i commit ha la foto del suo account.
 - Mostra i comandi Git che esegue, mentre li esegue, con la durata e l'esito.
 - Si aggiorna da solo: un commit fatto dal terminale compare subito.
 - Apre repository di cui non ti fidi senza avviare i programmi che indicano, come hook e filtri. Prima della
@@ -88,10 +90,9 @@ aperto la finestra, e macOS non è mai stato provato: se ne hai uno, raccontarci
 
 ## Che cosa arriva
 
-1. Pull request su GitHub e merge request su GitLab
-2. Un editor per i conflitti
-3. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
-4. Pacchetti firmati, e un servizio che parte con il computer
+1. Un editor per i conflitti
+2. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
+3. Pacchetti firmati, e un servizio che parte con il computer
 
 ## Contribuire
 

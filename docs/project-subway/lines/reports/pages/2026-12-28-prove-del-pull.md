@@ -102,9 +102,8 @@ ogni giorno su Windows. Il revisore le ha rilette sette volte, fino ad approvarl
 - Con `merge=ours` un rebase tiene la versione arrivata anche al posto di ciò che è già in un commit: lo decide `git`, e
   Annulla riporta tutto com'era. Un'unione invece tiene la propria.
 - Un filtro può togliere dai commit una parte di un file, come fa `nbstripout` con i risultati di un notebook. Se un
-  collega ha cambiato lo stesso notebook, dopo il pull quei risultati non ci sono più: li riporta solo Annulla. Se il
-  codice era già in un commit non li riporta nemmeno Annulla, perché per `git` il file non era modificato. Nella
-  prossima parte la versione sostituita andrà nel cestino, come quando si scarta un file.
+  collega ha cambiato lo stesso notebook, dopo il pull quei risultati nella cartella non ci sono più. Dalla 0.4.0 la
+  versione sostituita va nel cestino, come quando si scarta un file, e un avviso lo dice.
 - Riprendendo uno stash Talea difende quei risultati, ma non se `.gitattributes` manca dal disco: lì li riporta Annulla.
 - Git LFS è provato solo con un filtro finto.
 

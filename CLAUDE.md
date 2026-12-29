@@ -137,7 +137,14 @@ il piano.**
 | log dei comandi eseguiti, comando con il suo esito, chi lo ha chiesto | `CommandLog`, `LoggedCommand`, `Origin` |
 | repository recenti, preferenze | `RecentRepository`, `Settings` |
 | codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |
-| pull request / merge request | `changeRequest` |
+| filtro che toglie qualcosa da ciò che si registra, versione di prima finita nel cestino | `StrippingFilters`, `KeptInTrash` |
+| servizio (GitHub, GitLab), un suo server, parlare con lui | `HostingService`, `HostingSite`, `Talk` |
+| account collegato, persona, portachiavi | `ConnectedAccount`, `Person`, `Vault` |
+| progetto su un servizio, dove si trova, progetto a cui è collegato un remoto | `Project`, `ProjectPlace`, `HostedProject` |
+| pull request / merge request | `changeRequest`: `ChangeRequestSummary` nell'elenco, `ChangeRequest` intera |
+| controllo automatico, revisione, parere di chi rivede | `Check`, `Review`, `Opinion`; il proprio: `Verdict` |
+| come si può unire, che cosa lo impedisce | `MergeWay`, `MergeObstacle` |
+| immagine di una persona, la sua impronta, dove si tengono | `Picture`, `PictureId`, `PictureShelf` |
 
 ## Struttura
 

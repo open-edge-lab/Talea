@@ -7,13 +7,33 @@ What you can do with Talea today, and what to expect.
 ## Cloning
 
 **Clone a repository…** is on the first screen, and in the menu that opens from the name of the repository. It
-takes an address (`https://…`, `git@…` or a folder of this computer) and the folder to put it in. If you
-interrupt it while it downloads, nothing is left on the disk.
+takes an address (`https://…`, `git@…` or a folder of this computer) and the folder to put it in. With a
+connected account you find your projects, the most recent first, and search them by name. If you interrupt it while
+it downloads, nothing is left on the disk.
 
 The whole history can arrive while some files are missing, for example when the Git LFS server is down. The
 repository stays: the missing files look deleted, and discarding those changes tries again.
 
 If your Git has known flaws in cloning, Talea warns you. They are fixed since version 2.56.1.
+
+## GitHub and GitLab accounts
+
+The button at the top right connects an account. Talea shows a code and opens the page of the service: type it there
+and confirm. It never sees your password. It receives a permission, keeps it in the keychain of the computer, and you
+can take it away whenever you want, from Talea or from the site.
+
+With a connected account:
+
+- you clone by choosing among your projects;
+- Git uses it to receive and send, if it does not already know a password of yours;
+- you see the [pull requests](#pull-requests), and whoever writes the commits has the picture of their account. Those
+  without one keep their initials. Pictures only come from the server of the account.
+
+Only confirm a code that Talea has just shown you: if somebody else sends you one, ignore it.
+
+For a company GitLab server, or if your organization on GitHub has not approved Talea, connect with a personal token.
+
+For now there is room for one account on each server.
 
 ## The first change
 
@@ -68,6 +88,9 @@ takes everything back, and so does `Ctrl Z` after a pull that went well.
   you which one to move.
 - If somebody rewrote the remote branch, Talea says so before joining: otherwise the commits that were taken out
   would come back.
+- Some filters leave part of a file out of the commits: `nbstripout`, for example, the results of a notebook. When one
+  of those files is replaced its previous version goes to the trash, because Git could not give it back. This is true
+  for every operation, not only for a pull.
 - While you look at it, Talea checks every 5 minutes whether there is something new. It starts after the first
   time you use the remote in that repository, and you can turn it off from the menu beside Pull.
 
@@ -85,16 +108,38 @@ takes everything back, and so does `Ctrl Z` after a pull that went well.
   lets you delete it for everybody.
 - A push cannot be undone: the commits are already on other people's computers.
 
+## Pull requests
+
+If the repository is on GitHub or GitLab, the open ones are listed above the branches. GitLab calls them merge requests.
+A dot marks those waiting for your review, and beside each you see how its checks are going. If you work in a fork they
+are the ones of the project it comes from, and you can switch to yours.
+
+Choose one, and on the right you read its description, checks, reviews and the files it changes, which open like those
+of a commit. From there you can:
+
+- **try it**: Talea switches to its branch, even when it comes from somebody else's fork. If it brings programs with it,
+  such as a hook, they do not start until you have seen them;
+- **approve it**, **ask for changes** or **comment**. The review is about the commits you are looking at;
+- **merge it**, with a merge, in a single commit or with a rebase, as the project allows. If other commits arrived in
+  the meantime nothing happens: only what you have seen is merged. It takes place on the service and counts for
+  everybody, so Undo cannot go back.
+
+**+** proposes the branch you are working on. Title and description start from your commits; choose where it goes,
+whom to ask for a review, and whether it is still a draft. If the remote lacks something, Talea sends it first.
+
+Comments on single lines are still read and written on the site: "Open on GitHub" takes you there.
+
 ## Remotes
 
 In the panel on the left, **Remotes** lists the other places where the repository lives. `+` adds one, a
 right-click renames it, changes its address or removes it. A right-click on a branch of yours lets you choose
 which remote branch it follows.
 
-**Passwords and keys** are the ones Git already uses: Git Credential Manager, the keychain, the SSH agent. If they
-are missing Talea asks for them, and hands them to Git without writing them in an address, in the log or in a
-file. GitHub does not accept the password of your account: you need a [personal token][token]. The first time you
-connect to an SSH server, compare its fingerprint with the one the service publishes.
+**Passwords and keys** are the ones Git already uses: Git Credential Manager, the keychain, the SSH agent, and then
+the connected account. If they are missing Talea asks for them, and hands them to Git without writing them in an
+address, in the log or in a file. GitHub does not accept the password of your account: you need a connected account,
+or a [personal token][token]. The first time you connect to an SSH server, compare its fingerprint with the one the
+service publishes.
 
 If you write a password inside an address, Talea takes it out and uses it until you close it. A remote can also be a
 folder of this computer: if you did not choose it yourself, it appears in the question about trust, because Git would

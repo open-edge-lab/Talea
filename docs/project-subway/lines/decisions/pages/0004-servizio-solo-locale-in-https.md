@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, https, certificati]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-0-fondamenta, decisions/0005-accesso-con-link-monouso-senza-cookie], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
+links: { related: [roadmap/2026-12-25-fase-0-fondamenta, decisions/0005-accesso-con-link-monouso-senza-cookie, decisions/0022-un-codice-da-confermare-e-i-token-nel-portachiavi], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser] }
 ---
 
 # 0004 — Servizio solo locale, in HTTPS di default

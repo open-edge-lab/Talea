@@ -4,7 +4,7 @@ date: 2026-12-26
 deciders: [Andrea]
 tags: [sicurezza, git]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-entra-nei-repository-annidati, lessons/2026-12-26-i-programmi-cambiano-durante-il-comando, decisions/0018-la-rete-ha-un-turno-suo, decisions/0021-un-clone-a-passi-propri], enables: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { related: [roadmap/2026-12-25-fase-2-modifiche-locali, decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-git-entra-nei-repository-annidati, lessons/2026-12-26-i-programmi-cambiano-durante-il-comando, decisions/0018-la-rete-ha-un-turno-suo, decisions/0021-un-clone-a-passi-propri, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto], enables: [features/2026-12-26-modifiche-locali-e-storia] }
 ---
 
 # 0014 — Le modifiche si comportano come dal terminale, dopo la fiducia

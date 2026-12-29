@@ -7,7 +7,7 @@ priority: high
 owner: Andrea
 tags: [v1]
 status: in-progress
-links: { related: [decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, features/2026-12-28-remoti] }
+links: { related: [decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, features/2026-12-28-remoti, decisions/0022-un-codice-da-confermare-e-i-token-nel-portachiavi, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto], implemented_by: [features/2026-12-28-remoti, features/2026-12-29-account-e-pull-request] }
 ---
 
 # Fase 3 — Remoti

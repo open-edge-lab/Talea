@@ -7,13 +7,34 @@ Che cosa si può fare oggi con Talea, e che cosa aspettarsi.
 ## Clonare
 
 **Clona un repository…** è nella schermata iniziale, e nel menu che si apre dal nome del repository. Servono un
-indirizzo (`https://…`, `git@…` o una cartella del PC) e la cartella in cui metterlo. Se interrompi mentre
-scarica, sul disco non resta nulla.
+indirizzo (`https://…`, `git@…` o una cartella del PC) e la cartella in cui metterlo. Con un account collegato
+trovi i tuoi progetti, dal più recente, e li cerchi per nome. Se interrompi mentre scarica, sul disco non resta
+nulla.
 
 Può arrivare tutta la storia e mancare qualche file, per esempio se il server di Git LFS non risponde. Il
 repository resta: i file che mancano sembrano eliminati, e scartando quelle modifiche si riprova.
 
 Se il tuo Git ha falle note nel clone, Talea ti avvisa. Dalla versione 2.56.1 sono corrette.
+
+## Account di GitHub e GitLab
+
+Il pulsante in alto a destra collega un account. Talea mostra un codice e apre la pagina del servizio: scrivilo e
+conferma lì. La tua password non la vede mai. Riceve un permesso, lo tiene nel portachiavi del computer, e puoi
+toglierlo quando vuoi, da Talea o dal sito.
+
+Con un account collegato:
+
+- cloni scegliendo fra i tuoi progetti;
+- Git lo usa per ricevere e inviare, se non conosce già una tua password;
+- vedi le [pull request](#pull-request), e chi scrive i commit ha la foto del suo account. Chi non ne ha una resta con
+  le iniziali. Le foto arrivano solo dal server dell'account.
+
+Conferma solo un codice che Talea ti ha appena mostrato: se te lo manda qualcun altro, ignoralo.
+
+Per un server GitLab aziendale, o se la tua organizzazione su GitHub non ha approvato Talea, collegati con un token
+personale.
+
+Per ora c'è posto per un account su ogni server.
 
 ## La prima modifica
 
@@ -67,6 +88,9 @@ modifiche, quelle arrivate, o uniscile nel tuo editor. Le tue restano anche in u
 - Se arriva un file che hai fra gli ignorati, come `.env`, il pull non parte e ti dice quale spostare.
 - Se qualcuno ha riscritto il branch remoto, Talea lo dice prima di unire: altrimenti tornerebbero i commit
   che erano stati tolti.
+- Alcuni filtri tolgono dai commit una parte dei file: `nbstripout`, per esempio, i risultati di un notebook. Quando
+  uno di quei file viene sostituito la versione di prima va nel cestino, perché Git non saprebbe restituirla. Vale per
+  ogni operazione, non solo per il pull.
 - Finché la guardi, Talea controlla ogni 5 minuti se c'è qualcosa di nuovo. Comincia dopo la prima volta che
   usi il remoto in quel repository, e si spegne dal menu accanto a Pull.
 
@@ -84,16 +108,37 @@ modifiche, quelle arrivate, o uniscile nel tuo editor. Le tue restano anche in u
   remoto permette di eliminarlo per tutti.
 - Un push non si può annullare: i commit sono già sul computer di altri.
 
+## Pull request
+
+Se il repository è su GitHub o su GitLab, sopra i branch trovi quelle aperte, che GitLab chiama merge request. Un punto
+segna quelle che aspettano la tua revisione, e accanto si vede come vanno i controlli. Se lavori in un fork sono quelle
+del progetto da cui nasce, e puoi passare alle tue.
+
+Scegliendone una, a destra leggi la descrizione, i controlli, le revisioni e i file che cambia: si aprono come quelli di
+un commit. Da lì puoi:
+
+- **provarla**: Talea passa al suo branch, anche se arriva dal fork di qualcun altro. Se porta con sé dei programmi,
+  come un hook, non partono finché non li hai visti;
+- **approvarla**, **chiedere modifiche** o **commentare**. La revisione vale per i commit che stai guardando;
+- **unirla**, con un'unione, in un solo commit o con un rebase, secondo ciò che permette il progetto. Se intanto sono
+  arrivati altri commit non succede nulla: si unisce solo ciò che hai visto. Avviene sul servizio e vale per tutti,
+  quindi Annulla non può tornare indietro.
+
+Con **+** proponi il branch su cui lavori. Titolo e descrizione partono dai tuoi commit; scegli dove unirlo, a chi
+chiedere una revisione, e se è ancora una bozza. Se nel remoto manca qualcosa, prima lo invia.
+
+I commenti alle singole righe si leggono e si scrivono ancora sul sito: "Apri su GitHub" ti ci porta.
+
 ## Remoti
 
 Nel pannello a sinistra, **Remoti** elenca gli altri posti in cui si trova il repository. Con `+` ne aggiungi
 uno, con il tasto destro lo rinomini, ne cambi l'indirizzo o lo rimuovi. Il tasto destro su un tuo branch
 permette di scegliere quale branch remoto segue.
 
-**Password e chiavi** sono quelle che Git usa già: Git Credential Manager, il portachiavi, l'agente SSH. Se
-mancano le chiede Talea, e le passa a Git senza scriverle in un indirizzo, nel log o in un file. GitHub non
-accetta la password dell'account: serve un [token personale][token]. La prima volta che ti colleghi a un server
-SSH, confronta l'impronta con quella che il servizio pubblica.
+**Password e chiavi** sono quelle che Git usa già: Git Credential Manager, il portachiavi, l'agente SSH, e poi
+l'account collegato. Se mancano le chiede Talea, e le passa a Git senza scriverle in un indirizzo, nel log o in un
+file. GitHub non accetta la password dell'account: serve un account collegato, o un [token personale][token]. La prima
+volta che ti colleghi a un server SSH, confronta l'impronta con quella che il servizio pubblica.
 
 Se scrivi una password dentro l'indirizzo, Talea la toglie da lì e la usa finché resta aperta. Un remoto può anche
 essere una cartella di questo computer: se non l'hai scelta tu compare nella domanda sulla fiducia, perché Git

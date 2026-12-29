@@ -28,6 +28,8 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0019 — Un pull toglie solo ciò che intralcia](pages/0019-un-pull-toglie-solo-cio-che-intralcia.md) — accepted — finisce quando le modifiche locali sono di nuovo al loro posto
 - [0020 — Un push non forza mai da solo](pages/0020-un-push-non-forza-mai-da-solo.md) — accepted — sovrascrivere è un'operazione a parte, che dice quale commit si aspetta di trovare
 - [0021 — Un clone fatto a passi, invece di `git clone`](pages/0021-un-clone-a-passi-propri.md) — accepted — interrompendolo non resta nulla, e i file che mancano non costano lo scaricamento
+- [0022 — Un codice da confermare sul sito, e i token solo nel portachiavi](pages/0022-un-codice-da-confermare-e-i-token-nel-portachiavi.md) — accepted — nessun segreto nel programma, un rinnovo alla volta, un token va solo al suo server
+- [0023 — Una pull request vale per ciò che si è visto](pages/0023-una-richiesta-vale-per-cio-che-si-e-visto.md) — accepted — approvare e unire portano con sé quel commit; ciò che arriva non avvia nulla
 
 ## Proposed
 

@@ -111,3 +111,8 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-29] lessons/update | Una regola sola, provata su migliaia di casi: numeri nuovi a ogni giro, e il risultato si controlla dopo
 ## [2026-12-29] reports/ingest | Il pull può perdere del lavoro non ancora in un commit?
 ## [2026-12-29] roadmap/update | Fase 3 — Remoti: la prima parte è completa
+## [2026-12-29] decisions/ingest | 0022: un codice da confermare sul sito, e i token solo nel portachiavi
+## [2026-12-29] decisions/ingest | 0023: una pull request vale per ciò che si è visto
+## [2026-12-29] decisions/update | 0018: gli account collegati sono l'eccezione, e stanno nel portachiavi del sistema
+## [2026-12-29] features/ingest | Account, pull request e immagini profilo
+## [2026-12-29] lessons/ingest | Una copia dello stage può non accorgersi di un file appena salvato

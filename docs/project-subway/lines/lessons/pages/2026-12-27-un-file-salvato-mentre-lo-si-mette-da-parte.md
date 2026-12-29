@@ -4,7 +4,7 @@ date: 2026-12-27
 categories: [software]
 tags: [git, perdita-di-dati, concorrenza]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0017-unioni-calcolate-prima, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-28-abbandonando-git-riscrive-cio-che-si-salva] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0017-unioni-calcolate-prima, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-28-abbandonando-git-riscrive-cio-che-si-salva, lessons/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato] }
 ---
 
 # Un file salvato mentre lo si mette da parte veniva sostituito

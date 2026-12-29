@@ -26,6 +26,7 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [Abbandonando un rebase git riscrive ciò che si sta salvando](pages/2026-12-28-abbandonando-git-riscrive-cio-che-si-salva.md) — git, perdita-di-dati, concorrenza — `--abort`, `--skip` o `reset --hard` in una cartella in cui qualcuno lavora
 - [Un valore vuoto non spegne sempre un programma, e le parole di un server non sono un argomento](pages/2026-12-28-le-parole-di-un-server-non-sono-un-argomento.md) — git, sicurezza, rete — un pezzo dell'output di un comando in rete fra gli argomenti di un altro
 - [Nascondendo la password di un indirizzo si può mostrare un server che non è quello vero](pages/2026-12-28-nascondendo-la-password-si-nasconde-il-server.md) — git, sicurezza, rete — un testo destinato a un altro programma, interpretato con regole diverse dalle sue
+- [Una copia dello stage può non accorgersi di un file appena salvato](pages/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato.md) — git, perdita-di-dati, prestazioni — un `GIT_INDEX_FILE` che punta a una copia di `.git/index`
 
 ## hardware
 

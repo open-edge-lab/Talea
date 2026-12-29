@@ -45,7 +45,10 @@ prove hanno mostrato che può cambiare i fine riga, e che fallisce senza commit 
   2.38, quando non riesce: per questo le unioni si calcolano prima (decisione 0017).
 - Ciò che si trova dietro una giunzione di Windows, o dentro un altro repository, non è del repository: non
   si copia e non si tocca.
-- I file nuovi scartati finiscono anche nel cestino del sistema.
+- I file nuovi scartati finiscono anche nel cestino del sistema. E così la versione di un file a cui un filtro toglie
+  qualcosa, come i risultati di un notebook, prima che un'operazione la sostituisca: `git` non saprebbe restituirla, e se
+  il resto è già in un commit per lui il file non è nemmeno modificato (`changes/unregistered.rs`). Senza un cestino il
+  file non si sostituisce.
 - Il registro vive nel processo, 50 passi per repository aperto.
 
 ## Alternatives considered

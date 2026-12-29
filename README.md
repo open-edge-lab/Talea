@@ -13,8 +13,8 @@
   <img src="docs/images/graph-light.png" alt="The history of a repository: branches on the left, the graph in the middle, the selected commit on the right">
 </picture>
 
-Talea is open source and still young. **Today it does all the work on a repository, including the work you share
-with others**: pull requests come next. If you would like to help, [you are welcome](#contributing).
+Talea is open source and still young. **Today it does all the work on a repository, from commits to pull
+requests**: an editor for conflicts comes next. If you would like to help, [you are welcome](#contributing).
 
 ## What it does
 
@@ -29,6 +29,8 @@ with others**: pull requests come next. If you would like to help, [you are welc
 - Clones, receives and sends. A pull also works with changes that are not in a commit yet: it puts them aside only
   if they are in the way, brings them back in their place, and asks only where you and a colleague changed the
   same lines.
+- Connects to GitHub and GitLab: you clone by choosing among your projects, and read, try, propose, review and merge
+  pull requests. Whoever writes the commits has the picture of their account.
 - Shows the Git commands it runs, as it runs them, with their duration and outcome.
 - Stays up to date by itself: a commit made in the terminal shows up right away.
 - Opens repositories you do not trust without running the programs they configure, such as hooks and
@@ -86,10 +88,9 @@ the window yet, and macOS is untested: if you have one of them, telling us what 
 
 ## What comes next
 
-1. Pull requests on GitHub and merge requests on GitLab
-2. An editor for conflicts
-3. An MCP server, to let an external LLM work on a repository within the limits you set
-4. Signed packages, and a service that starts with your computer
+1. An editor for conflicts
+2. An MCP server, to let an external LLM work on a repository within the limits you set
+3. Signed packages, and a service that starts with your computer
 
 ## Contributing
 

@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, rete, credenziali, sicurezza]
 status: accepted
-links: { related: [decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, roadmap/2026-12-25-fase-3-remoti, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, lessons/2026-12-28-nascondendo-la-password-si-nasconde-il-server], enables: [features/2026-12-28-remoti] }
+links: { related: [decisions/0002-git-installato-come-motore, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, roadmap/2026-12-25-fase-3-remoti, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, lessons/2026-12-28-nascondendo-la-password-si-nasconde-il-server, decisions/0022-un-codice-da-confermare-e-i-token-nel-portachiavi], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0018 — La rete ha un turno suo, e le credenziali restano quelle di git
@@ -21,7 +21,8 @@ in un terminale, che un'interfaccia non ha.
 
 - **Un comando in rete non occupa il turno di chi modifica.** Mentre scarica si può mettere in stage e creare commit:
   solo l'unione aspetta. In un repository si collega uno alla volta, con l'avanzamento, e si può sempre interrompere.
-- **Le credenziali sono quelle di `git`.** Talea non ne conserva di sue: si presenta come l'ultimo dei portachiavi
+- **Le credenziali sono quelle di `git`.** Talea non ne conserva di sue, tranne i permessi degli account collegati, che
+  stanno nel portachiavi del sistema (decisione 0022): si presenta come l'ultimo dei portachiavi
   (`credential.helper`), quindi risponde solo quando gli altri non sanno.
 - **Una password arriva a `git` da un canale privato**: una pipe con nome su Windows, un socket altrove, con un segreto
   che vale per quel comando soltanto. Non passa da argomenti, indirizzi, file o log.

@@ -2,9 +2,27 @@
 
 Every version of Talea, newest first.
 
+## 0.4.0 — unreleased
+
+Talea now works with GitHub and GitLab. An editor for conflicts comes next.
+
+- Connect an account by typing a code on the site, or with a personal token for company GitLab servers. Talea never sees
+  your password, and keeps the permission in the keychain of the computer. Git uses it when it knows no password of
+  yours.
+- Clone by choosing among your projects.
+- Open pull requests, or merge requests, are listed above the branches, with their reviews, checks, files and
+  differences. Try one with a click, even from somebody else's fork: nothing it brings starts before you have seen it.
+- Propose the branch you are on, also as a draft or from a fork, and ask for a review. Missing commits are sent first,
+  and what you wrote is kept if something goes wrong.
+- Approve, comment, ask for changes and merge. Talea merges only the commits you have seen.
+- Whoever writes the commits has the picture of their account, downloaded only from its server.
+- A pull that touches changes not in a commit yet takes a third less time, and so does undoing it.
+- When a filter such as `nbstripout` leaves part of a file out of the commits, that part no longer disappears: before
+  the file is replaced, its previous version goes to the trash.
+
 ## 0.3.0 — unreleased
 
-Talea now works with remotes. Signing in to GitHub and GitLab, and pull requests, come next.
+Talea now works with remotes.
 
 - Clone a repository from the first screen or from the repository menu. An interrupted clone leaves nothing behind, and
   Talea warns you if your Git has known flaws in cloning.

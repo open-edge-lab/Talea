@@ -50,7 +50,7 @@ links: { implements: [roadmap/2026-12-25-fase-2-modifiche-locali], decided_by: [
 
 - Annulla vale finché Talea resta aperta.
 - Uno stash contiene i file come li registra `git`. Se un filtro toglie qualcosa, come i risultati di un notebook,
-  riprendendolo dopo aver riaperto Talea non torna.
+  riprendendolo dopo aver riaperto Talea non torna: la versione intera è nel cestino.
 - Mettere da parte e riprendere le modifiche richiede circa dieci secondi ogni mille file.
 - Chiudendo Talea si aspetta fino a 30 secondi la modifica in corso; poi ciò che era da parte viene proposto alla
   prossima apertura.
