@@ -28,7 +28,7 @@ use crate::error::GitError;
 use crate::merge_options::chooses_strategy;
 use crate::overwriting::find_overwritten;
 use crate::runner::{ChangingGit, Git};
-use crate::settings::read_settings;
+use crate::settings::{is_sparse, read_settings};
 use crate::version::GitVersion;
 
 /// Prima versione che sa calcolare un'unione da parte. È anche la prima in cui `git merge` torna indietro da sé.
@@ -110,15 +110,12 @@ pub async fn foresee_merge(
             goes_back: true,
         });
     };
-    let sparse = settings
-        .iter()
-        .rfind(|setting| setting.key == "core.sparsecheckout");
     let Calculated { merged, changed } = calculated;
     Ok(Foresight::Known(Box::new(ForeseenMerge {
         head: current,
         merged,
         changed,
-        is_sparse: sparse.is_some_and(|setting| setting.value != "false"),
+        is_sparse: is_sparse(&settings),
         place,
     })))
 }

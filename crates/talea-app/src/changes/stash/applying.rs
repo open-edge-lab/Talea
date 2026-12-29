@@ -8,9 +8,10 @@ use talea_core::{
 use talea_git::{
     Clearing, KnownContents, Rewrite, StagedFiles, Stamps, apply_stash, checked_out_from,
     clear_files, is_missing, is_work_file, known_contents, read_commit, read_status, read_touched,
-    registered_names, stash_files, write_left_out,
+    registered_names, stash_files,
 };
 
+use super::completing::JustApplied;
 use super::making_way::{find_covered, find_unlisted, make_way_for};
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
@@ -85,36 +86,21 @@ pub async fn apply_on_top(
         outcome = Err(OperationError::new(ErrorCode::FileNotWritable, reason));
     }
     let mut after = read_status(git.reader(), layout).await?;
-    if matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts))
-        && let Some(lost) = lost_among(&incoming, &after, stash, turn).await?
-    {
-        match write_left_out(git, layout, stash, &lost).await {
-            Ok(files) if files.is_empty() => {}
-            Ok(files) => outcome = Ok(Rewrite::Blocked { files }),
-            Err(error) => outcome = Err(error.into()),
-        }
-        after = read_status(git.reader(), layout).await?;
-    }
-    let mut is_applied =
-        lacks_only_new || matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts));
-    if is_applied {
-        let files = cleared.not_back(turn, stash, &after).await;
-        if !files.is_empty() {
-            outcome = Ok(Rewrite::Blocked { files });
-            (is_applied, lacks_only_new) = (false, false);
-        }
-    }
-    if is_applied {
-        // Filtri e fine riga possono aver cambiato i byte: dove non si è unito nulla tornano quelli di prima.
-        let versions = versions_in(stash);
-        if let Some(work) = turn.repository().exact_copies().of(stash) {
-            let is_free = |path: &RepositoryPath| !cleared.is_present(path);
-            work.put_exact_back(turn, &versions, is_free).await;
-        }
-        if let Some(before) = &before {
-            // Quelli di chi c'era già sono più recenti.
-            let is_present = |path: &RepositoryPath| cleared.is_present(path);
-            before.put_exact_back(turn, &versions, is_present).await;
+    if lacks_only_new || matches!(outcome, Ok(Rewrite::Done | Rewrite::Conflicts)) {
+        let applied = JustApplied {
+            turn,
+            stash,
+            incoming: &incoming,
+            cleared: &cleared,
+            before: before.as_ref(),
+        };
+        let refusal = match applied.complete(&mut after).await {
+            Ok(files) if files.is_empty() => None,
+            Ok(files) => Some(Ok(Rewrite::Blocked { files })),
+            Err(error) => Some(Err(error)),
+        };
+        if let Some(refusal) = refusal {
+            (outcome, lacks_only_new) = (refusal, false);
         }
     }
     let known = before.as_ref().map(LocalWork::files);
@@ -215,9 +201,8 @@ pub fn versions_in(stash: CommitId) -> [String; 2] {
 /// tutti. Ciò che contenevano è nello stash.
 pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let status = read_status(git.reader(), layout).await?;
     let known = stash_files(git.reader(), layout, stash).await?;
-    let Some(taken) = lost_among(&known, &status, stash, turn).await? else {
+    let Some(taken) = missing_among(&known, stash, turn).await? else {
         return Ok(());
     };
     // Uno che compare adesso lo ha scritto l'utente.
@@ -225,18 +210,15 @@ pub async fn replace_taken_away(turn: &ChangeTurn, stash: CommitId) -> Result<()
     Ok(clear_files(git, layout, &taken, &seen, Clearing::WhatIsPossible).await?)
 }
 
-/// File che lo stash doveva rimettere, e che git ha invece tolto o non ha scritto. Nessuno, quasi sempre: succede fuori
-/// da uno sparse checkout, e lo stato non sempre lo dice.
-async fn lost_among(
-    incoming: &BTreeSet<String>,
-    after: &WorkTreeStatus,
+/// File che uno stash registra, e che lo stage conosce, ma che sul disco non ci sono.
+async fn missing_among(
+    names: &BTreeSet<String>,
     stash: CommitId,
     turn: &ChangeTurn,
 ) -> Result<Option<ChosenFiles>, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
-    let open: BTreeSet<_> = after.conflicted.iter().map(|it| it.path.as_str()).collect();
-    let mut files = parse_all(incoming.iter().map(String::as_str))?;
-    files.retain(|path| !open.contains(path.as_str()) && is_missing(layout, path));
+    let mut files = parse_all(names.iter().map(String::as_str))?;
+    files.retain(|path| is_missing(layout, path));
     let Ok(missing) = ChosenFiles::try_from(files) else {
         return Ok(None);
     };
@@ -246,12 +228,11 @@ async fn lost_among(
         // Fra le modifiche può esserci proprio la sua eliminazione.
         registered_names(git, layout, stash, &names),
     )?;
-    let is_lost = |path: &&RepositoryPath| {
-        // Uno che anche lo stage non ha può avere preso un altro nome.
+    let is_known = |path: &&RepositoryPath| {
         staged.contains(path) && kept.iter().any(|name| name == path.as_str())
     };
-    let lost: Vec<_> = missing.iter().filter(is_lost).cloned().collect();
-    Ok(ChosenFiles::try_from(lost).ok())
+    let known: Vec<_> = missing.iter().filter(is_known).cloned().collect();
+    Ok(ChosenFiles::try_from(known).ok())
 }
 
 impl Applied {

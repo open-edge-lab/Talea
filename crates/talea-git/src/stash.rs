@@ -12,7 +12,7 @@ use talea_core::{CommitId, RepositoryLayout};
 
 pub use self::absent::find_absent;
 pub use self::create::{StashContent, create_stash};
-pub use self::left_out::write_left_out;
+pub use self::left_out::{LeftOut, write_left_out};
 pub use self::settle::{Settled, settle_choices, settle_stash};
 use crate::arrivals::Arrival;
 use crate::commit::read_commit;

@@ -1,7 +1,7 @@
 //! File che git non riscrive riprendendo uno stash, anche se l'utente li aveva sul disco: sono quelli fuori da uno
 //! sparse checkout. A volte li registra solo in stage, a volte nemmeno lì, e risponde che è andata bene.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use talea_core::{ChosenFiles, CommitId, RepositoryLayout, RepositoryPath};
@@ -9,35 +9,66 @@ use talea_core::{ChosenFiles, CommitId, RepositoryLayout, RepositoryPath};
 use crate::error::GitError;
 use crate::registered::{Registered, read_registered};
 use crate::runner::{Change, ChangingGit, Reach};
+use crate::settings::{is_sparse, read_settings};
 use crate::stage::one_per_field;
 use crate::staged_file::StagedFiles;
+use crate::touched::read_renames;
 use crate::version_merge::{Versions, merge_versions};
 use crate::work_file::is_missing;
 
-/// Scrive dei file che mancano dal disco come li avrebbe rimessi git: con le modifiche dello stash, e con ciò che nel
-/// frattempo è arrivato nell'ultimo commit. Lo stage non cambia. Restituisce i nomi di quelli in cui le due cose si
-/// scontrano, che restano da scrivere.
+/// Com'è andata con i file che git ha lasciato fuori dal disco.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeftOut {
+    /// Quasi sempre.
+    Nothing,
+    Written,
+    /// In questi le modifiche dello stash si scontrano con ciò che è arrivato nell'ultimo commit.
+    Clashing(Vec<String>),
+}
+
+/// Scrive i file dello stash che mancano dal disco come li avrebbe rimessi git: con le modifiche dello stash, e con ciò
+/// che nel frattempo è arrivato nell'ultimo commit, anche se lì hanno un altro nome. Lo stage non cambia. `incoming` sono
+/// i nomi dello stash, `conflicted` quelli che git ha lasciato in conflitto: ci sono già.
 pub async fn write_left_out(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     stash: CommitId,
-    files: &ChosenFiles,
-) -> Result<Vec<String>, GitError> {
-    let names: Vec<_> = files.names().collect();
-    let (base, stash) = (format!("{stash}^1"), stash.to_string());
+    incoming: &BTreeSet<String>,
+    conflicted: &BTreeSet<&str>,
+) -> Result<LeftOut, GitError> {
+    let is_left_out = |name: &str| {
+        let path = RepositoryPath::parse(name);
+        path.is_some_and(|path| is_missing(repository, &path)) && !conflicted.contains(name)
+    };
+    let names = incoming.iter().map(String::as_str);
+    let names: Vec<_> = names.filter(|name| is_left_out(name)).collect();
     let reader = git.reader();
-    let (before, now, mine) = tokio::try_join!(
+    if names.is_empty() || !is_sparse(&read_settings(reader, repository).await?) {
+        return Ok(LeftOut::Nothing);
+    }
+    let (base, stash) = (format!("{stash}^1"), stash.to_string());
+    let (before, mine, renames) = tokio::try_join!(
         read_registered(reader, repository, &base, &names),
-        read_registered(reader, repository, "HEAD", &names),
         read_registered(reader, repository, &stash, &names),
+        read_renames(reader, repository, &base, "HEAD"),
     )?;
+    let renames: BTreeMap<_, _> = renames.into_iter().collect();
+    // Uno che lo stash non registra lo ha eliminato l'utente.
+    let changed = mine.iter().map(|(name, theirs)| {
+        let place = renames.get(name).unwrap_or(name);
+        (before.get(name), theirs, place.as_str())
+    });
+    let changed: Vec<_> = changed.filter(|(.., place)| is_left_out(place)).collect();
+    let places: Vec<_> = changed.iter().map(|(.., place)| *place).collect();
+    if places.is_empty() {
+        return Ok(LeftOut::Nothing);
+    }
+    let now = read_registered(reader, repository, "HEAD", &places).await?;
     let mut wanted = BTreeMap::new();
     let mut clashing = Vec::new();
-    for name in names {
-        let Some(theirs) = mine.get(name) else {
-            continue;
-        };
-        let merged = match (before.get(name), now.get(name)) {
+    for (base, theirs, place) in changed {
+        let ours = now.get(place);
+        let merged = match (base, ours) {
             (_, Some(ours)) if ours == theirs => Some(ours.clone()),
             (base, ours) if base == ours => Some(theirs.clone()),
             (Some(base), Some(ours)) => {
@@ -48,15 +79,21 @@ pub async fn write_left_out(
         };
         match merged {
             // L'ultimo commit contiene già tutto: là fuori un file senza modifiche non deve comparire.
-            Some(merged) if now.get(name) == Some(&merged) => {}
+            Some(merged) if ours == Some(&merged) => {}
             Some(merged) => {
-                wanted.insert(name.to_owned(), merged);
+                wanted.insert(place.to_owned(), merged);
             }
-            None => clashing.push(name.to_owned()),
+            None => clashing.push(place.to_owned()),
         }
     }
     write(git, repository, &wanted).await?;
-    Ok(clashing)
+    Ok(if !clashing.is_empty() {
+        LeftOut::Clashing(clashing)
+    } else if wanted.is_empty() {
+        LeftOut::Nothing
+    } else {
+        LeftOut::Written
+    })
 }
 
 /// Passa da uno stage a parte: in quello del repository può esserci un'altra versione, ed è quella giusta.

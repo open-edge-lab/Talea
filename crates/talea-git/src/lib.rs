@@ -178,7 +178,7 @@ pub use stage::{announce_again, stage_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles};
 pub use stamps::Stamps;
 pub use stash::{
-    Reapplied, Settled, StashContent, apply_stash, create_stash, drop_stash, find_absent,
+    LeftOut, Reapplied, Settled, StashContent, apply_stash, create_stash, drop_stash, find_absent,
     list_stashes, settle_choices, settle_stash, stash_files, store_stash, write_left_out,
 };
 pub use status::read_status;

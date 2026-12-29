@@ -76,6 +76,13 @@ pub async fn read_possible_settings(
     Ok(PossibleSettings { settings, included })
 }
 
+/// Vero se uno sparse checkout tiene sul disco solo una parte dei file.
+pub fn is_sparse(settings: &[Setting]) -> bool {
+    let mut settings = settings.iter();
+    let known = settings.rfind(|setting| setting.key == "core.sparsecheckout");
+    known.is_some_and(|setting| setting.value != "false")
+}
+
 /// Impostazioni di un repository, comprese quelle che non valgono ancora.
 #[derive(Debug)]
 pub struct PossibleSettings {

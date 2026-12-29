@@ -1,6 +1,7 @@
 //! Modifiche messe da parte dall'utente.
 
 mod applying;
+mod completing;
 mod making_way;
 
 use talea_core::{CommitId, ErrorCode, OperationError};

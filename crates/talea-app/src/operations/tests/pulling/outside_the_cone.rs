@@ -113,3 +113,63 @@ async fn a_file_comes_back_beside_a_clash() {
     undo(bench).await;
     assert_eq!(bench.picture(), before);
 }
+
+/// Il collega ha dato al file un altro nome: le mie modifiche vanno lì, anche se è sempre fuori dal cono.
+#[tokio::test]
+async fn a_file_comes_back_with_its_new_name() {
+    const MOVED: &str = "out/moved.txt";
+    for is_another_clashing in [false, true] {
+        let case = format!("another clashes: {is_another_clashing}");
+        let team = team().await;
+        let bench = &team.bench;
+        bench.test.write(OUTSIDE, &lines(&[(9, "WORK")]));
+        bench.test.write(INSIDE, &lines(&[(3, "WORK")]));
+        bench.test.git(&["add", INSIDE]);
+        team.colleague.git(&["mv", OUTSIDE, MOVED]);
+        if is_another_clashing {
+            team.colleague.write(INSIDE, &lines(&[(3, "THEIRS")]));
+        }
+        team.colleague_sends(MOVED, &lines(&[(2, "THEIRS")]));
+        team.fetch().await;
+        let before = bench.picture();
+        let kind = if is_another_clashing {
+            "conflicts"
+        } else {
+            "done"
+        };
+        assert_eq!(team.pull("merge").await["kind"], kind, "{case}");
+        if is_another_clashing {
+            let choice = json!({ "path": INSIDE, "side": "theirs" });
+            bench.call("conflict.choose", choice).await;
+            bench.call("paused.continue", json!({})).await;
+        }
+        let joined = lines(&[(2, "THEIRS"), (9, "WORK")]);
+        assert_eq!(bench.text(MOVED), Some(joined), "{case}");
+        assert_eq!(bench.text(INSIDE), Some(lines(&[(3, "WORK")])), "{case}");
+        undo(bench).await;
+        assert_eq!(bench.picture(), before, "{case}");
+    }
+}
+
+/// Abbiamo creato tutti e due un file con lo stesso nome: git si ferma lì, e degli altri non dice nulla.
+#[tokio::test]
+async fn a_file_comes_back_beside_two_new_ones_with_the_same_name() {
+    let team = team().await;
+    let bench = &team.bench;
+    bench.test.write(OUTSIDE, &lines(&[(9, "WORK")]));
+    bench.test.write(INSIDE, &lines(&[(3, "WORK")]));
+    bench.test.git(&["add", INSIDE]);
+    bench.test.write("new.txt", "mine\n");
+    team.colleague_sends("new.txt", "theirs\n");
+    team.fetch().await;
+    let before = bench.picture();
+    assert_eq!(team.pull("merge").await["kind"], "conflicts");
+    let choice = json!({ "path": "new.txt", "side": "theirs" });
+    bench.call("conflict.choose", choice).await;
+    bench.call("paused.continue", json!({})).await;
+    assert_eq!(bench.text(OUTSIDE), Some(lines(&[(9, "WORK")])));
+    assert_eq!(bench.text(INSIDE), Some(lines(&[(3, "WORK")])));
+    assert_eq!(bench.text("new.txt").as_deref(), Some("mine\n"));
+    undo(bench).await;
+    assert_eq!(bench.picture(), before);
+}
