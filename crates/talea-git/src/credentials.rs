@@ -7,7 +7,7 @@ use std::env;
 use std::ffi::OsString;
 use std::path::Path;
 
-use talea_core::{RepositoryLayout, SecretText};
+use talea_core::{RepositoryLayout, SecretText, ServerAddress};
 
 use crate::error::GitError;
 use crate::runner::{ChangingGit, Git};
@@ -40,6 +40,11 @@ impl AccountPlace {
             host: host.to_owned(),
             path: path.map(str::to_owned),
         })
+    }
+
+    /// Vero se è proprio quel server, porta compresa.
+    pub fn is_at(&self, server: &ServerAddress) -> bool {
+        self.protocol == server.protocol() && self.host.eq_ignore_ascii_case(server.host())
     }
 
     /// Come lo riconosce l'utente.
@@ -104,6 +109,11 @@ impl Keychains {
             })
         });
         Self(known.collect())
+    }
+
+    /// Falso solo se non ce n'è nessuno, per nessun posto.
+    pub fn are_there(&self) -> bool {
+        self.0.iter().any(|known| !known.helper.is_empty())
     }
 
     /// Vero se ce n'è uno per questo posto.

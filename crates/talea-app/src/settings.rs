@@ -3,6 +3,7 @@
 //! Stanno in un file che due processi possono cambiare nello stesso momento: ogni modifica lo tiene
 //! riservato, lo rilegge e lo riscrive per intero.
 
+mod known_accounts;
 mod trusted;
 mod used_addresses;
 
@@ -18,6 +19,7 @@ use serde_json::{Map, Value};
 use talea_core::{ErrorCode, OperationError, Repository};
 use tempfile::NamedTempFile;
 
+pub(crate) use self::known_accounts::KnownAccount;
 pub(crate) use self::trusted::Approvals;
 use self::trusted::TrustedRepository;
 pub(crate) use self::used_addresses::Usage;
@@ -54,6 +56,9 @@ struct Stored {
     connected: Vec<UsedAddress>,
     /// Dal più recente.
     confirmed: Vec<UsedAddress>,
+    /// Account collegati, dal primo. Una versione più nuova di Talea può conoscere altri servizi.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    accounts: Vec<Value>,
     /// Editor per i file in conflitto. È un testo perché una versione più nuova di Talea può conoscerne
     /// altri.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -123,6 +128,23 @@ impl Settings {
             Ok(())
         })
         .await
+    }
+
+    /// Tiene riservato un lavoro che due Talea aperte insieme non devono fare nello stesso momento, finché il file
+    /// resta aperto. Niente se le preferenze stanno solo in memoria: allora non c'è nessun'altra Talea.
+    pub(crate) async fn reserve(&self, name: &'static str) -> Result<Option<File>, OperationError> {
+        let Storage::Folder(folder) = &*self.0 else {
+            return Ok(None);
+        };
+        let file = folder.join(name);
+        let reserved = tokio::task::spawn_blocking(move || {
+            let turn = File::create(file)?;
+            turn.lock()?;
+            Ok(Some(turn))
+        });
+        let reserved = reserved.await.map_err(io::Error::other).flatten();
+        reserved
+            .map_err(|error| OperationError::new(ErrorCode::SettingsNotSaved, error.to_string()))
     }
 
     async fn read<T: Send + 'static>(

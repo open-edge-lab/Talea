@@ -1,5 +1,8 @@
 //! GitLab, per come risponde in GraphQL e in REST.
 
+pub mod change_requests;
+pub mod projects;
+
 use serde::Deserialize;
 use serde_json::json;
 use talea_core::Person;
@@ -7,7 +10,7 @@ use talea_core::Person;
 use crate::error::HostingError;
 use crate::talk::Talk;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct User {
     username: String,

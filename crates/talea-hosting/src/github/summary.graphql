@@ -1,0 +1,50 @@
+fragment Someone on Actor {
+  __typename
+  login
+  avatarUrl(size: 64)
+  ... on User {
+    name
+  }
+}
+
+fragment Summary on PullRequest {
+  number
+  title
+  isDraft
+  createdAt
+  author {
+    ...Someone
+  }
+  headRefName
+  headRefOid
+  isCrossRepository
+  headRepository {
+    nameWithOwner
+  }
+  baseRefName
+  reviewRequests(first: 50) {
+    nodes {
+      requestedReviewer {
+        __typename
+        ... on User {
+          ...Someone
+        }
+        ... on Bot {
+          ...Someone
+        }
+        ... on Team {
+          team: name
+        }
+      }
+    }
+  }
+  commits(last: 1) {
+    nodes {
+      commit {
+        statusCheckRollup {
+          state
+        }
+      }
+    }
+  }
+}

@@ -46,9 +46,9 @@ impl HostingSite {
         }
     }
 
-    /// Pagina di un progetto.
-    pub fn project_page(&self, project: &ProjectPath) -> String {
-        format!("{}/{project}", self.server)
+    /// Da dove si clona un progetto.
+    pub fn clone_address(&self, project: &ProjectPath) -> String {
+        format!("{}/{project}.git", self.server)
     }
 
     /// Pagina di una richiesta di unione.

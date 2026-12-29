@@ -1,0 +1,22 @@
+query Projects($after: String) {
+  viewer {
+    repositories(
+      first: 100
+      after: $after
+      affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
+      ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
+      orderBy: { field: PUSHED_AT, direction: DESC }
+    ) {
+      nodes {
+        nameWithOwner
+        description
+        isPrivate
+        pushedAt
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

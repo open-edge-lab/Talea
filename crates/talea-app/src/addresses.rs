@@ -36,7 +36,7 @@ pub async fn accept(
         } = account;
         if let Some(place) = AccountPlace::new(&protocol, &host, None) {
             let account = Account { user, password };
-            state.accounts().remember(place, account);
+            state.known_accounts().remember(place, account);
         }
     }
     Ok(address)

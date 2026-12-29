@@ -34,6 +34,8 @@ hyper = { version = "1.13.1", features = ["client", "http1"] }
 # Certificati e proxy del sistema, senza HTTP/2: bastano poche richieste, e pesa di meno.
 hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "tls12"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "client-proxy-system", "http1", "tokio"] }
+# La serie 3 non si porta dietro un motore di espressioni regolari: pesa un megabyte di meno.
+keyring = { version = "3.6.3", default-features = false }
 mime_guess = "2"
 notify = { version = "9.0.1", default-features = false, features = ["macos_fsevent"] }
 open = "5"
@@ -53,7 +55,7 @@ tauri-plugin-dialog = "2.9.0"
 tauri-plugin-single-instance = "2.5.5"
 smallvec = "1.15.1"
 thiserror = "2.0.24"
-time = "0.3"
+time = { version = "0.3", features = ["parsing"] }
 tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tower = "0.5"

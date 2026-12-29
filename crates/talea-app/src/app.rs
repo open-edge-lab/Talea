@@ -50,6 +50,7 @@ impl App {
         self.changes.close();
         // Un server può non rispondere più. Ciò che è già arrivato non si perde.
         self.state.repositories().interrupt_networks();
+        self.state.accounts().interrupt();
         let finished = tokio::time::timeout(EXIT_PATIENCE, self.changes.wait());
         if finished.await.is_err() {
             tracing::warn!("closing while a change is still running");

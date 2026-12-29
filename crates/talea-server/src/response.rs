@@ -79,6 +79,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::NoCommits
         | ErrorCode::UndoBlocked
         | ErrorCode::AccountNotConnected
+        | ErrorCode::SignInNotAvailable
         | ErrorCode::NothingToUndo
         | ErrorCode::NothingToStash
         | ErrorCode::UndoNotPossible
@@ -107,7 +108,9 @@ fn status_of(code: ErrorCode) -> StatusCode {
             StatusCode::SERVICE_UNAVAILABLE
         }
         ErrorCode::GitTimedOut => StatusCode::GATEWAY_TIMEOUT,
-        ErrorCode::SettingsNotSaved | ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+        ErrorCode::BrowserNotOpened | ErrorCode::SettingsNotSaved | ErrorCode::Internal => {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
     }
 }
 

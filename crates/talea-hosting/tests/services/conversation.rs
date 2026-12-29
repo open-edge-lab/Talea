@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use talea_core::SecretText;
-use talea_hosting::{HostingError, read_viewer};
+use talea_hosting::{HostingError, ReadViewer, ServiceCall};
 use talea_testkit::{HostingKind, HostingMischief, HostingServer};
 
 use crate::Bench;
@@ -12,7 +12,7 @@ impl Bench {
     async fn failure(&self, mischief: HostingMischief) -> HostingError {
         let token = SecretText::new(self.server.give_personal_token("giulia"));
         self.server.misbehave(mischief);
-        let answer = read_viewer(self.talk(&token)).await;
+        let answer = ReadViewer.make(self.talk(&token)).await;
         self.server.misbehave(HostingMischief::None);
         answer.unwrap_err()
     }
@@ -22,7 +22,7 @@ impl Bench {
 async fn a_personal_token_is_enough() {
     for bench in Bench::both() {
         let token = SecretText::new(bench.server.give_personal_token("giulia"));
-        let person = read_viewer(bench.talk(&token)).await.unwrap();
+        let person = ReadViewer.make(bench.talk(&token)).await.unwrap();
         assert_eq!(person.login, "giulia");
         assert_eq!(
             bench.server.requests(),
@@ -36,7 +36,7 @@ async fn an_unknown_account_is_told_apart_from_a_broken_service() {
     for bench in Bench::both() {
         for token in ["never given", "with\nnew lines"] {
             let token = SecretText::new(token);
-            let error = read_viewer(bench.talk(&token)).await.unwrap_err();
+            let error = ReadViewer.make(bench.talk(&token)).await.unwrap_err();
             assert!(
                 matches!(error, HostingError::AccountNotAccepted { .. }),
                 "{error}"
@@ -114,6 +114,6 @@ async fn a_server_that_is_not_there_is_unreachable() {
         site: &site,
         ..bench.talk(&token)
     };
-    let error = read_viewer(talk).await.unwrap_err();
+    let error = ReadViewer.make(talk).await.unwrap_err();
     assert!(matches!(error, HostingError::Unreachable { .. }), "{error}");
 }

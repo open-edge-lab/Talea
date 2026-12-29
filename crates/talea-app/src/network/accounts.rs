@@ -1,10 +1,12 @@
-//! Account con cui ci si è già fatti riconoscere, per chi non ha un portachiavi. Restano solo in memoria.
+//! Da dove arriva un account quando git ne ha bisogno, prima di chiederlo all'utente.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talea_core::SecretText;
 use talea_git::AccountPlace;
+
+use crate::accounts::Accounts;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
@@ -19,6 +21,28 @@ impl Account {
     }
 }
 
+/// Dove cercare un account.
+#[derive(Debug, Clone)]
+pub struct AccountSources {
+    pub known: Arc<KnownAccounts>,
+    pub connected: Arc<Accounts>,
+}
+
+#[cfg(test)]
+impl AccountSources {
+    /// Nessun account collegato.
+    pub fn written(known: Arc<KnownAccounts>) -> Self {
+        use crate::accounts::{HostingServices, Vault};
+        use crate::settings::Settings;
+
+        let services = HostingServices::public();
+        let connected = Accounts::new(services, Vault::Missing, Settings::forgetful());
+        let connected = Arc::new(connected);
+        Self { known, connected }
+    }
+}
+
+/// Account con cui ci si è già fatti riconoscere, per chi non ha un portachiavi. Restano solo in memoria.
 #[derive(Debug, Default)]
 pub struct KnownAccounts(Mutex<HashMap<AccountPlace, Account>>);
 

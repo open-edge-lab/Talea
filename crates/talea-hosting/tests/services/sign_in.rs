@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use talea_hosting::{
-    Access, HostingError, SignInAnswer, ask_sign_in_code, await_sign_in, read_viewer, renew,
+    Access, HostingError, ReadViewer, ServiceCall, SignInAnswer, ask_sign_in_code, await_sign_in,
+    renew,
 };
 use talea_testkit::HostingMischief;
 
@@ -41,8 +42,8 @@ async fn a_confirmed_code_becomes_an_account() {
         let SignInAnswer::Confirmed(access) = answer.unwrap() else {
             panic!("the code was confirmed");
         };
-        assert!(access.renewal.is_some() && !access.is_about_to_expire());
-        let person = read_viewer(bench.talk(&access.token)).await.unwrap();
+        assert!(access.renewal.is_some() && !access.ends_within(Duration::from_mins(5)));
+        let person = ReadViewer.make(bench.talk(&access.token)).await.unwrap();
         assert_eq!(
             (person.login.as_str(), person.name.as_deref()),
             ("giulia", Some("Giulia Ferri"))
@@ -110,8 +111,8 @@ async fn a_renewed_access_replaces_the_old_one() {
         let renewal = first.renewal.clone().unwrap();
         let second = renew(&bench.http, &bench.site, APP, &renewal).await;
         let second = second.unwrap().unwrap();
-        read_viewer(bench.talk(&second.token)).await.unwrap();
-        let old = read_viewer(bench.talk(&first.token)).await.unwrap_err();
+        ReadViewer.make(bench.talk(&second.token)).await.unwrap();
+        let old = ReadViewer.make(bench.talk(&first.token)).await.unwrap_err();
         assert!(
             matches!(old, HostingError::AccountNotAccepted { .. }),
             "{old}"
@@ -120,7 +121,7 @@ async fn a_renewed_access_replaces_the_old_one() {
         let again = renew(&bench.http, &bench.site, APP, &renewal).await;
         assert_eq!(again.unwrap(), None);
         // Quello nuovo vale ancora.
-        read_viewer(bench.talk(&second.token)).await.unwrap();
+        ReadViewer.make(bench.talk(&second.token)).await.unwrap();
     }
 }
 

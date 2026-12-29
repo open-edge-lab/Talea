@@ -1,0 +1,37 @@
+query ChangeRequest($project: ID!, $number: String!) {
+  currentUser {
+    username
+  }
+  project(fullPath: $project) {
+    mergeRequest(iid: $number) {
+      ...Summary
+      description
+      detailedMergeStatus
+      userNotesCount
+      squashOnMerge
+      squashReadOnly
+      shouldRemoveSourceBranch
+      forceRemoveSourceBranch
+      userPermissions {
+        canMerge
+      }
+      approvedBy(first: 20) {
+        nodes {
+          username
+          name
+          avatarUrl
+        }
+      }
+      headPipeline {
+        jobs(first: 100, retried: false) {
+          nodes {
+            name
+            status
+            duration
+            allowFailure
+          }
+        }
+      }
+    }
+  }
+}

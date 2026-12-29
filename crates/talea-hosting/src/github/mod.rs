@@ -1,5 +1,8 @@
 //! GitHub, per come risponde in GraphQL.
 
+pub mod change_requests;
+pub mod projects;
+
 use serde::Deserialize;
 use serde_json::json;
 use talea_core::Person;
@@ -8,7 +11,7 @@ use crate::error::HostingError;
 use crate::talk::Talk;
 
 /// Chi ha un account. Di un'app o di un'organizzazione non si conosce il nome.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Actor {
     login: String,

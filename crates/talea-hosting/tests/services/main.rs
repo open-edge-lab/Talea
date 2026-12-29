@@ -3,7 +3,9 @@
 // Anche le funzioni di appoggio fanno parte del test: se falliscono deve fallire.
 #![allow(clippy::panic, clippy::unwrap_used)]
 
+mod change_requests;
 mod conversation;
+mod projects;
 mod sign_in;
 
 use std::time::Duration;

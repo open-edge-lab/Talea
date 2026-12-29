@@ -40,7 +40,9 @@ pub use difference::{DifferencePart, FileDifference, PartKind};
 pub use error::{AppError, ErrorCode, OperationError, RequestId};
 pub use first_files::FirstFiles;
 pub use hosting::{
-    ConnectedAccount, HostingService, InvalidServerAddress, Person, PictureId, ProjectPath,
+    AccountState, ChangeRequest, ChangeRequestList, ChangeRequestSummary, Check, CheckState,
+    ChecksState, ConnectedAccount, HostingService, InvalidServerAddress, MergeObstacle, MergeWay,
+    Opinion, Person, PictureId, Project, ProjectPage, ProjectPath, RequestSource, Review, Reviewer,
     ServerAddress,
 };
 pub use logged_command::{CommandEnding, CommandOutcome, LoggedCommand};

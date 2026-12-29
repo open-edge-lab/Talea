@@ -8,6 +8,39 @@ export type Abandonment =
   | { readonly areChoicesStashed: boolean; readonly filesLeftBehind: ReadonlyArray<string>; readonly isBranchBack: boolean; readonly isWorkStashed: boolean; readonly kind: 'done'; readonly strayCommits: number }
   | { readonly files: ReadonlyArray<string>; readonly kind: 'blocked' };
 
+export interface AccountAwaitInput {
+  /**
+   * Quello che l'utente ha visto.
+   */
+  readonly code: string;
+}
+
+export interface AccountConnectInput {
+  readonly service: HostingService;
+}
+
+export interface AccountConnectWithTokenInput {
+  readonly server: ServerAddress;
+  readonly service: HostingService;
+  readonly token: SecretText;
+}
+
+export interface AccountDisconnectInput {
+  readonly server: ServerAddress;
+}
+
+export type AccountInterruptInput = Record<string, never>;
+
+export type AccountListInput = Record<string, never>;
+
+/**
+ * Se un account collegato si può usare.
+ */
+export type AccountState =
+  | 'valid'
+  | 'until_closed'
+  | 'not_accepted';
+
 /**
  * Branch locale, o di un remoto.
  */
@@ -385,6 +418,16 @@ export interface ConflictedFile {
 }
 
 /**
+ * Account con cui l'utente si è fatto riconoscere da un server.
+ */
+export interface ConnectedAccount {
+  readonly person: Person;
+  readonly server: ServerAddress;
+  readonly service: HostingService;
+  readonly state: AccountState;
+}
+
+/**
  * Un branch di un remoto, per decidere se toglierlo.
  */
 export interface DeletedBranch {
@@ -573,12 +616,14 @@ export type ErrorCode =
   | 'service_unreachable'
   | 'service_answer_invalid'
   | 'service_refused'
+  | 'sign_in_not_available'
   | 'account_not_connected'
   | 'account_not_accepted'
   | 'account_not_allowed'
   | 'organization_not_approved'
   | 'project_not_found'
   | 'too_many_requests'
+  | 'browser_not_opened'
   | 'settings_not_saved'
   | 'operation_unknown'
   | 'operation_input_invalid'
@@ -800,6 +845,13 @@ export interface HistoryView {
    */
   readonly only?: HistoryQuery | null;
 }
+
+/**
+ * Di che servizio si tratta. Lo stesso programma può girare su più server.
+ */
+export type HostingService =
+  | 'github'
+  | 'gitlab';
 
 /**
  * Nome ed email di chi firma i commit.
@@ -1048,6 +1100,14 @@ export type OverwriteForecast =
   | { readonly kind: 'nothing_there' }
   | { readonly choice: UndecidedPlace; readonly kind: 'undecided' };
 
+export type Page =
+  | { readonly kind: 'sign_in' }
+  | { readonly kind: 'permissions'; readonly server: ServerAddress };
+
+export interface PageOpenInput {
+  readonly page: Page;
+}
+
 export type PartKind =
   | 'same'
   | 'removed'
@@ -1089,6 +1149,26 @@ export interface PausedSkipInput {
   readonly paused: PausedOperation;
   readonly repository: RepositoryId;
 }
+
+/**
+ * Una persona, per come la conosce un servizio. Nome e identificativo li sceglie lei: sono testo da mostrare.
+ */
+export interface Person {
+  readonly login: string;
+  /**
+   * Manca se non l'ha scritto.
+   */
+  readonly name: string | null;
+  /**
+   * Manca se non ne ha una, o se sta su un server che non è del servizio.
+   */
+  readonly picture: PictureId | null;
+}
+
+/**
+ * Immagine di una persona. È un'impronta, non un indirizzo: chi la chiede non sceglie da dove scaricarla.
+ */
+export type PictureId = string;
 
 /**
  * Programma che può partire mentre git lavora su un repository, o impostazione che può farne partire.
@@ -1135,6 +1215,53 @@ export interface ProgramUse {
    */
   readonly usesFilters: boolean;
 }
+
+/**
+ * Progetto su cui un account può lavorare.
+ */
+export interface Project {
+  /**
+   * Da dove si clona.
+   */
+  readonly address: string;
+  /**
+   * Secondi dal 1970. Manca se non ci ha ancora lavorato nessuno.
+   */
+  readonly changedAt: number | null;
+  /**
+   * Vuota se nessuno l'ha scritta.
+   */
+  readonly description: string;
+  readonly isPrivate: boolean;
+  readonly path: ProjectPath;
+}
+
+export interface ProjectListInput {
+  /**
+   * `next` della parte precedente. Manca per la prima.
+   */
+  readonly after?: string | null;
+  readonly server: ServerAddress;
+}
+
+/**
+ * Una parte dell'elenco dei progetti.
+ */
+export interface ProjectPage {
+  /**
+   * Con che cosa chiedere la parte successiva. Manca se è l'ultima.
+   */
+  readonly next: string | null;
+  /**
+   * Dal più recente.
+   */
+  readonly projects: ReadonlyArray<Project>;
+}
+
+/**
+ * Posto di un progetto in un servizio, come `team/app`. Su GitLab i gruppi possono essere più di uno.
+ */
+export type ProjectPath = string;
 
 export interface PullMergeInput {
   readonly repository: RepositoryId;
@@ -1579,6 +1706,31 @@ export type RowKind =
 export type SecretText = string;
 
 /**
+ * Indirizzo da cui comincia un servizio, come `https://gitlab.com` o `https://example.com/gitlab`. Non finisce mai con
+ * una barra, e non contiene account.
+ *
+ * È sempre `https`: ci passa un token. Fa eccezione questo stesso computer, da cui non esce nulla.
+ */
+export type ServerAddress = string;
+
+/**
+ * Codice da scrivere sul sito per collegare un account.
+ */
+export interface SignInOffer {
+  readonly code: string;
+  readonly service: HostingService;
+}
+
+/**
+ * Com'è andato un accesso.
+ */
+export type SignInOutcome =
+  | { readonly account: ConnectedAccount; readonly kind: 'connected' }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'expired' }
+  | { readonly kind: 'interrupted' };
+
+/**
  * Chi e quando.
  */
 export interface Signature {
@@ -1900,6 +2052,14 @@ export interface WorktreeRemoveInput {
 
 /** Input e output di ogni operazione, per nome. */
 export interface Operations {
+  readonly 'account.await': { readonly input: AccountAwaitInput; readonly output: SignInOutcome };
+  readonly 'account.connect': { readonly input: AccountConnectInput; readonly output: SignInOffer };
+  readonly 'account.connect_with_token': { readonly input: AccountConnectWithTokenInput; readonly output: ConnectedAccount };
+  readonly 'account.disconnect': { readonly input: AccountDisconnectInput; readonly output: null };
+  readonly 'account.interrupt': { readonly input: AccountInterruptInput; readonly output: null };
+  readonly 'account.list': { readonly input: AccountListInput; readonly output: ReadonlyArray<ConnectedAccount> };
+  readonly 'page.open': { readonly input: PageOpenInput; readonly output: null };
+  readonly 'project.list': { readonly input: ProjectListInput; readonly output: ProjectPage };
   readonly 'app.info': { readonly input: AppInfoInput; readonly output: AppInfo };
   readonly 'branch.create': { readonly input: BranchCreateInput; readonly output: ChangeOutcome };
   readonly 'branch.delete': { readonly input: BranchDeleteInput; readonly output: BranchDeletion };
@@ -2001,6 +2161,12 @@ export interface Operations {
 
 /** Operazioni che possono cambiare qualcosa. */
 export type ChangingOperation =
+  | 'account.await'
+  | 'account.connect'
+  | 'account.connect_with_token'
+  | 'account.disconnect'
+  | 'account.interrupt'
+  | 'page.open'
   | 'branch.create'
   | 'branch.delete'
   | 'branch.delete_unmerged'
@@ -2082,6 +2248,12 @@ export function isAbandonment(value: unknown): value is Abandonment {
     (isRecord(value) &&
     Array.isArray(value.files) && value.files.every((item: unknown) => typeof item === 'string') &&
     value.kind === 'blocked'));
+}
+
+export function isAccountState(value: unknown): value is AccountState {
+  return ((((value === 'valid'))) ||
+    (value === 'until_closed') ||
+    (value === 'not_accepted'));
 }
 
 export function isAnyBranch(value: unknown): value is AnyBranch {
@@ -2259,6 +2431,14 @@ export function isConflictedFile(value: unknown): value is ConflictedFile {
     typeof value.path === 'string';
 }
 
+export function isConnectedAccount(value: unknown): value is ConnectedAccount {
+  return isRecord(value) &&
+    isPerson(value.person) &&
+    isServerAddress(value.server) &&
+    isHostingService(value.service) &&
+    isAccountState(value.state);
+}
+
 export function isDeletedBranch(value: unknown): value is DeletedBranch {
   return isRecord(value) &&
     isCommitId(value.commit) &&
@@ -2352,12 +2532,14 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'service_unreachable') ||
     (value === 'service_answer_invalid') ||
     (value === 'service_refused') ||
+    (value === 'sign_in_not_available') ||
     (value === 'account_not_connected') ||
     (value === 'account_not_accepted') ||
     (value === 'account_not_allowed') ||
     (value === 'organization_not_approved') ||
     (value === 'project_not_found') ||
     (value === 'too_many_requests') ||
+    (value === 'browser_not_opened') ||
     (value === 'settings_not_saved') ||
     (value === 'operation_unknown') ||
     (value === 'operation_input_invalid') ||
@@ -2468,6 +2650,11 @@ export function isHistoryRows(value: unknown): value is HistoryRows {
     typeof value.revision === 'number' &&
     typeof value.rowCount === 'number' &&
     Array.isArray(value.rows) && value.rows.every((item: unknown) => isHistoryRow(item));
+}
+
+export function isHostingService(value: unknown): value is HostingService {
+  return ((value === 'github') ||
+    (value === 'gitlab'));
 }
 
 export function isKnownEditor(value: unknown): value is KnownEditor {
@@ -2624,6 +2811,19 @@ export function isPausedOperation(value: unknown): value is PausedOperation {
     isCommitId(value.stash)));
 }
 
+export function isPerson(value: unknown): value is Person {
+  return isRecord(value) &&
+    typeof value.login === 'string' &&
+    ((typeof value.name === 'string') ||
+    (value.name === null)) &&
+    ((isPictureId(value.picture)) ||
+    (value.picture === null));
+}
+
+export function isPictureId(value: unknown): value is PictureId {
+  return typeof value === 'string';
+}
+
 export function isProgram(value: unknown): value is Program {
   return isRecord(value) &&
     typeof value.command === 'string' &&
@@ -2644,6 +2844,27 @@ export function isProgramUse(value: unknown): value is ProgramUse {
     typeof value.isTrusted === 'boolean' &&
     Array.isArray(value.programs) && value.programs.every((item: unknown) => isProgram(item)) &&
     typeof value.usesFilters === 'boolean';
+}
+
+export function isProject(value: unknown): value is Project {
+  return isRecord(value) &&
+    typeof value.address === 'string' &&
+    ((typeof value.changedAt === 'number') ||
+    (value.changedAt === null)) &&
+    typeof value.description === 'string' &&
+    typeof value.isPrivate === 'boolean' &&
+    isProjectPath(value.path);
+}
+
+export function isProjectPage(value: unknown): value is ProjectPage {
+  return isRecord(value) &&
+    ((typeof value.next === 'string') ||
+    (value.next === null)) &&
+    Array.isArray(value.projects) && value.projects.every((item: unknown) => isProject(item));
+}
+
+export function isProjectPath(value: unknown): value is ProjectPath {
+  return typeof value === 'string';
 }
 
 export function isPullOutcome(value: unknown): value is PullOutcome {
@@ -2835,6 +3056,28 @@ export function isRowKind(value: unknown): value is RowKind {
   return ((value === 'commit') ||
     (value === 'merge') ||
     (value === 'stash'));
+}
+
+export function isServerAddress(value: unknown): value is ServerAddress {
+  return typeof value === 'string';
+}
+
+export function isSignInOffer(value: unknown): value is SignInOffer {
+  return isRecord(value) &&
+    typeof value.code === 'string' &&
+    isHostingService(value.service);
+}
+
+export function isSignInOutcome(value: unknown): value is SignInOutcome {
+  return ((isRecord(value) &&
+    isConnectedAccount(value.account) &&
+    value.kind === 'connected') ||
+    (isRecord(value) &&
+    value.kind === 'refused') ||
+    (isRecord(value) &&
+    value.kind === 'expired') ||
+    (isRecord(value) &&
+    value.kind === 'interrupted'));
 }
 
 export function isSignature(value: unknown): value is Signature {
@@ -3043,6 +3286,14 @@ export function isWorkTreeStatus(value: unknown): value is WorkTreeStatus {
 export const outputGuards: {
   readonly [N in keyof Operations]: (value: unknown) => value is Operations[N]['output'];
 } = {
+  'account.await': isSignInOutcome,
+  'account.connect': isSignInOffer,
+  'account.connect_with_token': isConnectedAccount,
+  'account.disconnect': (value): value is null => value === null,
+  'account.interrupt': (value): value is null => value === null,
+  'account.list': (value): value is ReadonlyArray<ConnectedAccount> => Array.isArray(value) && value.every((item: unknown) => isConnectedAccount(item)),
+  'page.open': (value): value is null => value === null,
+  'project.list': isProjectPage,
   'app.info': isAppInfo,
   'branch.create': isChangeOutcome,
   'branch.delete': isBranchDeletion,

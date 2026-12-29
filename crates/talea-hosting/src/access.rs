@@ -11,9 +11,6 @@ use crate::error::HostingError;
 use crate::http::{Answer, HttpClient, Question};
 use crate::site::HostingSite;
 
-/// Si rinnova un po' prima della scadenza: un comando di git può durare minuti.
-const MARGIN: Duration = Duration::from_mins(10);
-
 /// Permesso dato da un servizio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Access {
@@ -44,8 +41,9 @@ impl Access {
         }
     }
 
-    pub fn is_about_to_expire(&self) -> bool {
-        let limit = seconds_from_now(MARGIN);
+    /// Vero se fra questo tempo non varrà più.
+    pub fn ends_within(&self, time: Duration) -> bool {
+        let limit = seconds_from_now(time);
         self.expires_at.is_some_and(|expires_at| expires_at < limit)
     }
 
@@ -152,6 +150,8 @@ pub(crate) fn refusal_in(answer: &Answer) -> Result<Option<Refusal>, HostingErro
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use talea_core::SecretText;
 
     use super::Access;
@@ -167,14 +167,14 @@ mod tests {
             Access::from_secret(&access.to_secret()),
             Some(access.clone())
         );
-        assert!(access.is_about_to_expire());
+        assert!(access.ends_within(Duration::ZERO));
         assert!(!format!("{access:?}").contains("r1"));
         let personal = Access::personal(SecretText::new("p"));
         assert_eq!(
             Access::from_secret(&personal.to_secret()),
             Some(personal.clone())
         );
-        assert!(!personal.is_about_to_expire());
+        assert!(!personal.ends_within(Duration::from_hours(9000)));
         for other in ["", "a password", "{}", "[1]"] {
             assert_eq!(Access::from_secret(&SecretText::new(other)), None);
         }

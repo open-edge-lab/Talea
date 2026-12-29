@@ -4,7 +4,8 @@ use std::time::Duration;
 use talea_core::{QuestionAbout, QuestionAnswer, SecretText};
 use talea_git::{AccountPlace, Keychains};
 
-use super::{Account, KnownAccounts, QuestionDesk};
+use super::{Account, AccountSources, QuestionDesk};
+use crate::network::KnownAccounts;
 
 async fn shown(desk: &QuestionDesk) -> (u64, QuestionAbout) {
     loop {
@@ -37,7 +38,11 @@ fn written(user: &str, password: &str, is_kept: bool) -> QuestionAnswer {
 #[tokio::test]
 async fn an_account_is_asked_once_for_each_command() {
     let known = Arc::new(KnownAccounts::default());
-    let desk = QuestionDesk::new(Arc::clone(&known), Keychains::default(), false);
+    let desk = QuestionDesk::new(
+        AccountSources::written(Arc::clone(&known)),
+        Keychains::default(),
+        false,
+    );
     let answering = async {
         let (id, about) = shown(&desk).await;
         let expected = QuestionAbout::Account {
@@ -68,7 +73,11 @@ async fn an_account_is_asked_once_for_each_command() {
     assert_eq!(desk.unwanted(), []);
 
     // La volta dopo nemmeno, e vale anche per ciò che parte da solo.
-    let next = QuestionDesk::new(Arc::clone(&known), Keychains::default(), true);
+    let next = QuestionDesk::new(
+        AccountSources::written(Arc::clone(&known)),
+        Keychains::default(),
+        true,
+    );
     assert_eq!(next.account(place("example.com"), None).await, given);
     let other_user = next
         .account(place("example.com"), Some("other".to_owned()))
@@ -82,7 +91,11 @@ async fn an_account_is_asked_once_for_each_command() {
 #[tokio::test]
 async fn an_unwanted_account_is_never_remembered() {
     let known = Arc::new(KnownAccounts::default());
-    let desk = QuestionDesk::new(Arc::clone(&known), Keychains::default(), false);
+    let desk = QuestionDesk::new(
+        AccountSources::written(Arc::clone(&known)),
+        Keychains::default(),
+        false,
+    );
     let answering = async {
         let (id, _) = shown(&desk).await;
         assert!(desk.answer(id, written("me", "secret", false)));
@@ -99,7 +112,7 @@ async fn an_unwanted_account_is_never_remembered() {
 async fn a_sentence_never_opens_a_known_account() {
     let known = Arc::new(KnownAccounts::default());
     known.remember(place("github.com"), account("me", "secret"));
-    let desk = QuestionDesk::new(known, Keychains::default(), false);
+    let desk = QuestionDesk::new(AccountSources::written(known), Keychains::default(), false);
     for asked in [
         "Username for 'https://github.com': ",
         "Password for 'https://me@github.com': ",

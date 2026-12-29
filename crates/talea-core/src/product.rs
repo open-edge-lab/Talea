@@ -9,6 +9,11 @@ pub const COMMAND: &str = "talea";
 /// Versione del prodotto, uguale per tutti i crate del workspace.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Con che nome Talea si presenta a GitHub e GitLab quando un utente la collega. Sono pubblici: non provano nulla, e chi
+/// ricompila Talea può metterci i propri. Vuoto se ancora non ne ha uno.
+pub const GITHUB_APP: &str = "";
+pub const GITLAB_APP: &str = "";
+
 /// Porta del servizio web locale.
 pub const DEFAULT_PORT: u16 = 7420;
 

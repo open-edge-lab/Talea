@@ -1,0 +1,30 @@
+fragment Summary on MergeRequest {
+  iid
+  title
+  draft
+  createdAt
+  author {
+    username
+    name
+    avatarUrl
+  }
+  sourceBranch
+  targetBranch
+  diffHeadSha
+  sourceProject {
+    fullPath
+  }
+  reviewers(first: 20) {
+    nodes {
+      username
+      name
+      avatarUrl
+      mergeRequestInteraction {
+        reviewState
+      }
+    }
+  }
+  headPipeline {
+    status
+  }
+}

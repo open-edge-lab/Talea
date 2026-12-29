@@ -1,0 +1,13 @@
+query ChangeRequests($project: ID!) {
+  currentUser {
+    username
+  }
+  project(fullPath: $project) {
+    mergeRequests(state: opened, first: 50, sort: UPDATED_DESC) {
+      count
+      nodes {
+        ...Summary
+      }
+    }
+  }
+}

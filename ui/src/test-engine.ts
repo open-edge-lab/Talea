@@ -1,5 +1,6 @@
 import type { ErrorCode, HistoryRows, RepositoryChange } from './generated/api';
 import {
+  account,
   appInfo,
   cleanStatus,
   commitId,
@@ -43,6 +44,12 @@ const PUSHED = {
 
 /** Repository con due commit, un branch in più, un remoto e un tag. */
 const ANSWERS: Answers = {
+  'account.await': () => ({ kind: 'interrupted' }),
+  'account.connect': ({ service }) => ({ service, code: 'ABCD-1234' }),
+  'account.connect_with_token': ({ service, server }) => ({ ...account, service, server }),
+  'account.disconnect': () => null,
+  'account.interrupt': () => null,
+  'account.list': () => [],
   'app.info': () => appInfo,
   'repo.open': ({ path }) => workTree(path),
   'repo.recent': () => [],
@@ -137,6 +144,8 @@ const ANSWERS: Answers = {
   'push.delete_branch': () => ({ kind: 'done' }),
   'push.tag': () => ({ kind: 'done', remote: 'origin' }),
   'push.delete_tag': () => ({ kind: 'done' }),
+  'page.open': () => null,
+  'project.list': () => ({ projects: [], next: null }),
   'remote.add': () => null,
   'remote.rename': () => null,
   'remote.change_url': () => null,

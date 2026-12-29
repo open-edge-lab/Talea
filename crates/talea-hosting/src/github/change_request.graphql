@@ -1,0 +1,59 @@
+query ChangeRequest($owner: String!, $name: String!, $number: Int!) {
+  viewer {
+    login
+  }
+  repository(owner: $owner, name: $name) {
+    mergeCommitAllowed
+    squashMergeAllowed
+    rebaseMergeAllowed
+    viewerDefaultMergeMethod
+    deleteBranchOnMerge
+    viewerPermission
+    pullRequest(number: $number) {
+      ...Summary
+      body
+      mergeable
+      mergeStateStatus
+      reviewDecision
+      comments {
+        totalCount
+      }
+      reviewThreads {
+        totalCount
+      }
+      latestReviews(first: 50) {
+        nodes {
+          state
+          body
+          author {
+            ...Someone
+          }
+        }
+      }
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              contexts(first: 100) {
+                nodes {
+                  __typename
+                  ... on CheckRun {
+                    name
+                    status
+                    conclusion
+                    startedAt
+                    completedAt
+                  }
+                  ... on StatusContext {
+                    context
+                    state
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

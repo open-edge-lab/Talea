@@ -288,6 +288,8 @@ export const it: Messages = {
     service_answer_invalid:
       'Il servizio ha risposto in un modo che Talea non capisce. Se la tua rete chiede di accedere, apri una pagina nel browser e riprova.',
     service_refused: 'Il servizio non ha voluto farlo: il motivo è nei dettagli.',
+    sign_in_not_available:
+      'In questa versione di Talea l’accesso con un codice non è disponibile per questo servizio. Puoi collegarti con un token personale.',
     account_not_connected:
       'Non c’è un account collegato per questo server. Puoi collegarlo dal pulsante in alto a destra.',
     account_not_accepted:
@@ -297,6 +299,7 @@ export const it: Messages = {
       'L’organizzazione non ha ancora approvato Talea. Può farlo chi la gestisce, su GitHub. Oppure puoi collegarti con un token personale.',
     project_not_found: 'Il progetto non c’è, o con questo account non puoi vederlo.',
     too_many_requests: 'Troppe richieste in poco tempo. Riprova fra qualche minuto.',
+    browser_not_opened: 'Non riesco ad aprire il browser.',
     settings_not_saved: 'Talea non è riuscito a salvare le proprie impostazioni.',
     operation_unknown: 'Questa funzione non è disponibile nella versione in uso.',
     operation_input_invalid: 'La richiesta non è valida.',

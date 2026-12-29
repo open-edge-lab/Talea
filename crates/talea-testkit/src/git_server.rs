@@ -140,9 +140,23 @@ impl GitServer {
         self.manners().requests.clone()
     }
 
+    /// Risponde a una richiesta arrivata a un altro server, che ha già riconosciuto chi la fa.
+    pub(crate) fn respond(&self, request: &Request, stream: &mut TcpStream) {
+        let site = Site {
+            root: self.folder.path().to_owned(),
+            manners: Arc::clone(&self.manners),
+        };
+        site.respond(request, stream);
+    }
+
     fn manners(&self) -> MutexGuard<'_, Manners> {
         lock(&self.manners)
     }
+}
+
+/// Vero se la richiesta è di `git`.
+pub(crate) fn is_for_git(request: &Request) -> bool {
+    Asked::by(request).is_some()
 }
 
 fn lock(manners: &Mutex<Manners>) -> MutexGuard<'_, Manners> {
@@ -168,9 +182,12 @@ struct Asked<'a> {
 impl Site {
     /// Una connessione che cade non è un errore della prova: di solito l'ha chiesto lei.
     fn serve(&self, mut stream: TcpStream) {
-        let Some(request) = Request::read(&mut stream) else {
-            return;
-        };
+        if let Some(request) = Request::read(&mut stream) {
+            self.respond(&request, &mut stream);
+        }
+    }
+
+    fn respond(&self, request: &Request, stream: &mut TcpStream) {
         let (mischief, is_known) = {
             let mut manners = lock(&self.manners);
             manners.requests.push(request.line());
@@ -180,20 +197,20 @@ impl Site {
         };
         if !is_known {
             let asks = "WWW-Authenticate: Basic realm=\"Talea test\"\r\n";
-            http::answer(&mut stream, 401, asks, b"");
+            http::answer(stream, 401, asks, b"");
             return;
         }
-        let Some(asked) = Asked::by(&request) else {
-            http::answer(&mut stream, 404, "", b"");
+        let Some(asked) = Asked::by(request) else {
+            http::answer(stream, 404, "", b"");
             return;
         };
         match mischief {
-            Mischief::Refuses(code) => return http::answer(&mut stream, code, "", b""),
-            Mischief::Hangs => return http::wait_until_closed(&mut stream),
+            Mischief::Refuses(code) => return http::answer(stream, code, "", b""),
+            Mischief::Hangs => return http::wait_until_closed(stream),
             Mischief::SendsAPage => {
                 let kind = "Content-Type: text/html\r\n";
                 return http::answer(
-                    &mut stream,
+                    stream,
                     200,
                     kind,
                     b"<html>\nWelcome to the hotel\n</html>\n",
@@ -201,7 +218,7 @@ impl Site {
             }
             _ => {}
         }
-        let content = self.run(asked, &request);
+        let content = self.run(asked, request);
         let meanwhile = lock(&self.manners).meanwhile.take_if(|_| asked.is_list);
         if let Some(Meanwhile(action)) = meanwhile {
             action();
@@ -210,12 +227,12 @@ impl Site {
         match mischief {
             Mischief::FallsBeforeAnswering if !asked.is_list => {}
             Mischief::FallsAfter(bytes) if !asked.is_list => {
-                http::start(&mut stream, 200, &kind, content.len());
+                http::start(stream, 200, &kind, content.len());
                 // Se chi ascolta se n'è già andato, è caduta lo stesso.
                 let _ = stream.write_all(&content[..bytes.min(content.len())]);
             }
             Mischief::IsSlow { bytes, pause } if !asked.is_list => {
-                http::start(&mut stream, 200, &kind, content.len());
+                http::start(stream, 200, &kind, content.len());
                 for part in content.chunks(bytes) {
                     if stream.write_all(part).is_err() {
                         return;
@@ -223,7 +240,7 @@ impl Site {
                     thread::sleep(pause);
                 }
             }
-            _ => http::answer(&mut stream, 200, &kind, &content),
+            _ => http::answer(stream, 200, &kind, &content),
         }
     }
 

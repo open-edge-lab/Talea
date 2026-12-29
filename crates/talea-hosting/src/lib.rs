@@ -4,21 +4,27 @@
 //! qui, e i testi scritti da altri restano testi.
 
 mod access;
+mod change_requests;
 mod error;
 mod github;
 mod gitlab;
 mod http;
+mod moment;
+mod page;
 mod people;
 mod pictures;
+mod projects;
 mod sign_in;
 mod site;
 mod talk;
 
 pub use self::access::{Access, renew};
+pub use self::change_requests::{ListChangeRequests, ReadChangeRequest, reference_of_request};
 pub use self::error::HostingError;
 pub use self::http::HttpClient;
-pub use self::people::read_viewer;
+pub use self::people::ReadViewer;
 pub use self::pictures::Pictures;
+pub use self::projects::ListProjects;
 pub use self::sign_in::{SignInAnswer, SignInCode, ask_sign_in_code, await_sign_in};
 pub use self::site::HostingSite;
-pub use self::talk::Talk;
+pub use self::talk::{ServiceCall, Talk};

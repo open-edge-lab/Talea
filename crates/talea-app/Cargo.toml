@@ -13,11 +13,13 @@ workspace = true
 [dependencies]
 talea-core.workspace = true
 talea-git.workspace = true
+talea-hosting.workspace = true
 data-encoding.workspace = true
 directories.workspace = true
 dunce.workspace = true
 getrandom.workspace = true
 notify.workspace = true
+open.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -32,7 +34,14 @@ tracing-subscriber.workspace = true
 trash.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+keyring = { workspace = true, features = ["windows-native"] }
 winapi-util.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { workspace = true, features = ["apple-native"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { workspace = true, features = ["async-secret-service", "crypto-rust", "tokio"] }
 
 [dev-dependencies]
 talea-git = { workspace = true, features = ["faults"] }

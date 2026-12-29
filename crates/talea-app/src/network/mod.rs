@@ -23,7 +23,7 @@ use talea_git::{
     tidy_up,
 };
 
-pub use self::accounts::{Account, KnownAccounts};
+pub use self::accounts::{Account, AccountSources, KnownAccounts};
 use self::askpass::QuestionChannel;
 pub use self::askpass::ask_for_git;
 pub use self::chosen_remote::{ChosenRemote, NamedBy};
@@ -51,14 +51,16 @@ impl NetworkTurn {
         repository: Arc<OpenRepository>,
         git: ChangingGit,
         task: NetworkTask,
-        known: Arc<KnownAccounts>,
+        accounts: AccountSources,
         askpass: Option<&Path>,
     ) -> Result<Option<Self>, OperationError> {
         let layout = repository.layout();
         check_kept_apart(git.reader(), layout).await?;
         let is_automatic = task.is_automatic;
         let keychains = Keychains::read(git.reader(), layout).await?;
-        let desk = Arc::new(QuestionDesk::new(known, keychains, is_automatic));
+        let servers = accounts.connected.servers().await;
+        let desk = QuestionDesk::new(accounts, keychains, is_automatic);
+        let desk = Arc::new(desk);
         let slot = Arc::clone(repository.network());
         let Some(occupied) = slot.occupy(task, Arc::clone(&desk)).await else {
             return Ok(None);
@@ -72,6 +74,7 @@ impl NetworkTurn {
             .map(|(program, channel)| Assistant {
                 program: program.to_owned(),
                 variables: channel.variables(),
+                known_servers: servers.iter().map(ToString::to_string).collect(),
             });
         let questions = match assistant {
             Some(assistant) if !is_automatic => Questions::AskedBy(assistant),
@@ -164,7 +167,9 @@ impl NetworkTurn {
         work: impl Future<Output = Result<T, GitError>>,
     ) -> Result<T, OperationError> {
         let outcome = work.await;
-        for (place, account) in self.desk.unwanted() {
+        let is_kept_somewhere = self.desk.has_keychains();
+        let unwanted = self.desk.unwanted().into_iter();
+        for (place, account) in unwanted.filter(|_| is_kept_somewhere) {
             let (user, password) = (&account.user, &account.password);
             let forgotten = forget_account(&self.git, self.layout(), &place, user, password);
             if let Err(error) = forgotten.await {

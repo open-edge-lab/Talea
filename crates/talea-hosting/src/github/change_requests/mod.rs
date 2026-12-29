@@ -1,0 +1,87 @@
+//! Le pull request di GitHub.
+
+mod checks;
+mod details;
+mod request;
+
+use serde::Deserialize;
+use serde_json::json;
+use talea_core::{ChangeRequest, ChangeRequestList, ProjectPath};
+
+use self::details::Rules;
+use self::request::PullRequest;
+use crate::error::HostingError;
+use crate::page::Page;
+use crate::talk::Talk;
+
+const SUMMARY: &str = include_str!("../summary.graphql");
+
+#[derive(Debug, Deserialize)]
+struct Viewer {
+    login: String,
+}
+
+pub async fn list(
+    talk: Talk<'_>,
+    project: &ProjectPath,
+) -> Result<ChangeRequestList, HostingError> {
+    #[derive(Deserialize)]
+    struct Data {
+        viewer: Viewer,
+        repository: Option<Repository>,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Repository {
+        pull_requests: Counted,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Counted {
+        total_count: u32,
+        #[serde(flatten)]
+        page: Page<PullRequest>,
+    }
+    let query = [include_str!("../change_requests.graphql"), SUMMARY].concat();
+    let variables = json!({ "owner": project.owner(), "name": project.name() });
+    let Data { viewer, repository } = talk.ask(&query, variables).await?;
+    let requests = repository.ok_or_else(|| missing(project))?.pull_requests;
+    let summaries = requests.page.into_items();
+    let summaries = summaries.filter_map(|request| request.summary(talk, project, &viewer.login));
+    Ok(ChangeRequestList {
+        requests: summaries.collect(),
+        total: requests.total_count,
+    })
+}
+
+pub async fn read(
+    talk: Talk<'_>,
+    project: &ProjectPath,
+    number: u32,
+) -> Result<ChangeRequest, HostingError> {
+    #[derive(Deserialize)]
+    struct Data {
+        viewer: Viewer,
+        repository: Option<Rules>,
+    }
+    let query = [include_str!("../change_request.graphql"), SUMMARY].concat();
+    let variables = json!({ "owner": project.owner(), "name": project.name(), "number": number });
+    let Data { viewer, repository } = talk.ask(&query, variables).await?;
+    let mut rules = repository.ok_or_else(|| missing(project))?;
+    let details = rules.pull_request.take();
+    let details = details.ok_or_else(|| HostingError::NotFound {
+        what: format!("pull request {number}"),
+    })?;
+    details
+        .request(talk, project, &viewer.login, &rules)
+        .ok_or_else(|| HostingError::InvalidAnswer {
+            server: talk.site.server.host().to_owned(),
+            reason: format!("pull request {number} has an impossible branch or commit"),
+        })
+}
+
+fn missing(project: &ProjectPath) -> HostingError {
+    HostingError::NotFound {
+        what: project.to_string(),
+    }
+}

@@ -64,6 +64,9 @@ pub enum Questions {
 pub struct Assistant {
     pub program: PathBuf,
     pub variables: Vec<(&'static str, OsString)>,
+    /// Indirizzi dei server per cui conosce già un account, come `https://github.com`. Per questi gli altri portachiavi
+    /// rispondono se sanno, ma non aprono finestre.
+    pub known_servers: Vec<String>,
 }
 
 impl Assistant {
@@ -118,9 +121,18 @@ impl Network {
         }
     }
 
-    /// Impostazione con cui git chiede gli account all'assistente.
-    pub(super) fn accounts(&self) -> Option<ConfigOverride> {
-        self.assistant().and_then(Assistant::as_keychain)
+    /// Impostazioni con cui git chiede gli account all'assistente.
+    pub(super) fn accounts(&self) -> Vec<ConfigOverride> {
+        let Some(assistant) = self.assistant() else {
+            return Vec::new();
+        };
+        // La conosce Git Credential Manager, che altrimenti farebbe accedere di nuovo l'utente.
+        let quiet = |server: &String| ConfigOverride {
+            key: format!("credential.{server}.interactive"),
+            value: "never".into(),
+        };
+        let quiet = assistant.known_servers.iter().map(quiet);
+        quiet.chain(assistant.as_keychain()).collect()
     }
 
     pub(super) fn variables(&self) -> Vec<Variable> {
@@ -166,6 +178,7 @@ mod tests {
             let assistant = Assistant {
                 program: program.into(),
                 variables: Vec::new(),
+                known_servers: Vec::new(),
             };
             assistant.as_keychain().unwrap().value.into_owned()
         };

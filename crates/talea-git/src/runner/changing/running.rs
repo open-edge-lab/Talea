@@ -133,7 +133,7 @@ impl<'a> Change<'a> {
                 value: "false".into(),
             });
         }
-        overrides.extend(self.network.and_then(Network::accounts));
+        overrides.extend(self.network.into_iter().flat_map(Network::accounts));
         overrides.extend(self.settings.iter().cloned());
         Ok(overrides)
     }

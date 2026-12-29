@@ -1,6 +1,7 @@
 import type {
   AppInfo,
   CommitDetails,
+  ConnectedAccount,
   FileDifference,
   HistoryRow,
   References,
@@ -29,6 +30,13 @@ export const appInfo: AppInfo = {
   name: 'Talea',
   version: '0.1.0',
   git: { kind: 'available', version: '2.56.1', danger: null },
+};
+
+export const account: ConnectedAccount = {
+  service: 'github',
+  server: 'https://github.com',
+  person: { login: 'giulia-ferri', name: 'Giulia Ferri', picture: null },
+  state: 'valid',
 };
 
 export function workTree(path: string): Repository {

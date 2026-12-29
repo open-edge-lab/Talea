@@ -19,7 +19,9 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 pub use self::git_server::{GitServer, Mischief};
-pub use self::hosting::{HostingKind, HostingMischief, HostingServer};
+pub use self::hosting::{
+    HostingKind, HostingMischief, HostingServer, TestCheck, TestObstacle, TestOpinion, TestRequest,
+};
 
 /// Configurazione globale di git durante le prove, al posto di quella del PC.
 const GLOBAL_CONFIG: &str = "[user]

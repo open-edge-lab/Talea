@@ -9,12 +9,14 @@ use talea_git::{
 };
 use tokio::sync::OnceCell;
 
+use crate::accounts::{Accounts, HostingServices, Vault};
+use crate::browser::Browser;
 use crate::changes::{ChangeTurn, TrashCan};
 use crate::cloning::CloneSlot;
 use crate::editor::{EditorEnvironment, Launch};
 use crate::folder_access::FolderAccess;
 use crate::history::{HistoryReader, HistorySource};
-use crate::network::{KnownAccounts, NetworkSlot, NetworkTask, NetworkTurn};
+use crate::network::{AccountSources, KnownAccounts, NetworkSlot, NetworkTask, NetworkTurn};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
 use crate::settings::{Approvals, Settings};
 
@@ -26,12 +28,15 @@ pub struct AppParts {
     pub settings: Settings,
     pub trash: TrashCan,
     pub editors: EditorEnvironment,
+    pub services: HostingServices,
+    pub vault: Vault,
+    pub browser: Browser,
     /// Programma con cui git fa le sue domande. Se manca non gli risponde nessuno.
     pub askpass: Option<PathBuf>,
 }
 
 impl AppParts {
-    /// Con il git e il cestino di questo PC.
+    /// Con il git, il cestino e il portachiavi di questo PC.
     pub fn of_this_computer(folder_access: FolderAccess, settings: Settings) -> Self {
         Self {
             search: SearchEnvironment::from_process(),
@@ -39,6 +44,9 @@ impl AppParts {
             settings,
             trash: TrashCan::System,
             editors: EditorEnvironment::of_this_computer(),
+            services: HostingServices::public(),
+            vault: Vault::System,
+            browser: Browser::System,
             askpass: None,
         }
     }
@@ -62,8 +70,9 @@ pub struct AppState {
     settings: Settings,
     trash: TrashCan,
     editors: EditorEnvironment,
+    browser: Browser,
     askpass: Option<PathBuf>,
-    accounts: Arc<KnownAccounts>,
+    accounts: AccountSources,
     cloning: CloneSlot,
 }
 
@@ -75,8 +84,12 @@ impl AppState {
             settings,
             trash,
             editors,
+            services,
+            vault,
+            browser,
             askpass,
         } = parts;
+        let connected = Accounts::new(services, vault, settings.clone());
         Self {
             search,
             git: OnceCell::new(),
@@ -85,8 +98,12 @@ impl AppState {
             settings,
             trash,
             editors,
+            browser,
             askpass,
-            accounts: Arc::default(),
+            accounts: AccountSources {
+                known: Arc::default(),
+                connected: Arc::new(connected),
+            },
             cloning: CloneSlot::default(),
         }
     }
@@ -153,8 +170,8 @@ impl AppState {
     ) -> Result<Option<NetworkTurn>, OperationError> {
         let repository = self.repository(id).await?;
         let (git, _) = self.approved_git(&repository).await?;
-        let known = Arc::clone(&self.accounts);
-        NetworkTurn::begin(repository, git, task, known, self.askpass.as_deref()).await
+        let accounts = self.accounts.clone();
+        NetworkTurn::begin(repository, git, task, accounts, self.askpass.as_deref()).await
     }
 
     /// Chi parla con un altro computer per un repository aperto, o per quello che si sta clonando. Niente se non se ne
@@ -252,8 +269,18 @@ impl AppState {
         self.askpass.is_some()
     }
 
-    pub(crate) fn accounts(&self) -> &KnownAccounts {
-        &self.accounts
+    /// Account che l'utente ha scritto rispondendo a git.
+    pub(crate) fn known_accounts(&self) -> &KnownAccounts {
+        &self.accounts.known
+    }
+
+    /// Account collegati ai servizi.
+    pub(crate) fn accounts(&self) -> &Arc<Accounts> {
+        &self.accounts.connected
+    }
+
+    pub(crate) fn browser(&self) -> &Browser {
+        &self.browser
     }
 
     pub(crate) fn cloning(&self) -> &CloneSlot {

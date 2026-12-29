@@ -6,10 +6,11 @@ use serde_json::{Map, Value};
 
 use crate::http::Request;
 
-/// Una domanda.
+/// Una domanda, con i suoi valori.
 #[derive(Debug)]
 pub struct Asked {
     pub name: String,
+    variables: Value,
     fields: Vec<Selected>,
 }
 
@@ -62,8 +63,21 @@ impl Asked {
         let (name, fields) = asked?;
         Some(Self {
             name,
+            variables: content["variables"].clone(),
             fields: spread(fields, &pieces),
         })
+    }
+
+    /// Numero che accompagna la domanda. GitLab lo vuole scritto come testo.
+    pub fn number(&self, name: &str) -> Option<u32> {
+        let value = &self.variables[name];
+        let written = value.as_str().and_then(|text| text.parse().ok());
+        written.or_else(|| u32::try_from(value.as_u64()?).ok())
+    }
+
+    /// Valore che accompagna la domanda, se è un testo.
+    pub fn text(&self, name: &str) -> Option<&str> {
+        self.variables[name].as_str()
     }
 
     /// Ciò che è stato chiesto. Un campo che nei dati non c'è è un errore della domanda.
@@ -117,10 +131,12 @@ fn select(fields: &[Selected], data: &Value, place: &str) -> Result<Value, Strin
                     return Err(format!("the test data of {place} do not say their type"));
                 };
                 if actual == kind {
-                    let Value::Object(more) = select(fields, data, place)? else {
+                    let mut all = Value::Object(std::mem::take(&mut chosen));
+                    blend(&mut all, select(fields, data, place)?);
+                    let Value::Object(all) = all else {
                         unreachable!("an object stays an object");
                     };
-                    chosen.extend(more);
+                    chosen = all;
                 }
             }
             Selected::Field {
@@ -132,12 +148,36 @@ fn select(fields: &[Selected], data: &Value, place: &str) -> Result<Value, Strin
                 // Lo stesso campo chiesto più volte, con valori diversi, si distingue dal nome che gli si dà.
                 let value = known.get(alias).or_else(|| known.get(name));
                 let value = value.ok_or_else(|| format!("there is no field {place}"))?;
-                chosen.insert(alias.clone(), select(fields, value, &place)?);
+                let value = select(fields, value, &place)?;
+                match chosen.get_mut(alias) {
+                    Some(known) => blend(known, value),
+                    None => drop(chosen.insert(alias.clone(), value)),
+                }
             }
             Selected::Spread(_) => unreachable!("already replaced"),
         }
     }
     Ok(Value::Object(chosen))
+}
+
+/// Lo stesso campo può essere chiesto da due parti della domanda, con sotto cose diverse.
+fn blend(known: &mut Value, more: Value) {
+    match (known, more) {
+        (Value::Object(known), Value::Object(more)) => {
+            for (name, value) in more {
+                match known.get_mut(&name) {
+                    Some(known) => blend(known, value),
+                    None => drop(known.insert(name, value)),
+                }
+            }
+        }
+        (Value::Array(known), Value::Array(more)) => {
+            for (known, value) in known.iter_mut().zip(more) {
+                blend(known, value);
+            }
+        }
+        (known, more) => *known = more,
+    }
 }
 
 /// Legge una domanda parola per parola.

@@ -83,6 +83,13 @@ impl Request {
             .map(|(_, account)| account)
     }
 
+    /// Password con cui si fa riconoscere chi usa git.
+    pub fn password(&self) -> Option<String> {
+        let written = self.header("authorization")?.strip_prefix("Basic ")?;
+        let account = String::from_utf8(from_base_64(written)).ok()?;
+        Some(account.split_once(':')?.1.to_owned())
+    }
+
     pub fn line(&self) -> String {
         format!("{} {}", self.method, self.path)
     }
@@ -154,9 +161,23 @@ pub fn wait_until_closed(stream: &mut TcpStream) {
     let _ = stream.read_to_end(&mut rest);
 }
 
+const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn from_base_64(written: &str) -> Vec<u8> {
+    let position = |letter: &u8| LETTERS.iter().position(|known| known == letter);
+    let values: Vec<usize> = written.as_bytes().iter().filter_map(position).collect();
+    let groups = values.chunks(4).flat_map(|group| {
+        let bits = (0..4).fold(0, |bits, index| {
+            bits << 6 | group.get(index).copied().unwrap_or(0)
+        });
+        let bytes = [16, 8, 0].map(|shift| u8::try_from(bits >> shift & 255).unwrap_or(0));
+        bytes.into_iter().take(group.len() - 1)
+    });
+    groups.collect()
+}
+
 /// Intestazione con cui ci si fa riconoscere: nome e password in base 64.
 pub fn basic_account(user: &str, password: &str) -> String {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let account = format!("{user}:{password}");
     let groups = account.as_bytes().chunks(3).map(|group| {
         let bits = (0..3).fold(0, |bits, index| {
@@ -173,7 +194,7 @@ pub fn basic_account(user: &str, password: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::basic_account;
+    use super::{basic_account, from_base_64};
 
     #[test]
     fn accounts_are_written_as_in_the_standard() {
@@ -181,5 +202,10 @@ mod tests {
             basic_account("Aladdin", "open sesame"),
             "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="
         );
+        for account in ["a:b", "ab:c", "abc:d", "giulia:però"] {
+            let written = basic_account(account, "x");
+            let read = from_base_64(written.trim_start_matches("Basic "));
+            assert_eq!(read, format!("{account}:x").into_bytes());
+        }
     }
 }

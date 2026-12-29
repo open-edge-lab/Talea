@@ -4,6 +4,24 @@ use crate::operation::OperationVisitor;
 
 /// Presenta tutte le operazioni a chi ne ha bisogno.
 pub fn visit_all(visitor: &mut impl OperationVisitor) {
+    visit_services(visitor);
+    visit_repositories(visitor);
+}
+
+/// Ciò che riguarda GitHub e GitLab.
+fn visit_services(visitor: &mut impl OperationVisitor) {
+    visitor.visit::<super::AccountAwaitInput>();
+    visitor.visit::<super::AccountConnectInput>();
+    visitor.visit::<super::AccountConnectWithTokenInput>();
+    visitor.visit::<super::AccountDisconnectInput>();
+    visitor.visit::<super::AccountInterruptInput>();
+    visitor.visit::<super::AccountListInput>();
+    visitor.visit::<super::PageOpenInput>();
+    visitor.visit::<super::ProjectListInput>();
+}
+
+/// Ciò che riguarda i repository di questo computer.
+fn visit_repositories(visitor: &mut impl OperationVisitor) {
     visitor.visit::<super::AppInfoInput>();
     visitor.visit::<super::BranchCreateInput>();
     visitor.visit::<super::BranchDeleteInput>();

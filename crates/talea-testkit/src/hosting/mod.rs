@@ -7,6 +7,8 @@ mod github;
 mod gitlab;
 mod graphql;
 mod people;
+mod projects;
+mod requests;
 mod sign_in;
 #[cfg(test)]
 mod tests;
@@ -19,7 +21,10 @@ use std::thread;
 use serde_json::Value;
 
 use self::people::People;
+use self::projects::TestProject;
+pub use self::requests::{TestCheck, TestObstacle, TestOpinion, TestRequest};
 use self::sign_in::Accesses;
+use crate::git_server::{GitServer, is_for_git};
 use crate::http::{self, Request};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +83,10 @@ struct Site {
     /// Richieste ricevute. Quelle in GraphQL hanno in fondo il loro nome.
     requests: Vec<String>,
     people: People,
+    projects: Vec<TestProject>,
+    change_requests: Vec<TestRequest>,
     accesses: Accesses,
+    git: Arc<GitServer>,
 }
 
 /// Finisce insieme alla prova.
@@ -86,6 +94,7 @@ struct Site {
 pub struct HostingServer {
     address: String,
     site: Arc<Mutex<Site>>,
+    git: Arc<GitServer>,
 }
 
 impl HostingServer {
@@ -93,23 +102,28 @@ impl HostingServer {
         let listener = TcpListener::bind("127.0.0.1:0").expect("free port");
         let port = listener.local_addr().expect("address of the server").port();
         let address = format!("http://127.0.0.1:{port}");
+        let git = Arc::new(GitServer::start());
         let site = Arc::new(Mutex::new(Site {
             kind,
             address: address.clone(),
             mischief: HostingMischief::None,
             requests: Vec::new(),
             people: People::default(),
+            projects: Vec::new(),
+            change_requests: Vec::new(),
+            git: Arc::clone(&git),
             accesses: Accesses::default(),
         }));
         let served = Arc::clone(&site);
+        let repositories = Arc::clone(&git);
         // Il processo della prova finisce senza aspettarlo.
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let site = Arc::clone(&served);
-                thread::spawn(move || serve(&site, stream));
+                let (site, git) = (Arc::clone(&served), Arc::clone(&repositories));
+                thread::spawn(move || serve(&site, &git, stream));
             }
         });
-        Self { address, site }
+        Self { address, site, git }
     }
 
     /// Da dove comincia il servizio.
@@ -135,7 +149,7 @@ fn lock(site: &Mutex<Site>) -> MutexGuard<'_, Site> {
     site.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn serve(site: &Mutex<Site>, mut stream: TcpStream) {
+fn serve(site: &Mutex<Site>, git: &GitServer, mut stream: TcpStream) {
     let Some(request) = Request::read(&mut stream) else {
         return;
     };
@@ -146,6 +160,17 @@ fn serve(site: &Mutex<Site>, mut stream: TcpStream) {
         site.requests.push(format!("{}{name}", request.line()));
         site.mischief.clone()
     };
+    if is_for_git(&request) {
+        // La risposta di git può durare: nel frattempo il servizio risponde ad altri.
+        let is_known = lock(site).lets_git_in(&request);
+        if is_known {
+            git.respond(&request, &mut stream);
+        } else {
+            let asks = "WWW-Authenticate: Basic realm=\"Talea test\"\r\n";
+            http::answer(&mut stream, 401, asks, b"");
+        }
+        return;
+    }
     let page = "Content-Type: text/html\r\n";
     match mischief {
         HostingMischief::None => {

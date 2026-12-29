@@ -4,21 +4,21 @@
 mod tests;
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use talea_core::{NetworkQuestion, QuestionAbout, QuestionAnswer, SecretText};
 use talea_git::{AccountPlace, Keychains};
 use tokio::sync::oneshot;
 
-use super::accounts::{Account, KnownAccounts};
+use super::accounts::{Account, AccountSources};
 use super::prompt::question_in;
 
 /// Due domande non hanno mai lo stesso numero, nemmeno in repository diversi.
 static NEXT_QUESTION: AtomicU64 = AtomicU64::new(1);
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct QuestionDesk {
-    known: Arc<KnownAccounts>,
+    accounts: AccountSources,
     keychains: Keychains,
     /// Vero per ciò che parte da solo: usa gli account che conosce, ma non disturba l'utente.
     is_silent: bool,
@@ -44,17 +44,35 @@ struct Waiting {
 struct UsedAccount {
     place: AccountPlace,
     account: Account,
-    /// Falso se l'utente non vuole che lo si ricordi.
-    is_kept: bool,
+    source: Source,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    /// L'ha scritto l'utente, e vuole che lo si ricordi.
+    Written,
+    /// L'ha scritto l'utente, ma solo per questa volta.
+    WrittenOnce,
+    /// È quello di un servizio: ha già il suo posto, e dura poco.
+    Connected,
+}
+
+#[cfg(test)]
+impl Default for QuestionDesk {
+    fn default() -> Self {
+        let accounts = AccountSources::written(std::sync::Arc::default());
+        Self::new(accounts, Keychains::default(), false)
+    }
 }
 
 impl QuestionDesk {
-    pub fn new(known: Arc<KnownAccounts>, keychains: Keychains, is_silent: bool) -> Self {
+    pub fn new(accounts: AccountSources, keychains: Keychains, is_silent: bool) -> Self {
         Self {
-            known,
+            accounts,
             keychains,
             is_silent,
-            ..Self::default()
+            turn: tokio::sync::Mutex::default(),
+            state: Mutex::default(),
         }
     }
 
@@ -90,15 +108,27 @@ impl QuestionDesk {
         if let Some(given) = given {
             return Some(given.account);
         }
-        let known = self.known.of(&place);
+        let known = self.accounts.known.of(&place);
         let known = known.filter(|account| account.is_of(user.as_deref()));
-        let chosen = match known {
-            Some(account) => UsedAccount {
+        let chosen = if let Some(account) = known {
+            UsedAccount {
                 place,
                 account,
-                is_kept: true,
-            },
-            None => self.ask_account(place, user).await?,
+                source: Source::Written,
+            }
+        } else if let Some(account) = self
+            .accounts
+            .connected
+            .for_git(&place, user.as_deref())
+            .await
+        {
+            UsedAccount {
+                place,
+                account,
+                source: Source::Connected,
+            }
+        } else {
+            self.ask_account(place, user).await?
         };
         let account = chosen.account.clone();
         self.state().used.push(chosen);
@@ -111,10 +141,11 @@ impl QuestionDesk {
             return;
         }
         let state = self.state();
-        let mut wanted = state.used.iter().filter(|used| used.is_kept);
+        let given = state.used.iter();
+        let mut wanted = given.filter(|used| used.source == Source::Written);
         let found = wanted.rfind(|used| used.place == *place && used.account.is_of(user));
         if let Some(UsedAccount { place, account, .. }) = found {
-            self.known.remember(place.clone(), account.clone());
+            self.accounts.known.remember(place.clone(), account.clone());
         }
     }
 
@@ -130,14 +161,24 @@ impl QuestionDesk {
 
     fn forget_if(&self, is_wrong: impl Fn(&UsedAccount) -> bool) {
         for used in self.state().used.extract_if(.., |used| is_wrong(used)) {
-            self.known.forget(&used.place, &used.account);
+            self.accounts.known.forget(&used.place, &used.account);
+            if used.source == Source::Connected {
+                let token = &used.account.password;
+                self.accounts.connected.is_no_longer_accepted(token);
+            }
         }
     }
 
-    /// Account che l'utente non vuole conservare. Git può averli già messi nel portachiavi.
+    /// Vero se git può conservare un account da qualche parte.
+    pub fn has_keychains(&self) -> bool {
+        self.keychains.are_there()
+    }
+
+    /// Account da non conservare. Git può averli già messi in un portachiavi, se ce n'è uno.
     pub fn unwanted(&self) -> Vec<(AccountPlace, Account)> {
         let state = self.state();
-        let unwanted = state.used.iter().filter(|used| !used.is_kept);
+        let used = state.used.iter();
+        let unwanted = used.filter(|used| used.source != Source::Written);
         let unwanted = unwanted.map(|used| (used.place.clone(), used.account.clone()));
         unwanted.collect()
     }
@@ -171,7 +212,11 @@ impl QuestionDesk {
         Some(UsedAccount {
             place,
             account: Account { user, password },
-            is_kept,
+            source: if is_kept {
+                Source::Written
+            } else {
+                Source::WrittenOnce
+            },
         })
     }
 

@@ -1,0 +1,14 @@
+query Projects($after: String) {
+  projects(membership: true, first: 100, after: $after, sort: "latest_activity_desc") {
+    nodes {
+      fullPath
+      description
+      visibility
+      lastActivityAt
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}

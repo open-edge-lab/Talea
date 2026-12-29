@@ -1,7 +1,9 @@
 //! Le operazioni di Talea e tutto ciò che serve a eseguirle, qualunque sia l'interfaccia.
 
+mod accounts;
 mod addresses;
 mod app;
+mod browser;
 mod changes;
 mod cloning;
 mod editor;
@@ -22,7 +24,9 @@ mod state;
 mod undo;
 mod watch;
 
+pub use accounts::{HostingServices, Vault};
 pub use app::App;
+pub use browser::Browser;
 pub use changes::{CommitOutcome, TrashCan};
 pub use editor::{EditorEnvironment, KnownEditor};
 pub use folder_access::FolderAccess;

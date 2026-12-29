@@ -1,5 +1,11 @@
 //! Elenco delle operazioni: per aggiungerne una servono un file, due righe qui sotto e una in `registry.rs`.
 
+mod account_await;
+mod account_connect;
+mod account_connect_with_token;
+mod account_disconnect;
+mod account_interrupt;
+mod account_list;
 mod app_info;
 mod branch_create;
 mod branch_delete;
@@ -47,9 +53,11 @@ mod merge_start;
 mod network_answer;
 mod network_interrupt;
 mod network_read;
+mod page_open;
 mod paused_abort;
 mod paused_continue;
 mod paused_skip;
+mod project_list;
 mod pull_merge;
 mod pull_rebase;
 mod pull_start;
@@ -99,6 +107,12 @@ mod waiting_read;
 mod worktree_add;
 mod worktree_remove;
 
+pub use account_await::AccountAwaitInput;
+pub use account_connect::AccountConnectInput;
+pub use account_connect_with_token::AccountConnectWithTokenInput;
+pub use account_disconnect::AccountDisconnectInput;
+pub use account_interrupt::AccountInterruptInput;
+pub use account_list::AccountListInput;
 pub use app_info::{AppInfo, AppInfoInput, GitInfo};
 pub use branch_create::BranchCreateInput;
 pub use branch_delete::BranchDeleteInput;
@@ -146,9 +160,11 @@ pub use merge_start::MergeStartInput;
 pub use network_answer::NetworkAnswerInput;
 pub use network_interrupt::NetworkInterruptInput;
 pub use network_read::NetworkReadInput;
+pub use page_open::{Page, PageOpenInput};
 pub use paused_abort::PausedAbortInput;
 pub use paused_continue::PausedContinueInput;
 pub use paused_skip::PausedSkipInput;
+pub use project_list::ProjectListInput;
 pub use pull_merge::PullMergeInput;
 pub use pull_rebase::PullRebaseInput;
 pub use pull_start::PullStartInput;

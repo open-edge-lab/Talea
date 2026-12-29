@@ -19,6 +19,18 @@ pub struct Talk<'a> {
     pub pictures: &'a Pictures,
 }
 
+/// Ciò che si può chiedere a un servizio per conto di un account.
+///
+/// È un valore, e non una funzione, perché chi la fa possa ripeterla con un altro permesso se il primo è scaduto.
+pub trait ServiceCall {
+    type Answer: Send;
+
+    fn make(
+        &self,
+        talk: Talk<'_>,
+    ) -> impl Future<Output = Result<Self::Answer, HostingError>> + Send;
+}
+
 impl Talk<'_> {
     /// Una domanda in GraphQL: `query` ha un nome, che i server di prova riconoscono.
     pub(crate) async fn ask<T: DeserializeOwned>(

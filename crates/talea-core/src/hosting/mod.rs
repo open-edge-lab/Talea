@@ -1,11 +1,18 @@
 //! I servizi che ospitano i progetti di un team, come GitHub e GitLab, e chi ci lavora.
 
+mod change_request;
+mod project;
 mod project_path;
 mod server_address;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use self::change_request::{
+    ChangeRequest, ChangeRequestList, ChangeRequestSummary, Check, CheckState, ChecksState,
+    MergeObstacle, MergeWay, Opinion, RequestSource, Review, Reviewer,
+};
+pub use self::project::{Project, ProjectPage};
 pub use self::project_path::ProjectPath;
 pub use self::server_address::{InvalidServerAddress, ServerAddress};
 
@@ -40,6 +47,16 @@ pub struct ConnectedAccount {
     pub service: HostingService,
     pub server: ServerAddress,
     pub person: Person,
-    /// Falso se il server non lo accetta più: bisogna collegarlo di nuovo.
-    pub is_valid: bool,
+    pub state: AccountState,
+}
+
+/// Se un account collegato si può usare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountState {
+    Valid,
+    /// Vale finché Talea resta aperta: questo computer non ha un portachiavi in cui conservarlo.
+    UntilClosed,
+    /// Il server non lo accetta più: bisogna collegarlo di nuovo.
+    NotAccepted,
 }
