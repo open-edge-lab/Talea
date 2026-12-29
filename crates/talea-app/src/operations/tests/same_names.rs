@@ -73,6 +73,9 @@ impl Stranger {
 async fn a_pull_does_not_receive_them() {
     let stranger = Stranger::new().await;
     let bench = &stranger.team.bench;
+    // Talea si era chiusa prima di toglierlo.
+    let old = "refs/talea/arrived-1-0123";
+    bench.test.git(&["update-ref", old, "HEAD"]);
     for expected in ["done", "up_to_date"] {
         assert_eq!(stranger.pull().await, expected);
         assert_eq!(stranger.tip(), stranger.reviewed);

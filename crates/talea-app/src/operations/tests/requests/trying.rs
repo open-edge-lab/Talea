@@ -102,6 +102,21 @@ async fn a_rewritten_request_is_tried_somewhere_else() {
     assert_eq!(team.git(&["rev-parse", "pr/7"]), first);
 }
 
+/// Il branch in cui la si prova può avere altro: commit dell'utente, o quelli che chi l'ha aperta ha tolto.
+#[tokio::test]
+async fn the_other_commits_of_a_tried_branch_are_counted() {
+    let team = Team::new(HostingKind::GitHub).await;
+    team.connect().await;
+    let head = json!(team.propose_from_fork(7));
+    let tried = team.check_out_at(7, &head, "keep").await.unwrap();
+    assert_eq!(tried["otherCommits"], 0);
+    team.bench.test.write("mine.txt", "mine\n");
+    team.bench.test.commit("Mine");
+    let tried = team.check_out_at(7, &head, "keep").await.unwrap();
+    assert_eq!(tried["outcome"]["kind"], "unchanged");
+    assert_eq!(tried["otherCommits"], 1);
+}
+
 /// Un file cambiato qui, che solo i commit nuovi toccano: o si passa al branch aggiornato, o non cambia nulla.
 #[tokio::test]
 async fn a_branch_that_cannot_be_reached_stays_where_it_was() {
@@ -123,34 +138,36 @@ async fn a_branch_that_cannot_be_reached_stays_where_it_was() {
 }
 
 /// Uno sconosciuto può chiamare il suo branch come vuole. `Main` su Windows è lo stesso file di `main`. Dal terminale
-/// `origin/main` prenderebbe il posto di quello vero, e `1a2b3c4` quello di un commit.
+/// `origin/main` prenderebbe il posto di quello vero, `1a2b3c4` quello di un commit, `v1.0` quello di un tag.
 #[tokio::test]
 async fn a_name_chosen_to_confuse_is_not_used() {
-    let team = Team::new(HostingKind::GitHub).await;
-    team.connect().await;
-    let mut names = vec!["origin/main", "1a2b3c4"];
+    let mut names = vec!["origin/main", "1a2b3c4", "heads/main", "v1.0"];
     if cfg!(any(windows, target_os = "macos")) {
         names.push("Main");
     }
-    let known = || team.git(&["rev-parse", "main", "refs/remotes/origin/main"]);
-    let before = known();
-    for (number, name) in (1..).zip(names) {
-        let place = format!("strange-{number}");
-        let commit = team
-            .server
-            .commit("team/app", &place, "strange.txt", "strange\n");
-        team.server.git().add_packed("team/app.git", name, &commit);
-        team.server.add_request(TestRequest {
-            number,
-            branch: name.to_owned(),
-            ..TestRequest::default()
-        });
-        assert_eq!(team.check_out(number, "keep").await, done(false));
-        assert_eq!(
-            (team.branch(), team.tip()),
-            (format!("pr/{number}"), commit)
-        );
-        assert_eq!(known(), before, "{name}");
+    // Da solo non può stare insieme al primo.
+    for names in [names, vec!["origin"]] {
+        let team = Team::new(HostingKind::GitHub).await;
+        team.connect().await;
+        team.git(&["tag", "v1.0"]);
+        let known = || team.git(&["rev-parse", "main", "refs/remotes/origin/main"]);
+        let before = known();
+        for (number, name) in (1..).zip(names) {
+            let place = format!("strange-{number}");
+            let commit = team
+                .server
+                .commit("team/app", &place, "strange.txt", "strange\n");
+            team.server.git().add_packed("team/app.git", name, &commit);
+            team.server.add_request(TestRequest {
+                number,
+                branch: name.to_owned(),
+                ..TestRequest::default()
+            });
+            assert_eq!(team.check_out(number, "keep").await, done(false));
+            let place = (team.branch(), team.tip());
+            assert_eq!(place, (format!("pr/{number}"), commit), "{name}");
+            assert_eq!(known(), before, "{name}");
+        }
     }
 }
 

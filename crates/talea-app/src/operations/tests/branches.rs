@@ -126,6 +126,9 @@ async fn branches_are_created_renamed_and_deleted_reversibly() {
     bench
         .test
         .git(&["update-ref", "-d", "refs/remotes/origin/far"]);
+    // Dove Talea ha letto un branch appena scaricato non è un posto in cui ritrovare il commit: sparisce da solo.
+    let place = "refs/talea/arrived-1-0123";
+    bench.test.git(&["update-ref", place, "topic"]);
     let unmerged = bench.call("branch.delete", delete).await;
     assert_eq!(unmerged, json!({ "kind": "unmerged", "commits": 1 }));
 }

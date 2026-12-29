@@ -1,5 +1,6 @@
 //! Le richieste di unione viste da un repository: di che progetto sono, che cosa portano, e in che branch provarle.
 
+mod confusing_names;
 mod fetching;
 mod projects;
 mod proposing;

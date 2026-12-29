@@ -7,11 +7,12 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{
     ChangeRequestSummary, CommitId, HostingService, LocalBranch, OperationError, ProjectPath,
-    ProjectPlace, ReferenceName, Remote, RemoteBranch, RepositoryId, RequestSource, Risk,
+    ProjectPlace, ReferenceName, Remote, RemoteBranch, RepositoryId, RequestSource, Risk, Tag,
 };
 use talea_git::{Git, PushDestination, folded, read_destination, read_references, read_remotes};
 use talea_hosting::HostingSite;
 
+use super::confusing_names::{has_a_meaning, is_another_way_to_write};
 use crate::open_repositories::OpenRepository;
 use crate::state::AppState;
 
@@ -39,6 +40,7 @@ pub struct HostedProjects {
     remotes: Vec<Remote>,
     branches: Vec<LocalBranch>,
     remote_branches: Vec<RemoteBranch>,
+    tags: Vec<Tag>,
 }
 
 /// Branch locale in cui provare una richiesta.
@@ -75,6 +77,7 @@ impl HostedProjects {
             remotes,
             branches: references.branches,
             remote_branches: references.remote_branches,
+            tags: references.tags,
         };
         projects.known = projects.reached_from(&sites);
         if projects.known.is_empty() {
@@ -157,15 +160,13 @@ impl HostedProjects {
         Ok(TrialBranch { name, remote })
     }
 
-    /// Vero se il nome di un branch, che può averlo scelto uno sconosciuto, qui indicherebbe anche altro. Dove il sistema
-    /// non distingue le maiuscole `Main` e `main` sono lo stesso file: scaricando il primo si riscriverebbe il secondo. E
-    /// dal terminale un branch `origin/main` prenderebbe il posto di quello del remoto, e uno che si chiama `1a2b3c4`
-    /// quello di un commit.
+    /// Vero se il nome di un branch, che può averlo scelto uno sconosciuto, qui indicherebbe anche altro. Dove il
+    /// sistema non distingue le maiuscole `Main` e `main` sono lo stesso file: scaricando il primo si riscriverebbe il
+    /// secondo. E dal terminale un branch `origin/main` prenderebbe il posto di quello del remoto, e uno che si chiama
+    /// come un tag il posto del tag.
     fn is_confusing(&self, remote: &ReferenceName, name: &ReferenceName) -> bool {
-        /// Le cifre con cui git comincia ad accettare l'inizio di un identificatore.
-        const FEWEST_DIGITS: usize = 4;
-        let is_digit = |digit: char| digit.is_ascii_hexdigit();
-        if name.as_str().len() >= FEWEST_DIGITS && name.as_str().chars().all(is_digit) {
+        let is_tag = |tag: &Tag| folded(&tag.name) == folded(name.as_str());
+        if has_a_meaning(name.as_str()) || self.tags.iter().any(is_tag) {
             return true;
         }
         let own = self.branches.iter().map(|branch| branch.name.as_str());
@@ -176,8 +177,9 @@ impl HostedProjects {
         own.chain(known)
             .any(|known| is_another_way_to_write(known, name.as_str()))
             || remotes.any(|remote| {
-                let folder = folded(name.as_str());
-                folder.starts_with(&format!("{}/", folded(&remote.name)))
+                // Da solo, il nome di un remoto vuol dire il suo branch principale.
+                let (name, remote) = (folded(name.as_str()), folded(&remote.name));
+                name == remote || name.starts_with(&format!("{remote}/"))
             })
     }
 
@@ -267,38 +269,6 @@ pub fn numbered_names(service: HostingService, number: u32) -> impl Iterator<Ite
         .filter_map(ReferenceName::parse)
 }
 
-/// Vero se per questo sistema due nomi sono lo stesso, o lo è una delle cartelle in cui stanno, ma sono scritti in modo
-/// diverso. O se dove uno è un branch l'altro ha una cartella.
-fn is_another_way_to_write(one: &str, other: &str) -> bool {
-    let parts = one.split('/').zip(other.split('/'));
-    let mut alike = parts.take_while(|(one, other)| folded(one) == folded(other));
-    if alike.any(|(one, other)| one != other) {
-        return true;
-    }
-    let is_folder =
-        |name: &str, inside: &str| folded(inside).starts_with(&format!("{}/", folded(name)));
-    is_folder(one, other) || is_folder(other, one)
-}
-
 fn is_same(one: &ProjectPlace, other: &ProjectPlace) -> bool {
     one.server == other.server && one.project.is_same_as(other.project.as_str())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_another_way_to_write;
-
-    #[test]
-    fn names_that_the_system_confuses_are_noticed() {
-        for (one, other) in [("main", "main/x"), ("team/app", "team")] {
-            assert!(is_another_way_to_write(one, other), "{one} {other}");
-        }
-        for (one, other) in [("main", "main"), ("main", "mainly"), ("a/b", "a/c")] {
-            assert!(!is_another_way_to_write(one, other), "{one} {other}");
-        }
-        let is_confused = cfg!(any(windows, target_os = "macos"));
-        for (one, other) in [("main", "Main"), ("feature/one", "Feature/two")] {
-            assert_eq!(is_another_way_to_write(one, other), is_confused);
-        }
-    }
 }
