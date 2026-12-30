@@ -47,6 +47,19 @@ pub(crate) async fn read_present(
     list(git, repository, &options, wanted).await
 }
 
+/// I commit che portano in più questi rispetto agli altri.
+pub(crate) async fn read_arrived(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commits: &BTreeSet<ObjectId>,
+    others: impl Iterator<Item = ObjectId>,
+) -> Result<BTreeSet<ObjectId>, GitError> {
+    let wanted = commits.iter().map(ToString::to_string);
+    let known = others.map(|other| format!("^{other}"));
+    let commits = wanted.chain(known).collect();
+    list(git, repository, &["--ignore-missing"], commits).await
+}
+
 /// Fra i commit indicati, quelli che non si raggiungono da nessuno degli altri.
 pub(crate) async fn read_unreachable(
     git: &Git,

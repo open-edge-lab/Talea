@@ -9,6 +9,7 @@ use crate::error::GitError;
 use crate::known_references::TAGS;
 use crate::network_failure::network_failure;
 use crate::object_id::ObjectId;
+use crate::runner::LONGEST_LIST_BYTES;
 
 const BRANCHES: &str = "refs/heads/";
 
@@ -48,6 +49,13 @@ impl Listed {
         let answer = listing.answer().await?;
         if answer.exit_code != Some(0) {
             return Err(network_failure(answer, LIST));
+        }
+        if u64::try_from(answer.stdout.len()).unwrap_or(u64::MAX) >= LONGEST_LIST_BYTES {
+            // Ne manca l'inizio: quei branch sembrerebbero eliminati.
+            return Err(GitError::OutputTooLarge {
+                command: LIST.to_owned(),
+                limit_bytes: LONGEST_LIST_BYTES,
+            });
         }
         Ok(Self::parse(&answer.stdout))
     }
@@ -112,11 +120,6 @@ impl Listed {
 
     pub fn commit_of(&self, name: &str) -> Option<CommitId> {
         self.branches.get(name).copied()
-    }
-
-    /// Dove si trovano i branch.
-    pub fn commits(&self) -> impl Iterator<Item = CommitId> {
-        self.branches.values().copied()
     }
 
     pub fn tags(&self) -> impl Iterator<Item = (&str, ListedTag)> {

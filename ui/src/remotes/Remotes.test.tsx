@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { NetworkActivity, QuestionAbout } from '../generated/api';
+import type { LeftOutName, NetworkActivity, QuestionAbout } from '../generated/api';
 import { LanguageProvider } from '../i18n/language';
 import { startEngine, type TestEngine } from '../test-engine';
 import { Workspace } from '../workspace/Workspace';
@@ -60,6 +60,26 @@ describe('Fetch', () => {
     await screen.findByText('Scaricato: branch e file non sono cambiati.');
     expect(button('Pull').hasAttribute('disabled')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Interrompi' })).toBeNull();
+  });
+
+  it('says when a branch could not be written', async () => {
+    const user = await open();
+    engine.answer('remote.fetch', () => 'done');
+    const busy = { remote: 'origin', name: 'topic', isTag: false, why: { kind: 'not_written' } };
+    engine.answer('remote.list', () => ({
+      remotes: [],
+      current: null,
+      sending: null,
+      leftOut: [
+        busy,
+        { ...busy, name: 'fix' },
+        { ...busy, name: 'v1', isTag: true },
+      ] as LeftOutName[],
+    }));
+    await fetch(user);
+    await screen.findByText(
+      'Scaricato: branch e file non sono cambiati. 2 branch non sono aggiornati: il perché è accanto al remoto.',
+    );
   });
 
   it('says why it failed, and tries again', async () => {

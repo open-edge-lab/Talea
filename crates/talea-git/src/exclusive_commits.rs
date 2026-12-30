@@ -3,7 +3,9 @@
 use talea_core::{AnyBranch, CommitId, CommitSummary, MissingCommits, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::known_references::KnownReferences;
 use crate::runner::Git;
+use crate::work_file::folded;
 
 /// Chi deve decidere non ne legge di più.
 const MOST_LISTED: usize = 50;
@@ -41,7 +43,8 @@ pub async fn read_added_since(
 }
 
 /// Commit di un branch remoto, che si trova a `commit`, che non si raggiungono da nessun'altra parte. Il commit si
-/// indica perché cercando il nome il disco può trovare un altro branch.
+/// indica perché cercando il nome il disco può trovare un altro branch. E nell'elenco di git il suo nome può essere
+/// scritto con altre lettere: senza escludere anche quello, il branch troverebbe sé stesso.
 pub async fn read_only_in(
     git: &Git,
     repository: &RepositoryLayout,
@@ -49,16 +52,18 @@ pub async fn read_only_in(
     commit: CommitId,
 ) -> Result<MissingCommits, GitError> {
     let (branch, commit) = (branch.full_name(), commit.to_string());
-    let series = [
-        commit.as_str(),
-        "--not",
-        &format!("--exclude={branch}"),
-        // Porta a uno degli altri: può essere proprio questo.
-        &format!("--exclude=refs/remotes/{remote}/HEAD"),
-        "--exclude=refs/stash",
-        OWN_PLACES,
-        "--all",
-    ];
+    let listed = KnownReferences::read(git, repository, &["refs/"]).await?;
+    let same = listed.all().map(|(name, _)| name);
+    let same = same.filter(|name| folded(name) == folded(&branch));
+    // Porta a uno degli altri: può essere proprio questo.
+    let head = format!("refs/remotes/{remote}/HEAD");
+    let own = same.chain([branch.as_str(), &head, "refs/stash"]);
+    let own: Vec<_> = own.map(|name| format!("--exclude={name}")).collect();
+    let series: Vec<_> = [commit.as_str(), "--not"]
+        .into_iter()
+        .chain(own.iter().map(String::as_str))
+        .chain([OWN_PLACES, "--all"])
+        .collect();
     read(git, repository, &series).await
 }
 

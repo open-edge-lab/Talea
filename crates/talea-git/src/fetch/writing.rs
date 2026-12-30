@@ -1,139 +1,175 @@
-//! Scrivere i nomi dei branch e dei tag appena scaricati.
+//! Scrivere i nomi dei branch appena scaricati.
 
 use std::collections::BTreeSet;
 
-use talea_core::WhyLeftOut;
-
-use super::displaced::Knowledge;
+use super::displaced::{Displaced, Knowledge, Remains};
 use super::download::{Download, Look};
+use super::removing::Removal;
 use super::rules::FetchRules;
-use super::tags::ChosenTags;
 use crate::error::GitError;
 use crate::known_references::{KnownReferences, REMOTES, TAGS};
 use crate::object_id::ObjectId;
-use crate::reference_changes::{ReferenceChange, change_references};
+use crate::reference_changes::{ReferenceChange, Unchanged, change_references};
+use crate::reference_logs::is_last_sent;
+use crate::remote_names::Room;
 use crate::work_file::{IS_CASE_IGNORED, folded};
-
-/// Nomi che non si sono potuti scrivere, e perché.
-pub(super) struct Unwritten {
-    pub names: Vec<String>,
-    reason: Option<GitError>,
-}
 
 impl Download<'_> {
     /// Prima se ne va chi non deve più vedersi, poi arrivano gli altri: per il disco possono essere lo stesso file.
-    pub(super) async fn write_names(
+    pub(super) async fn write_branches(
         &self,
         rules: &FetchRules,
-        look: Look,
-        tags: ChosenTags,
+        look: &mut Look,
     ) -> Result<(), GitError> {
-        let mut here = self.read_now().await?;
+        let at_first = self.read_now().await?;
+        let start = self.start_of_names();
+        let displaced = self.find_displaced(rules, look, &at_first);
+        let mut removal = Removal::default();
+        let mut later = None;
+        if !displaced.is_empty() {
+            removal = self.remove(&displaced, &at_first, look).await?;
+            later = Some(self.read_now().await?);
+        }
+        let here = later.as_ref().unwrap_or(&at_first);
+        let shown = here.places_of(self.remote);
+        let mut freed = BTreeSet::new();
+        for branch in &displaced {
+            let place = folded(branch.name);
+            if !shown.contains_key(&place) {
+                look.learned.forget_seen(branch.name);
+                freed.insert(place);
+            } else if branch.remains != Remains::History {
+                // Non lo si è potuto togliere: con il nome di chi doveva prenderne il posto, sembrerebbe lui.
+                let known = look.known_at(branch.name, branch.object);
+                look.learned.leave_place(branch.name, known);
+            }
+        }
+        for trace in removal.traces.keys() {
+            look.learned.saw(trace);
+        }
+        // Prima di scriverli: se ci si ferma a metà si sa già come si chiamano.
+        self.remember(look);
+        let mut unwritten = Unchanged::default();
+        for changes in self.plan(rules, look, here, &freed) {
+            unwritten.join(self.change(changes).await);
+        }
+        if unwritten.all().next().is_some() {
+            self.tell_unwritten(look, &unwritten).await?;
+            let names = unwritten
+                .all()
+                .filter_map(|it| it.name().strip_prefix(&start));
+            self.forget_logs(names.filter(|name| removal.rewriting.contains(*name)));
+        }
+        if !removal.traces.is_empty() {
+            self.drop_useless(&removal.traces).await?;
+        }
+        Ok(())
+    }
+
+    fn find_displaced<'h>(
+        &self,
+        rules: &FetchRules,
+        look: &Look,
+        here: &'h KnownReferences,
+    ) -> Vec<Displaced<'h>> {
+        let start = self.start_of_names();
         let knowledge = Knowledge {
             listed: &look.listed,
             learned: &look.learned,
             before: look.before.as_ref(),
             rules,
+            room: Room::for_branches(self.repository, self.remote, rules.has_long_paths),
+            is_sent: &|name| is_last_sent(self.repository, &format!("{start}{name}")),
         };
-        let displaced = knowledge.find_displaced(here.branches_of(self.remote));
-        let freed: BTreeSet<_> = displaced.iter().map(|branch| folded(branch.name)).collect();
-        let mut rewriting = BTreeSet::new();
-        if !displaced.is_empty() {
-            rewriting = self.remove(&displaced, &here, &look).await?;
-            here = self.read_now().await?;
-        }
-        // Prima di scriverli: se ci si ferma a metà si sa già come si chiamano.
-        let mut learned = look.learned.clone();
-        learned.leave_out_tags(tags.left_out.clone());
-        let names = self.network.names();
-        names.change(self.repository, self.remote, |known| {
-            known.clone_from(&learned);
-        });
-        let branches = self.write_branches(&look, &here, &freed).await;
-        self.forget_logs(
-            branches
-                .names
-                .iter()
-                .filter(|name| rewriting.contains(*name)),
-        );
-        let new_tags = self.write_tags(&tags, &here).await;
-        let Some(reason) = branches.reason.or(new_tags.reason) else {
-            return Ok(());
-        };
-        if !IS_CASE_IGNORED {
-            // Qui non si ricorda chi resta fuori: l'utente lo deve sapere adesso.
-            return Err(reason);
-        }
-        // Può averli scritti qualcun altro, proprio adesso.
-        let here = self.read_now().await?;
-        let shown = here.places_of(self.remote);
-        for name in branches.names {
-            let target = look.listed.commit_of(&name).map(ObjectId::of_commit);
-            if shown.get(&folded(&name)).copied() != target {
-                learned.leave_out(&name, WhyLeftOut::NotWritten);
-            }
-        }
-        let mut left_out = tags.left_out;
-        for name in new_tags.names {
-            if here.get(&format!("{TAGS}{name}")).is_none() {
-                left_out.insert(name, WhyLeftOut::NotWritten);
-            }
-        }
-        learned.leave_out_tags(left_out);
-        names.change(self.repository, self.remote, |known| *known = learned);
-        Ok(())
+        knowledge.find_displaced(here.branches_of(self.remote))
     }
 
-    /// `freed` sono i posti che Talea ha appena liberato.
-    async fn write_branches(
+    /// Che cosa scrivere, per primo ciò che conta di più: se non si riuscisse a scrivere troppi nomi, gli altri
+    /// dovrebbero aspettare. `freed` sono i posti che Talea ha appena liberato.
+    fn plan(
         &self,
+        rules: &FetchRules,
         look: &Look,
         here: &KnownReferences,
         freed: &BTreeSet<String>,
-    ) -> Unwritten {
+    ) -> [Vec<ReferenceChange>; 3] {
         let start = self.start_of_names();
-        let at_first = self.network.known().places_of(self.remote);
+        let before = self.network.known().places_of(self.remote);
         let shown = here.places_of(self.remote);
-        let changes = look.targets().filter_map(|(name, commit)| {
+        let mut plan = <[Vec<_>; 3]>::default();
+        for (name, commit) in look.targets() {
             let place = folded(name);
             let from = shown.get(&place).copied();
             // Intanto lo ha scritto qualcun altro, che ne sa di più: per esempio chi ha appena inviato dal terminale.
             let is_newer = !freed.contains(&place)
-                && from != at_first.get(&place).copied()
+                && from != before.get(&place).copied()
                 && !from.is_some_and(|object| look.is_of_a_rival(name, object));
-            let (name, to) = (format!("{start}{name}"), ObjectId::of_commit(commit));
-            match from {
-                _ if is_newer => None,
-                Some(from) if from == to => None,
-                Some(from) => Some(ReferenceChange::Move { name, from, to }),
-                None => Some(ReferenceChange::Create { name, to }),
+            let (full, to) = (format!("{start}{name}"), ObjectId::of_commit(commit));
+            let change = match from {
+                _ if is_newer => continue,
+                Some(from) if from == to => continue,
+                Some(from) => ReferenceChange::Move {
+                    name: full,
+                    from,
+                    to,
+                },
+                None => ReferenceChange::Create { name: full, to },
+            };
+            plan[look.turn_of(name, rules)].push(change);
+        }
+        plan
+    }
+
+    /// Dei nomi che non si sono potuti scrivere l'utente deve sapere, e al loro posto non deve vedere altro.
+    async fn tell_unwritten(&self, look: &mut Look, unwritten: &Unchanged) -> Result<(), GitError> {
+        // Può averli scritti qualcun altro, proprio adesso.
+        let here = self.read_now().await?;
+        let shown = here.places_of(self.remote);
+        let start = self.start_of_names();
+        for change in unwritten.all() {
+            let Some(name) = change.name().strip_prefix(&start) else {
+                continue;
+            };
+            let found = shown.get(&folded(name)).map(|object| object.as_commit());
+            if found.is_some() && found == look.listed.commit_of(name) {
+                continue;
+            }
+            if matches!(change, ReferenceChange::Move { .. }) {
+                let before = look.before.as_ref().and_then(|it| it.owner_at(name));
+                let seen = before.and_then(|owner| owner.commit);
+                look.learned.stay_behind(name, seen);
+            } else {
+                look.learned.leave_place(name, None);
+            }
+        }
+        for change in &unwritten.failed {
+            if let Some(name) = change.name().strip_prefix(&start) {
+                look.learned.fail(name);
+            }
+        }
+        self.remember(look);
+        Ok(())
+    }
+
+    /// Resta su disco: con che nome si vede ogni branch, e chi non si è potuto scaricare.
+    pub(super) fn remember(&self, look: &Look) {
+        let names = self.network.names();
+        names.change(self.repository, self.remote, |known| {
+            known.clone_from(&look.learned);
+            if !IS_CASE_IGNORED {
+                // Qui ogni branch si vede già con il suo.
+                known.disown_all();
             }
         });
-        self.change(changes.collect(), &start).await
     }
 
-    async fn write_tags(&self, tags: &ChosenTags, here: &KnownReferences) -> Unwritten {
-        let changes = tags.new.iter().map(|(name, tag)| ReferenceChange::Create {
-            name: format!("{TAGS}{name}"),
-            to: tag.object,
-        });
-        let changes = changes.filter(|change| here.get(change.name()).is_none());
-        self.change(changes.collect(), TAGS).await
-    }
-
-    /// `start` è l'inizio dei nomi, che nella risposta non c'è.
-    pub(super) async fn change(&self, changes: Vec<ReferenceChange>, start: &str) -> Unwritten {
+    /// Restituisce ciò che non si è potuto cambiare.
+    pub(super) async fn change(&self, changes: Vec<ReferenceChange>) -> Unchanged {
         let why = format!("fetch {}", self.remote);
-        let unchanged = change_references(self.git, self.repository, &why, changes).await;
-        let names = unchanged.changes.iter().map(ReferenceChange::name);
-        let names = names.filter_map(|name| name.strip_prefix(start));
-        Unwritten {
-            names: names.map(str::to_owned).collect(),
-            reason: unchanged.reason,
-        }
+        change_references(self.git, self.repository, &why, changes).await
     }
 
-    async fn read_now(&self) -> Result<KnownReferences, GitError> {
+    pub(super) async fn read_now(&self) -> Result<KnownReferences, GitError> {
         let own = format!("{REMOTES}{}", self.remote);
         KnownReferences::read(self.git.reader(), self.repository, &[&own, TAGS]).await
     }

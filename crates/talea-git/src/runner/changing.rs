@@ -15,6 +15,9 @@ use super::{ChangingGit, Git};
 use crate::foreseen_merge::Strategy;
 use crate::process::USUAL_OUTPUT_BYTES;
 
+/// Vedi [`Change::keeping_output`].
+pub(crate) const LONGEST_LIST_BYTES: u64 = 64 * 1024 * 1024;
+
 impl ChangingGit {
     pub(crate) fn change<'a, I>(
         &'a self,
@@ -95,9 +98,9 @@ impl<'a> Change<'a> {
         self
     }
 
-    /// Per un elenco, che serve intero.
+    /// Per un elenco, che serve intero. Di uno ancora più lungo resta solo la fine: chi lo legge deve rifiutarlo.
     pub(crate) fn keeping_output(mut self) -> Self {
-        self.output_bytes = 64 * 1024 * 1024;
+        self.output_bytes = LONGEST_LIST_BYTES;
         self
     }
 

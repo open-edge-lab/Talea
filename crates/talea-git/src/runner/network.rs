@@ -10,6 +10,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::invocation::{ConfigOverride, Variable};
+use crate::error::GitError;
 use crate::known_references::KnownReferences;
 use crate::process::{ProcessLimits, USUAL_OUTPUT_BYTES};
 use crate::remote_names::RemoteNames;
@@ -120,6 +121,15 @@ impl Assistant {
 }
 
 impl Network {
+    /// Per un lavoro lungo che non passa dalla rete: chi aspetta può fermare anche quello.
+    pub(crate) fn stop_if_interrupted(&self, command: &str) -> Result<(), GitError> {
+        if self.interruption.is_cancelled() {
+            let command = command.to_owned();
+            return Err(GitError::Interrupted { command });
+        }
+        Ok(())
+    }
+
     pub fn new(
         interruption: CancellationToken,
         progress: watch::Sender<Option<Transfer>>,

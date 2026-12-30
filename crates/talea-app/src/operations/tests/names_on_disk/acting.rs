@@ -17,6 +17,7 @@ impl Scene {
             let other = why["other"].as_str().or(why["followed"].as_str());
             let reason = match why["kind"].as_str() {
                 Some("not_written") => "not written",
+                Some("too_long") => "too long",
                 _ => "not allowed",
             };
             let (name, other) = (left_out["name"].as_str(), other.unwrap_or(reason));

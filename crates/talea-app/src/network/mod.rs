@@ -169,12 +169,13 @@ impl NetworkTurn {
     pub async fn push(&self, remote: &str, push: &Push) -> Result<PushAnswer, OperationError> {
         let pushing = talea_git::push(&self.git, self.layout(), remote, push, &self.network);
         let answer = self.run(pushing).await?;
-        if matches!(answer, PushAnswer::Sent(_) | PushAnswer::UpToDate)
-            && let Some(name) = push.followed_branch()
-        {
-            // Il nome lo ha scelto l'utente: se nel remoto ce n'è uno che gli somiglia, il suo è questo.
+        if matches!(answer, PushAnswer::Sent(_) | PushAnswer::UpToDate) {
             let names = self.repository.network().remote_names();
-            names.own(self.layout(), remote, name);
+            let remembering = names.remember_sent(self.git.reader(), self.layout(), remote, push);
+            if let Err(error) = remembering.await {
+                // Lo si saprà la prossima volta che si scarica.
+                tracing::warn!(%error, "the name of the branch that was sent is not known");
+            }
         }
         Ok(answer)
     }

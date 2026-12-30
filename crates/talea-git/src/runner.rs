@@ -22,7 +22,7 @@ use std::time::Instant;
 use talea_core::RepositoryLayout;
 
 pub(crate) use self::answer::Answer;
-pub(crate) use self::changing::Change;
+pub(crate) use self::changing::{Change, LONGEST_LIST_BYTES};
 pub use self::changing_git::{ChangingGit, Reach};
 use self::command_log::Starting;
 pub use self::command_log::{CommandLog, Origin, RecentCommands, on_behalf_of};

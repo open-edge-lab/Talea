@@ -1,5 +1,7 @@
 //! Cambiare tanti riferimenti insieme: o tutti o nessuno. Se uno non si può scrivere, gli altri sì.
 
+use std::time::{Duration, Instant};
+
 use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
@@ -8,8 +10,8 @@ use crate::runner::ChangingGit;
 
 const COMMAND: &str = "update-ref";
 
-/// Se ne falliscono così tanti il motivo vale per tutti: per esempio il disco è pieno.
-const MOST_FAILURES: usize = 32;
+/// Se dopo tanto continuano a fallire il motivo vale per tutti, per esempio il disco è pieno: gli altri aspettano.
+const TIME_FOR_FAILURES: Duration = Duration::from_secs(10);
 
 /// Che cosa cambia di un riferimento, indicato con il nome completo. Dice anche che cosa ci si aspetta di trovare: ciò
 /// che intanto ha scritto qualcun altro, o che per il disco è lo stesso file di un altro, non si tocca.
@@ -49,12 +51,23 @@ impl ReferenceChange {
     }
 }
 
-/// Quelli che non si sono potuti cambiare, e perché.
+/// Quelli rimasti come prima.
 #[derive(Debug, Default)]
 pub(crate) struct Unchanged {
-    pub changes: Vec<ReferenceChange>,
-    /// Il motivo dell'ultimo.
-    pub reason: Option<GitError>,
+    pub failed: Vec<ReferenceChange>,
+    /// Non ci si è nemmeno provato: ne fallivano troppi altri.
+    pub untried: Vec<ReferenceChange>,
+}
+
+impl Unchanged {
+    pub fn all(&self) -> impl Iterator<Item = &ReferenceChange> {
+        self.failed.iter().chain(&self.untried)
+    }
+
+    pub fn join(&mut self, others: Self) {
+        self.failed.extend(others.failed);
+        self.untried.extend(others.untried);
+    }
 }
 
 /// `why` finisce nella storia di ogni riferimento.
@@ -66,29 +79,48 @@ pub(crate) async fn change_references(
 ) -> Unchanged {
     let mut unchanged = Unchanged::default();
     let mut waiting = vec![changes];
+    let mut since = None;
     while let Some(mut group) = waiting.pop() {
         if group.is_empty() {
             continue;
         }
-        if unchanged.changes.len() >= MOST_FAILURES {
-            unchanged.changes.append(&mut group);
+        if since.is_some_and(|since: Instant| since.elapsed() > TIME_FOR_FAILURES) {
+            unchanged.untried.append(&mut group);
             continue;
         }
         let Err(error) = change_together(git, repository, why, &group).await else {
             continue;
         };
-        // Da qui si cerca quale: di solito è uno solo.
-        if group.len() > 1 {
+        since.get_or_insert_with(Instant::now);
+        let blamed = if group.len() == 1 {
+            Some(0)
+        } else {
+            find_blamed(&error, &group)
+        };
+        let Some(blamed) = blamed else {
             let second = group.split_off(group.len() / 2);
             waiting.push(second);
             waiting.push(group);
             continue;
-        }
-        tracing::warn!(%error, name = group[0].name(), "a reference stays as it was");
-        unchanged.changes.append(&mut group);
-        unchanged.reason = Some(error);
+        };
+        let failed = group.remove(blamed);
+        tracing::warn!(%error, name = failed.name(), "a reference stays as it was");
+        unchanged.failed.push(failed);
+        waiting.push(group);
     }
     unchanged
+}
+
+/// Quello di cui si lamenta git, senza dover cercare a metà. Se non si capisce non importa.
+fn find_blamed(error: &GitError, group: &[ReferenceChange]) -> Option<usize> {
+    let GitError::Failed { stderr, .. } = error else {
+        return None;
+    };
+    let (_, complaint) = stderr.split_once("cannot lock ref '")?;
+    group.iter().position(|change| {
+        let rest = complaint.strip_prefix(change.name());
+        rest.is_some_and(|rest| rest.starts_with('\''))
+    })
 }
 
 async fn change_together(

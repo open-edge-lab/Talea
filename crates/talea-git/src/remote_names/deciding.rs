@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use talea_core::WhyLeftOut;
 
 use super::learned::{Learned, Owner};
-use super::writable::can_be_a_file;
+use super::writable::Room;
 use crate::work_file::folded;
 
 /// Ciò che si sa prima di scegliere.
@@ -21,12 +21,15 @@ pub(crate) struct Evidence<'a> {
     pub unreadable: BTreeSet<&'a str>,
     /// Quello principale, se si sa.
     pub main: Option<&'a str>,
+    /// Vero se lo ha appena detto il remoto. Quello che si ricorda qui può essere di prima.
+    pub is_main_told: bool,
     /// Quelli che ne segue uno locale.
     pub followed: BTreeSet<&'a str>,
     /// Quelli che si vedono qui.
     pub here: BTreeSet<&'a str>,
     /// Ciò che si era imparato la volta prima.
     pub before: Option<&'a Learned>,
+    pub room: Room,
 }
 
 /// La scelta, e se qualcuno è rimasto fuori senza una ragione vera.
@@ -45,10 +48,9 @@ impl Evidence<'_> {
             decided.leave_out(name, WhyLeftOut::NotAllowed);
         }
         for name in &self.listed {
-            if can_be_a_file(name) {
-                places.entry(folded(name)).or_default().push(name);
-            } else {
-                decided.leave_out(name, WhyLeftOut::NotAllowed);
+            match self.room.refuses(name) {
+                Some(why) => decided.leave_out(name, why),
+                None => places.entry(folded(name)).or_default().push(name),
             }
         }
         let gone = self.followed.iter().copied();
@@ -64,7 +66,8 @@ impl Evidence<'_> {
                 [only] => Some(only),
                 _ => None,
             });
-            has_doubts |= owner.is_none();
+            let is_by_memory = group.len() > 1 && proven == self.main && !self.is_main_told;
+            has_doubts |= owner.is_none() || (is_by_memory && proven.is_some());
             for name in group.iter().filter(|name| Some(**name) != owner) {
                 let other = owner.or(group.iter().copied().find(|other| other != name));
                 let other = other.unwrap_or_default().to_owned();
@@ -76,7 +79,7 @@ impl Evidence<'_> {
                 decided.leave_out(name, why);
             }
             if let Some(owner) = owner {
-                decided.own(owner);
+                decided.own(owner, None);
             }
         }
         has_doubts |= self.leave_out_nested(&mut decided);
@@ -123,9 +126,10 @@ impl Evidence<'_> {
             let (above, below) = (rank(above), rank(below));
             above == 0 || above < below
         };
-        let has_doubts = pairs
-            .iter()
-            .any(|(above, below)| rank(above) + rank(below) == 0);
+        let has_doubts = pairs.iter().any(|(above, below)| {
+            let (above, below) = (rank(above), rank(below));
+            above + below == 0 || (above.max(below) == 2 && !self.is_main_told)
+        });
         let (weak, strong): (Vec<_>, Vec<_>) = pairs.iter().partition(gives_way);
         let weak: BTreeMap<_, _> = weak
             .into_iter()
@@ -149,18 +153,19 @@ impl Evidence<'_> {
     /// Quelli che nel remoto non ci sono più, dove nessun altro ne ha preso il posto. Tengono il nome che avevano: se
     /// poi ne nasce uno nello stesso posto lo si nota.
     fn remember_others<'n>(&'n self, decided: &mut Learned, gone: impl Iterator<Item = &'n str>) {
-        let sure = gone.map(|name| (name, true));
-        let seen = self.here.iter().map(|name| {
-            let known = self.before.and_then(|before| before.sure_name_at(name));
-            known.map_or((*name, false), |known| (known, true))
-        });
-        for (name, is_sure) in sure.chain(seen) {
-            let is_free = !decided.is_contested(name) && !decided.is_in_the_way(name);
-            if decided.owner_at(name).is_none() && is_free {
-                let name = name.to_owned();
-                let owner = Owner { name, is_sure };
-                decided.owners.insert(folded(&owner.name), owner);
+        for name in gone.chain(self.here.iter().copied()) {
+            let is_taken = decided.owner_at(name).is_some()
+                || decided.is_contested(name)
+                || decided.is_in_the_way(name);
+            // Di quello che non si era potuto togliere non si sa il nome.
+            let is_unknown = self.before.is_some_and(|before| before.is_contested(name));
+            if is_taken || is_unknown || self.room.is_forbidden(name) {
+                continue;
             }
+            let known = self.before.and_then(|before| before.owner_at(name));
+            let known = known.filter(|owner| owner.is_sure).cloned();
+            let owner = known.unwrap_or_else(|| Owner::seen(name));
+            decided.owners.insert(folded(&owner.name), owner);
         }
     }
 }

@@ -2479,6 +2479,7 @@ export interface WaitingStashes {
  */
 export type WhyLeftOut =
   | { readonly kind: 'not_allowed' }
+  | { readonly kind: 'too_long' }
   | { readonly kind: 'not_written' }
   | { readonly kind: 'same_file'; readonly other: string }
   | { readonly followed: string; readonly kind: 'in_place_of' };
@@ -4010,6 +4011,8 @@ export function isWaitingStashes(value: unknown): value is WaitingStashes {
 export function isWhyLeftOut(value: unknown): value is WhyLeftOut {
   return ((isRecord(value) &&
     value.kind === 'not_allowed') ||
+    (isRecord(value) &&
+    value.kind === 'too_long') ||
     (isRecord(value) &&
     value.kind === 'not_written') ||
     (isRecord(value) &&

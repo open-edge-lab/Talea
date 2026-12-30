@@ -9,7 +9,8 @@ use crate::error::GitError;
 use crate::known_references::REMOTES;
 use crate::named_references::NamedReference;
 use crate::network_failure::network_failure;
-use crate::remote_names::can_be_a_file;
+use crate::object_id::ObjectId;
+use crate::remote_names::Room;
 use crate::runner::{Answer, ChangingGit, Network};
 use crate::work_file::folded;
 
@@ -56,15 +57,33 @@ impl Download<'_> {
         }
         let (git, repository) = (self.git.reader(), self.repository);
         let mut arrived = NamedReference::read(git, repository, place.clone()).await?;
+        let is_known = known.is_some() && answer.exit_code == Some(0);
         // Dopo 1 e -1 i commit ci sono, ma non si è potuto scrivere un nome: con le versioni recenti nemmeno l'altro.
         let has_given_up = matches!(answer.exit_code, Some(1 | -1 | 255));
         if !arrived.exists() && has_given_up && known.is_some() {
             answer = self.fetch_into(there, &place, None).await?;
             arrived = NamedReference::read(git, repository, place.clone()).await?;
         }
-        match arrived.target() {
-            Some(object) => Ok(Some(Arrived::at(place, object))),
-            None => Err(network_failure(answer, COMMAND)),
+        let Some(object) = arrived.target() else {
+            return Err(network_failure(answer, COMMAND));
+        };
+        if is_known && there.strip_prefix("refs/heads/") == Some(here) {
+            self.note_arrival(here, object).await;
+        }
+        Ok(Some(Arrived::at(place, object)))
+    }
+
+    /// Da adesso si sa che qui si trova lì, e che sono arrivati dei commit.
+    async fn note_arrival(&self, name: &str, object: ObjectId) {
+        let names = self.network.names();
+        names.own(self.repository, self.remote, name, object.as_commit());
+        let mut learned = names.of(self.repository, self.remote).unwrap_or_default();
+        let new = [object].into();
+        match self.look_again_for_tags(&mut learned, &new).await {
+            Ok(()) => names.change(self.repository, self.remote, |known| {
+                known.keep_tags_of(&learned);
+            }),
+            Err(error) => tracing::warn!(%error, "some tags may wait for a long time"),
         }
     }
 
@@ -98,6 +117,7 @@ impl Download<'_> {
         }
         let mut here = self.network.known().branches_of(self.remote);
         let is_free = here.all(|(other, _)| other == name || folded(other) != folded(name));
-        is_free && !learned.has_rivals(name) && can_be_a_file(name)
+        let room = Room::for_branches(self.repository, self.remote, true);
+        is_free && !learned.has_rivals(name) && room.refuses(name).is_none()
     }
 }

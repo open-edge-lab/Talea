@@ -36,7 +36,9 @@ pub struct LeftOutName {
 pub enum WhyLeftOut {
     /// Il sistema non ammette un file che si chiama così.
     NotAllowed,
-    /// Non si è riusciti a scriverlo: un altro programma tiene occupato il suo file, o il nome è troppo lungo.
+    /// Il percorso del suo file sarebbe troppo lungo.
+    TooLong,
+    /// Non si è riusciti a scriverlo: di solito perché un altro programma tiene occupato il suo file.
     NotWritten,
     /// Per il disco è lo stesso file di quest'altro.
     SameFile { other: String },

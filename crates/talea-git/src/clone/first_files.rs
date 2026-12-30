@@ -11,6 +11,7 @@ use crate::branches::create_branch;
 use crate::clearing::write_missing;
 use crate::error::GitError;
 use crate::filters::read_filtered;
+use crate::known_commits::read_absent;
 use crate::named_references::NamedReference;
 use crate::remotes::follow_branch;
 use crate::runner::{Answer, ChangingGit, Git, Network, Reach};
@@ -25,19 +26,31 @@ pub async fn start_from(
     head: &RemoteHead,
 ) -> Result<Option<Head>, GitError> {
     let head = match head {
-        RemoteHead::Branch { name, .. } => {
+        RemoteHead::Branch {
+            name,
+            commit: there,
+        } => {
             let followed = AnyBranch::Remote {
                 remote: remote.clone(),
                 name: name.clone(),
             };
             let reading = NamedReference::read(git.reader(), repository, followed.full_name());
             let Some(commit) = reading.await?.commit() else {
+                let absent = read_absent(git.reader(), repository, &[*there]).await?;
+                if absent.is_empty() {
+                    // È arrivato, ma qui il suo nome non si può scrivere.
+                    let name = name.to_string();
+                    return Err(GitError::BranchNotWritten { name });
+                }
                 // Eliminato proprio adesso.
                 return Ok(None);
             };
             create_branch(git, repository, name, commit).await?;
             follow_branch(git, repository, name, Some(&followed)).await?;
-            remember_main_branch(git, repository, remote, name).await?;
+            if let Err(error) = remember_main_branch(git, repository, remote, name).await {
+                // Serve solo a chi scrive `origin` nel terminale.
+                tracing::warn!(%error, "the main branch of the remote is not remembered");
+            }
             let name = name.to_string();
             Head::Branch { name, commit }
         }

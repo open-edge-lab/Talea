@@ -15,7 +15,7 @@ pub enum RemoteHead {
     /// Il suo branch principale.
     Branch {
         name: ReferenceName,
-        format: ObjectFormat,
+        commit: CommitId,
     },
     /// Un commit senza branch.
     Commit(CommitId),
@@ -26,8 +26,7 @@ pub enum RemoteHead {
 impl RemoteHead {
     pub fn format(&self) -> Option<ObjectFormat> {
         match self {
-            Self::Branch { format, .. } => Some(*format),
-            Self::Commit(commit) => Some(format_of(*commit)),
+            Self::Branch { commit, .. } | Self::Commit(commit) => Some(format_of(*commit)),
             Self::Nowhere => None,
         }
     }
@@ -45,10 +44,7 @@ impl RemoteHead {
             ReferenceName::parse(name)
         });
         match branches.next() {
-            Some(name) => Self::Branch {
-                name,
-                format: format_of(commit),
-            },
+            Some(name) => Self::Branch { name, commit },
             None => Self::Commit(commit),
         }
     }
@@ -118,11 +114,15 @@ mod tests {
         let told = |lines: &[&str]| RemoteHead::parse(&lines.join("\n"));
         let head = |id: &str| format!("{id}\tHEAD");
         let main = "ref: refs/heads/feature/main\tHEAD";
-        let RemoteHead::Branch { name, format } = told(&[main, &head(&short)]) else {
+        let sha1 = told(&[main, &head(&short)]);
+        assert_eq!(sha1.format(), Some(ObjectFormat::Sha1));
+        let RemoteHead::Branch { name, commit } = sha1 else {
             panic!("a branch was expected");
         };
-        assert_eq!(name.as_str(), "feature/main");
-        assert_eq!(format, ObjectFormat::Sha1);
+        assert_eq!(
+            (name.as_str(), commit.to_string()),
+            ("feature/main", short.clone())
+        );
         let sha256 = told(&[main, &head(&long)]);
         assert_eq!(sha256.format(), Some(ObjectFormat::Sha256));
 

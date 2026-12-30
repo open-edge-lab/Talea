@@ -49,6 +49,9 @@ pub enum GitError {
     /// Unendolo potrebbero arrivare i commit dell'altro.
     #[error("on this computer {name} cannot be told apart from another branch of the remote")]
     BranchesConfused { name: String },
+    /// Il nome non può essere quello di un file, o un altro programma lo tiene occupato.
+    #[error("the branch {name} could not be written on this computer")]
+    BranchNotWritten { name: String },
     #[error("some files are still in conflict")]
     ConflictsLeft,
     /// È quello di un'altra cartella di lavoro.
@@ -141,7 +144,7 @@ impl GitError {
             Self::Outdated { .. } => ErrorCode::FilesChanged,
             Self::SettingsWouldChange => ErrorCode::SettingsWouldChange,
             Self::LinesNotSelectable { .. } => ErrorCode::LinesNotSelectable,
-            Self::File { .. } => ErrorCode::FileNotWritable,
+            Self::File { .. } | Self::BranchNotWritten { .. } => ErrorCode::FileNotWritable,
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
             Self::ConflictsLeft => ErrorCode::ConflictsLeft,
             Self::NameTaken { .. } => ErrorCode::NameTaken,

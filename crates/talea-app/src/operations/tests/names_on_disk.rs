@@ -11,6 +11,8 @@ mod renamed;
 mod rewritten;
 mod rules;
 mod tags;
+mod taken_places;
+mod traces;
 mod unwritable;
 
 use std::collections::BTreeMap;

@@ -30,7 +30,11 @@ export const remotesIt: RemoteMessages = {
       commits === 1
         ? 'Quello che nel remoto non c’è più è uscito anche dal tuo branch.'
         : 'Quelli che nel remoto non ci sono più sono usciti anche dal tuo branch.',
-    upToDate: 'Hai già tutto ciò che c’è nel remoto',
+    notWritten: (branches) =>
+      branches === 1
+        ? 'Un branch non è aggiornato: il perché è accanto al remoto.'
+        : `${branches} branch non sono aggiornati: il perché è accanto al remoto.`,
+    upToDate: 'Il tuo branch ha già tutto ciò che c’è nel remoto',
     othersMissing:
       'Gli altri branch e i tag non sono arrivati: per averli usa “Scarica senza unire”.',
     pulledElsewhere:
@@ -51,8 +55,10 @@ export const remotesIt: RemoteMessages = {
       switch (why.kind) {
         case 'not_allowed':
           return `${subject} non si scarica: su questo computer un file non si può chiamare così.`;
+        case 'too_long':
+          return `${subject} non si scarica: su questo computer il percorso del suo file sarebbe troppo lungo.`;
         case 'not_written':
-          return `${subject} non è aggiornato: il suo file non si può scrivere. Forse lo tiene occupato un altro programma, o il nome è troppo lungo. Talea ci riprova la prossima volta.`;
+          return `${subject} non è aggiornato: il suo file non si può scrivere. Forse lo tiene occupato un altro programma. Talea ci riprova la prossima volta.`;
         case 'same_file':
           return `${subject} non si scarica: su questo computer si confonde con “${why.other}”. Per vederli tutti e due, uno va rinominato nel remoto.`;
         case 'in_place_of':

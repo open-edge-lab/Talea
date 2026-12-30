@@ -90,7 +90,11 @@ export type Notice =
   | { readonly kind: 'refused'; readonly output: string }
   | { readonly kind: 'interrupted' }
   /** Scaricato senza unire nulla. */
-  | { readonly kind: 'fetched' }
+  | {
+      readonly kind: 'fetched';
+      /** Quanti branch non si è riusciti a scrivere qui. */
+      readonly notWritten: number;
+    }
   | {
       readonly kind: 'pulled';
       readonly outcome: Extract<PullOutcome, { kind: 'done' }>;

@@ -16,6 +16,16 @@ pub(crate) fn read_log(repository: &RepositoryLayout, name: &str) -> io::Result<
     }
 }
 
+/// Vero se dove si trova adesso ce lo ha portato un invio.
+pub(crate) fn is_last_sent(repository: &RepositoryLayout, name: &str) -> bool {
+    let log = read_log(repository, name)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    // Git lo scrive così in ogni lingua.
+    log.trim_ascii_end().ends_with(b"\tupdate by push")
+}
+
 /// Va fatto prima di riscrivere il nome: poi git ci aggiunge da sé dove si trova adesso. Se intanto qualcuno lo ha già
 /// riscritto, resta la sua.
 pub(crate) fn put_log_back(

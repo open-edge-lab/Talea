@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
-use talea_core::WhyLeftOut;
+use talea_core::{RepositoryLayout, WhyLeftOut};
 
 use super::super::learned::Learned;
+use super::super::writable::Room;
 use super::Evidence;
 use crate::work_file::IS_CASE_IGNORED;
 
@@ -10,7 +11,7 @@ use crate::work_file::IS_CASE_IGNORED;
 fn sure_of(names: &[&str]) -> Learned {
     let mut before = Learned::default();
     for name in names {
-        before.own(name);
+        before.own(name, None);
     }
     before
 }
@@ -27,7 +28,7 @@ fn owners(learned: &Learned) -> Vec<&str> {
 fn left_out(learned: &Learned) -> BTreeMap<&str, &str> {
     let names = learned.left_out.iter().map(|(name, why)| {
         let other = match why {
-            WhyLeftOut::NotAllowed | WhyLeftOut::NotWritten => "",
+            WhyLeftOut::NotAllowed | WhyLeftOut::TooLong | WhyLeftOut::NotWritten => "",
             WhyLeftOut::SameFile { other } => other,
             WhyLeftOut::InPlaceOf { followed } => followed,
         };
@@ -52,6 +53,7 @@ fn only_the_main_branch_and_the_followed_ones_are_sure() {
         followed: ["topic", "Main", "develop", "bugs/fix"].into(),
         here: ["main", "topic", "develop", "bugs/fix"].into(),
         before: Some(&before),
+        ..Evidence::default()
     };
     let decision = evidence.decide();
     let owned = ["alone", "develop", "main", "topic"];
@@ -149,7 +151,74 @@ fn a_folder_never_takes_the_place_of_a_branch_in_use() {
     // Fra `Feature` e la sua cartella si è scelto senza saperlo.
     assert!(decision.has_doubts);
     evidence.listed = ["main", "Main/x"].into();
+    // Che `main` sia quello principale lo ricorda solo questo computer.
+    assert!(evidence.decide().has_doubts);
+    evidence.is_main_told = true;
     assert!(!evidence.decide().has_doubts);
+}
+
+/// Il team ha dato un altro nome al branch principale, e uno sconosciuto ha creato di nuovo quello di prima.
+#[test]
+fn the_main_branch_known_here_may_be_an_old_one() {
+    if !IS_CASE_IGNORED {
+        return;
+    }
+    let mut evidence = Evidence {
+        listed: ["Master", "master", "other"].into(),
+        main: Some("Master"),
+        ..Evidence::default()
+    };
+    assert!(evidence.decide().has_doubts);
+    evidence.main = Some("master");
+    evidence.is_main_told = true;
+    let decision = evidence.decide();
+    assert!(!decision.has_doubts);
+    assert_eq!(owners(&decision.learned), ["master", "other"]);
+    // Se nessuno gli somiglia non c'è nulla da chiedere.
+    evidence.listed = ["Master", "other"].into();
+    evidence.main = Some("Master");
+    evidence.is_main_told = false;
+    assert!(!evidence.decide().has_doubts);
+}
+
+/// `main.LOCK` è il file con cui git prenota `main`, e `head` quello che ricorda il branch principale.
+#[test]
+fn nobody_takes_the_place_of_a_file_of_git() {
+    if !IS_CASE_IGNORED {
+        return;
+    }
+    let repository = RepositoryLayout::Bare {
+        git_dir: "/r.git".into(),
+    };
+    let evidence = Evidence {
+        listed: ["main", "main.LOCK", "head", "Head/x"].into(),
+        here: ["main", "topic.LOCK"].into(),
+        room: Room::for_branches(&repository, "origin", false),
+        ..Evidence::default()
+    };
+    let learned = evidence.decide().learned;
+    assert_eq!(owners(&learned), ["main"]);
+    assert_eq!(
+        left_out(&learned).into_keys().collect::<Vec<_>>(),
+        ["Head/x", "head", "main.LOCK"]
+    );
+}
+
+/// Un posto che non si è potuto liberare non è di nessuno, finché nel remoto c'è chi lo vuole e anche dopo.
+#[test]
+fn a_place_that_was_not_freed_has_no_name() {
+    let mut before = sure_of(&["release/2.0", "topic"]);
+    before.leave_place("release/2.0", None);
+    assert_eq!(before.spell(&["release/2.0"]), [None]);
+    assert!(!before.is_confused("release/2.0"));
+    let evidence = Evidence {
+        listed: ["main"].into(),
+        here: ["release/2.0", "topic"].into(),
+        before: Some(&before),
+        ..Evidence::default()
+    };
+    let learned = evidence.decide().learned;
+    assert_eq!(owners(&learned), ["main", "topic"]);
 }
 
 /// Anche dove il disco distingue le maiuscole un branch può nascere dove ce n'era uno, che nel remoto non c'è più.

@@ -108,7 +108,10 @@ function WhyNot({ notice }: { readonly notice: RefusalNotice }) {
 
 /** Vero se dice anche qualcosa che l'utente non si aspetta. */
 function hasMore(notice: Notice): boolean {
-  return notice.kind === 'up_to_date' && notice.areOthersMissing === true;
+  return (
+    (notice.kind === 'up_to_date' && notice.areOthersMissing === true) ||
+    (notice.kind === 'fetched' && notice.notWritten > 0)
+  );
 }
 
 /** Vero se accanto all'avviso ha senso proporre di tornare indietro. */
@@ -183,7 +186,9 @@ function textOf(
     case 'deleted_from_remote':
       return describeSending(notice, sending);
     case 'fetched':
-      return remotes.notices.fetched;
+      return together(remotes.notices.fetched, [
+        notice.notWritten > 0 && remotes.notices.notWritten(notice.notWritten),
+      ]);
     case 'pulled': {
       const { from, received, withdrawn, isWorkStashed, keptInTrash } = notice.outcome;
       return together(remotes.notices.pulled(from, received), [

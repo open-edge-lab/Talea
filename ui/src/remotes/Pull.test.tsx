@@ -63,7 +63,7 @@ describe('Pull', () => {
     await user.click(await screen.findByRole('button', { name: /^Pull/ }));
     await waitFor(() => expect(sent('remote.fetch')).toHaveLength(before + 1));
     expect(sent('remote.fetch').at(-1)?.input).toMatchObject({ isAutomatic: true });
-    await screen.findByText('Hai già tutto ciò che c’è nel remoto');
+    await screen.findByText('Il tuo branch ha già tutto ciò che c’è nel remoto');
   });
 
   it('says when everything else did not arrive', async () => {
@@ -78,7 +78,9 @@ describe('Pull', () => {
     engine.answer('pull.start', () => ({ kind: 'up_to_date' }));
     engine.answer('remote.fetch', () => 'skipped');
     await user.click(screen.getByRole('button', { name: /^Pull/ }));
-    await screen.findByText(/^Hai già tutto ciò che c’è nel remoto\. Gli altri branch/);
+    await screen.findByText(
+      /^Il tuo branch ha già tutto ciò che c’è nel remoto\. Gli altri branch/,
+    );
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -115,7 +117,7 @@ describe('Pull', () => {
     await screen.findByText('Unisco');
     expect(screen.queryByRole('button', { name: 'Interrompi' })).toBeNull();
     finish({ kind: 'up_to_date' });
-    await screen.findByText('Hai già tutto ciò che c’è nel remoto');
+    await screen.findByText('Il tuo branch ha già tutto ciò che c’è nel remoto');
   });
 
   it('says what is in the way, and tries again', async () => {

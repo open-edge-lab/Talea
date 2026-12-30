@@ -124,6 +124,64 @@ async fn tags_follow_their_commits() {
     assert_eq!(scene.git(&inside), "far\nv4");
 }
 
+/// Sapere che un commit manca costa, e un progetto può avere centinaia di tag di branch eliminati: li si cerca una
+/// volta sola. Se poi il commit arriva, con uno scaricamento o con un pull, arriva anche il tag.
+#[tokio::test]
+async fn a_tag_of_a_missing_commit_is_looked_for_once() {
+    for is_pulled in [false, true] {
+        for is_restarted in [false, true] {
+            let mut scene = Scene::new().await;
+            scene.set_tag("far", &scene.strange);
+            scene.set_tag("soon", &scene.newer);
+            scene.fetch().await;
+            if is_restarted {
+                scene.restart().await;
+            }
+            let before = scene.bench().started("rev-list").await;
+            scene.fetch().await;
+            let after = scene.bench().started("rev-list").await;
+            let case = format!("pulled: {is_pulled}, restarted: {is_restarted}");
+            assert_eq!(after, before, "{case}");
+            assert_eq!(scene.git(&["tag", "--list"]), "", "{case}");
+            scene.set("main", &scene.newer);
+            if is_pulled {
+                assert_eq!(scene.pull().await.unwrap(), "done", "{case}");
+            }
+            scene.fetch().await;
+            assert_eq!(scene.git(&["tag", "--list"]), "soon", "{case}");
+            // Uno spostato su un commit che c'è non aspetta.
+            scene.set_tag("far", &scene.reviewed);
+            scene.fetch().await;
+            assert_eq!(scene.git(&["tag", "--list"]), "far\nsoon", "{case}");
+        }
+    }
+}
+
+/// Un clone non si ferma perché git non riesce a ricordare qual è il branch principale. Se invece non si riesce a
+/// scrivere proprio quello, l'utente lo sa: non riceve un repository vuoto senza una parola.
+#[tokio::test]
+async fn a_clone_says_what_it_could_not_write() {
+    for (name, files) in [("HEAD", "written"), ("main", "missing")] {
+        let scene = Scene::new().await;
+        let folder = scene.bench().test.parent().join("cloned");
+        let place = folder.join(".git/refs/remotes/origin");
+        scene.team.server.meanwhile(move || {
+            std::fs::create_dir_all(&place).unwrap();
+            std::fs::write(place.join(format!("{name}.lock")), "").unwrap();
+        });
+        let url = scene.team.server.url("team.git");
+        let input = json!({ "address": url, "folder": folder });
+        let cloned = scene.bench().call_general("repo.clone", input).await;
+        let outcome = &cloned.unwrap()["files"];
+        assert_eq!(outcome["kind"], files, "{name}: {outcome}");
+        assert_eq!(folder.join("README.md").exists(), files == "written");
+        if files == "missing" {
+            let reason = outcome["reason"].as_str().unwrap();
+            assert!(reason.contains("the branch main"), "{reason}");
+        }
+    }
+}
+
 /// L'utente vuole sempre tutti i tag, e uno nel remoto è stato spostato: il suo resta, e il resto arriva.
 #[tokio::test]
 async fn a_moved_tag_does_not_stop_the_others() {

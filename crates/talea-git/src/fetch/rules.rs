@@ -33,6 +33,8 @@ pub(super) struct FetchRules {
     pub prunes: bool,
     /// Branch di questo remoto che ne segue uno locale.
     pub followed: BTreeSet<String>,
+    /// Vero se git può scrivere anche i percorsi che per Windows sono troppo lunghi.
+    pub has_long_paths: bool,
 }
 
 impl FetchRules {
@@ -63,6 +65,7 @@ impl FetchRules {
                 }
                 ("remote", Some(name), "prune") if name == remote => prunes.0 = Some(is_yes(value)),
                 ("fetch", None, "prune") => prunes.1 = Some(is_yes(value)),
+                ("core", None, "longpaths") => rules.has_long_paths = is_yes(value),
                 ("branch", Some(branch), "remote") => {
                     if value == remote {
                         follows_here.insert(branch);

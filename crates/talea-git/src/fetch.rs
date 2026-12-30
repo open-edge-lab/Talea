@@ -4,6 +4,7 @@ mod displaced;
 mod download;
 mod followed;
 mod listed;
+mod new_tags;
 mod places;
 mod removing;
 mod rules;
@@ -72,8 +73,10 @@ impl Download<'_> {
     /// Dove il disco distingue ogni nome basta git, con un collegamento solo.
     async fn fetch_as(&self, wanted: Wanted<'_>) -> Result<(), GitError> {
         if IS_CASE_IGNORED || !self.let_git_do_it(wanted.all_tags).await? {
-            self.run(wanted).await?;
+            return self.run(wanted).await;
         }
+        // Se qualcuno era rimasto fuori, adesso c'è.
+        self.network.names().forget(self.repository, self.remote);
         Ok(())
     }
 

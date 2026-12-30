@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::path::PathBuf;
+use std::time::SystemTime;
 
-use talea_core::{ReferenceName, RepositoryLayout, WhyLeftOut};
+use talea_core::{CommitId, ReferenceName, RepositoryLayout, WhyLeftOut};
 use tempfile::NamedTempFile;
 
 use super::learned::{Learned, Owner};
+use crate::object_id::ObjectId;
 
 const NAME: &str = "talea-remote-names";
 
@@ -18,15 +20,28 @@ const LONGEST_BYTES: u64 = 64 * 1024 * 1024;
 const OWN: &str = "own";
 const SEEN: &str = "seen";
 const NOT_ALLOWED: &str = "not-allowed";
+const TOO_LONG: &str = "too-long";
 const NOT_WRITTEN: &str = "not-written";
 const SAME_FILE: &str = "same-file";
 const IN_PLACE_OF: &str = "in-place-of";
+const UNKNOWN: &str = "unknown";
+const FAILED: &str = "failed";
 const TAG_SAME_FILE: &str = "tag-same-file";
 const TAG_NOT_ALLOWED: &str = "tag-not-allowed";
+const TAG_TOO_LONG: &str = "tag-too-long";
 const TAG_NOT_WRITTEN: &str = "tag-not-written";
+const TAG_ABSENT: &str = "tag-absent";
 
 fn place(repository: &RepositoryLayout) -> PathBuf {
     repository.common_dir().join(NAME)
+}
+
+/// Quando è stato scritto, e quanto è lungo: da qui si capisce se lo ha cambiato un'altra Talea.
+pub(super) type Stamp = Option<(SystemTime, u64)>;
+
+pub(super) fn read_stamp(repository: &RepositoryLayout) -> Stamp {
+    let found = std::fs::metadata(place(repository)).ok()?;
+    Some((found.modified().ok()?, found.len()))
 }
 
 /// Ciò che non si capisce si ignora: al più lo si chiede di nuovo al remoto.
@@ -57,17 +72,13 @@ pub(super) fn read(repository: &RepositoryLayout) -> BTreeMap<String, Learned> {
 
 fn add(learned: &mut Learned, kind: &str, names: &[&str]) {
     match (kind, names) {
-        (OWN, [name]) => learned.own(name),
-        (SEEN, [name]) => {
-            let name = (*name).to_owned();
-            let owner = Owner {
-                name,
-                is_sure: false,
-            };
-            let place = crate::work_file::folded(&owner.name);
-            learned.owners.insert(place, owner);
-        }
+        (OWN, [name]) => learned.own(name, None),
+        (OWN, [name, commit]) => learned.own(name, CommitId::parse(commit)),
+        (SEEN, [name]) => learned.saw(name),
+        (UNKNOWN, [name]) => learned.leave_place(name, None),
+        (FAILED, [name]) => learned.fail(name),
         (NOT_ALLOWED, [name]) => learned.leave_out(name, WhyLeftOut::NotAllowed),
+        (TOO_LONG, [name]) => learned.leave_out(name, WhyLeftOut::TooLong),
         (NOT_WRITTEN, [name]) => learned.leave_out(name, WhyLeftOut::NotWritten),
         (SAME_FILE, [name, other]) => {
             let other = (*other).to_owned();
@@ -78,7 +89,13 @@ fn add(learned: &mut Learned, kind: &str, names: &[&str]) {
             learned.leave_out(name, WhyLeftOut::InPlaceOf { followed });
         }
         (TAG_NOT_ALLOWED, [name]) => leave_out_tag(learned, name, WhyLeftOut::NotAllowed),
+        (TAG_TOO_LONG, [name]) => leave_out_tag(learned, name, WhyLeftOut::TooLong),
         (TAG_NOT_WRITTEN, [name]) => leave_out_tag(learned, name, WhyLeftOut::NotWritten),
+        (TAG_ABSENT, [name, target]) => {
+            let target = ObjectId::parse(target);
+            let absent = target.map(|target| ((*name).to_owned(), target));
+            learned.absent_tags.extend(absent);
+        }
         (TAG_SAME_FILE, [name, other]) => {
             let other = (*other).to_owned();
             leave_out_tag(learned, name, WhyLeftOut::SameFile { other });
@@ -98,13 +115,23 @@ pub(super) fn write(
     let mut file = NamedTempFile::new_in(repository.common_dir())?;
     let mut writer = BufWriter::new(&mut file);
     for (remote, learned) in known {
-        for Owner { name, is_sure } in learned.owners.values() {
-            let kind = if *is_sure { OWN } else { SEEN };
-            writeln!(writer, "{remote} {kind} {name}")?;
+        for owner in learned.owners.values() {
+            let Owner { name, commit, .. } = owner;
+            match commit {
+                _ if !owner.is_sure => writeln!(writer, "{remote} {SEEN} {name}")?,
+                Some(commit) => writeln!(writer, "{remote} {OWN} {name} {commit}")?,
+                None => writeln!(writer, "{remote} {OWN} {name}")?,
+            }
+        }
+        for (kind, names) in [(UNKNOWN, &learned.unknown), (FAILED, &learned.failed)] {
+            for name in names {
+                write_left_out(&mut writer, remote, kind, name, None)?;
+            }
         }
         for (name, why) in &learned.left_out {
             let (kind, other) = match why {
                 WhyLeftOut::NotAllowed => (NOT_ALLOWED, None),
+                WhyLeftOut::TooLong => (TOO_LONG, None),
                 WhyLeftOut::NotWritten => (NOT_WRITTEN, None),
                 WhyLeftOut::SameFile { other } => (SAME_FILE, Some(other)),
                 WhyLeftOut::InPlaceOf { followed } => (IN_PLACE_OF, Some(followed)),
@@ -114,12 +141,16 @@ pub(super) fn write(
         for (name, why) in &learned.left_out_tags {
             let (kind, other) = match why {
                 WhyLeftOut::NotAllowed => (TAG_NOT_ALLOWED, None),
+                WhyLeftOut::TooLong => (TAG_TOO_LONG, None),
                 WhyLeftOut::NotWritten => (TAG_NOT_WRITTEN, None),
                 WhyLeftOut::SameFile { other } | WhyLeftOut::InPlaceOf { followed: other } => {
                     (TAG_SAME_FILE, Some(other))
                 }
             };
             write_left_out(&mut writer, remote, kind, name, other)?;
+        }
+        for (name, target) in &learned.absent_tags {
+            writeln!(writer, "{remote} {TAG_ABSENT} {name} {target}")?;
         }
     }
     writer.flush()?;
@@ -147,60 +178,4 @@ fn write_left_out(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::BTreeMap;
-
-    use talea_core::{RepositoryLayout, WhyLeftOut};
-
-    use super::super::learned::{Learned, Owner};
-    use super::{NAME, read, write};
-
-    #[test]
-    fn what_was_learned_is_read_again() {
-        let folder = tempfile::tempdir().unwrap();
-        let layout = RepositoryLayout::Bare {
-            git_dir: folder.path().to_owned(),
-        };
-        assert!(read(&layout).is_empty());
-        let mut learned = Learned::default();
-        learned.own("release/1.0");
-        let seen = Owner {
-            name: "old".to_owned(),
-            is_sure: false,
-        };
-        learned.owners.insert("old".to_owned(), seen);
-        let same = |other: &str| WhyLeftOut::SameFile {
-            other: other.to_owned(),
-        };
-        let followed = "Topic".to_owned();
-        let left_out = [
-            ("Main".to_owned(), same("main")),
-            ("aux".to_owned(), WhyLeftOut::NotAllowed),
-            ("busy".to_owned(), WhyLeftOut::NotWritten),
-            ("topic".to_owned(), WhyLeftOut::InPlaceOf { followed }),
-        ];
-        for (name, why) in left_out {
-            learned.leave_out(&name, why);
-        }
-        let tags = [
-            ("V1".to_owned(), same("v1")),
-            ("busy".to_owned(), WhyLeftOut::NotWritten),
-            ("nul".to_owned(), WhyLeftOut::NotAllowed),
-        ];
-        learned.leave_out_tags(tags.into());
-        let known = BTreeMap::from([("origin".to_owned(), learned)]);
-        write(&layout, &known).unwrap();
-        assert_eq!(read(&layout), known);
-        // Un server può rispondere qualsiasi cosa.
-        let mut strange = known.clone();
-        let own = strange.get_mut("origin").unwrap();
-        own.leave_out("x own main", WhyLeftOut::NotAllowed);
-        write(&layout, &strange).unwrap();
-        assert_eq!(read(&layout), known);
-        // Chi ci ha messo le mani non fa danni.
-        let strange = "origin\norigin own a b\norigin own ../x\n\n origin own x\norigin else x\n";
-        std::fs::write(folder.path().join(NAME), strange).unwrap();
-        let left = read(&layout);
-        assert!(left.values().all(|learned| learned.owners.is_empty()));
-    }
-}
+mod tests;

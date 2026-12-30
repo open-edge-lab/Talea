@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use talea_core::WhyLeftOut;
 
 use super::listed::{Listed, ListedTag};
-use crate::remote_names::can_be_a_file;
+use crate::remote_names::Room;
 use crate::work_file::folded;
 
 #[derive(Debug, Default)]
@@ -22,6 +22,7 @@ pub(super) struct ChosenTags {
 pub(super) fn choose_tags<'a>(
     listed: &'a Listed,
     here: impl Iterator<Item = &'a str>,
+    room: Room,
 ) -> ChosenTags {
     let mut chosen = ChosenTags::default();
     for name in &listed.unreadable.tags {
@@ -34,11 +35,10 @@ pub(super) fn choose_tags<'a>(
     }
     let mut arriving: BTreeMap<String, Vec<(&str, ListedTag)>> = BTreeMap::new();
     for (name, tag) in listed.tags() {
-        if can_be_a_file(name) {
-            arriving.entry(folded(name)).or_default().push((name, tag));
+        if let Some(why) = room.refuses(name) {
+            chosen.left_out.insert(name.to_owned(), why);
         } else {
-            let name = name.to_owned();
-            chosen.left_out.insert(name, WhyLeftOut::NotAllowed);
+            arriving.entry(folded(name)).or_default().push((name, tag));
         }
     }
     let first_at = |place: &str| {
@@ -91,6 +91,7 @@ mod tests {
 
     use super::super::listed::Listed;
     use super::{ChosenTags, choose_tags};
+    use crate::remote_names::Room;
     use crate::work_file::IS_CASE_IGNORED;
 
     fn choose(there: &[&str], here: &[&str]) -> ChosenTags {
@@ -98,7 +99,7 @@ mod tests {
             .iter()
             .map(|name| format!("{}\trefs/tags/{name}\n", "a".repeat(40)));
         let listed = Listed::parse(lines.collect::<String>().as_bytes());
-        choose_tags(&listed, here.iter().copied())
+        choose_tags(&listed, here.iter().copied(), Room::default())
     }
 
     fn told(chosen: &ChosenTags) -> Vec<String> {

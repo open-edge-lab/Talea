@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use talea_core::WhyLeftOut;
+use talea_core::{CommitId, WhyLeftOut};
 
+use crate::object_id::ObjectId;
 use crate::work_file::folded;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -12,11 +13,17 @@ pub(crate) struct Learned {
     pub(super) owners: BTreeMap<String, Owner>,
     /// I branch che non si scaricano, come li chiama il remoto.
     pub(super) left_out: BTreeMap<String, WhyLeftOut>,
-    /// Quelli che restano fuori per colpa di un altro, sotto al posto che vorrebbero: così si trovano subito anche se
-    /// sono migliaia.
+    /// Quelli che vorrebbero un posto e non lo hanno, sotto a quel posto: così si trovano subito anche se sono
+    /// migliaia.
     rivals: BTreeMap<String, BTreeSet<String>>,
-    /// I tag che git ha provato a scrivere sopra altri, l'ultima volta.
+    /// Posti dove c'è qualcosa di cui non si sa il nome, e che non si è potuto togliere.
+    pub(super) unknown: BTreeSet<String>,
+    /// Quelli che l'ultima volta si è provato a scrivere, senza riuscirci: la prossima vengono dopo gli altri.
+    pub(super) failed: BTreeSet<String>,
+    /// I tag che non si scaricano.
     pub(super) left_out_tags: BTreeMap<String, WhyLeftOut>,
+    /// I tag di commit che qui non ci sono, e quali. Cercarli costa: lo si fa una volta sola.
+    pub(super) absent_tags: BTreeMap<String, ObjectId>,
 }
 
 /// Il branch a cui tocca un posto.
@@ -26,6 +33,19 @@ pub(crate) struct Owner {
     pub name: String,
     /// Falso se nel remoto non lo si è mai visto con questo nome: è solo ciò che si è trovato qui.
     pub is_sure: bool,
+    /// Dove lo ha visto Talea. Se qui si trova altrove, ce lo ha messo un altro programma.
+    pub commit: Option<CommitId>,
+}
+
+impl Owner {
+    /// Uno che si è solo trovato qui.
+    pub fn seen(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            is_sure: false,
+            commit: None,
+        }
+    }
 }
 
 impl Learned {
@@ -45,12 +65,6 @@ impl Learned {
         owner.is_some_and(|owner| owner.is_sure && owner.name == name)
     }
 
-    /// Il nome che aveva nel remoto chi sta in questo posto, se lo si sa.
-    pub fn sure_name_at(&self, name: &str) -> Option<&str> {
-        let owner = self.owner_at(name).filter(|owner| owner.is_sure);
-        owner.map(|owner| owner.name.as_str())
-    }
-
     pub fn left_out(&self) -> &BTreeMap<String, WhyLeftOut> {
         &self.left_out
     }
@@ -63,13 +77,69 @@ impl Learned {
         self.left_out_tags = tags;
     }
 
+    pub fn absent_tags(&self) -> &BTreeMap<String, ObjectId> {
+        &self.absent_tags
+    }
+
+    pub fn remember_absent_tags(&mut self, tags: BTreeMap<String, ObjectId>) {
+        self.absent_tags = tags;
+    }
+
+    /// Dei tag si decide a parte.
+    pub fn keep_tags_of(&mut self, before: &Self) {
+        self.left_out_tags.clone_from(&before.left_out_tags);
+        self.absent_tags.clone_from(&before.absent_tags);
+    }
+
     pub fn leave_out(&mut self, name: &str, why: WhyLeftOut) {
         self.let_in(name);
-        if is_about_another(&why) {
+        if wants_a_place(&why) {
             let rivals = self.rivals.entry(folded(name)).or_default();
             rivals.insert(name.to_owned());
         }
         self.left_out.insert(name.to_owned(), why);
+    }
+
+    /// Dove deve stare questo nome c'è altro, che non si è potuto togliere: chi ci doveva andare aspetta. Se non si sa
+    /// chi sia `other`, intanto lì non si vede nessuno.
+    pub fn leave_place(&mut self, name: &str, other: Option<Owner>) {
+        let place = folded(name);
+        if let Some(owner) = self.owners.remove(&place) {
+            self.leave_out(&owner.name, WhyLeftOut::NotWritten);
+        }
+        match other {
+            Some(other) => {
+                self.let_in(&other.name);
+                self.owners.insert(place, other);
+            }
+            None => {
+                self.unknown.insert(place);
+            }
+        }
+    }
+
+    /// Il posto è di nuovo libero, e non lo vuole nessuno.
+    pub fn forget_seen(&mut self, name: &str) {
+        let place = folded(name);
+        if self.owners.get(&place).is_some_and(|owner| !owner.is_sure) {
+            self.owners.remove(&place);
+        }
+    }
+
+    pub fn has_failed(&self, name: &str) -> bool {
+        self.failed.contains(name)
+    }
+
+    pub fn fail(&mut self, name: &str) {
+        self.failed.insert(name.to_owned());
+    }
+
+    /// Il posto è suo, ma non si è riusciti a portarlo dove si trova nel remoto: è rimasto dov'era.
+    pub fn stay_behind(&mut self, name: &str, commit: Option<CommitId>) {
+        if let Some(owner) = self.owners.get_mut(&folded(name)) {
+            owner.commit = commit;
+            self.leave_out(name, WhyLeftOut::NotWritten);
+        }
     }
 
     fn let_in(&mut self, name: &str) {
@@ -85,9 +155,11 @@ impl Learned {
         self.left_out.get(name).is_some_and(is_about_another)
     }
 
-    /// Vero se il posto di questo nome non è di nessuno, perché più branch se lo contendono.
+    /// Vero se il posto di questo nome non è di nessuno, perché più branch se lo contendono o perché non si è potuto
+    /// liberare: di ciò che ci si trova non si sa il nome.
     pub fn is_contested(&self, name: &str) -> bool {
-        self.owner_at(name).is_none() && self.has_rivals(name)
+        let is_unknown = || self.unknown.contains(&folded(name));
+        self.owner_at(name).is_none() && (self.has_rivals(name) || is_unknown())
     }
 
     /// Vero se un altro, che resta fuori, vorrebbe il posto di questo nome.
@@ -114,13 +186,31 @@ impl Learned {
     }
 
     /// Un branch che nel remoto c'è, o che l'utente ci ha appena messo.
-    pub fn own(&mut self, name: &str) {
+    pub fn own(&mut self, name: &str, commit: Option<CommitId>) {
         let owner = Owner {
             name: name.to_owned(),
             is_sure: true,
+            commit,
         };
         self.owners.insert(folded(name), owner);
         self.let_in(name);
+    }
+
+    /// Un nome che si trova qui, e nel remoto no.
+    pub fn saw(&mut self, name: &str) {
+        self.owners.insert(folded(name), Owner::seen(name));
+    }
+
+    /// Dove il disco distingue ogni nome basta sapere chi è rimasto fuori.
+    pub fn disown_all(&mut self) {
+        self.owners.clear();
+    }
+
+    /// Dove si trovano adesso, secondo il remoto.
+    pub fn locate(&mut self, commit_of: impl Fn(&str) -> Option<CommitId>) {
+        for owner in self.owners.values_mut() {
+            owner.commit = commit_of(&owner.name).or(owner.commit);
+        }
     }
 
     /// Come mostrare dei branch di cui si sa solo come li scrive il disco. Niente per quelli da non mostrare: non si sa
@@ -141,6 +231,11 @@ impl Learned {
         });
         spelled.collect()
     }
+}
+
+/// Vero se il suo posto lo occupa altro, per ora o finché qualcuno non cambia nome.
+fn wants_a_place(why: &WhyLeftOut) -> bool {
+    is_about_another(why) || matches!(why, WhyLeftOut::NotWritten)
 }
 
 /// Vero se resta fuori per colpa di un altro branch.

@@ -25,6 +25,8 @@ export interface RemoteMessages {
     readonly pulled: (from: string, commits: number) => string;
     /** Si aggiunge se dal branch sono usciti dei commit che nel remoto non ci sono più. */
     readonly withdrawn: (commits: number) => string;
+    /** Branch che si sono scaricati, ma di cui qui non si è potuto scrivere il nome. */
+    readonly notWritten: (branches: number) => string;
     readonly upToDate: string;
     /** Nel frattempo l'utente è passato a un altro branch. */
     /** Dopo un pull, che porta solo il branch che si segue. */

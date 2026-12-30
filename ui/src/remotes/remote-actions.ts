@@ -66,10 +66,15 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
     const result = await overNetwork('receive', () => call('remote.fetch', input));
     if (result?.ok === true) {
       await settle(result, REFERENCES);
-      changes.setState({ notice: { kind: 'fetched' } });
+      changes.setState({ notice: { kind: 'fetched', notWritten: countNotWritten() } });
     } else {
       explain(result?.failure ?? null, () => fetch(remote));
     }
+  }
+
+  function countNotWritten(): number {
+    const { leftOut } = parts.state.getState();
+    return leftOut.filter(({ isTag, why }) => isTag === false && why.kind === 'not_written').length;
   }
 
   /** Non disturba: se non riesce, o se il posto è occupato, ci si riproverà. */

@@ -11,24 +11,33 @@ mod storing;
 mod writable;
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use talea_core::{
-    AnyBranch, LeftOutName, ReferenceName, RemoteBranch, RepositoryLayout, WhyLeftOut,
+    AnyBranch, CommitId, LeftOutName, ReferenceName, RemoteBranch, RepositoryLayout, WhyLeftOut,
 };
 
 pub(crate) use self::deciding::Evidence;
-pub(crate) use self::learned::Learned;
-pub(crate) use self::writable::can_be_a_file;
+pub(crate) use self::learned::{Learned, Owner};
+use self::storing::Stamp;
+pub(crate) use self::writable::{Room, blocks_others};
 use crate::error::GitError;
 use crate::known_references::{KnownReferences, REMOTES};
 use crate::named_references::NamedReference;
+use crate::push::Push;
 use crate::runner::Git;
-use crate::work_file::IS_CASE_IGNORED;
+use crate::work_file::{IS_CASE_IGNORED, folded};
 
 /// Ciò che si sa dei branch di ogni remoto. Resta su disco: anche senza rete si segue il branch giusto.
 #[derive(Debug, Default)]
-pub struct RemoteNames(OnceLock<Mutex<BTreeMap<String, Learned>>>);
+pub struct RemoteNames(Mutex<Remembered>);
+
+#[derive(Debug, Default)]
+struct Remembered {
+    remotes: BTreeMap<String, Learned>,
+    /// Quando è stato scritto ciò che si è letto. Niente finché non si è letto nulla.
+    stamp: Option<Stamp>,
+}
 
 impl RemoteNames {
     /// Dà a ogni branch il nome che ha nel remoto. Quelli contesi non si mostrano: non si sa di chi siano.
@@ -37,7 +46,7 @@ impl RemoteNames {
             return;
         }
         let known = self.open(repository);
-        for (remote, learned) in known.iter() {
+        for (remote, learned) in &known.remotes {
             let own = branches.iter().filter(|branch| branch.remote == *remote);
             let names: Vec<_> = own.map(|branch| branch.name.as_str()).collect();
             let mut spelled = learned.spell(&names).into_iter();
@@ -95,9 +104,41 @@ impl RemoteNames {
         })
     }
 
-    /// Un branch che l'utente ha appena creato nel remoto: quel nome lo ha scelto lui.
-    pub fn own(&self, repository: &RepositoryLayout, remote: &str, name: &str) {
-        self.change(repository, remote, |learned| learned.own(name));
+    /// Un branch che l'utente ha appena inviato: quel nome lo ha scelto lui, e se nel remoto ce n'è uno che gli
+    /// somiglia il suo è questo. Vale solo se git è riuscito a scriverlo anche qui: se no nel suo posto può esserci
+    /// ancora l'altro.
+    pub async fn remember_sent(
+        &self,
+        git: &Git,
+        repository: &RepositoryLayout,
+        remote: &str,
+        push: &Push,
+    ) -> Result<(), GitError> {
+        let Some((source, name)) = push.followed_branch().filter(|_| IS_CASE_IGNORED) else {
+            return Ok(());
+        };
+        let folder = format!("{REMOTES}{remote}");
+        let known = KnownReferences::read(git, repository, &[source, &folder]).await?;
+        let here = known.places_of(remote).get(&folded(name)).copied();
+        if let Some(sent) = here.filter(|_| here == known.get(source)) {
+            self.own(repository, remote, name, sent.as_commit());
+        }
+        Ok(())
+    }
+
+    /// Un branch del remoto con proprio quel nome, che qui si trova a questo commit.
+    pub(crate) fn own(
+        &self,
+        repository: &RepositoryLayout,
+        remote: &str,
+        name: &str,
+        commit: CommitId,
+    ) {
+        if IS_CASE_IGNORED {
+            self.change(repository, remote, |learned| {
+                learned.own(name, Some(commit));
+            });
+        }
     }
 
     /// Un remoto ha cambiato nome, e i suoi branch sono gli stessi.
@@ -116,7 +157,7 @@ impl RemoteNames {
     pub fn left_out(&self, repository: &RepositoryLayout) -> Vec<LeftOutName> {
         let known = self.open(repository);
         let mut found = Vec::new();
-        for (remote, learned) in known.iter() {
+        for (remote, learned) in &known.remotes {
             let name = |(name, why): (&String, &WhyLeftOut), is_tag| LeftOutName {
                 remote: remote.clone(),
                 name: name.clone(),
@@ -131,7 +172,7 @@ impl RemoteNames {
 
     /// Niente se di quel remoto non si sa ancora nulla.
     pub(crate) fn of(&self, repository: &RepositoryLayout, remote: &str) -> Option<Learned> {
-        self.open(repository).get(remote).cloned()
+        self.open(repository).remotes.get(remote).cloned()
     }
 
     pub(crate) fn change(
@@ -140,33 +181,31 @@ impl RemoteNames {
         remote: &str,
         change: impl FnOnce(&mut Learned),
     ) {
-        if !IS_CASE_IGNORED {
-            return;
-        }
         let mut known = self.open(repository);
-        let before = known.get(remote).cloned();
-        let mut learned = before.clone().unwrap_or_default();
+        let before = known.remotes.get(remote).cloned().unwrap_or_default();
+        let mut learned = before.clone();
         change(&mut learned);
-        if learned == before.unwrap_or_default() {
+        if learned == before {
             return;
         }
-        known.insert(remote.to_owned(), learned);
-        if let Err(error) = storing::write(repository, &known) {
+        known.remotes.insert(remote.to_owned(), learned);
+        match storing::write(repository, &known.remotes) {
+            Ok(()) => known.stamp = Some(storing::read_stamp(repository)),
             // Finché Talea resta aperta si ricorda lo stesso. Poi lo chiederà di nuovo al remoto.
-            tracing::warn!(%error, "the names of the remote branches were not saved");
+            Err(error) => tracing::warn!(%error, "the names of the remote branches were not saved"),
         }
     }
 
-    fn open(&self, repository: &RepositoryLayout) -> MutexGuard<'_, BTreeMap<String, Learned>> {
-        let known = self.0.get_or_init(|| {
-            let known = if IS_CASE_IGNORED {
-                storing::read(repository)
-            } else {
-                BTreeMap::new()
-            };
-            Mutex::new(known)
-        });
+    /// Lo stesso repository può essere aperto in un'altra Talea, come il servizio mentre si usa la finestra: ciò che ha
+    /// imparato lei vale anche qui.
+    fn open(&self, repository: &RepositoryLayout) -> MutexGuard<'_, Remembered> {
         // Ogni voce si sostituisce tutta insieme.
-        known.lock().unwrap_or_else(PoisonError::into_inner)
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let stamp = Some(storing::read_stamp(repository));
+        if known.stamp != stamp {
+            known.remotes = storing::read(repository);
+            known.stamp = stamp;
+        }
+        known
     }
 }

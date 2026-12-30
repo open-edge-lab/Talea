@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use super::listed::Listed;
 use super::rules::FetchRules;
 use crate::object_id::ObjectId;
-use crate::remote_names::Learned;
+use crate::remote_names::{Learned, Owner, Room};
 use crate::work_file::folded;
 
 /// Un branch da togliere, con il nome che si vede qui.
@@ -21,7 +21,8 @@ pub(super) struct Displaced<'a> {
 pub(super) enum Remains {
     /// Nulla: nel remoto non c'è, e l'utente non vuole più vederlo.
     Nothing,
-    /// Il suo posto va a un altro: se era l'ultima traccia di qualche commit, un nome che la ricorda.
+    /// Il suo posto va ad altri, o non si sa di chi sia: se era l'ultimo a portare a dei commit, un nome che li
+    /// ricorda.
     Trace,
     /// Tutta la sua storia: nel remoto c'è ancora, e si riscrive subito.
     History,
@@ -34,6 +35,9 @@ pub(super) struct Knowledge<'a> {
     pub learned: &'a Learned,
     pub before: Option<&'a Learned>,
     pub rules: &'a FetchRules,
+    pub room: Room,
+    /// Vero se qui lo ha scritto un invio: è dell'utente, che può lavorare anche dal terminale o da un editor.
+    pub is_sent: &'a dyn Fn(&str) -> bool,
 }
 
 impl Knowledge<'_> {
@@ -65,29 +69,53 @@ impl Knowledge<'_> {
     /// Niente se può restare dov'è. `is_twice` vuol dire che git ne ricorda uno in un file e un altro, nello stesso
     /// posto, in un elenco.
     fn displaces(&self, name: &str, object: ObjectId, is_twice: bool) -> Option<Remains> {
-        let Some(owner) = self.learned.owner_at(name) else {
-            // Se lo contendono in tanti, o dove si trova deve stare un altro.
+        if self.room.is_forbidden(name) {
+            // Per esempio `main.LOCK`: finché c'è, git crede che qualcuno stia cambiando `main`.
             return Some(Remains::Trace);
+        }
+        // L'altra volta non lo si era potuto togliere, e non si sa che cosa sia.
+        let is_unknown = self.before.is_some_and(|before| before.is_contested(name));
+        let Some(owner) = self.learned.owner_at(name) else {
+            let is_unwanted = self.learned.has_rivals(name) || self.learned.is_in_the_way(name);
+            // Se nessuno ne vuole il posto è appena arrivato: per esempio lo ha appena inviato l'utente.
+            return (is_unknown || is_unwanted).then_some(Remains::Trace);
         };
         let Some(commit) = self.listed.commit_of(&owner.name) else {
-            if self.learned.has_rivals(name) {
-                return Some(Remains::Trace);
-            }
-            let is_unwanted = self.rules.prunes && self.rules.wants(&owner.name);
-            // Dal terminale può averlo riscritto uno che qui non si può nemmeno indicare.
-            let is_another = self.listed.is_unreadable_at(object.as_commit());
-            return (is_unwanted || is_another).then_some(Remains::Nothing);
+            return self.displaces_gone(name, object, owner);
         };
         if !is_twice && object.as_commit() == commit {
             return None;
         }
-        // Il nome che aveva nel remoto quello che si vede. Se non si sa, conta com'è scritto.
-        let known = self.before.and_then(|before| before.sure_name_at(name));
-        if known.unwrap_or(name) != owner.name {
+        let is_same = match self.before.and_then(|before| before.owner_at(name)) {
+            Some(known) => known.is_sure && known.name == owner.name,
+            // Talea qui non lo aveva mai visto: conta com'è scritto.
+            None => !is_unknown && name == owner.name,
+        };
+        if !is_same {
             return Some(Remains::Trace);
         }
         // Scritto con altre lettere: si toglie e si riscrive, o git non troverebbe quello che è finito in un elenco.
         (is_twice || name != owner.name).then_some(Remains::History)
+    }
+
+    /// Lo stesso, per uno che nel remoto non c'è più.
+    fn displaces_gone(&self, name: &str, object: ObjectId, owner: &Owner) -> Option<Remains> {
+        if self.learned.has_rivals(name) {
+            return Some(Remains::Trace);
+        }
+        if self.rules.prunes && self.rules.wants(&owner.name) {
+            return Some(Remains::Nothing);
+        }
+        // Se da quando lo ha visto Talea si è spostato ci ha scritto un altro programma, e può averci messo un branch
+        // che per il disco è lo stesso, nato e sparito nel frattempo.
+        let seen = owner.commit.map(ObjectId::of_commit);
+        let is_another = seen.is_some_and(|seen| seen != object) && !(self.is_sent)(name);
+        // Un nome che non è testo git lo cambia, e ne può inventare uno credibile. Non chi c'era già.
+        let is_new = self
+            .before
+            .is_some_and(|before| before.owner_at(name).is_none());
+        let is_invented = is_new && self.listed.is_unreadable_at(object.as_commit());
+        (is_another || is_invented).then_some(Remains::Trace)
     }
 }
 
@@ -98,7 +126,7 @@ mod tests {
     use super::Knowledge;
     use super::Remains::{self, History, Nothing, Trace};
     use crate::object_id::ObjectId;
-    use crate::remote_names::{Evidence, Learned};
+    use crate::remote_names::{Evidence, Learned, Room};
     use crate::work_file::IS_CASE_IGNORED;
 
     fn id(digit: char) -> ObjectId {
@@ -108,7 +136,7 @@ mod tests {
     fn sure_of(names: &[&str]) -> Learned {
         let mut learned = Learned::default();
         for name in names {
-            learned.own(name);
+            learned.own(name, None);
         }
         learned
     }
@@ -136,6 +164,8 @@ mod tests {
             learned: &learned,
             before: Some(before),
             rules,
+            room: Room::default(),
+            is_sent: &|name| name == "sent",
         };
         let shown = here.iter().map(|(name, digit)| (*name, id(*digit)));
         let found = knowledge.find_displaced(shown);
@@ -180,5 +210,38 @@ mod tests {
         let here = [("Release/1", '3'), ("release/1", '1')];
         let found = displaced(&[("release/1", '1')], &here, &before, &usual);
         assert_eq!(found, [("Release/1", History), ("release/1", History)]);
+    }
+
+    /// Un branch eliminato resta dov'era, se è ancora dove lo ha visto Talea o se da allora lo ha inviato l'utente.
+    #[test]
+    fn whatever_somebody_wrote_later_is_not_the_same_branch() {
+        let usual = FetchRules::usual("origin");
+        let mut before = Learned::default();
+        for name in ["topic", "sent"] {
+            before.own(name, Some(id('1').as_commit()));
+        }
+        let found = |digit| {
+            let here = [("sent", digit), ("topic", digit)];
+            displaced(&[("main", '9')], &here, &before, &usual)
+        };
+        assert_eq!(found('1'), []);
+        assert_eq!(found('2'), [("topic", Trace)]);
+        // Quello che prima qui c'era, e nel remoto no, non è quello che ci è nato adesso.
+        let mut before = Learned::default();
+        before.saw("topic");
+        let found = |digit| displaced(&[("topic", '2')], &[("topic", digit)], &before, &usual);
+        assert_eq!(found('1'), [("topic", Trace)]);
+        assert_eq!(found('2'), []);
+        // Mai visto: può averlo portato git dal terminale, ed è quello.
+        let nothing = Learned::default();
+        let found = displaced(&[("topic", '2')], &[("topic", '1')], &nothing, &usual);
+        assert_eq!(found, []);
+        // Quello che l'altra volta non si era potuto togliere non si sa che cosa sia.
+        let mut before = Learned::default();
+        before.own("topic", None);
+        before.leave_place("topic", None);
+        let found = |there| displaced(there, &[("topic", '1')], &before, &usual);
+        assert_eq!(found(&[("topic", '2')]), [("topic", Trace)]);
+        assert_eq!(found(&[("main", '9')]), [("topic", Trace)]);
     }
 }

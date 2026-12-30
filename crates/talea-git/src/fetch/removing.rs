@@ -10,19 +10,27 @@ use crate::known_references::{KnownReferences, REMOTES};
 use crate::object_id::ObjectId;
 use crate::reference_changes::ReferenceChange;
 use crate::reference_logs::{put_log_back, read_log, remove_log};
+use crate::remote_names::blocks_others;
 use crate::work_file::folded;
 
+/// Ciò che resta dopo aver tolto dei branch.
+#[derive(Debug, Default)]
+pub(super) struct Removal {
+    /// Nomi nuovi che ricordano dei commit, come `topic-1a2b3c4`, e dove portano.
+    pub traces: BTreeMap<String, ObjectId>,
+    /// Branch da riscrivere subito, con il nome che hanno nel remoto: la loro storia li aspetta.
+    pub rewriting: BTreeSet<String>,
+}
+
 impl Download<'_> {
-    /// Se uno era l'ultima traccia di qualche commit ne resta un altro, come `topic-1a2b3c4`. Restituisce quelli da
-    /// riscrivere subito, con il nome che hanno nel remoto: la loro storia li aspetta.
     pub(super) async fn remove(
         &self,
         displaced: &[Displaced<'_>],
         here: &KnownReferences,
         look: &Look,
-    ) -> Result<BTreeSet<String>, GitError> {
+    ) -> Result<Removal, GitError> {
         let start = self.start_of_names();
-        let staying = self.leave_traces(displaced, here, look).await?;
+        let (traces, staying) = self.leave_traces(displaced, here, look).await?;
         let leaving = displaced
             .iter()
             .filter(|branch| !staying.contains(branch.name));
@@ -39,22 +47,28 @@ impl Download<'_> {
                 Err(error) => tracing::warn!(%error, "the history of a branch is lost"),
             }
         }
-        let changes = leaving.map(|branch| ReferenceChange::Remove {
-            name: format!("{start}{}", branch.name),
-        });
-        // Se uno non si può togliere resta dov'è, e chi ne vuole il posto non lo si potrà scrivere.
-        self.change(changes.collect(), &start).await;
+        // Finché ci sono i primi, degli altri non se ne può togliere nessuno.
+        let (first, then): (Vec<_>, Vec<_>) = leaving.partition(|it| blocks_others(it.name));
+        for group in [first, then] {
+            let changes = group.iter().map(|branch| ReferenceChange::Remove {
+                name: format!("{start}{}", branch.name),
+            });
+            self.change(changes.collect()).await;
+        }
         for (name, log) in &logs {
             let put_back = put_log_back(self.repository, &format!("{start}{name}"), log);
             if let Err(error) = put_back {
                 tracing::warn!(%error, "the history of a branch is lost");
             }
         }
-        Ok(logs.into_keys().collect())
+        Ok(Removal {
+            traces,
+            rewriting: logs.into_keys().collect(),
+        })
     }
 
     /// Di chi non si è potuto riscrivere.
-    pub(super) fn forget_logs<'n>(&self, names: impl Iterator<Item = &'n String>) {
+    pub(super) fn forget_logs<'n>(&self, names: impl Iterator<Item = &'n str>) {
         let start = self.start_of_names();
         for name in names {
             if let Err(error) = remove_log(self.repository, &format!("{start}{name}")) {
@@ -63,35 +77,47 @@ impl Download<'_> {
         }
     }
 
-    /// Restituisce chi deve restare dov'è, perché non si è potuto scrivere il nome che lo ricorda.
+    /// Toglie i nomi nuovi di cui non c'è più bisogno, perché a quei commit ora porta un branch appena scritto.
+    pub(super) async fn drop_useless(
+        &self,
+        traces: &BTreeMap<String, ObjectId>,
+    ) -> Result<(), GitError> {
+        let start = self.start_of_names();
+        let own: BTreeSet<_> = traces.keys().map(|name| format!("{start}{name}")).collect();
+        let needed = self.find_last(traces.values().copied(), &own).await?;
+        let useless = traces.iter().filter(|(_, object)| !needed.contains(object));
+        let changes = useless.map(|(name, _)| ReferenceChange::Remove {
+            name: format!("{start}{name}"),
+        });
+        self.change(changes.collect()).await;
+        Ok(())
+    }
+
+    /// Scrive un nome nuovo per ognuno che è l'ultimo a portare a qualche commit. Restituisce anche chi deve restare
+    /// dov'è, perché non ci si è riusciti.
     async fn leave_traces<'b>(
         &self,
         displaced: &[Displaced<'b>],
         here: &KnownReferences,
         look: &Look,
-    ) -> Result<BTreeSet<&'b str>, GitError> {
+    ) -> Result<(BTreeMap<String, ObjectId>, BTreeSet<&'b str>), GitError> {
         let start = self.start_of_names();
-        let in_remote: BTreeSet<_> = look.listed.commits().collect();
-        let may_be_last = displaced.iter().filter(|branch| {
-            let commit = branch.object.as_commit();
-            branch.remains == Remains::Trace && !in_remote.contains(&commit)
-        });
-        let may_be_last: Vec<_> = may_be_last.collect();
-        if may_be_last.is_empty() {
-            return Ok(BTreeSet::new());
+        let candidates = displaced.iter().filter(|it| it.remains == Remains::Trace);
+        let candidates: Vec<_> = candidates.collect();
+        if candidates.is_empty() {
+            return Ok(Default::default());
         }
-        let leaving = displaced
-            .iter()
-            .map(|branch| format!("{start}{}", branch.name));
-        let last = self
-            .find_last_traces(&may_be_last, &leaving.collect(), look)
-            .await?;
+        let leaving = displaced.iter();
+        let leaving = leaving.map(|branch| format!("{start}{}", branch.name));
+        // Non basta che un commit si trovi anche in un branch del remoto: può essere uno che qui non si può scrivere.
+        let objects = candidates.iter().map(|branch| branch.object);
+        let last = self.find_last(objects, &leaving.collect()).await?;
         let mut taken: BTreeMap<_, _> = here
             .branches_of(self.remote)
             .map(|(name, object)| (folded(name), Some(object)))
             .chain(look.listed.names().map(|name| (folded(name), None)))
             .collect();
-        let last = may_be_last
+        let last = candidates
             .into_iter()
             .filter(|branch| last.contains(&branch.object));
         let traces = last.filter_map(|branch| Some((name_trace(branch, &mut taken)?, branch)));
@@ -102,18 +128,26 @@ impl Download<'_> {
                 name: format!("{start}{trace}"),
                 to: branch.object,
             });
-        let failed = self.change(changes.collect(), &start).await.names;
-        let staying = traces.iter().filter(|(trace, _)| failed.contains(trace));
-        Ok(staying.map(|(_, branch)| branch.name).collect())
+        let unwritten = self.change(changes.collect()).await;
+        let (failed, written): (Vec<_>, Vec<_>) = traces.into_iter().partition(|(trace, _)| {
+            unwritten
+                .all()
+                .any(|it| it.name()[start.len()..] == **trace)
+        });
+        let written = written.into_iter();
+        Ok((
+            written
+                .map(|(trace, branch)| (trace, branch.object))
+                .collect(),
+            failed.into_iter().map(|(_, branch)| branch.name).collect(),
+        ))
     }
 
-    /// Fra questi, quelli i cui commit poi non si raggiungerebbero più da nessuna parte. `leaving` sono i nomi completi
-    /// di tutti quelli che se ne vanno.
-    async fn find_last_traces(
+    /// Fra questi, quelli che non si raggiungerebbero più da nessuna parte senza i nomi `leaving`, che sono completi.
+    async fn find_last(
         &self,
-        branches: &[&Displaced<'_>],
+        objects: impl Iterator<Item = ObjectId>,
         leaving: &BTreeSet<String>,
-        look: &Look,
     ) -> Result<BTreeSet<ObjectId>, GitError> {
         let (git, repository) = (self.git.reader(), self.repository);
         let all = KnownReferences::read(git, repository, &["refs/"]).await?;
@@ -123,11 +157,7 @@ impl Download<'_> {
         };
         let staying = all.all().filter(|(name, _)| is_lasting(name));
         let staying = staying.map(|(_, object)| object);
-        let arriving = look
-            .targets()
-            .map(|(_, commit)| ObjectId::of_commit(commit));
-        let wanted = branches.iter().map(|branch| branch.object).collect();
-        read_unreachable(git, repository, &wanted, staying.chain(arriving)).await
+        read_unreachable(git, repository, &objects.collect(), staying).await
     }
 
     /// Come cominciano i nomi completi dei branch di questo remoto.
@@ -136,22 +166,32 @@ impl Download<'_> {
     }
 }
 
-/// Un nome che non ha nessuno, né qui né nel remoto. Niente se quella traccia c'è già.
+/// Un nome che non ha nessuno, né qui né nel remoto, e che non è nemmeno una cartella. Niente se quella traccia c'è
+/// già.
 fn name_trace(
     branch: &Displaced<'_>,
     taken: &mut BTreeMap<String, Option<ObjectId>>,
 ) -> Option<String> {
+    /// Uno più lungo può non starci.
+    const LONGEST: usize = 60;
     let commit: String = branch.object.to_string().chars().take(7).collect();
-    let first = format!("{}-{commit}", branch.name.replace('/', "-"));
+    let name = branch.name.replace('/', "-");
+    let name: String = name.chars().take(LONGEST).collect();
+    let first = format!("{name}-{commit}");
     let others = (2..).map(|number| format!("{first}-{number}"));
     for name in [first.clone()].into_iter().chain(others) {
-        match taken.get(&folded(&name)) {
-            None => {
-                taken.insert(folded(&name), Some(branch.object));
-                return Some(name);
-            }
+        let place = folded(&name);
+        match taken.get(&place) {
             Some(object) if *object == Some(branch.object) => return None,
             Some(_) => {}
+            None => {
+                let folder = format!("{place}/");
+                let next = taken.range(folder.clone()..).next();
+                if next.is_none_or(|(place, _)| !place.starts_with(&folder)) {
+                    taken.insert(place, Some(branch.object));
+                    return Some(name);
+                }
+            }
         }
     }
     None

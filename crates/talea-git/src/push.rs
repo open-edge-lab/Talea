@@ -100,10 +100,10 @@ impl Push {
         }
     }
 
-    /// Il branch del remoto che da qui in poi si segue, se c'è.
-    pub fn followed_branch(&self) -> Option<&str> {
-        let is_kept = self.is_followed && self.source.is_some();
-        self.target.strip_prefix("refs/heads/").filter(|_| is_kept)
+    /// Il branch locale, e quello del remoto che da qui in poi segue. Il primo nome è completo.
+    pub(crate) fn followed_branch(&self) -> Option<(&str, &str)> {
+        let source = self.source.as_deref().filter(|_| self.is_followed)?;
+        Some((source, self.target.strip_prefix("refs/heads/")?))
     }
 
     fn arguments(&self, remote: &str) -> Vec<String> {

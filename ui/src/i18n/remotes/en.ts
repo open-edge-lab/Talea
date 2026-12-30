@@ -30,7 +30,11 @@ export const remotesEn: RemoteMessages = {
       commits === 1
         ? 'The one that is gone from the remote has left your branch too.'
         : 'Those that are gone from the remote have left your branch too.',
-    upToDate: 'You already have everything there is in the remote',
+    notWritten: (branches) =>
+      branches === 1
+        ? 'One branch is not up to date: the reason is beside the remote.'
+        : `${branches} branches are not up to date: the reason is beside the remote.`,
+    upToDate: 'Your branch already has everything there is in the remote',
     othersMissing:
       'The other branches and the tags did not arrive: to get them, use “Download without merging”.',
     pulledElsewhere:
@@ -51,8 +55,10 @@ export const remotesEn: RemoteMessages = {
       switch (why.kind) {
         case 'not_allowed':
           return `${subject} is not downloaded: on this computer a file cannot have that name.`;
+        case 'too_long':
+          return `${subject} is not downloaded: on this computer the path of its file would be too long.`;
         case 'not_written':
-          return `${subject} is out of date: its file cannot be written. Another program may be holding it, or the name is too long. Talea tries again next time.`;
+          return `${subject} is not up to date: its file cannot be written. Another program may be holding it. Talea will try again next time.`;
         case 'same_file':
           return `${subject} is not downloaded: this computer cannot tell it from “${why.other}”. To see both, one has to be renamed in the remote.`;
         case 'in_place_of':
