@@ -142,3 +142,4 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-30] lessons/ingest | Un commit nato per sbaglio è meglio impedirlo che riconoscerlo
 ## [2026-12-30] roadmap/ingest | Submodule: entra nella v1, chiesto dall'utente
 ## [2026-12-30] roadmap/ingest | Ricerca di base e avanzata: entra nella v1, chiesta dall'utente
+## [2026-12-31] lessons/update | Una dimensione provata a turno lascia dei buchi, e il dubbio va dalla parte di chi non perde nulla

@@ -55,6 +55,11 @@ finché si è guardato il posto dove ogni file deve arrivare invece di quello da
 stash rimetteva: uno che cambia solo le maiuscole, uno dentro una cartella nata al posto di un file. Le trenta prove
 attorno passavano tutte. Li ha trovati la suite intera, e su Windows: su Linux il primo non può succedere.
 
+**Una dimensione provata a turno lascia dei buchi che si spostano.** Per ogni guasto l'utente a volte annullava e a
+volte andava avanti, un passo sì e uno no: provarle entrambe durava il doppio. Una correzione ha aggiunto un passo, i
+turni si sono scambiati, ed è uscito un difetto che c'era da settimane: un'unione conclusa dal terminale un attimo prima
+di Talea, con parole che Annulla faceva sparire. Prima di una versione si provano tutte e due (`BOTH=1`).
+
 Tre errori da non ripetere, tutti della prova e non del prodotto:
 
 - Un guasto può colpire le letture che fa la prova stessa: il conto dei passi deve contare solo quelli di Talea.

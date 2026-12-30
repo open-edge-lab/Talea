@@ -38,3 +38,8 @@ nulla va avanti, se c'è qualcosa si ferma e non tocca niente. Vale dalla 2.37 a
 - Cercando la stessa cosa altrove se n'è trovata una peggiore: `git cherry-pick --skip` toglie dalla cartella ciò che
   trova in stage. Ora di una copia si dimentica il commit, senza toccare i file.
 - Le prove sono in `operations/tests/exact_moments/skips.rs`.
+
+**Quando impedirlo non si può**, il dubbio va dalla parte di chi non perde nulla. Dal terminale si può concludere
+un'unione un attimo prima di Talea: quel commit è proprio l'unione, e nessuno può rifiutarsi. Lì Talea offre Annulla
+solo se `git` ha detto di averlo fatto lui, o se il messaggio è per intero quello che proponeva. Confrontare solo il
+titolo non bastava: la spiegazione di un'unione si scrive sotto.
