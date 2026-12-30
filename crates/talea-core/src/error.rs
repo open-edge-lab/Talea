@@ -60,6 +60,7 @@ pub enum ErrorCode {
     NotOnBranch,
     NoUpstream,
     RemoteBranchMissing,
+    BranchesConfused,
     RemoteUnknown,
     RemoteUnreachable,
     RemoteNotFound,

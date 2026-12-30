@@ -33,6 +33,8 @@ pub async fn rename_remote(
     refuse_taken(turn, new_name).await?;
     let work = talea_git::rename_remote(turn.git(), turn.layout(), name, new_name);
     change_settings(turn, work).await?;
+    let names = turn.repository().network().remote_names();
+    names.rename(turn.layout(), name.as_str(), new_name.as_str());
     let label = UndoLabel::RemoteRenamed {
         from: name.to_string(),
         to: new_name.to_string(),
@@ -78,7 +80,11 @@ pub async fn follow_branch(
     branch: &ReferenceName,
     followed: Option<&AnyBranch>,
 ) -> Result<(), OperationError> {
-    let work = talea_git::follow_branch(turn.git(), turn.layout(), branch, followed);
+    let followed = match followed {
+        Some(followed) => Some(find_followed(turn, followed).await?),
+        None => None,
+    };
+    let work = talea_git::follow_branch(turn.git(), turn.layout(), branch, followed.as_ref());
     let change = change_settings(turn, work).await?;
     let label = UndoLabel::Followed {
         name: branch.to_string(),
@@ -128,21 +134,29 @@ async fn refuse_taken(turn: &ChangeTurn, name: &ReferenceName) -> Result<(), Ope
     Ok(())
 }
 
-/// Nome completo di un branch di un remoto, se è proprio quello che vede l'utente. Dove il disco non distingue le
-/// maiuscole un altro può averne preso il posto, finché non si scarica di nuovo.
+/// Un branch da seguire, se è proprio quello che vede l'utente: dove il disco non distingue le maiuscole git ne può
+/// trovare un altro.
 pub async fn find_followed(
     turn: &ChangeTurn,
     branch: &AnyBranch,
-) -> Result<String, OperationError> {
+) -> Result<AnyBranch, OperationError> {
+    if matches!(branch, AnyBranch::Local { .. }) {
+        return Ok(branch.clone());
+    }
     let (git, layout) = (turn.git().reader(), turn.layout());
-    let name = branch.full_name();
+    let names = turn.repository().network().remote_names();
+    let full = branch.full_name();
     let (seen, found) = tokio::try_join!(
-        NamedReference::read_listed(git, layout, name.clone()),
-        NamedReference::read(git, layout, name.clone()),
+        names.find(git, layout, branch),
+        NamedReference::read(git, layout, full.clone()),
     )?;
-    if seen != found {
-        let detail = format!("another branch has taken the place of {branch}");
+    if seen == found {
+        return Ok(branch.clone());
+    }
+    if !seen.exists() {
+        let detail = format!("another branch is in the place of {branch}");
         return Err(OperationError::new(ErrorCode::FilesChanged, detail));
     }
-    Ok(name)
+    NamedReference::respell(turn.git(), layout, &full).await?;
+    Ok(branch.clone())
 }

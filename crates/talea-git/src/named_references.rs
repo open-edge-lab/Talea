@@ -3,9 +3,10 @@
 use talea_core::{CommitId, CommitMessage, ReferenceName, RepositoryLayout};
 
 use crate::error::GitError;
+use crate::known_references::KnownReferences;
 use crate::object_id::ObjectId;
 use crate::runner::{ChangingGit, Git};
-use crate::work_file::{IS_CASE_IGNORED, folded};
+use crate::work_file::folded;
 
 const TAG: &str = "tag";
 
@@ -52,65 +53,22 @@ impl NamedReference {
         Ok(Self { name, target })
     }
 
-    /// Come [`Self::read`], per un branch di un remoto: solo se si vede con quel nome nell'elenco di git. Dove il disco
-    /// non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file, e chiedendo il secondo si
-    /// otterrebbe il primo.
+    /// Come [`Self::read`], per un tag: solo se git lo elenca proprio con quel nome. Dove il disco non distingue le
+    /// maiuscole `V1.0` e `v1.0` sono lo stesso file, e chiedendo il secondo si otterrebbe il primo.
     pub async fn read_listed(
         git: &Git,
         repository: &RepositoryLayout,
         name: String,
     ) -> Result<Self, GitError> {
-        const COMMAND: &str = "for-each-ref";
-        if !IS_CASE_IGNORED {
-            return Self::read(git, repository, name).await;
-        }
-        let arguments = ["--ignore-case", "--format=%(objectname) %(refname)", &name];
-        let output = git.reading(repository, COMMAND, arguments).output().await?;
-        let output = String::from_utf8_lossy(&output);
-        let listed = output.lines().filter_map(|line| line.split_once(' '));
-        let place = folded(&name);
-        let listed: Vec<_> = listed.filter(|(_, other)| folded(other) == place).collect();
-        let last = |name: &str| name.rsplit('/').next().map(str::to_owned);
-        let exact = listed.iter().find(|(_, other)| *other == name);
-        // Se la sua cartella c'era già, scritta in un altro modo, si vede con quella.
-        let found = exact.or(match &listed[..] {
-            [only] if last(only.1) == last(&name) => Some(only),
-            _ => None,
-        });
-        let target = found.map(|(object, _)| {
-            ObjectId::parse(object).ok_or_else(|| GitError::InvalidOutput {
-                command: COMMAND,
-                reason: format!("unexpected object {object:?}"),
-            })
-        });
-        let target = target.transpose()?;
+        let known = KnownReferences::read(git, repository, &[&name]).await?;
+        let target = known.get(&name);
         Ok(Self { name, target })
     }
 
-    /// Come [`Self::read`], per due insieme. Il primo di solito c'è.
-    pub async fn read_both(
-        git: &Git,
-        repository: &RepositoryLayout,
-        [first, second]: [String; 2],
-    ) -> Result<[Self; 2], GitError> {
-        let arguments = ["--revs-only", &first, &second];
-        let reading = git.reading(repository, "rev-parse", arguments);
-        let output = reading.output().await?;
-        let output = String::from_utf8_lossy(&output);
-        let found: Vec<_> = output.lines().map(ObjectId::parse).collect();
-        if let [Some(one), Some(other)] = found[..] {
-            let there = |name, target| Self {
-                name,
-                target: Some(target),
-            };
-            return Ok([there(first, one), there(second, other)]);
-        }
-        // Chi manca non lascia una riga: si chiede uno alla volta.
-        let (first, second) = tokio::try_join!(
-            Self::read(git, repository, first),
-            Self::read(git, repository, second),
-        )?;
-        Ok([first, second])
+    /// Riferimento che porta a un oggetto qualsiasi: per un tag può essere quello che lo descrive.
+    pub(crate) fn to(name: String, target: ObjectId) -> Self {
+        let target = Some(target);
+        Self { name, target }
     }
 
     /// Riferimento che porta direttamente a un commit.
@@ -135,6 +93,34 @@ impl NamedReference {
     /// Commit a cui porta un branch, se esiste.
     pub fn commit(&self) -> Option<CommitId> {
         self.target.map(ObjectId::as_commit)
+    }
+
+    /// Scrive con il suo nome un branch di un remoto che git trova solo con altre maiuscole: succede dopo che lo ha
+    /// messo in un elenco, invece che in un file.
+    pub async fn respell(
+        git: &ChangingGit,
+        repository: &RepositoryLayout,
+        name: &str,
+    ) -> Result<(), GitError> {
+        let places = ["--ignore-case", "--format=%(refname)", name];
+        let listing = git.reader().reading(repository, "for-each-ref", places);
+        let listed = listing.output().await?;
+        let listed = String::from_utf8_lossy(&listed);
+        for other in listed
+            .lines()
+            .filter(|other| *other != name && folded(other) == folded(name))
+        {
+            let now = Self::read(git.reader(), repository, other.to_owned()).await?;
+            let nothing = Self::missing(other.to_owned());
+            nothing.restore(git, repository, &now).await?;
+            let own = Self {
+                name: name.to_owned(),
+                target: now.target,
+            };
+            own.restore(git, repository, &Self::missing(name.to_owned()))
+                .await?;
+        }
+        Ok(())
     }
 
     /// Riporta il riferimento com'era. Se nel frattempo si è spostato da `now` git si rifiuta.

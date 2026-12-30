@@ -21,7 +21,7 @@ use talea_core::{
 use talea_git::{
     AccountVerdict, Arrived, Assistant, ChangingGit, Followed, GitError, Keychains, Network, Push,
     PushAnswer, Questions, check_kept_apart, fetch, fetch_branch, fetch_commits, fetch_followed,
-    is_in_remote, push, read_silent_ssh, tidy_up,
+    is_in_remote, read_silent_ssh, tidy_up,
 };
 
 pub use self::accounts::{Account, AccountSources, KnownAccounts};
@@ -58,10 +58,7 @@ impl NetworkTurn {
     ) -> Result<Option<Self>, OperationError> {
         let layout = repository.layout();
         let is_automatic = task.is_automatic;
-        let (known, keychains) = tokio::try_join!(
-            check_kept_apart(git.reader(), layout),
-            Keychains::read(git.reader(), layout),
-        )?;
+        let keychains = Keychains::read(git.reader(), layout).await?;
         // Dove il servizio divide il server con altri l'account collegato non passa da git, che non saprebbe tenerlo in
         // una cartella: basta un rinvio, o una riga in un progetto da clonare, perché lo consegni alla pagina di un
         // altro.
@@ -77,6 +74,8 @@ impl NetworkTurn {
         let Some(occupied) = slot.occupy(task, Arc::clone(&desk)).await else {
             return Ok(None);
         };
+        // Solo ora: chi occupava il posto può averne scaricati altri.
+        let known = check_kept_apart(git.reader(), layout).await?;
         let channel = askpass.map(|_| QuestionChannel::open(Arc::clone(&desk)));
         let channel = channel
             .transpose()
@@ -100,7 +99,7 @@ impl NetworkTurn {
             occupied.progress.clone(),
             questions,
         );
-        let network = network.knowing(known, Arc::clone(repository.network().namesakes()));
+        let network = network.knowing(known, Arc::clone(repository.network().remote_names()));
         Ok(Some(Self {
             repository,
             git,
@@ -127,8 +126,8 @@ impl NetworkTurn {
         Ok(())
     }
 
-    /// Come [`Self::fetch`], e dice a che commit si trova adesso il branch seguito. Se nel remoto non c'è più vale
-    /// l'ultimo che si conosce, e può mancare anche quello.
+    /// Come [`Self::fetch`], e dice a che commit si trova adesso il branch seguito. Niente se nel remoto non c'è più:
+    /// dell'ultimo che si conosceva non ci si fida, perché il disco può aver dato il suo nome a un altro.
     pub async fn fetch_followed(
         &self,
         remote: &str,
@@ -136,16 +135,9 @@ impl NetworkTurn {
     ) -> Result<Option<CommitId>, OperationError> {
         let fetching = fetch_followed(&self.git, self.layout(), remote, followed, &self.network);
         let arrived = self.run(fetching).await?;
-        // Il nome si cerca com'è scritto: il file con cui git lo ricorda può essere già di un altro branch.
-        let last_known = || {
-            self.network
-                .known()
-                .get(&followed.tracking.full_name())
-                .copied()
-        };
         let commit = arrived.as_ref().map(|arrived| arrived.commit);
         self.tidy_up_later(arrived);
-        Ok(commit.or_else(last_known))
+        Ok(commit)
     }
 
     /// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.
@@ -174,9 +166,17 @@ impl NetworkTurn {
         self.run(asking).await
     }
 
-    pub async fn push(&self, remote: &str, change: &Push) -> Result<PushAnswer, OperationError> {
-        let pushing = push(&self.git, self.layout(), remote, change, &self.network);
-        self.run(pushing).await
+    pub async fn push(&self, remote: &str, push: &Push) -> Result<PushAnswer, OperationError> {
+        let pushing = talea_git::push(&self.git, self.layout(), remote, push, &self.network);
+        let answer = self.run(pushing).await?;
+        if matches!(answer, PushAnswer::Sent(_) | PushAnswer::UpToDate)
+            && let Some(name) = push.followed_branch()
+        {
+            // Il nome lo ha scelto l'utente: se nel remoto ce n'è uno che gli somiglia, il suo è questo.
+            let names = self.repository.network().remote_names();
+            names.own(self.layout(), remote, name);
+        }
+        Ok(answer)
     }
 
     /// Da qui in poi non si parla più con l'altro computer: si unisce ciò che è arrivato. Il posto resta occupato fino

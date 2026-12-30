@@ -5,6 +5,7 @@ import type {
   CommitId,
   HistoryQuery,
   HistoryView,
+  LeftOutName,
   LineCount,
   OpenRequests,
   References,
@@ -51,7 +52,9 @@ export interface WorkspaceState {
   readonly references: Loadable<References>;
   /** Altri posti in cui si trova il repository, anche se non se n'è ancora scaricato nulla. */
   readonly remotes: readonly Remote[];
-  /** Vero da quando si sa quali sono, o che non si riesce a saperlo. */
+  /** I loro branch e tag che non si scaricano, perché qui non si potrebbero ricordare. */
+  readonly leftOut: readonly LeftOutName[];
+  /** Vero da quando si sa quali sono i remoti, o che non si riesce a saperlo. */
   readonly areRemotesKnown: boolean;
   /** Remoto a cui si invia, se non è quello da cui si riceve. */
   readonly sendingTo: string | null;
@@ -99,6 +102,7 @@ export function initialState(repository: Repository): WorkspaceState {
     status: repository.layout.kind === 'work_tree' ? LOADING : null,
     references: LOADING,
     remotes: [],
+    leftOut: [],
     areRemotesKnown: false,
     sendingTo: null,
     distances: new Map(),

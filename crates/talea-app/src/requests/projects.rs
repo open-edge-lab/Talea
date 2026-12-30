@@ -60,7 +60,9 @@ impl HostedProjects {
             found.map_err(OperationError::from)
         };
         let reading = repository.queue().run(Risk::Read, reading);
-        let (remotes, references) = reading.await?;
+        let (remotes, mut references) = reading.await?;
+        let names = repository.network().remote_names();
+        names.spell(layout, &mut references.remote_branches);
         let mut remotes = remotes.all;
         remotes.sort_by_key(|remote| match remote.name.as_str() {
             SOURCE => 0,

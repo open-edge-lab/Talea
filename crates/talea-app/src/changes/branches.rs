@@ -115,7 +115,7 @@ pub async fn track_branch(
         remote: remote.clone(),
         name: name.clone(),
     };
-    let upstream = find_followed(turn, &followed).await?;
+    let upstream = find_followed(turn, &followed).await?.full_name();
     let destination = Destination::Tracking {
         name,
         upstream: &upstream,

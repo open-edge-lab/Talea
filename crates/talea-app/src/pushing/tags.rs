@@ -2,8 +2,8 @@
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{OperationError, ReferenceName, Remote, RepositoryId};
-use talea_git::{Push, PushAnswer};
+use talea_core::{ErrorCode, OperationError, ReferenceName, Remote, RepositoryId};
+use talea_git::{NamedReference, Push, PushAnswer};
 
 use super::connection::{Connection, Destination};
 use crate::network::{ChosenRemote, NamedBy};
@@ -50,7 +50,11 @@ pub async fn push_tag(
         Destination::Open(connection) => connection,
         Destination::Unconfirmed(remote) => return Ok(TagPushOutcome::Unconfirmed { remote }),
     };
-    let answer = connection.push(&Push::tag(name)).await?;
+    let network = connection.network();
+    let (git, layout) = (network.git().reader(), network.layout());
+    let tag = NamedReference::read_listed(git, layout, NamedReference::tag(name)).await?;
+    let push = Push::tag(&tag).ok_or_else(|| missing(name))?;
+    let answer = connection.push(&push).await?;
     if matches!(answer, PushAnswer::Sent(_) | PushAnswer::UpToDate) {
         connection.remember_use().await;
     }
@@ -61,6 +65,11 @@ pub async fn push_tag(
         PushAnswer::Rejected { output } => TagPushOutcome::Rejected { output },
         PushAnswer::Refused { output } => TagPushOutcome::Refused { output },
     })
+}
+
+pub(super) fn missing(name: &ReferenceName) -> OperationError {
+    let detail = format!("there is no tag named {name}");
+    OperationError::new(ErrorCode::FilesChanged, detail)
 }
 
 /// Nome del remoto indicato, o di quello a cui invia il branch corrente, e chi lo ha detto.

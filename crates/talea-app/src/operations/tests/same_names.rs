@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use serde_json::json;
+use talea_core::ErrorCode;
 use talea_testkit::{GitServer, TestRepository};
 
 use super::bench::Bench;
@@ -185,10 +186,15 @@ async fn a_branch_that_is_gone_is_not_replaced_by_theirs() {
     stranger.arrives("Main");
     let server = &stranger.team.server;
     server.git("team.git", &["update-ref", "-d", "refs/heads/main"]);
-    // L'ultimo commit che si conosceva è quello del collega.
-    assert_eq!(stranger.pull().await, "done");
-    assert_eq!(stranger.tip(), stranger.reviewed);
-    assert_eq!(stranger.team.bench.text("strange.txt"), None);
+    let before = stranger.tip();
+    let bench = &stranger.team.bench;
+    for _ in 0..2 {
+        let refused = bench.try_call("pull.merge", json!({})).await;
+        assert_eq!(refused, Err(ErrorCode::RemoteBranchMissing));
+        assert_eq!(stranger.tip(), before);
+        stranger.team.fetch().await;
+    }
+    assert_eq!(bench.text("strange.txt"), None);
 }
 
 /// Chi prova una pull request con il programma di GitHub ne segue il numero, che non è un branch. Un branch con quello
@@ -210,6 +216,7 @@ async fn a_request_is_not_replaced_by_a_branch_named_like_it() {
     let run = |arguments: &[&str]| team.bench.test.git(arguments);
     let rule = "+refs/pull/*/head:refs/remotes/origin/pr/*";
     run(&["config", "--add", "remote.origin.fetch", rule]);
+    team.bench.trust().await;
     run(&["switch", "--quiet", "--create", "trial"]);
     run(&["config", "branch.trial.remote", "origin"]);
     run(&["config", "branch.trial.merge", request]);

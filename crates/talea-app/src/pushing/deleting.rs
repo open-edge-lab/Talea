@@ -9,7 +9,7 @@ use talea_core::{
 use talea_git::{NamedReference, Push, PushAnswer, forget_remote_branch, read_only_in};
 
 use super::connection::{Connection, Destination};
-use super::tags::usual_remote;
+use super::tags::{missing, usual_remote};
 use crate::network::NamedBy;
 use crate::state::AppState;
 
@@ -54,12 +54,14 @@ pub async fn read_deleted(
     let repository = state.repository(id).await?;
     let (git, layout) = (state.git().await?, repository.layout());
     let reading = async {
-        let known = NamedReference::read_listed(git, layout, branch.full_name()).await?;
+        let names = repository.network().remote_names();
+        let known = names.find(git, layout, branch).await?;
         let commit = known.commit().ok_or_else(|| {
             let detail = format!("{branch} does not exist");
             OperationError::new(ErrorCode::RemoteBranchMissing, detail)
         })?;
-        let only_there = read_only_in(git, layout, remote.as_str(), branch).await?;
+        let place = (remote.as_str(), branch);
+        let only_there = read_only_in(git, layout, place, commit).await?;
         Ok(DeletedBranch { commit, only_there })
     };
     repository.queue().run(Risk::Read, reading).await
@@ -108,11 +110,8 @@ pub async fn delete_tag(
     };
     let network = connection.network();
     let (git, layout) = (network.git().reader(), network.layout());
-    let tag = NamedReference::read(git, layout, NamedReference::tag(name)).await?;
-    let push = Push::tag_deletion(&tag).ok_or_else(|| {
-        let detail = format!("there is no tag named {name}");
-        OperationError::new(ErrorCode::FilesChanged, detail)
-    })?;
+    let tag = NamedReference::read_listed(git, layout, NamedReference::tag(name)).await?;
+    let push = Push::tag_deletion(&tag).ok_or_else(|| missing(name))?;
     if let Some(outcome) = described(connection.push(&push).await?) {
         return Ok(outcome);
     }

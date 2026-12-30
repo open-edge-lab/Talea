@@ -101,6 +101,7 @@ async fn a_name_that_no_remote_writes_is_left_alone() {
     test.git(&["symbolic-ref", "refs/remotes/m/topic", "refs/heads/topic"]);
     let rule = "+refs/heads/*:refs/remotes/m/*";
     test.git(&["config", "--add", "remote.origin.fetch", rule]);
+    team.bench.trust().await;
     nothing_changes(&team).await;
 }
 

@@ -42,6 +42,20 @@ export const remotesEn: RemoteMessages = {
   settings: {
     no: 'Not now',
     nothingYet: 'nothing yet',
+    leftOut: (count) => `${count} not downloaded`,
+    whyLeftOut: ({ name, isTag, why }) => {
+      const subject = isTag === true ? `The tag “${name}”` : `“${name}”`;
+      switch (why.kind) {
+        case 'not_allowed':
+          return `${subject} is not downloaded: on this computer a file cannot have that name.`;
+        case 'not_written':
+          return `${subject} is out of date: its file cannot be written. Another program may be holding it, or the name is too long. Talea tries again next time.`;
+        case 'same_file':
+          return `${subject} is not downloaded: this computer cannot tell it from “${why.other}”. To see both, one has to be renamed in the remote.`;
+        case 'in_place_of':
+          return `${subject} is not downloaded: this computer cannot tell it from “${why.followed}”, which a branch of yours follows and which is gone from the remote.`;
+      }
+    },
     gone: 'This remote is gone: only its branches are left',
     addRemote: {
       title: 'Add a remote',

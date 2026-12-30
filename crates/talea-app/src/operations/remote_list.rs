@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use talea_core::{OperationError, Remote, RepositoryId, Risk};
+use talea_core::{LeftOutName, OperationError, Remote, RepositoryId, Risk};
 use talea_git::read_remotes;
 
 use crate::operation::Operation;
@@ -22,6 +22,8 @@ pub struct KnownRemotes {
     pub current: Option<String>,
     /// Nome di quello a cui invia, se non è lo stesso.
     pub sending: Option<String>,
+    /// I branch e i tag che non si scaricano. Si sanno dopo essersi collegati.
+    pub left_out: Vec<LeftOutName>,
 }
 
 impl Operation for RemoteListInput {
@@ -34,11 +36,13 @@ impl Operation for RemoteListInput {
         let repository = state.repository(&self.repository).await?;
         let reading = read_remotes(state.git().await?, repository.layout());
         let known = repository.queue().run(Self::RISK, reading).await?;
+        let names = repository.network().remote_names();
         let current = known.current().map(|remote| remote.name.clone());
         let sending = known.for_sending().map(|remote| remote.name.clone());
         Ok(KnownRemotes {
             sending: sending.filter(|sending| current.as_ref() != Some(sending)),
             current,
+            left_out: names.left_out(repository.layout()),
             remotes: known.all,
         })
     }

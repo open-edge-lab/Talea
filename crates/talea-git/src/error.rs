@@ -46,6 +46,9 @@ pub enum GitError {
     LinesNotSelectable { path: String },
     #[error("{name} already exists, or another name does not leave room for it")]
     NameTaken { name: String },
+    /// Unendolo potrebbero arrivare i commit dell'altro.
+    #[error("on this computer {name} cannot be told apart from another branch of the remote")]
+    BranchesConfused { name: String },
     #[error("some files are still in conflict")]
     ConflictsLeft,
     /// È quello di un'altra cartella di lavoro.
@@ -142,6 +145,7 @@ impl GitError {
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
             Self::ConflictsLeft => ErrorCode::ConflictsLeft,
             Self::NameTaken { .. } => ErrorCode::NameTaken,
+            Self::BranchesConfused { .. } => ErrorCode::BranchesConfused,
             Self::Obstructed { .. } => ErrorCode::FileObstructed,
             Self::FolderNotEmpty { .. } => ErrorCode::FolderNotEmpty,
             Self::WorkTreeHasChanges { .. } => ErrorCode::WorkTreeHasChanges,

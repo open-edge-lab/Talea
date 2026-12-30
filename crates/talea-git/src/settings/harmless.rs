@@ -12,7 +12,7 @@ use talea_core::{has_clear_server, local_folder_in};
 
 use super::harmless_names::{CORE, REMOTE, SECTIONS};
 use super::{delegates_merges, split};
-use crate::remotes::writes_branches;
+use crate::fetch::usual_names;
 use crate::work_trees::is_on_another_computer;
 
 /// Vero se l'impostazione non avvia nulla, non porta git a lavorare altrove, non cambia ciò che Talea mostra e non
@@ -38,7 +38,10 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
         ("remote", true) if ["url", "pushurl"].contains(&name) => {
             return is_ordinary(value) && local_folder_in(value).is_none();
         }
-        ("remote", true) if name == "fetch" => !writes_branches(value),
+        // Un'altra può far passare i commit di una pull request per quelli di un branch.
+        ("remote", true) if name == "fetch" => {
+            subsection.is_some_and(|remote| usual_names(remote, value).is_some())
+        }
         ("remote", true) => REMOTE.contains(&name),
         ("submodule", false) => ["active", "fetchjobs", "recurse"].contains(&name),
         ("submodule", true) if name == "url" => return is_ordinary(value),

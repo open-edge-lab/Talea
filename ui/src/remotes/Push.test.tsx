@@ -204,7 +204,12 @@ describe('Push', () => {
       sendsTo: [url],
       updatesBranches: false,
     }));
-    engine.answer('remote.list', () => ({ remotes, current: 'origin', sending: 'fork' }));
+    engine.answer('remote.list', () => ({
+      remotes,
+      current: 'origin',
+      sending: 'fork',
+      leftOut: [],
+    }));
     await open();
     await waitFor(async () =>
       expect((await push()).title).toContain('Invia a fork, non da dove ricevi'),
@@ -215,7 +220,12 @@ describe('Push', () => {
     const choice: UndecidedPlace = { branch: 'main', followed: null, remotes: [], remote: null };
     const outcomes: PushOutcome[] = [{ kind: 'undecided', choice }];
     engine.answer('push.branch', () => outcomes.shift() ?? sent);
-    engine.answer('remote.list', () => ({ remotes: [], current: null, sending: null }));
+    engine.answer('remote.list', () => ({
+      remotes: [],
+      current: null,
+      sending: null,
+      leftOut: [],
+    }));
     const user = await open();
     await user.click(await push());
     const question = await dialog('Aggiungi un remoto');

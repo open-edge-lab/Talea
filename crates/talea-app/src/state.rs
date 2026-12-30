@@ -246,6 +246,7 @@ impl AppState {
             git: self.git().await?.clone(),
             layout: repository.layout().clone(),
             queue: repository.queue().clone(),
+            names: Arc::clone(repository.network().remote_names()),
         })
     }
 

@@ -10,9 +10,9 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::invocation::{ConfigOverride, Variable};
-use crate::fetch::Namesakes;
-use crate::kept_apart::KnownBranches;
+use crate::known_references::KnownReferences;
 use crate::process::{ProcessLimits, USUAL_OUTPUT_BYTES};
+use crate::remote_names::RemoteNames;
 
 /// Un repository enorme su una rete lenta può impiegare ore, e chi aspetta può fermarlo.
 pub const LIMITS: ProcessLimits = ProcessLimits {
@@ -47,8 +47,8 @@ pub struct Network {
     progress: watch::Sender<Option<Transfer>>,
     questions: Questions,
     /// Ciò che si conosceva prima di collegarsi.
-    known: KnownBranches,
-    namesakes: Arc<Namesakes>,
+    known: KnownReferences,
+    names: Arc<RemoteNames>,
 }
 
 /// Chi risponde quando git, o ssh, chiede un nome, una password o una conferma. Prima cercano da sé: nel portachiavi, o
@@ -129,27 +129,27 @@ impl Network {
             interruption,
             progress,
             questions,
-            known: KnownBranches::new(),
-            namesakes: Arc::default(),
+            known: KnownReferences::default(),
+            names: Arc::default(),
         }
     }
 
-    /// `known` lo dice [`crate::check_kept_apart`]. `namesakes` dura quanto il repository.
+    /// `known` lo dice [`crate::check_kept_apart`]. `names` dura quanto il repository.
     #[must_use]
-    pub fn knowing(self, known: KnownBranches, namesakes: Arc<Namesakes>) -> Self {
+    pub fn knowing(self, known: KnownReferences, names: Arc<RemoteNames>) -> Self {
         Self {
             known,
-            namesakes,
+            names,
             ..self
         }
     }
 
-    pub fn known(&self) -> &KnownBranches {
+    pub(crate) fn known(&self) -> &KnownReferences {
         &self.known
     }
 
-    pub(crate) fn namesakes(&self) -> &Namesakes {
-        &self.namesakes
+    pub(crate) fn names(&self) -> &RemoteNames {
+        &self.names
     }
 
     pub fn interruption(&self) -> &CancellationToken {

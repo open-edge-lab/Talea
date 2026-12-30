@@ -19,3 +19,27 @@ pub struct Remote {
     /// Vero per una copia speculare: scaricando cambiano anche i branch o i tag dell'utente.
     pub updates_branches: bool,
 }
+
+/// Un branch o un tag di un remoto che non si scarica, perché qui git non può ricordarlo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOutName {
+    pub remote: String,
+    pub name: String,
+    pub is_tag: bool,
+    pub why: WhyLeftOut,
+}
+
+/// Per git un branch è un file con il suo nome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WhyLeftOut {
+    /// Il sistema non ammette un file che si chiama così.
+    NotAllowed,
+    /// Non si è riusciti a scriverlo: un altro programma tiene occupato il suo file, o il nome è troppo lungo.
+    NotWritten,
+    /// Per il disco è lo stesso file di quest'altro.
+    SameFile { other: String },
+    /// Sembrerebbe questo, che un branch locale segue e che nel remoto non c'è più.
+    InPlaceOf { followed: String },
+}

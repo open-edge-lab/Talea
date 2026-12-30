@@ -79,6 +79,39 @@ describe('Fetch', () => {
     expect(sent('remote.fetch')[0]?.input).toMatchObject({ isAutomatic: true });
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('says which branches this computer cannot keep, even when nothing else has changed', async () => {
+    engine.answer('remote.fetch', () => 'done');
+    const remotes = [
+      { name: 'origin', url: '../a.git', sendsTo: ['../a.git'], updatesBranches: false },
+    ];
+    const known = { remotes, current: 'origin', sending: null };
+    engine.answer('remote.list', () => ({
+      ...known,
+      // Lo si sa solo dopo essersi collegati.
+      leftOut:
+        sent('remote.fetch').length === 0
+          ? []
+          : [
+              {
+                remote: 'origin',
+                name: 'Main',
+                isTag: false,
+                why: { kind: 'same_file', other: 'main' },
+              },
+              { remote: 'origin', name: 'aux', isTag: true, why: { kind: 'not_allowed' } },
+            ],
+    }));
+    await open();
+    const row = await screen.findByRole('button', { name: 'origin 2 non scaricati' });
+    expect(row.title).toBe(
+      [
+        '../a.git',
+        '“Main” non si scarica: su questo computer si confonde con “main”. Per vederli tutti e due, uno va rinominato nel remoto.',
+        'Il tag “aux” non si scarica: su questo computer un file non si può chiamare così.',
+      ].join('\n'),
+    );
+  });
 });
 
 describe('Questions of a server', () => {

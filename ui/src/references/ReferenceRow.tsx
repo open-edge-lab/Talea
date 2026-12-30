@@ -114,14 +114,14 @@ function RemoteRow(props: {
   readonly onToggle: (key: string) => void;
 }) {
   const { row, top, onToggle } = props;
-  const { name, url } = row;
+  const { name, url, leftOut } = row;
   const { settings } = useMessages().remotes;
   const openMenu = useMenu();
   return (
     <button
       type="button"
       aria-expanded={row.isOpen}
-      title={url ?? settings.gone}
+      title={[url ?? settings.gone, ...leftOut.map(settings.whyLeftOut)].join('\n')}
       onClick={() => onToggle(row.key)}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -133,8 +133,12 @@ function RemoteRow(props: {
       style={{ top, paddingLeft: indent(1) }}
     >
       <Icon name={row.isOpen === true ? 'down' : 'right'} isSmall />
-      <span className="truncate">{name}</span>
+      <span className="truncate">{name}</span>{' '}
+      {/* Lo spazio non si vede: serve a chi ascolta il nome del pulsante. */}
       {row.isEmpty === true && <span className="reference-note">{settings.nothingYet}</span>}
+      {leftOut.length > 0 && (
+        <span className="reference-note ml-auto">{settings.leftOut(leftOut.length)}</span>
+      )}
     </button>
   );
 }

@@ -857,6 +857,7 @@ export type ErrorCode =
   | 'not_on_branch'
   | 'no_upstream'
   | 'remote_branch_missing'
+  | 'branches_confused'
   | 'remote_unknown'
   | 'remote_unreachable'
   | 'remote_not_found'
@@ -1189,11 +1190,25 @@ export interface KnownRemotes {
    * Nome di quello con cui lavora il branch corrente. Manca se non si capisce quale sia.
    */
   readonly current: string | null;
+  /**
+   * I branch e i tag che non si scaricano. Si sanno dopo essersi collegati.
+   */
+  readonly leftOut: ReadonlyArray<LeftOutName>;
   readonly remotes: ReadonlyArray<Remote>;
   /**
    * Nome di quello a cui invia, se non è lo stesso.
    */
   readonly sending: string | null;
+}
+
+/**
+ * Un branch o un tag di un remoto che non si scarica, perché qui git non può ricordarlo.
+ */
+export interface LeftOutName {
+  readonly isTag: boolean;
+  readonly name: string;
+  readonly remote: string;
+  readonly why: WhyLeftOut;
 }
 
 /**
@@ -2460,6 +2475,15 @@ export interface WaitingStashes {
 }
 
 /**
+ * Per git un branch è un file con il suo nome.
+ */
+export type WhyLeftOut =
+  | { readonly kind: 'not_allowed' }
+  | { readonly kind: 'not_written' }
+  | { readonly kind: 'same_file'; readonly other: string }
+  | { readonly followed: string; readonly kind: 'in_place_of' };
+
+/**
  * Differenze fra ultimo commit, stage e cartella di lavoro.
  *
  * Un file con modifiche sia in stage sia fuori compare in entrambi gli elenchi, come nella
@@ -3068,6 +3092,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'not_on_branch') ||
     (value === 'no_upstream') ||
     (value === 'remote_branch_missing') ||
+    (value === 'branches_confused') ||
     (value === 'remote_unknown') ||
     (value === 'remote_unreachable') ||
     (value === 'remote_not_found') ||
@@ -3252,9 +3277,18 @@ export function isKnownRemotes(value: unknown): value is KnownRemotes {
   return isRecord(value) &&
     ((typeof value.current === 'string') ||
     (value.current === null)) &&
+    Array.isArray(value.leftOut) && value.leftOut.every((item: unknown) => isLeftOutName(item)) &&
     Array.isArray(value.remotes) && value.remotes.every((item: unknown) => isRemote(item)) &&
     ((typeof value.sending === 'string') ||
     (value.sending === null));
+}
+
+export function isLeftOutName(value: unknown): value is LeftOutName {
+  return isRecord(value) &&
+    typeof value.isTag === 'boolean' &&
+    typeof value.name === 'string' &&
+    typeof value.remote === 'string' &&
+    isWhyLeftOut(value.why);
 }
 
 export function isLineCount(value: unknown): value is LineCount {
@@ -3971,6 +4005,19 @@ export function isWaitingStashes(value: unknown): value is WaitingStashes {
     (value.leftBehind === null)) &&
     ((isCommitId(value.returning)) ||
     (value.returning === null));
+}
+
+export function isWhyLeftOut(value: unknown): value is WhyLeftOut {
+  return ((isRecord(value) &&
+    value.kind === 'not_allowed') ||
+    (isRecord(value) &&
+    value.kind === 'not_written') ||
+    (isRecord(value) &&
+    value.kind === 'same_file' &&
+    typeof value.other === 'string') ||
+    (isRecord(value) &&
+    typeof value.followed === 'string' &&
+    value.kind === 'in_place_of'));
 }
 
 export function isWorkTreeStatus(value: unknown): value is WorkTreeStatus {

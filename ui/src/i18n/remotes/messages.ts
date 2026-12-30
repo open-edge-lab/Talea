@@ -1,4 +1,4 @@
-import type { TransferPhase } from '../../generated/api';
+import type { LeftOutName, TransferPhase } from '../../generated/api';
 import type { AddressProblem } from '../../remotes/addresses';
 
 /** Testi di ciò che passa dalla rete. */
@@ -36,6 +36,9 @@ export interface RemoteMessages {
     readonly no: string;
     /** Accanto a un remoto di cui non si è ancora scaricato nulla. */
     readonly nothingYet: string;
+    /** Accanto a un remoto: quanti suoi branch e tag non si scaricano. */
+    readonly leftOut: (count: number) => string;
+    readonly whyLeftOut: (branchOrTag: LeftOutName) => string;
     /** Il remoto non c'è più, ma i suoi branch sì. */
     readonly gone: string;
     readonly addRemote: {

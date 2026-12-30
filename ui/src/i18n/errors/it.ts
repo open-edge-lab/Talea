@@ -75,6 +75,8 @@ export const errorsIt: ErrorMessages = {
   no_upstream: 'Questo branch non è ancora nel remoto: non c’è nulla da ricevere.',
   remote_branch_missing:
     'Il branch che ricevi non è più nel remoto: qualcuno può averlo eliminato, o rinominato.',
+  branches_confused:
+    'Nel remoto c’è un altro branch che questo computer confonde con quello che segui: di solito cambiano solo le maiuscole. Rinominane uno nel remoto, poi riprova.',
   remote_unknown:
     'Questo repository non è collegato a un remoto, oppure quello indicato non c’è più.',
   remote_unreachable: 'Il server non risponde, oppure la connessione è caduta.',

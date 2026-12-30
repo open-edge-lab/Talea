@@ -2,34 +2,27 @@
 //! da altri può però farli coincidere, in un verso o nell'altro: allora scaricando, inviando o togliendo un remoto
 //! cambierebbero quelli dell'utente.
 
-use std::collections::BTreeMap;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use talea_core::{CommitId, RepositoryLayout};
+use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
+use crate::known_references::{KnownReferences, REMOTES};
 use crate::runner::Git;
 use crate::settings::{Setting, read_settings};
 use crate::work_file::folded;
-
-const PLACE: &str = "refs/remotes/";
-
-/// Branch dei remoti, con il commit a cui portano. Il nome è quello completo, come `refs/remotes/origin/main`, ed è
-/// scritto come lo elenca git.
-pub type KnownBranches = BTreeMap<String, CommitId>;
 
 /// Da chiamare prima di tutto ciò che può scrivere in `refs/remotes`. Restituisce quelli che ci sono già.
 pub async fn check_kept_apart(
     git: &Git,
     repository: &RepositoryLayout,
-) -> Result<KnownBranches, GitError> {
+) -> Result<KnownReferences, GitError> {
     let elsewhere = |place: &str| GitError::RemoteBranchesElsewhere {
         place: place.to_owned(),
     };
     // Un riferimento può essere solo il nome di un altro, come `origin/HEAD`, e git scriverebbe in quello.
-    let format = "--format=%(refname) %(symref) %(objectname)";
-    let reading = git.reading(repository, "for-each-ref", [format]);
+    let reading = git.reading(repository, "for-each-ref", [KnownReferences::FORMAT]);
     let names = reading.output().await?;
     let names = String::from_utf8_lossy(&names);
     let head = read_head_name(&repository.git_dir().join("HEAD"));
@@ -39,7 +32,7 @@ pub async fn check_kept_apart(
     let pairs = pairs.filter(|(_, other)| !other.is_empty()).chain(head);
     // Il nome fra quelli dei remoti, e quello dell'utente.
     let shared = pairs.filter_map(|(name, other)| {
-        match (name.starts_with(PLACE), other.starts_with(PLACE)) {
+        match (name.starts_with(REMOTES), other.starts_with(REMOTES)) {
             (true, false) => Some((name, other)),
             (false, true) => Some((other, name)),
             _ => None,
@@ -55,13 +48,8 @@ pub async fn check_kept_apart(
     }
     let folder = repository.common_dir().join("refs");
     let link = tokio::task::spawn_blocking(move || find_link(&folder)).await;
-    let known = lines().filter_map(|(names, object)| {
-        let name = names.strip_suffix(' ')?;
-        let commit = CommitId::parse(object)?;
-        name.starts_with(PLACE).then(|| (name.to_owned(), commit))
-    });
     match link.map_err(io::Error::other).flatten() {
-        Ok(None) => Ok(known.collect()),
+        Ok(None) => Ok(KnownReferences::parse(&names)),
         Ok(Some(link)) => Err(elsewhere(&link.to_string_lossy())),
         Err(error) => Err(GitError::file(repository.common_dir(), error)),
     }
@@ -95,7 +83,7 @@ async fn read_written_places(
         else {
             continue;
         };
-        places.push(folded(&format!("{PLACE}{name}/")));
+        places.push(folded(&format!("{REMOTES}{name}/")));
         if let Some((_, place)) = value.split_once(':').filter(|_| field == "fetch") {
             let start = place.split('*').next().unwrap_or(place);
             places.push(folded(start));

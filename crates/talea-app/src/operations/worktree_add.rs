@@ -34,7 +34,7 @@ impl Operation for WorktreeAddInput {
         let destination = match &self.branch {
             AnyBranch::Local { name } => Destination::Branch(name),
             AnyBranch::Remote { name, .. } => {
-                upstream = find_followed(&turn, &self.branch).await?;
+                upstream = find_followed(&turn, &self.branch).await?.full_name();
                 Destination::Tracking {
                     name,
                     upstream: &upstream,

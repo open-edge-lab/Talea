@@ -35,6 +35,7 @@ mod identity;
 mod kept_apart;
 mod known_commits;
 mod known_contents;
+mod known_references;
 mod leaving;
 mod leftovers;
 mod linked_folders;
@@ -59,9 +60,11 @@ mod programs;
 mod progress;
 mod push;
 mod received;
+mod reference_changes;
 mod references;
 mod registered;
 mod remade_files;
+mod remote_names;
 mod remotes;
 mod replacing;
 mod replay;
@@ -127,8 +130,7 @@ pub use editor::read_editor;
 pub use error::GitError;
 pub use exclusive_commits::{read_added_since, read_missing_from, read_only_in};
 pub use fetch::{
-    Arrived, Namesakes, fetch, fetch_branch, fetch_commits, fetch_everything, fetch_followed,
-    is_in_remote,
+    Arrived, fetch, fetch_branch, fetch_commits, fetch_everything, fetch_followed, is_in_remote,
 };
 pub use filters::{read_filtered, uses_filters};
 pub use first_commit::read_first_change;
@@ -143,9 +145,10 @@ pub use head::{move_head, read_head};
 pub use hidden_files::read_hidden;
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
-pub use kept_apart::{KnownBranches, check_kept_apart};
+pub use kept_apart::check_kept_apart;
 pub use known_commits::read_absent;
 pub use known_contents::KnownContents;
+pub use known_references::KnownReferences;
 pub use leaving::leave_rebase;
 pub use leftovers::{Replayed, count_own_commits, is_already_applied, read_current, read_incoming};
 pub use linked_folders::{add_work_tree, read_unregistered, remove_work_tree};
@@ -173,6 +176,7 @@ pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
 pub use registered::{Registered, has_registered_there, read_registered, registered_names};
 pub use remade_files::{Remade, staged_as_remade};
+pub use remote_names::RemoteNames;
 pub use remotes::{
     RemoteBranches, Remotes, add_remote, change_remote_url, follow_branch, read_remote_branches,
     read_remotes, remove_remote, rename_remote, track_remote_branch,

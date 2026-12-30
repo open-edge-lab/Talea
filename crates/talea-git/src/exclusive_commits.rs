@@ -40,16 +40,17 @@ pub async fn read_added_since(
     read(git, repository, &[&format!("{base}..{commit}")]).await
 }
 
-/// Commit di un branch remoto che non si raggiungono da nessun'altra parte.
+/// Commit di un branch remoto, che si trova a `commit`, che non si raggiungono da nessun'altra parte. Il commit si
+/// indica perché cercando il nome il disco può trovare un altro branch.
 pub async fn read_only_in(
     git: &Git,
     repository: &RepositoryLayout,
-    remote: &str,
-    branch: &AnyBranch,
+    (remote, branch): (&str, &AnyBranch),
+    commit: CommitId,
 ) -> Result<MissingCommits, GitError> {
-    let branch = branch.full_name();
+    let (branch, commit) = (branch.full_name(), commit.to_string());
     let series = [
-        branch.as_str(),
+        commit.as_str(),
         "--not",
         &format!("--exclude={branch}"),
         // Porta a uno degli altri: può essere proprio questo.

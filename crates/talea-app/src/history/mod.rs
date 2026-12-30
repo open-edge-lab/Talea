@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talea_core::history::PositionSet;
 use talea_core::{ErrorCode, OperationError, References, RepositoryLayout, RepositoryPath, Risk};
-use talea_git::{Git, read_commits_changing, read_history, read_references};
+use talea_git::{Git, RemoteNames, read_commits_changing, read_history, read_references};
 use tokio::sync::watch;
 use tokio_util::task::AbortOnDropHandle;
 
@@ -43,6 +43,8 @@ pub struct HistorySource {
     pub git: Git,
     pub layout: RepositoryLayout,
     pub queue: RepositoryQueue,
+    /// Come si chiamano davvero i branch dei remoti.
+    pub names: Arc<RemoteNames>,
 }
 
 impl History {
@@ -77,7 +79,10 @@ impl History {
         source: HistorySource,
     ) -> Result<Arc<References>, OperationError> {
         let read = read_references(&source.git, &source.layout);
-        let references = Arc::new(source.queue.run(Risk::Read, read).await?);
+        let mut references = source.queue.run(Risk::Read, read).await?;
+        let branches = &mut references.remote_branches;
+        source.names.spell(&source.layout, branches);
+        let references = Arc::new(references);
         let missing = lock(&self.loaded).follow(Arc::clone(&references));
         if let Some(missing) = missing {
             let history = Arc::clone(self);

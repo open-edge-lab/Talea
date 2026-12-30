@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { References, Remote } from '../generated/api';
-import { type PanelRow, panelRows } from './rows';
+import type { References } from '../generated/api';
+import { type PanelRow, panelRows, type Remotes } from './rows';
 
 const commit = 'a'.repeat(40);
 const references: References = {
@@ -14,10 +14,15 @@ const references: References = {
   stashes: [{ commit, base: commit, message: 'On main: later', createdAt: 0 }],
   workTrees: [],
 };
-const remotes: readonly Remote[] = [
-  { name: 'empty', url: 'https://example.com/a.git', sendsTo: [], updatesBranches: false },
-  { name: 'origin', url: '../a.git', sendsTo: ['../a.git'], updatesBranches: false },
-];
+const remotes: Remotes = {
+  remotes: [
+    { name: 'empty', url: 'https://example.com/a.git', sendsTo: [], updatesBranches: false },
+    { name: 'origin', url: '../a.git', sendsTo: ['../a.git'], updatesBranches: false },
+  ],
+  leftOut: [
+    { remote: 'origin', name: 'Main', isTag: false, why: { kind: 'same_file', other: 'main' } },
+  ],
+};
 const distances = new Map([['feature/graph', { branch: 'feature/graph', ahead: 2, behind: 0 }]]);
 
 function outline(rows: readonly PanelRow[]): readonly string[] {
@@ -80,9 +85,10 @@ describe('references panel', () => {
 
   it('keeps the branches of a remote that is gone, and the place to add the first one', () => {
     const options = { filter: '', toggled: new Set(['branches', 'stashes']) };
-    const rows = panelRows(references, [], distances, options);
+    const nothing = { remotes: [], leftOut: [] };
+    const rows = panelRows(references, nothing, distances, options);
     expect(outline(rows)).toContain('  origin: null');
-    const none = panelRows({ ...references, remoteBranches: [] }, [], distances, options);
+    const none = panelRows({ ...references, remoteBranches: [] }, nothing, distances, options);
     expect(outline(none)).toEqual(['branches 2/2', 'remotes 0/0', 'stashes 1/1', 'tags 1/1']);
   });
 

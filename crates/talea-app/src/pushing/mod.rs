@@ -11,8 +11,8 @@ use talea_core::{
     RepositoryLayout, Risk,
 };
 use talea_git::{
-    Git, NamedReference, Push, PushDestination, keeps_receiving_elsewhere, read_destination,
-    read_head, read_remotes,
+    Git, Push, PushDestination, keeps_receiving_elsewhere, read_destination, read_head,
+    read_remotes,
 };
 
 pub use self::connection::Sending;
@@ -155,9 +155,9 @@ pub async fn read_overwritten(
     };
     let repository = state.repository(id).await?;
     let (git, layout) = (state.git().await?, repository.layout());
-    let known = format!("refs/remotes/{}/{}", to.remote, to.name);
+    let names = repository.network().remote_names();
     let reading = async {
-        let known = NamedReference::read_listed(git, layout, known).await?;
+        let known = names.find_in(git, layout, &to.remote, &to.name).await?;
         let Some(commit) = known.commit() else {
             return Ok(OverwriteForecast::NothingThere);
         };

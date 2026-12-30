@@ -1,18 +1,26 @@
 //! Scaricare ciò che c'è di nuovo in un remoto.
 
+mod displaced;
 mod download;
 mod followed;
-mod namesakes;
+mod listed;
+mod places;
+mod rules;
+mod single;
+mod tags;
+mod writing;
 
 use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use self::download::{Download, Wanted};
-pub use self::followed::{Arrived, fetch_followed};
-pub use self::namesakes::Namesakes;
+pub use self::followed::fetch_followed;
+pub use self::places::Arrived;
+pub(crate) use self::rules::usual_names;
+pub use self::single::fetch_branch;
 use crate::error::GitError;
-use crate::named_references::NamedReference;
 use crate::network_failure::network_failure;
 use crate::runner::{ChangingGit, Network};
+use crate::work_file::IS_CASE_IGNORED;
 
 const COMMAND: &str = "fetch";
 
@@ -30,7 +38,7 @@ pub async fn fetch(
         remote,
         network,
     };
-    fetch_with(&download, Wanted::default()).await
+    download.fetch_all().await
 }
 
 /// Come [`fetch`], la prima volta: anche i tag che non portano a nessun branch. `main` è il branch principale del
@@ -51,48 +59,42 @@ pub async fn fetch_everything(
     let wanted = Wanted {
         all_tags: true,
         main,
-        also: None,
     };
-    fetch_with(&download, wanted).await
+    download.fetch_as(wanted).await
 }
 
-async fn fetch_with(download: &Download<'_>, wanted: Wanted<'_>) -> Result<(), GitError> {
-    download.look_first(wanted.main).await?;
-    let answer = download.run(wanted).await?;
-    if answer.exit_code == Some(0) {
+impl Download<'_> {
+    async fn fetch_all(&self) -> Result<(), GitError> {
+        self.fetch_as(Wanted::default()).await
+    }
+
+    /// Dove il disco distingue ogni nome basta git, con un collegamento solo.
+    async fn fetch_as(&self, wanted: Wanted<'_>) -> Result<(), GitError> {
+        if IS_CASE_IGNORED || !self.let_git_do_it(wanted.all_tags).await? {
+            self.run(wanted).await?;
+        }
         Ok(())
-    } else {
-        Err(network_failure(answer, COMMAND))
     }
-}
 
-/// Scarica un solo branch, e dice a che commit si trova adesso. Niente se nel remoto non c'è più.
-pub async fn fetch_branch(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    remote: &str,
-    name: &ReferenceName,
-    network: &Network,
-) -> Result<Option<CommitId>, GitError> {
-    let known = format!("refs/remotes/{remote}/{name}");
-    let names = format!("+refs/heads/{name}:{known}");
-    let arguments = [
-        "--progress",
-        "--no-write-fetch-head",
-        "--end-of-options",
-        remote,
-        &names,
-    ];
-    let change = git.change(repository, COMMAND, arguments);
-    let answer = change.over(network).answer().await?;
-    if answer.git_says("couldn't find remote ref") {
-        return Ok(None);
+    /// Falso se non è riuscito a scrivere qualche nome: per esempio perché dove c'era un branch ora nel remoto c'è una
+    /// cartella.
+    async fn let_git_do_it(&self, all_tags: bool) -> Result<bool, GitError> {
+        let fixed = [
+            "--progress",
+            // Chi lavora anche dal terminale può averci lasciato qualcosa da unire.
+            "--no-write-fetch-head",
+        ];
+        let tags = all_tags.then_some("--tags");
+        let named = ["--end-of-options", self.remote];
+        let arguments = fixed.into_iter().chain(tags).chain(named);
+        let change = self.git.change(self.repository, COMMAND, arguments);
+        let answer = change.over(self.network).answer().await?;
+        match answer.exit_code {
+            Some(0) => Ok(true),
+            Some(1 | -1 | 255) => Ok(false),
+            _ => Err(network_failure(answer, COMMAND)),
+        }
     }
-    if answer.exit_code != Some(0) {
-        return Err(network_failure(answer, COMMAND));
-    }
-    let known = NamedReference::read_listed(git.reader(), repository, known).await?;
-    Ok(known.commit())
 }
 
 /// Scarica dei commit precisi, con tutto ciò che serve a leggerli. Nessun branch ci porta: dopo qualche settimana, se

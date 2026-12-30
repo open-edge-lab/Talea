@@ -54,7 +54,7 @@ pub use pull::PullWay;
 pub use push::{RemoteDifference, RemotePlace};
 pub use reference_name::{AnyBranch, InvalidReferenceName, ReferenceName};
 pub use references::{LinkedWorkTree, LocalBranch, References, RemoteBranch, Stash, Tag};
-pub use remote::Remote;
+pub use remote::{LeftOutName, Remote, WhyLeftOut};
 pub use remote_address::{
     InvalidRemoteAddress, LONGEST_ADDRESS, RemoteAddress, WrittenAccount, end_of_account,
     has_clear_server, is_decoded_by_git, is_misread_by_git, local_folder_in,

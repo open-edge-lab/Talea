@@ -1,4 +1,10 @@
-import type { BranchDistance, CommitId, References, Remote } from '../generated/api';
+import type {
+  BranchDistance,
+  CommitId,
+  KnownRemotes,
+  LeftOutName,
+  References,
+} from '../generated/api';
 import { localReference, remoteReference } from '../graph/labels';
 import type { MenuSubject } from '../menus/menu-subject';
 import { buildTree, pathOf, type TreeNode } from './tree';
@@ -38,6 +44,8 @@ export type PanelRow =
       readonly url: string | null;
       readonly isOpen: boolean;
       readonly isEmpty: boolean;
+      /** Suoi branch e tag che non si scaricano, perché qui non si potrebbero ricordare. */
+      readonly leftOut: readonly LeftOutName[];
     }
   | {
       readonly kind: 'folder';
@@ -67,6 +75,9 @@ const ALWAYS_SHOWN: ReadonlySet<SectionKind> = new Set<SectionKind>(['branches',
 /** I tag sono spesso centinaia: la loro sezione parte chiusa. */
 const CLOSED_AT_START: ReadonlySet<string> = new Set<SectionKind>(['tags']);
 
+/** Ciò che si sa dei remoti, oltre ai branch già scaricati. */
+export type Remotes = Pick<KnownRemotes, 'remotes' | 'leftOut'>;
+
 interface Entry {
   readonly path: readonly string[];
   readonly value: ReferenceItem;
@@ -75,7 +86,7 @@ interface Entry {
 /** Righe da mostrare. Durante una ricerca tutto ciò che contiene risultati è aperto. */
 export function panelRows(
   references: References,
-  remotes: readonly Remote[],
+  remotes: Remotes,
   distances: ReadonlyMap<string, BranchDistance>,
   { filter, toggled }: PanelOptions,
 ): readonly PanelRow[] {
@@ -105,7 +116,7 @@ export function panelRows(
 
 /** Una riga per remoto, con sotto i suoi branch. */
 function remoteRows(
-  remotes: readonly Remote[],
+  { remotes, leftOut }: Remotes,
   found: readonly Entry[],
   isOpen: (key: string) => boolean,
   isFiltering: boolean,
@@ -130,6 +141,7 @@ function remoteRows(
       url: urls.get(name) ?? null,
       isOpen: isOpen(key),
       isEmpty: entries.length === 0,
+      leftOut: leftOut.filter(({ remote }) => remote === name),
     };
     return remote.isOpen === true
       ? [remote, ...treeRows(buildTree(entries, key), 2, isOpen)]

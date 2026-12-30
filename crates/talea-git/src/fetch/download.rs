@@ -1,14 +1,25 @@
-//! Scaricare da un remoto, anche quando git non riesce ad aggiornare tutti i suoi branch al primo tentativo.
+//! Scaricare tutto ciò che c'è di nuovo in un remoto.
+//!
+//! Git i nomi li scriverebbe da sé, uno dopo l'altro. Dove il disco non distingue le maiuscole un branch prenderebbe
+//! così il posto di un altro, e ne basterebbe uno con un nome strano per fermarli tutti. Talea chiede invece al remoto
+//! che cosa ha, sceglie, scarica solo i commit, e i nomi li scrive lei alla fine. Se ci si ferma prima non è cambiato
+//! nulla.
 
 use std::collections::BTreeSet;
 
-use talea_core::{AnyBranch, ReferenceName, RemoteBranch, RepositoryLayout};
+use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use super::COMMAND;
+use super::listed::Listed;
+use super::rules::{FetchRules, WantedTags};
+use super::tags::{ChosenTags, choose_tags};
+use crate::clone::{RemoteHead, read_remote_head};
 use crate::error::GitError;
+use crate::known_commits::read_present;
+use crate::known_references::KnownReferences;
 use crate::network_failure::network_failure;
-use crate::push::forget_remote_branch;
-use crate::references::read_references;
+use crate::object_id::ObjectId;
+use crate::remote_names::{Evidence, Learned};
 use crate::runner::{Answer, ChangingGit, Network};
 
 /// Un remoto da cui si scarica.
@@ -25,118 +36,179 @@ pub(super) struct Download<'a> {
 pub(super) struct Wanted<'a> {
     /// Vero la prima volta: anche i tag che non portano a nessun branch.
     pub all_tags: bool,
-    /// Il branch principale del remoto, se qui non se ne conosce ancora nessuno.
+    /// Il branch principale del remoto, se lo si è appena chiesto.
     pub main: Option<&'a ReferenceName>,
-    /// Un riferimento da ricordare anche altrove: il suo nome completo nel remoto, e il posto.
-    pub also: Option<(&'a str, &'a str)>,
+}
+
+/// Ciò che ha detto il remoto, e che cosa se n'è deciso.
+#[derive(Debug)]
+pub(super) struct Look {
+    pub listed: Listed,
+    pub learned: Learned,
+    /// Ciò che si sapeva la volta prima.
+    pub before: Option<Learned>,
+}
+
+impl Look {
+    /// Ogni branch da ricordare qui, e dove porta.
+    pub fn targets(&self) -> impl Iterator<Item = (&str, CommitId)> {
+        let owners = self.learned.names();
+        owners.filter_map(|name| Some((name, self.listed.commit_of(name)?)))
+    }
 }
 
 impl Download<'_> {
-    pub async fn run(&self, wanted: Wanted<'_>) -> Result<Answer, GitError> {
-        let needed = wanted.also.map(|(name, _)| name);
-        let answer = self.try_once(wanted, needed).await?;
-        let written = answer.names_written();
-        // Così finisce se ha ricevuto i commit ma non ha potuto aggiornare tutti i branch. Il perché non sempre lo
-        // scrive.
-        let is_refused = answer.exit_code == Some(1);
-        let (namesakes, known) = (self.network.namesakes(), self.network.known());
-        if !is_refused
-            && !answer.has_lost_lines()
-            && !namesakes.are_confused(self.remote, known, &written)
-        {
-            namesakes.learn(self.remote, &written);
-            return Ok(answer);
+    pub async fn run(&self, wanted: Wanted<'_>) -> Result<(), GitError> {
+        let mut rules = FetchRules::read(self).await?;
+        if wanted.all_tags {
+            rules.tags = WantedTags::All;
         }
-        let listed = self.list_branches().await?;
-        let names = names_in(&listed);
-        let has_forgotten = is_refused && self.forget_replaced(&names).await?;
-        let sorting = namesakes.sort_out(self, wanted.main, &names, &written);
-        if sorting.await? || has_forgotten {
-            return self.try_once(wanted, None).await;
+        let mut look = self.look(&rules, wanted.main).await?;
+        if self.bring_new(&rules, &look).await?.is_some() {
+            // Fra l'elenco e lo scaricamento qualcuno ha riscritto un branch: si chiede di nuovo.
+            look = self.look(&rules, wanted.main).await?;
+            if let Some(answer) = self.bring_new(&rules, &look).await? {
+                return Err(network_failure(answer, COMMAND));
+            }
         }
-        Ok(answer)
+        let tags = self.bring_tags(&rules, &look).await?;
+        self.write_names(&rules, look, tags).await?;
+        self.follow_other_rules(&rules).await
     }
 
-    /// Se non si sa ancora quali branch ha il remoto lo chiede, prima che uno possa prendere il posto di un altro.
-    pub async fn look_first(&self, main: Option<&ReferenceName>) -> Result<(), GitError> {
-        let namesakes = self.network.namesakes();
-        if namesakes.are_known(self.remote) {
+    /// Chiede al remoto che cosa ha, e sceglie quali branch ricordare.
+    async fn look(
+        &self,
+        rules: &FetchRules,
+        main: Option<&ReferenceName>,
+    ) -> Result<Look, GitError> {
+        let Self {
+            git,
+            repository,
+            remote,
+            network,
+        } = *self;
+        let mut listed = Listed::read(self, rules.tags != WantedTags::None).await?;
+        listed.keep_branches(|name| rules.wants(name));
+        let before = network.names().of(repository, remote);
+        let here = network.known();
+        let mut evidence = Evidence {
+            listed: listed.names().collect(),
+            unreadable: listed
+                .unreadable
+                .branches
+                .iter()
+                .map(String::as_str)
+                .collect(),
+            main: main.map(ReferenceName::as_str).or(here.main_of(remote)),
+            followed: rules.followed.iter().map(String::as_str).collect(),
+            here: here.branches_of(remote).map(|(name, _)| name).collect(),
+            before: before.as_ref(),
+        };
+        let mut decision = evidence.decide();
+        let asked;
+        if decision.has_doubts && main.is_none() {
+            // Quello che si ricorda qui può mancare, o essere cambiato.
+            asked = read_remote_head(git, repository, remote, network).await?;
+            if let RemoteHead::Branch { name, .. } = &asked {
+                evidence.main = Some(name.as_str());
+                decision = evidence.decide();
+            }
+        }
+        let learned = decision.learned;
+        for (name, why) in learned.left_out() {
+            tracing::warn!(remote, name, ?why, "a branch of the remote is left out");
+        }
+        Ok(Look {
+            listed,
+            learned,
+            before,
+        })
+    }
+
+    /// Scarica i commit dei branch che si sono mossi, e la prima volta tutti i tag. Se l'elenco non vale più
+    /// restituisce ciò che ha detto git.
+    async fn bring_new(&self, rules: &FetchRules, look: &Look) -> Result<Option<Answer>, GitError> {
+        let known = self.network.known();
+        let here: BTreeSet<_> = known.branches_of(self.remote).collect();
+        let moved = look
+            .targets()
+            .map(|(name, commit)| (name, ObjectId::of_commit(commit)));
+        let moved = moved.filter(|branch| !here.contains(branch));
+        let mut objects: BTreeSet<_> = moved.map(|(_, object)| object).collect();
+        if rules.tags == WantedTags::All {
+            let tags = choose_tags(&look.listed, known.tags().map(|(name, _)| name));
+            objects.extend(tags.new.values().map(|tag| tag.object));
+        }
+        self.bring(&objects).await
+    }
+
+    /// I tag nuovi: di solito solo quelli dei commit che ormai ci sono.
+    async fn bring_tags(&self, rules: &FetchRules, look: &Look) -> Result<ChosenTags, GitError> {
+        let (git, repository) = (self.git.reader(), self.repository);
+        // Mentre si scaricava l'utente può averne creati altri.
+        let here = KnownReferences::read(git, repository, &["refs/tags"]).await?;
+        let mut tags = choose_tags(&look.listed, here.tags().map(|(name, _)| name));
+        if rules.tags == WantedTags::Usual && !tags.new.is_empty() {
+            let targets: BTreeSet<_> = tags.new.values().map(|tag| tag.target).collect();
+            let present = read_present(git, repository, &targets).await?;
+            tags.new.retain(|_, tag| present.contains(&tag.target));
+            let objects = tags.new.values().map(|tag| tag.object).collect();
+            if let Some(answer) = self.bring(&objects).await? {
+                return Err(network_failure(answer, COMMAND));
+            }
+        }
+        Ok(tags)
+    }
+
+    /// Scarica proprio questi oggetti, con tutto ciò che serve a leggerli. Nessun riferimento cambia. Se ci sono già
+    /// git non si collega nemmeno.
+    async fn bring(&self, objects: &BTreeSet<ObjectId>) -> Result<Option<Answer>, GitError> {
+        if objects.is_empty() {
+            return Ok(None);
+        }
+        let objects: Vec<_> = objects.iter().map(ToString::to_string).collect();
+        let options = ["--no-tags", "--no-prune"];
+        let answer = self
+            .ask_git(&options, objects.join("\n").into_bytes())
+            .await?;
+        if answer.exit_code == Some(0) {
+            return Ok(None);
+        }
+        let is_outdated =
+            answer.git_says("not our ref") || answer.git_says("request for unadvertised object");
+        if is_outdated {
+            Ok(Some(answer))
+        } else {
+            Err(network_failure(answer, COMMAND))
+        }
+    }
+
+    /// Regole che non sono quelle di sempre: le ha scritte l'utente, e i loro nomi li scrive git.
+    async fn follow_other_rules(&self, rules: &FetchRules) -> Result<(), GitError> {
+        let Some(rules) = rules.for_git() else {
             return Ok(());
+        };
+        let answer = self.ask_git(&["--no-tags"], rules).await?;
+        if answer.exit_code == Some(0) {
+            Ok(())
+        } else {
+            Err(network_failure(answer, COMMAND))
         }
-        let listed = self.list_branches().await?;
-        let names = names_in(&listed);
-        let sorting = namesakes.sort_out(self, main, &names, &[]);
-        sorting.await.map(drop)
     }
 
-    /// Lascia fuori i branch che il disco confonderebbe con altri, tranne quello che serve adesso.
-    async fn try_once(&self, wanted: Wanted<'_>, needed: Option<&str>) -> Result<Answer, GitError> {
+    /// `wanted` dice che cosa scaricare, una riga per ogni cosa. La configurazione non conta.
+    async fn ask_git(&self, options: &[&str], wanted: Vec<u8>) -> Result<Answer, GitError> {
         let fixed = [
             "--progress",
             // Chi lavora anche dal terminale può averci lasciato qualcosa da unire.
             "--no-write-fetch-head",
+            "--refmap=",
+            "--stdin",
         ];
-        let tags = wanted.all_tags.then_some("--tags");
         let named = ["--end-of-options", self.remote];
-        let arguments = fixed.into_iter().chain(tags).chain(named);
-        let mut change = self.git.change(self.repository, COMMAND, arguments);
-        let key = format!("remote.{}.fetch", self.remote);
-        let also = wanted.also.map(|(name, place)| format!("+{name}:{place}"));
-        let rules = self.network.namesakes().rules(self.remote, needed);
-        for rule in rules.into_iter().chain(also) {
-            change = change.with_setting(&key, rule);
-        }
-        change.over(self.network).answer().await
+        let arguments = fixed.iter().chain(options).chain(&named);
+        let change = self.git.change(self.repository, COMMAND, arguments);
+        change.about(wanted).over(self.network).answer().await
     }
-
-    /// Righe come `<commit><TAB>refs/heads/main`.
-    async fn list_branches(&self) -> Result<String, GitError> {
-        const COMMAND: &str = "ls-remote";
-        let arguments = ["--heads", "--end-of-options", self.remote];
-        let listing = self.git.change(self.repository, COMMAND, arguments);
-        let answer = listing.over(self.network).keeping_output().answer().await?;
-        if answer.exit_code != Some(0) {
-            return Err(network_failure(answer, COMMAND));
-        }
-        Ok(String::from_utf8_lossy(&answer.stdout).into_owned())
-    }
-
-    /// Dimentica i branch di un remoto al cui posto ce n'è un altro: se `a` non c'è più ed è nato `a/b`, finché si
-    /// ricorda il primo non c'è posto per il secondo. Gli altri restano, anche se nel remoto non ci sono più: possono
-    /// essere l'ultima traccia di qualche commit. Vero se ce n'erano.
-    async fn forget_replaced(&self, names: &BTreeSet<&str>) -> Result<bool, GitError> {
-        let Some(remote) = ReferenceName::parse(self.remote) else {
-            return Ok(false);
-        };
-        let is_replaced = |name: &str| {
-            let folder = format!("{name}/");
-            let mut inside = names.range(folder.as_str()..);
-            let mut above = name.match_indices('/').map(|(end, _)| &name[..end]);
-            !names.contains(name)
-                && (inside.next().is_some_and(|it| it.starts_with(&folder))
-                    || above.any(|folder| names.contains(folder)))
-        };
-        let known = read_references(self.git.reader(), self.repository).await?;
-        let known = known.remote_branches.into_iter();
-        let known =
-            known.filter(|known| known.remote == remote.as_str() && is_replaced(&known.name));
-        let mut has_forgotten = false;
-        for RemoteBranch { name, commit, .. } in known {
-            let Some(name) = ReferenceName::parse(name) else {
-                continue;
-            };
-            let remote = remote.clone();
-            let branch = AnyBranch::Remote { remote, name };
-            forget_remote_branch(self.git, self.repository, &branch, commit).await?;
-            has_forgotten = true;
-        }
-        Ok(has_forgotten)
-    }
-}
-
-/// I nomi li sceglie il server, e possono essere tantissimi: si cercano, senza confrontarli tutti.
-fn names_in(listed: &str) -> BTreeSet<&str> {
-    let names = listed.lines().filter_map(|line| line.split_once('\t'));
-    let names = names.filter_map(|(_, name)| name.strip_prefix("refs/heads/"));
-    names.collect()
 }

@@ -1,8 +1,7 @@
-import { type Changing, isError } from '../changes/changing';
+import { type Changing, type ChangingParts, isError } from '../changes/changing';
 import { finish, move, showConflicts } from '../changes/moving';
 import type { PullOutcome } from '../generated/api';
 import type { Failure } from '../transport/transport';
-import type { WorkspaceParts } from '../workspace/workspace-state';
 import { createNetwork, type NetworkButton } from './network';
 import { createPushActions, type PushActions } from './push-actions';
 import { createRemoteSettings, type RemoteSettingsActions } from './remote-settings';
@@ -26,7 +25,7 @@ export interface RemoteActions extends RemoteSettingsActions, PushActions {
   readonly explainAutomaticFetch: (isOn: boolean) => void;
 }
 
-export function createRemoteActions(parts: WorkspaceParts, changing: Changing): RemoteActions {
+export function createRemoteActions(parts: ChangingParts, changing: Changing): RemoteActions {
   const { transport, repository } = parts;
   const { changes, call, settle } = changing;
   const overNetwork = createNetwork(parts, changing);
@@ -61,6 +60,16 @@ export function createRemoteActions(parts: WorkspaceParts, changing: Changing): 
     }
   }
 
+  /** Non disturba: se non riesce, o se il posto è occupato, ci si riproverà. */
+  async function fetchQuietly(): Promise<void> {
+    const input = { repository: repository.id, remote: null, isAutomatic: true };
+    const result = await transport.call('remote.fetch', input);
+    if (result.ok === true && result.value === 'done') {
+      // Può essere arrivato solo un branch che qui non si può scaricare: sul disco non cambia nulla.
+      await parts.refresh(REFERENCES);
+    }
+  }
+
   /** Vero se ora il branch contiene tutto ciò che c'è nel remoto. */
   async function receive(how: Pull = 'pull.start'): Promise<boolean> {
     if (changes.getState().network !== null) {
@@ -68,6 +77,8 @@ export function createRemoteActions(parts: WorkspaceParts, changing: Changing): 
     }
     const result = await overNetwork('receive', () => call(how, { repository: repository.id }));
     if (result?.ok === true) {
+      // Per non far aspettare è arrivato solo il branch che si segue: adesso tocca agli altri, e ai tag.
+      void fetchQuietly();
       await tell(result.value);
       return result.value.kind === 'done' || result.value.kind === 'up_to_date';
     }
@@ -144,10 +155,7 @@ export function createRemoteActions(parts: WorkspaceParts, changing: Changing): 
     pull,
     explainAutomaticFetch: (isOn) =>
       changes.setState({ notice: { kind: 'automatic_fetch', isOn } }),
-    fetchQuietly: async () => {
-      const input = { repository: repository.id, remote: null, isAutomatic: true };
-      await transport.call('remote.fetch', input);
-    },
+    fetchQuietly,
     interruptNetwork: async () => {
       const stopped = await transport.call('network.interrupt', { repository: repository.id });
       if (stopped.ok === false) {

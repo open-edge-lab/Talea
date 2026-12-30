@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use schemars::JsonSchema;
 use serde::Serialize;
 use talea_core::{NetworkQuestion, QuestionAnswer, Transfer};
-use talea_git::Namesakes;
+use talea_git::RemoteNames;
 use tokio::sync::{OwnedMutexGuard, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -41,7 +41,7 @@ pub struct NetworkSlot {
     turn: Arc<tokio::sync::Mutex<()>>,
     current: Mutex<Option<Current>>,
     /// Vale per tutte le cartelle collegate: i branch dei remoti sono gli stessi.
-    namesakes: Arc<Namesakes>,
+    remote_names: Arc<RemoteNames>,
 }
 
 #[derive(Debug, Clone)]
@@ -92,8 +92,8 @@ impl NetworkSlot {
         })
     }
 
-    pub fn namesakes(&self) -> &Arc<Namesakes> {
-        &self.namesakes
+    pub fn remote_names(&self) -> &Arc<RemoteNames> {
+        &self.remote_names
     }
 
     pub fn activity(&self) -> Option<NetworkActivity> {

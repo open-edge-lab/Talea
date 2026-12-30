@@ -58,7 +58,12 @@ describe('Settings of remotes', () => {
   it('changes an address without showing the password it had', async () => {
     const url = 'https://***@example.com/a.git';
     const remote = { name: 'origin', url, sendsTo: [url], updatesBranches: false };
-    engine.answer('remote.list', () => ({ remotes: [remote], current: 'origin', sending: null }));
+    engine.answer('remote.list', () => ({
+      remotes: [remote],
+      current: 'origin',
+      sending: null,
+      leftOut: [],
+    }));
     const user = await open();
     const dialog = within(await choose(user, 'Cambia indirizzo'));
     const address = dialog.getByLabelText(/^Indirizzo/) as HTMLInputElement;

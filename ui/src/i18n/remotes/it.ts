@@ -42,6 +42,20 @@ export const remotesIt: RemoteMessages = {
   settings: {
     no: 'Non ora',
     nothingYet: 'niente ancora',
+    leftOut: (count) => (count === 1 ? '1 non scaricato' : `${count} non scaricati`),
+    whyLeftOut: ({ name, isTag, why }) => {
+      const subject = isTag === true ? `Il tag “${name}”` : `“${name}”`;
+      switch (why.kind) {
+        case 'not_allowed':
+          return `${subject} non si scarica: su questo computer un file non si può chiamare così.`;
+        case 'not_written':
+          return `${subject} non è aggiornato: il suo file non si può scrivere. Forse lo tiene occupato un altro programma, o il nome è troppo lungo. Talea ci riprova la prossima volta.`;
+        case 'same_file':
+          return `${subject} non si scarica: su questo computer si confonde con “${why.other}”. Per vederli tutti e due, uno va rinominato nel remoto.`;
+        case 'in_place_of':
+          return `${subject} non si scarica: su questo computer si confonde con “${why.followed}”, che un tuo branch segue e che nel remoto non c’è più.`;
+      }
+    },
     gone: 'Questo remoto non c’è più: ne restano i branch',
     addRemote: {
       title: 'Aggiungi un remoto',

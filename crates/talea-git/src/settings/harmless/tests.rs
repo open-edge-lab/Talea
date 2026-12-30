@@ -21,6 +21,10 @@ fn usual_settings_need_no_question() {
             "https://me:p%40ss/word@example.com:8443/a",
         ),
         ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+        (
+            "remote.team/fork.fetch",
+            "+refs/heads/main:refs/remotes/team/fork/main",
+        ),
         ("remote.origin.gh-resolved", "base"),
         ("push.default", "current"),
         ("branch.feature/a.b.merge", "refs/heads/main"),
@@ -85,6 +89,20 @@ fn everything_else_is_shown() {
         ("remote.origin.uploadpack", "evil"),
         ("remote.origin.fetch", "+refs/heads/fea*:refs/heads/fea*"),
         ("remote.origin.fetch", "+refs/tags/*:refs/tags/*"),
+        // Con queste due i commit di una pull request passano per quelli di `main`.
+        ("remote.origin.fetch", "^refs/heads/main"),
+        (
+            "remote.origin.fetch",
+            "+refs/pull/6/head:refs/remotes/origin/main",
+        ),
+        (
+            "remote.origin.fetch",
+            "+refs/heads/topic:refs/remotes/origin/main",
+        ),
+        (
+            "remote.origin.fetch",
+            "+refs/heads/*:refs/remotes/upstream/*",
+        ),
         ("remote.origin.prunetags", "true"),
         ("fetch.prunetags", "true"),
         ("push.followtags", "true"),

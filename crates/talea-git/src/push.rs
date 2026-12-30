@@ -47,15 +47,15 @@ impl Push {
         }
     }
 
-    pub fn tag(name: &ReferenceName) -> Self {
-        let name = format!("refs/tags/{name}");
-        Self {
-            source: Some(name.clone()),
-            target: name,
+    /// Niente se qui non c'è. Si invia l'oggetto, e non il nome: il disco può dare a quel nome il tag di un altro.
+    pub fn tag(tag: &NamedReference) -> Option<Self> {
+        Some(Self {
+            source: Some(tag.target()?.to_string()),
+            target: tag.name.clone(),
             expected: None,
             with_tags: false,
             is_followed: false,
-        }
+        })
     }
 
     /// Elimina un branch del remoto, se si trova ancora a quel commit.
@@ -98,6 +98,12 @@ impl Push {
             is_followed,
             ..self
         }
+    }
+
+    /// Il branch del remoto che da qui in poi si segue, se c'è.
+    pub fn followed_branch(&self) -> Option<&str> {
+        let is_kept = self.is_followed && self.source.is_some();
+        self.target.strip_prefix("refs/heads/").filter(|_| is_kept)
     }
 
     fn arguments(&self, remote: &str) -> Vec<String> {
@@ -156,7 +162,7 @@ pub async fn forget_remote_branch(
 mod tests {
     use talea_core::{CommitId, ReferenceName};
 
-    use super::Push;
+    use super::{NamedReference, Push};
 
     #[test]
     fn whoever_replaces_something_says_what_he_expects() {
@@ -171,6 +177,8 @@ mod tests {
         };
         let lease = format!("--force-with-lease=refs/heads/topic:{commit}");
         let plain = Push::branch("mine", &name);
+        let tag = NamedReference::at(NamedReference::tag(&name), commit);
+        let sent_tag = format!("{commit}:refs/tags/topic");
         for (push, expected, names) in [
             (plain.clone(), "", "refs/heads/mine:refs/heads/topic"),
             (
@@ -188,7 +196,7 @@ mod tests {
                 &lease,
                 ":refs/heads/topic",
             ),
-            (Push::tag(&name), "", "refs/tags/topic:refs/tags/topic"),
+            (Push::tag(&tag).unwrap(), "", &sent_tag),
         ] {
             assert_eq!(options(&push), (expected.to_owned(), names.to_owned()));
         }

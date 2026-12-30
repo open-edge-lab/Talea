@@ -174,13 +174,8 @@ pub async fn advance_to(
 pub async fn find(turn: &ChangeTurn, branch: &AnyBranch) -> Result<CommitId, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
     let finding = async {
-        match branch {
-            AnyBranch::Local { .. } => NamedReference::read(git, layout, branch.full_name()).await,
-            // Quello che vede l'utente, e non un altro che per il disco ha lo stesso nome.
-            AnyBranch::Remote { .. } => {
-                NamedReference::read_listed(git, layout, branch.full_name()).await
-            }
-        }
+        let names = turn.repository().network().remote_names();
+        names.find(git, layout, branch).await
     };
     let head = NamedReference::read(git, layout, "HEAD".to_owned());
     let (head, found) = tokio::try_join!(head, finding)?;

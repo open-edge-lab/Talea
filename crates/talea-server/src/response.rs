@@ -58,6 +58,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::IdentityUnknown
         | ErrorCode::SigningFailed
         | ErrorCode::NameTaken
+        | ErrorCode::BranchesConfused
         | ErrorCode::BranchInUse
         | ErrorCode::FilesInTheWay
         | ErrorCode::HiddenChangesInTheWay

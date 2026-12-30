@@ -137,11 +137,14 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
       state.setState({ areRemotesKnown: true });
       return;
     }
-    const { remotes, sending: sendingTo } = result.value;
+    const { remotes, leftOut, sending: sendingTo } = result.value;
     const known = state.getState();
-    const isAsKnown = isSame(known.remotes, remotes) && known.sendingTo === sendingTo;
+    const isAsKnown =
+      isSame(known.remotes, remotes) &&
+      isSame(known.leftOut, leftOut) &&
+      known.sendingTo === sendingTo;
     if (known.areRemotesKnown === false || isAsKnown === false) {
-      state.setState({ remotes, sendingTo, areRemotesKnown: true });
+      state.setState({ remotes, leftOut, sendingTo, areRemotesKnown: true });
     }
   }
 

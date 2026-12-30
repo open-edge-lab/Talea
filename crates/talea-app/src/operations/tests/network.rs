@@ -27,7 +27,7 @@ async fn until(bench: &Bench, is_reached: impl Fn(&Value) -> bool) -> Value {
 async fn remotes_are_listed_without_passwords() {
     let test = TestRepository::with_commit();
     let bench = Bench::new(test).await;
-    let none = json!({ "remotes": [], "current": null, "sending": null });
+    let none = json!({ "remotes": [], "current": null, "sending": null, "leftOut": [] });
     assert_eq!(bench.call("remote.list", json!({})).await, none);
     let refused = bench.try_call(
         "remote.fetch",

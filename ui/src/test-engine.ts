@@ -161,6 +161,7 @@ const ANSWERS: Answers = {
     ],
     current: 'origin',
     sending: null,
+    leftOut: [],
   }),
   'remote.fetch': () => 'done',
   'push.branch': () => PUSHED,

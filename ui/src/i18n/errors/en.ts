@@ -73,6 +73,8 @@ export const errorsEn: ErrorMessages = {
   no_upstream: 'This branch is not in the remote yet: there is nothing to receive.',
   remote_branch_missing:
     'The branch you receive is no longer in the remote: somebody may have deleted or renamed it.',
+  branches_confused:
+    'The remote has another branch that this computer cannot tell from the one you follow: usually only the capital letters differ. Rename one of them in the remote, then try again.',
   remote_unknown: 'This repository is not connected to a remote, or the one indicated is gone.',
   remote_unreachable: 'The server does not answer, or the connection dropped.',
   remote_not_found:
