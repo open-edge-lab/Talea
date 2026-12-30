@@ -195,6 +195,25 @@ async fn an_own_commit_is_mentioned_and_can_be_reached() {
     assert_eq!(notes.as_deref(), Some("an hour of work\n"));
 }
 
+/// Un commit unito alla sua correzione (`fixup!`) è una copia di tutti e due: non lo ha creato l'utente.
+#[tokio::test]
+async fn a_joined_correction_is_not_an_own_commit() {
+    let test = with_topic();
+    for (name, message) in [("one.txt", "One"), ("two.txt", "fixup! One")] {
+        test.write(name, "new\n");
+        test.commit(message);
+    }
+    test.write("shared.txt", "MAIN\nb\nc\nd\ne\nf\ng\nh\n");
+    test.commit("Main");
+    let bench = Bench::new(test).await;
+    bench.terminal(&["rebase", "--interactive", "--autosquash", "topic"]);
+    assert_eq!(bench.subjects(), "One, Topic, Second, First commit");
+    assert_eq!(
+        bench.call("paused.abort", json!({})).await,
+        abandoned(false)
+    );
+}
+
 /// Un file aperto altrove, rimasto com'era, non toglie nulla al resto della risposta.
 #[cfg(windows)]
 #[tokio::test]

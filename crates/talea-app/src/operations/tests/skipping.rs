@@ -167,3 +167,45 @@ async fn a_commit_that_never_started_can_go_on() {
     bench.call("undo.last", json!({})).await;
     assert_eq!(bench.picture(), before);
 }
+
+/// Il resto dell'elenco Talea può non capirlo, perché ci sono unioni da rifare, o non averlo, perché git lavora con le
+/// patch. Si annulla lo stesso.
+#[tokio::test]
+async fn a_skip_can_be_undone_whatever_comes_after() {
+    for option in ["--rebase-merges", "--apply"] {
+        let test = with_conflict();
+        test.git(&["switch", "--quiet", "--create", "feature"]);
+        test.write("feature.txt", "feature\n");
+        test.commit("Feature");
+        test.git(&["switch", "--quiet", "main"]);
+        test.write("mine.txt", "mine\n");
+        test.commit("Mine");
+        test.git(&["merge", "--quiet", "--no-edit", "feature"]);
+        let bench = Bench::new(test).await;
+        let before = bench.picture();
+        bench.terminal(&["rebase", "--quiet", option, "topic"]);
+        assert_eq!(bench.status().await["paused"]["kind"], "rebase");
+        let outcome = bench.call("paused.skip", json!({})).await;
+        assert_eq!(outcome, done(false), "{option}");
+        assert!(!bench.subjects().contains("Main"), "{option}");
+        bench.call("undo.last", json!({})).await;
+        assert_eq!(bench.picture(), before, "{option}");
+    }
+}
+
+/// La correzione (`fixup!`) di un commit saltato git la unisce a quello di prima. Non è ciò che ci si aspetta: almeno
+/// si deve poter annullare.
+#[tokio::test]
+async fn a_correction_left_without_its_commit_can_be_undone() {
+    let test = with_conflict();
+    test.write("one.txt", "one\n");
+    test.commit("fixup! Main");
+    let bench = Bench::new(test).await;
+    let before = bench.picture();
+    bench.terminal(&["rebase", "--interactive", "--autosquash", "topic"]);
+    assert_eq!(bench.call("paused.skip", json!({})).await, done(false));
+    assert_eq!(bench.subjects(), "Topic, Second, First commit");
+    assert_eq!(bench.text("one.txt").as_deref(), Some("one\n"));
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(bench.picture(), before);
+}

@@ -41,7 +41,7 @@ use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
 use self::suspended::{Suspended, in_the_way, without_submodules};
 use self::unborn::at_risk_without_commits;
-use self::unforeseen::Expected;
+use self::unforeseen::{Expected, stopped_at};
 use super::ChangeTurn;
 use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
@@ -189,14 +189,6 @@ async fn make_way(
     Ok(None)
 }
 
-/// Commit su cui un rebase si è fermato.
-fn stopped_at(paused: &PausedOperation) -> Option<CommitId> {
-    match paused {
-        PausedOperation::Rebase { commit, .. } => *commit,
-        _ => None,
-    }
-}
-
 fn leave_out(arrivals: &mut [Arrival], commit: CommitId) {
     for arrival in arrivals {
         if let Arrival::Steps { commits, .. } = arrival {
@@ -218,7 +210,7 @@ async fn advance(
         // Un rebase può non averlo nemmeno cominciato, e allora è fra quelli che mancano.
         leave_out(&mut arrivals, commit);
     }
-    let expected = Expected::new(skipped.is_none(), &arrivals);
+    let expected = Expected::read(turn, &suspended.paused, skipped.is_none(), &arrivals).await?;
     if let Some(blocked) = make_way(turn, &suspended.status, &arrivals).await? {
         return Ok(blocked);
     }

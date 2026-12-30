@@ -100,7 +100,11 @@ pub async fn count_own_commits(
         let (original, copy) = (commits.next()??, commits.next()??);
         Some((copy, original))
     });
-    let copies: HashMap<_, _> = copies.collect();
+    // Di più commit uniti in uno (`fixup`) la copia è la stessa.
+    let mut originals: HashMap<_, Vec<_>> = HashMap::new();
+    for (copy, original) in copies {
+        originals.entry(copy).or_default().push(original);
+    }
     let (both, base) = (format!("{start}...{head}"), format!("^{onto}"));
     let options = ["--right-only", "--cherry-pick", "--no-merges"];
     let arguments = options
@@ -113,8 +117,8 @@ pub async fn count_own_commits(
     let output = String::from_utf8_lossy(&output);
     let mut own = 0;
     for commit in output.lines().filter_map(CommitId::parse) {
-        let is_copy = match copies.get(&commit) {
-            Some(original) => !holds_more(git, repository, commit, *original).await?,
+        let is_copy = match originals.get(&commit) {
+            Some(originals) => !holds_more(git, repository, commit, originals).await?,
             None => commit == head && is_fixup(git, repository, head).await,
         };
         own += u64::from(!is_copy);
@@ -128,12 +132,15 @@ async fn holds_more(
     git: &Git,
     repository: &RepositoryLayout,
     copy: CommitId,
-    original: CommitId,
+    originals: &[CommitId],
 ) -> Result<bool, GitError> {
     let copied = read_commit_files(git, repository, copy, None).await?;
-    let known = read_commit_files(git, repository, original, None).await?;
-    let known: HashSet<_> = known.iter().map(|file| file.path.as_str()).collect();
-    let is_known = |file: &FileChange| known.contains(file.path.as_str());
+    let mut known = HashSet::new();
+    for original in originals {
+        let files = read_commit_files(git, repository, *original, None).await?;
+        known.extend(files.into_iter().map(|file| file.path));
+    }
+    let is_known = |file: &FileChange| known.contains(&file.path);
     // Un file che c'era già può solo avere un altro nome nella storia nuova. Ma se non ce n'è nessuno dei suoi conta
     // anche quello: avvisare per niente non toglie nulla.
     let mut added = copied.iter().filter(|it| it.change == ChangeKind::Added);

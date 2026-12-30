@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{CommitId, RepositoryLayout};
+use talea_core::{CommitDetails, CommitId, RepositoryLayout, Signature};
 
 use crate::comparison::compare;
 use crate::error::GitError;
@@ -34,4 +34,21 @@ pub async fn read_changed_names(
 ) -> Result<BTreeSet<String>, GitError> {
     let change = compare(git, repository, &before.to_string(), &after.to_string()).await?;
     Ok(change.into_all_names())
+}
+
+/// Vero se fra i commit creati da `before` ad `after` ce n'è uno con autore, data e titolo di questo.
+pub async fn has_copy_of(
+    git: &Git,
+    repository: &RepositoryLayout,
+    (before, after): (CommitId, CommitId),
+    original: &CommitDetails,
+) -> Result<bool, GitError> {
+    let created = format!("{before}..{after}");
+    let format = "--format=%at%x00%ae%x00%an%x00%s";
+    let arguments = ["--no-commit-header", format, created.as_str(), "--"];
+    let reading = git.reading(repository, "rev-list", arguments);
+    let output = String::from_utf8_lossy(&reading.output().await?).into_owned();
+    let Signature { name, email, at } = &original.author;
+    let known = format!("{at}\0{email}\0{name}\0{}", original.subject);
+    Ok(output.lines().any(|line| line == known))
 }
