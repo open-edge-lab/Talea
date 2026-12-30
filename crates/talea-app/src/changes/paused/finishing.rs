@@ -1,7 +1,7 @@
 //! Un'operazione in pausa che è arrivata in fondo.
 
 use talea_core::{Head, OperationError, PausedOperation, References, WorkTreeStatus};
-use talea_git::{Rewrite, read_first_change};
+use talea_git::{GitError, Rewrite, read_changed_names, read_commit, read_first_created};
 
 use super::label::label_of;
 use super::own_changes::only_staged;
@@ -29,6 +29,7 @@ pub async fn finish(
     known: &References,
     is_concluded: bool,
 ) -> Result<ChangeOutcome, OperationError> {
+    let is_told = matches!(rewrite, Ok(Rewrite::Done));
     let rewrite = match rewrite {
         Ok(Rewrite::Done) => Ok(()),
         other => {
@@ -42,6 +43,7 @@ pub async fn finish(
         paused,
         start,
         status,
+        title,
     } = suspended;
     let after = &after.head;
     if start.as_ref() == Some(after) {
@@ -54,9 +56,20 @@ pub async fn finish(
     if let Err(error) = rewrite {
         tracing::warn!(%error, "the operation was completed, but git complained");
     }
+    // Se git non dice di averla conclusa lui può averlo fatto qualcun altro. Un rebase dice già da sé chi ha creato i
+    // suoi commit.
+    let title = title.filter(|_| !is_told && is_concluded && is_one_commit(&paused));
+    let has_other_words = match title {
+        Some(title) => !has_title(turn, &status.head, after, &title).await,
+        None => false,
+    };
     let has_more = is_concluded && has_taken_more(turn, &paused, &status, after).await;
     let start = match start.filter(|start| start.commit().is_some()) {
-        Some(start) if !has_more && has_gone_alone(turn, &paused, &start).await => start,
+        Some(start)
+            if !has_more && !has_other_words && has_gone_alone(turn, &paused, &start).await =>
+        {
+            start
+        }
         // Git non ricorda da dove era partita, non c'era nessun commit, o c'è anche il lavoro di qualcun altro: non si
         // può annullare.
         _ => {
@@ -110,14 +123,48 @@ async fn has_taken_more(
         // Non c'era nulla da registrare. Se è arrivato proprio adesso, git si è rifiutato di andare avanti.
         return false;
     }
-    match read_first_change(turn.git().reader(), turn.layout(), head, after).await {
-        Ok(changed) => changed.is_some_and(|names| {
-            let mut names = names.iter();
-            names.any(|name| !staged.contains(name.as_str()))
-        }),
-        Err(error) => {
-            tracing::warn!(%error, "the files of a new commit are unknown");
-            true
-        }
-    }
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let found = async {
+        let Some(first) = read_first_created(git, layout, head, after).await? else {
+            return Ok(false);
+        };
+        let names = read_changed_names(git, layout, head, first).await?;
+        Ok::<_, GitError>(names.iter().any(|name| !staged.contains(name.as_str())))
+    };
+    found.await.unwrap_or_else(|error| {
+        tracing::warn!(%error, "the files of a new commit are unknown");
+        true
+    })
+}
+
+/// Vero se si conclude con un commit solo, e il titolo lo propone git.
+fn is_one_commit(paused: &PausedOperation) -> bool {
+    matches!(
+        paused,
+        PausedOperation::Merge { .. }
+            | PausedOperation::CherryPick {
+                commit: Some(_),
+                ..
+            }
+            | PausedOperation::Revert {
+                commit: Some(_),
+                ..
+            }
+    )
+}
+
+/// Falso se il commit che ha concluso l'operazione ha un altro titolo. Dal terminale la si può concludere un attimo
+/// prima di Talea, con parole proprie: tornando indietro sparirebbero.
+async fn has_title(turn: &ChangeTurn, before: &Head, after: &Head, title: &str) -> bool {
+    let (Some(before), Some(after)) = (before.commit(), after.commit()) else {
+        return true;
+    };
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let found = async {
+        let Some(first) = read_first_created(git, layout, before, after).await? else {
+            return Ok(true);
+        };
+        Ok::<_, GitError>(read_commit(git, layout, first).await?.subject == title)
+    };
+    found.await.unwrap_or(false)
 }

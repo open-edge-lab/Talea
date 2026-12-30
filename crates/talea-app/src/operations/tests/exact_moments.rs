@@ -2,6 +2,7 @@
 //! qualche millesimo: qui si sceglie quale.
 
 mod commits;
+mod concluded_elsewhere;
 mod pending_commits;
 mod refusals;
 mod skips;

@@ -34,6 +34,7 @@ impl Way {
             paused,
             start,
             status,
+            ..
         } = suspended;
         if matches!(status.head, Head::Unborn { .. }) {
             // Git non sa tornare a un branch senza commit. Saltare l'unico in corso ha lo stesso effetto.

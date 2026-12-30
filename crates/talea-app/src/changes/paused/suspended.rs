@@ -6,7 +6,7 @@ use talea_core::{
     ChangeKind, ErrorCode, FileChange, Head, OperationError, PausedOperation, RepositoryPath,
     WorkTreeStatus,
 };
-use talea_git::{Stamps, is_repository, read_start, read_status};
+use talea_git::{Stamps, is_repository, read_proposed_title, read_start, read_status};
 
 use super::own_changes::only_staged;
 use crate::changes::ChangeTurn;
@@ -19,6 +19,8 @@ pub struct Suspended {
     /// Manca se git non lo ricorda.
     pub start: Option<Head>,
     pub status: WorkTreeStatus,
+    /// Titolo che git darebbe al commit con cui si conclude, se lo propone lui.
+    pub title: Option<String>,
 }
 
 impl Suspended {
@@ -41,6 +43,7 @@ impl Suspended {
             paused,
             start,
             status: without_submodules(turn, status),
+            title: read_proposed_title(turn.layout()).await?,
         })
     }
 

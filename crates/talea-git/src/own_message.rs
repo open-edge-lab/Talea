@@ -98,6 +98,22 @@ fn added_by_git(proposed: &str, written: &str, mark: &str) -> Option<String> {
     Some(lines.join("\n").trim_end().to_owned())
 }
 
+/// Titolo che git darebbe al commit con cui si conclude un'unione, una copia o un commit contrario.
+pub async fn read_proposed_title(
+    repository: &RepositoryLayout,
+) -> Result<Option<String>, GitError> {
+    let message = read_list(repository.git_dir(), OF_COPY).await?;
+    Ok(message.as_deref().and_then(title_of))
+}
+
+/// Il primo capoverso su una riga sola, come lo mostra git. Qui le righe con `#` sono commenti suoi.
+fn title_of(message: &str) -> Option<String> {
+    let lines = message.lines().filter(|line| !line.starts_with('#'));
+    let lines = lines.map(str::trim).skip_while(|line| line.is_empty());
+    let title: Vec<_> = lines.take_while(|line| !line.is_empty()).collect();
+    (!title.is_empty()).then(|| title.join(" "))
+}
+
 /// Con che cosa comincia un commento, per git.
 async fn read_mark(git: &Git, repository: &RepositoryLayout) -> Result<String, GitError> {
     let settings = read_settings(git, repository).await?;
@@ -127,7 +143,7 @@ async fn read_message(
 
 #[cfg(test)]
 mod tests {
-    use super::added_by_git;
+    use super::{added_by_git, title_of};
 
     #[test]
     fn what_git_adds_is_told_apart() {
@@ -151,5 +167,13 @@ mod tests {
             let added = added_by_git(&proposed, "#42 Mine", "#");
             assert_eq!(added.as_deref(), expected, "{proposed:?}");
         }
+    }
+
+    #[test]
+    fn a_title_is_the_first_paragraph() {
+        let merge = "Merge branch 'topic'\n\n# Conflicts:\n#\tshared.txt\n";
+        assert_eq!(title_of(merge).as_deref(), Some("Merge branch 'topic'"));
+        assert_eq!(title_of("\nOne\ntwo \n\nBody").as_deref(), Some("One two"));
+        assert_eq!(title_of("# Only comments\n"), None);
     }
 }

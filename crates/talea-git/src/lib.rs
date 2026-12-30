@@ -136,7 +136,7 @@ pub use fetch::{
     Arrived, fetch, fetch_branch, fetch_commits, fetch_everything, fetch_followed, is_in_remote,
 };
 pub use filters::{read_filtered, uses_filters};
-pub use first_commit::read_first_change;
+pub use first_commit::{read_changed_names, read_first_created};
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
     Changes, ForeseenMerge, Foresight, can_foresee, foresee_changes, foresee_merge, remake,
@@ -168,6 +168,7 @@ pub use movements::{HeadMover, Movement, read_last_movement, read_movements, rea
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
 pub use overwriting::{find_overwritten, find_overwritten_after, find_overwritten_by_first};
+pub use own_message::read_proposed_title;
 pub use paused::{LastMerged, read_autostashes, read_last_merged, read_paused, read_start};
 pub use process::stop_starting_programs;
 pub use programs::{RepositoryPrograms, read_programs};
