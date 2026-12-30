@@ -4,7 +4,7 @@ date: 2026-12-28
 deciders: [Andrea]
 tags: [git, push, perdita-di-dati]
 status: accepted
-links: { related: [decisions/0003-ogni-funzione-e-una-operazione, decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, roadmap/2026-12-25-fase-3-remoti, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, lessons/2026-12-28-nascondendo-la-password-si-nasconde-il-server, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto], enables: [features/2026-12-28-remoti] }
+links: { related: [decisions/0003-ogni-funzione-e-una-operazione, decisions/0018-la-rete-ha-un-turno-suo, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, roadmap/2026-12-25-fase-3-remoti, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, lessons/2026-12-28-nascondendo-la-password-si-nasconde-il-server, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, decisions/0024-i-branch-di-un-remoto-hanno-il-nome-che-dice-lui], enables: [features/2026-12-28-remoti] }
 ---
 
 # 0020 — Un push non forza mai da solo

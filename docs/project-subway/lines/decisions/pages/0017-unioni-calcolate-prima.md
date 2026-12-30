@@ -92,6 +92,9 @@ Confrontare le date non bastava, e la quinta ha trovato altri tre modi di perder
 - Un caso resta affidato alla prudenza: con le versioni precedenti alla 2.38, o copiando un commit, l'utente riprende
   uno stash proprio su un file che si sta unendo, lo mette in stage, e poi un hook rifiuta tutto. Le due parti non si
   distinguono più: il file torna com'era, e quella versione va nel cestino.
+- Chi ha spento la memoria di `git` (`core.logAllRefUpdates=false`) ha una protezione in meno: se dal terminale arriva
+  un commit nell'attimo in cui un branch torna indietro a un altro, Talea non se ne accorge, e quel commit resta senza
+  branch.
 - Nei file in conflitto c'è il nome del branch, non più il commit.
 - La stessa preparazione serve al pull: sapere prima che cosa cambia permette di mettere da parte solo i file
   d'intralcio.

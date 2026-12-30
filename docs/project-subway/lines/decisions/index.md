@@ -30,6 +30,7 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0021 — Un clone fatto a passi, invece di `git clone`](pages/0021-un-clone-a-passi-propri.md) — accepted — interrompendolo non resta nulla, e i file che mancano non costano lo scaricamento
 - [0022 — Un codice da confermare sul sito, e i token solo nel portachiavi](pages/0022-un-codice-da-confermare-e-i-token-nel-portachiavi.md) — accepted — nessun segreto nel programma, un rinnovo alla volta, un token va solo al suo server
 - [0023 — Una pull request vale per ciò che si è visto](pages/0023-una-richiesta-vale-per-cio-che-si-e-visto.md) — accepted — approvare e unire portano con sé quel commit; ciò che arriva non avvia nulla
+- [0024 — I branch di un remoto hanno il nome che dice lui](pages/0024-i-branch-di-un-remoto-hanno-il-nome-che-dice-lui.md) — accepted — fra due branch che il disco confonde serve una prova, se no non se ne scarica nessuno
 
 ## Proposed
 

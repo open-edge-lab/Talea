@@ -4,7 +4,7 @@ date: 2026-12-29
 categories: [software, security]
 tags: [git, sicurezza, pull, windows, macos]
 status: active
-links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo] }
+links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo, decisions/0024-i-branch-di-un-remoto-hanno-il-nome-che-dice-lui] }
 ---
 
 # Due branch di un remoto possono essere lo stesso file
@@ -32,22 +32,44 @@ quello del remoto.
 Un nome che arriva da fuori e diventa un file, o una parte di un comando: branch, tag, cartelle. E la domanda "che cosa
 è arrivato?" a cui si risponde rileggendo un nome, invece di chiederlo a chi lo ha scaricato.
 
-La prima correzione riguardava solo il pull. Talea però scarica anche da sé, ogni cinque minuti, e da lì in poi
-`origin/main` restava sul commit sbagliato: l'ha trovato la seconda revisione. Quando un nome può mentire, vanno cercati
-tutti i posti in cui qualcuno lo scrive e tutti quelli in cui qualcuno lo legge.
+Ci sono volute quattro revisioni, e ogni volta la correzione di prima lasciava una strada:
+
+1. leggere il commit da unire da un riferimento proprio salva il pull, ma Talea scarica anche da sé, ogni cinque minuti,
+   e da lì in poi `origin/main` restava sul commit sbagliato;
+2. tenere il branch "che c'era già" premia chi arriva per primo, che può essere proprio lo sconosciuto;
+3. il nome che si segue veniva letto dal disco. Basta un branch innocuo, `Release/note`, perché la cartella resti
+   scritta così: `release/1.0` si vede come `Release/1.0`, e chi lo apre segue un branch che nel remoto non c'è. Lo
+   sconosciuto poi lo crea;
+4. guardare che cosa ha scritto `git` e rimetterlo a posto arriva sempre dopo. Se ci si ferma in quel momento resta
+   sbagliato, un tag dell'utente è già sparito, e un nome strano, di cui `git` parla a modo suo, faceva scartare tutti
+   gli altri.
+
+**Quando un nome può mentire** ci si chiede chi decide ogni indizio che si usa. L'ordine di arrivo, le minuscole e il
+modo in cui il disco scrive una cartella li decide chi crea il branch.
+
+**Quando una riparazione ne chiede un'altra**, il difetto è in chi scrive per primo. Qui bastava non lasciar scrivere
+`git`.
 
 ## Fix
 
-- Di due branch così **se ne scarica uno solo**: quello che l'utente segue, o il principale, o quello che c'era già.
-  L'altro resta fuori con una regola negativa, `^refs/heads/Main`, che vale solo per quel comando. Il file conteso si
-  libera, e il branch tenuto torna dov'era (`talea-git/src/fetch/namesakes.rs`).
-- La prima volta in ogni sessione si chiede al remoto l'elenco dei nomi, prima di scaricare. Poi basta leggere quali
-  nomi ha appena scritto `git`: chiedere ogni volta costerebbe un collegamento in più.
-- Lo stesso fetch scrive il branch seguito anche in un riferimento con un nome a caso, che nessuno può prevedere e
-  riscrivere. Il commit da unire è quello (`fetch/followed.rs`), anche se `git` ha risposto 1.
-- Chi unisce, elimina o fa nascere un branch da `origin/main` lo cerca nell'elenco, con il nome che vede l'utente
-  (`NamedReference::read_listed`). `rev-parse` darebbe ciò che trova nel file.
+- **I nomi li scrive Talea.** Chiede al remoto l'elenco, sceglie, scarica i commit indicandoli uno per uno, e scrive i
+  nomi alla fine (`talea-git/src/fetch/{download,writing}.rs`). `git fetch` con degli identificatori non tocca nessun
+  nome, e se i commit ci sono già non si collega nemmeno.
+- **Tutti insieme o nessuno**, con `git update-ref --stdin`. Ogni cambiamento dice che cosa si aspetta di trovare: due
+  nomi che il disco confonde in un modo che non si conosceva fanno fallire la scrittura, invece di coprirsi. Se uno non
+  si può scrivere si dividono a metà finché non resta lui solo (`reference_changes.rs`).
+- **Il nome è quello che dice il remoto.** Talea lo ricorda in `.git/talea-remote-names`: lo mostra, lo segue e lo usa
+  anche senza rete. Chi cerca un branch per nome passa da `RemoteNames::find`: chiedendolo a `git` si può ricevere
+  l'altro.
+- **Fra due branch confusi bastano solo due prove**: uno è il principale del remoto, o un branch locale lo segue. Se no
+  **non se ne scarica nessuno**, e l'utente lo legge accanto al remoto.
+- **Ciò che non è testo non si chiede**: `ls-remote` lo elenca byte per byte, e basta non ordinarlo.
+- **Un pull chiede solo il suo branch**, con il nome esatto.
 - Per provare una richiesta il nome del suo branch si usa solo se qui non vuol dire già altro
   (`talea-app/src/requests/confusing_names.rs`): `Main`, `origin/main`, `origin`, `heads/main`, un tag, l'inizio di un
   commit.
-- Nelle prove il branch si aggiunge all'elenco `packed-refs` del server: come file, nemmeno lì ce ne starebbero due.
+- Le prove sono gli attacchi delle revisioni, uno per uno (`operations/tests/names_on_disk/`). Una chiude Talea a ogni
+  passo di uno scaricamento. Nel server di prova i branch si aggiungono all'elenco `packed-refs`: come file, nemmeno lì
+  ce ne starebbero due.
+
+Resta un limite: ciò che si scarica dal terminale lo scrive solo `git`. Talea rimette a posto alla prima occasione.

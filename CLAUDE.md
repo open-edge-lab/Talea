@@ -78,9 +78,11 @@ il piano.**
 - Un comando che si collega a un remoto riceve un `Network` da un `NetworkTurn`: non tiene fermo chi modifica, e si può
   interrompere. Mai `--force`: chi sostituisce o elimina qualcosa in un remoto dice quale commit si aspetta di trovarci,
   in un'operazione distruttiva a parte (decisione 0020).
-- Dove il disco non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file: di due così se ne scarica
-  uno solo (`talea-git/src/fetch/namesakes.rs`). A che commit si trova un branch appena scaricato lo dice
-  `fetch/followed.rs`; chi parte da un branch di un remoto lo legge con `NamedReference::read_listed`.
+- Dove il disco non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file, e una cartella resta
+  scritta come la prima volta. Perciò scaricando i nomi non li scrive `git`: Talea chiede l'elenco al remoto, sceglie,
+  scarica i commit e scrive i nomi tutti insieme (`talea-git/src/fetch/{download,writing}.rs`, `reference_changes.rs`).
+  Fra due confusi vale solo quello principale o quello seguito, se no nessuno (decisione 0024). Chi cerca un branch di
+  un remoto per nome passa da `RemoteNames::find`, chi cerca un tag da `NamedReference::read_listed`.
 - L'account collegato non passa da `git` dove il servizio è solo una cartella di un server
   (`ServerAddress::shares_its_host`): `git` non sa tenerlo lì.
 - Ciò che risponde un server non è mai un argomento, né una parola di `git`: dall'output di un comando in rete escono
@@ -148,7 +150,8 @@ il piano.**
 | repository recenti, preferenze | `RecentRepository`, `Settings` |
 | codice di accesso monouso, token di sessione | `LoginCodes`, `Sessions` |
 | filtro che toglie qualcosa da ciò che si registra, versione di prima finita nel cestino | `StrippingFilters`, `KeptInTrash` |
-| branch di un remoto che per il disco hanno lo stesso nome | `Namesakes` |
+| nomi veri dei branch di un remoto, di chi è un posto sul disco, chi resta fuori e perché | `RemoteNames`, `Owner`, `LeftOutName`, `WhyLeftOut` |
+| elenco di un remoto, regole con cui l'utente riceve, branch che qui non deve più vedersi | `Listed`, `FetchRules`, `Displaced` |
 | servizio (GitHub, GitLab), un suo server, parlare con lui | `HostingService`, `HostingSite`, `Talk` |
 | account collegato, persona, portachiavi | `ConnectedAccount`, `Person`, `Vault` |
 | progetto su un servizio, dove si trova, progetto a cui è collegato un remoto | `Project`, `ProjectPlace`, `HostedProject` |

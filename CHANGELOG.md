@@ -21,13 +21,21 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
 - When a filter such as `nbstripout` leaves part of a file out of the commits, that part no longer disappears: before
   the file is replaced, or if your changes stay in a stash, its whole version goes to the trash. Talea tells you at the
   end, even if you closed it in the meantime.
+- A pull receives only the branch you follow, so it is faster when others have sent a lot. Their branches and the tags
+  arrive right after, without making you wait. If your branch is gone from the remote, Talea says so.
 - On Windows and macOS two remote branches whose names differ only in capital letters, such as `Main` and `main`, are
-  one file for Git: the second could take the place of the first, and then every pull was refused. Talea downloads only
-  the one you use, and puts right what Git has mixed up.
+  one file for Git: the second could take the place of the first, and then every pull was refused. Talea keeps the main
+  one, or the one you follow, always under the name it has in the remote. When it cannot tell which one is yours it
+  downloads neither, and says so. A tag you have not sent yet is never replaced.
+- A remote branch or tag that Windows does not allow, such as `aux`, no longer stops every pull and every clone.
+- A repository that receives in an unusual way, for example pull requests in the place of the main branch, says so
+  before you trust it.
 - Undo gives up a stash or a new branch only when your files are really back. With a file held open by another program,
   Git says that it went back even when it did not.
 - Undo no longer takes away a file you saved, or a commit you made from the terminal, in the very moment an operation
   was finishing.
+- If a commit arrives while a branch goes back and your changes are given up, nothing covers it. What you had given up
+  and cannot come back is in the trash, and Talea tells you.
 
 ## 0.3.0 — unreleased
 

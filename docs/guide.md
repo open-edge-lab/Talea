@@ -73,9 +73,9 @@ tells you, and Undo takes you back there.
 
 ## Receiving
 
-**Pull** downloads the new commits and joins them to your branch. Whether it merges or rebases comes from your
-Git configuration, otherwise it merges; the arrow beside it lets you choose, or only download. While it
-downloads you can keep working, or interrupt it.
+**Pull** downloads the new commits of the branch you follow and joins them to yours. The other branches and the tags
+arrive right after. Whether it merges or rebases comes from your Git configuration, otherwise it merges; the arrow
+beside it lets you choose, or only download. While it downloads you can keep working, or interrupt it.
 
 **Changes that are not in a commit yet** need nothing first. Talea:
 
@@ -142,7 +142,9 @@ right-click renames it, changes its address or removes it. A right-click on a br
 which remote branch it follows.
 
 On Windows and macOS two branches that differ only in capital letters, such as `Main` and `main`, are one file for Git.
-Talea downloads only one of them: the one you follow, or the one that was already there.
+Talea downloads the main one, or the one you follow. If it cannot know which one is yours it downloads neither, because
+one could pass for the other: beside the remote you read which ones they are. To see them, one has to be renamed in the
+remote.
 
 **Passwords and keys** are the ones Git already uses: Git Credential Manager, the keychain, the SSH agent, and then
 the connected account. If they are missing Talea asks for them, and hands them to Git without writing them in an

@@ -72,9 +72,9 @@ e Annulla ti riporta lì.
 
 ## Ricevere
 
-**Pull** scarica i commit nuovi e li unisce al tuo branch. Se fare un'unione o un rebase lo dice la
-configurazione di Git, altrimenti è un'unione; la freccia accanto permette di scegliere, o di scaricare
-soltanto. Mentre scarica puoi continuare a lavorare, o interrompere.
+**Pull** scarica i commit nuovi del branch che segui e li unisce al tuo. Gli altri branch e i tag arrivano subito dopo.
+Se fare un'unione o un rebase lo dice la configurazione di Git, altrimenti è un'unione; la freccia accanto permette di
+scegliere, o di scaricare soltanto. Mentre scarica puoi continuare a lavorare, o interrompere.
 
 **Le modifiche che non hai ancora in un commit** non richiedono nulla prima. Talea:
 
@@ -140,7 +140,8 @@ uno, con il tasto destro lo rinomini, ne cambi l'indirizzo o lo rimuovi. Il tast
 permette di scegliere quale branch remoto segue.
 
 Su Windows e macOS due branch che cambiano solo per le maiuscole, come `Main` e `main`, per Git sono lo stesso file.
-Talea ne scarica uno solo: quello che segui, o quello che c'era già.
+Talea scarica quello principale, o quello che segui. Se non può sapere quale sia il tuo non ne scarica nessuno, perché
+uno potrebbe passare per l'altro: accanto al remoto leggi quali sono. Per vederli, uno va rinominato nel remoto.
 
 **Password e chiavi** sono quelle che Git usa già: Git Credential Manager, il portachiavi, l'agente SSH, e poi
 l'account collegato. Se mancano le chiede Talea, e le passa a Git senza scriverle in un indirizzo, nel log o in un
