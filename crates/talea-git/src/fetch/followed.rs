@@ -31,9 +31,11 @@ pub async fn fetch_followed(
         AnyBranch::Remote { name, .. } | AnyBranch::Local { name } => name.as_str(),
     };
     let arrived = download.fetch_one(&followed.reference, here).await?;
-    if arrived.is_none() {
+    if arrived.is_none()
         // L'utente deve vedere che non c'è più, e che cosa c'è al suo posto.
-        download.fetch_all().await?;
+        && let Err(error) = download.fetch_all().await
+    {
+        tracing::warn!(%error, "the other branches of the remote were not updated");
     }
     Ok(arrived)
 }

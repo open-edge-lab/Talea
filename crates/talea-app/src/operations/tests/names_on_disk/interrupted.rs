@@ -72,6 +72,50 @@ async fn a_list_that_is_out_of_date_is_asked_again() {
     assert_eq!(scene.shown().await, names([("topic", &scene.reviewed)]));
 }
 
+/// Mentre si scarica l'utente invia un branch dal terminale, e ne elimina un altro: ne sa di più lui.
+#[tokio::test]
+async fn what_the_user_does_meanwhile_is_newer() {
+    let scene = Scene::new().await;
+    for name in ["sent", "deleted", "topic"] {
+        scene.set(name, &scene.reviewed);
+    }
+    scene.fetch().await;
+    scene.set("topic", &scene.newer);
+    scene.set("sent", &scene.strange);
+    // Perché `sent` possa portarci l'utente deve avere già quel commit.
+    scene
+        .bench()
+        .terminal(&["fetch", "--quiet", "origin", &scene.newer]);
+    let (folder, variables) = {
+        let test = &scene.bench().test;
+        (test.work_tree().to_owned(), test.variables())
+    };
+    let newer = scene.newer.clone();
+    scene.team.server.meanwhile(move || {
+        // Come fa git dopo aver inviato.
+        let name = "refs/remotes/origin/";
+        let commands = [
+            vec!["update-ref".to_owned(), format!("{name}sent"), newer],
+            vec![
+                "update-ref".to_owned(),
+                "-d".to_owned(),
+                format!("{name}deleted"),
+            ],
+        ];
+        for command in commands {
+            let mut git = std::process::Command::new("git");
+            let git = git
+                .args(command)
+                .current_dir(&folder)
+                .envs(variables.clone());
+            assert!(git.status().unwrap().success());
+        }
+    });
+    scene.fetch().await;
+    let shown = names([("sent", &scene.newer), ("topic", &scene.newer)]);
+    assert_eq!(scene.shown().await, shown);
+}
+
 /// Un altro programma tiene occupato un file: gli altri branch arrivano, e quello arriva appena si libera.
 #[cfg(any(windows, target_os = "macos"))]
 #[tokio::test]

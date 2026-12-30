@@ -67,40 +67,28 @@ fn add(learned: &mut Learned, kind: &str, names: &[&str]) {
             let place = crate::work_file::folded(&owner.name);
             learned.owners.insert(place, owner);
         }
-        (NOT_ALLOWED, [name]) => leave_out(&mut learned.left_out, name, WhyLeftOut::NotAllowed),
-        (NOT_WRITTEN, [name]) => leave_out(&mut learned.left_out, name, WhyLeftOut::NotWritten),
-        (TAG_NOT_ALLOWED, [name]) => {
-            leave_out(&mut learned.left_out_tags, name, WhyLeftOut::NotAllowed);
-        }
-        (TAG_NOT_WRITTEN, [name]) => {
-            leave_out(&mut learned.left_out_tags, name, WhyLeftOut::NotWritten);
-        }
+        (NOT_ALLOWED, [name]) => learned.leave_out(name, WhyLeftOut::NotAllowed),
+        (NOT_WRITTEN, [name]) => learned.leave_out(name, WhyLeftOut::NotWritten),
         (SAME_FILE, [name, other]) => {
             let other = (*other).to_owned();
-            leave_out(&mut learned.left_out, name, WhyLeftOut::SameFile { other });
+            learned.leave_out(name, WhyLeftOut::SameFile { other });
         }
         (IN_PLACE_OF, [name, followed]) => {
             let followed = (*followed).to_owned();
-            leave_out(
-                &mut learned.left_out,
-                name,
-                WhyLeftOut::InPlaceOf { followed },
-            );
+            learned.leave_out(name, WhyLeftOut::InPlaceOf { followed });
         }
+        (TAG_NOT_ALLOWED, [name]) => leave_out_tag(learned, name, WhyLeftOut::NotAllowed),
+        (TAG_NOT_WRITTEN, [name]) => leave_out_tag(learned, name, WhyLeftOut::NotWritten),
         (TAG_SAME_FILE, [name, other]) => {
             let other = (*other).to_owned();
-            leave_out(
-                &mut learned.left_out_tags,
-                name,
-                WhyLeftOut::SameFile { other },
-            );
+            leave_out_tag(learned, name, WhyLeftOut::SameFile { other });
         }
         _ => {}
     }
 }
 
-fn leave_out(left_out: &mut BTreeMap<String, WhyLeftOut>, name: &str, why: WhyLeftOut) {
-    left_out.insert(name.to_owned(), why);
+fn leave_out_tag(learned: &mut Learned, name: &str, why: WhyLeftOut) {
+    learned.left_out_tags.insert(name.to_owned(), why);
 }
 
 pub(super) fn write(
@@ -185,13 +173,15 @@ mod tests {
             other: other.to_owned(),
         };
         let followed = "Topic".to_owned();
-        learned.left_out = [
+        let left_out = [
             ("Main".to_owned(), same("main")),
             ("aux".to_owned(), WhyLeftOut::NotAllowed),
             ("busy".to_owned(), WhyLeftOut::NotWritten),
             ("topic".to_owned(), WhyLeftOut::InPlaceOf { followed }),
-        ]
-        .into();
+        ];
+        for (name, why) in left_out {
+            learned.leave_out(&name, why);
+        }
         let tags = [
             ("V1".to_owned(), same("v1")),
             ("busy".to_owned(), WhyLeftOut::NotWritten),
@@ -204,8 +194,7 @@ mod tests {
         // Un server può rispondere qualsiasi cosa.
         let mut strange = known.clone();
         let own = strange.get_mut("origin").unwrap();
-        own.left_out
-            .insert("x own main".to_owned(), WhyLeftOut::NotAllowed);
+        own.leave_out("x own main", WhyLeftOut::NotAllowed);
         write(&layout, &strange).unwrap();
         assert_eq!(read(&layout), known);
         // Chi ci ha messo le mani non fa danni.

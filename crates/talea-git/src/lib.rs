@@ -61,6 +61,7 @@ mod progress;
 mod push;
 mod received;
 mod reference_changes;
+mod reference_logs;
 mod references;
 mod registered;
 mod remade_files;

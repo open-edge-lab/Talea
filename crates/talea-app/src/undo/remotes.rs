@@ -62,7 +62,12 @@ impl RemoteInverse {
         let (git, layout) = (turn.git(), turn.layout());
         match self {
             Self::Remove { name, .. } => remove_remote(git, layout, name).await,
-            Self::Rename { from, to } => rename_remote(git, layout, from, to).await,
+            Self::Rename { from, to } => {
+                rename_remote(git, layout, from, to).await?;
+                let names = turn.repository().network().remote_names();
+                names.rename(layout, from.as_str(), to.as_str());
+                Ok(())
+            }
             Self::Settings(change) => change.take_back(git, layout).await,
             Self::Restore { removed, branches } => {
                 removed.take_back(git, layout).await?;

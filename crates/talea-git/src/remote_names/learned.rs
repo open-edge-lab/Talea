@@ -12,6 +12,9 @@ pub(crate) struct Learned {
     pub(super) owners: BTreeMap<String, Owner>,
     /// I branch che non si scaricano, come li chiama il remoto.
     pub(super) left_out: BTreeMap<String, WhyLeftOut>,
+    /// Quelli che restano fuori per colpa di un altro, sotto al posto che vorrebbero: così si trovano subito anche se
+    /// sono migliaia.
+    rivals: BTreeMap<String, BTreeSet<String>>,
     /// I tag che git ha provato a scrivere sopra altri, l'ultima volta.
     pub(super) left_out_tags: BTreeMap<String, WhyLeftOut>,
 }
@@ -60,10 +63,21 @@ impl Learned {
         self.left_out_tags = tags;
     }
 
-    /// Uno che ha il suo posto, ma non si è riusciti a scriverlo.
-    pub fn is_not_written(&mut self, name: &str) {
-        let name = name.to_owned();
-        self.left_out.insert(name, WhyLeftOut::NotWritten);
+    pub fn leave_out(&mut self, name: &str, why: WhyLeftOut) {
+        self.let_in(name);
+        if is_about_another(&why) {
+            let rivals = self.rivals.entry(folded(name)).or_default();
+            rivals.insert(name.to_owned());
+        }
+        self.left_out.insert(name.to_owned(), why);
+    }
+
+    fn let_in(&mut self, name: &str) {
+        if self.left_out.remove(name).is_some()
+            && let Some(rivals) = self.rivals.get_mut(&folded(name))
+        {
+            rivals.remove(name);
+        }
     }
 
     /// Vero se questo branch non si scarica perché qui si confonde con un altro.
@@ -78,12 +92,13 @@ impl Learned {
 
     /// Vero se un altro, che resta fuori, vorrebbe il posto di questo nome.
     pub fn has_rivals(&self, name: &str) -> bool {
-        let place = folded(name);
-        let mut rivals = self
-            .left_out
-            .iter()
-            .filter(|(_, why)| is_about_another(why));
-        rivals.any(|(other, _)| folded(other) == place)
+        self.rivals_of(name).next().is_some()
+    }
+
+    /// Quelli che restano fuori, e vorrebbero il posto di questo nome.
+    pub fn rivals_of(&self, name: &str) -> impl Iterator<Item = &str> {
+        let rivals = self.rivals.get(&folded(name));
+        rivals.into_iter().flatten().map(String::as_str)
     }
 
     /// Vero se dove c'è questo file, o questa cartella, deve stare un altro branch.
@@ -105,7 +120,7 @@ impl Learned {
             is_sure: true,
         };
         self.owners.insert(folded(name), owner);
-        self.left_out.remove(name);
+        self.let_in(name);
     }
 
     /// Come mostrare dei branch di cui si sa solo come li scrive il disco. Niente per quelli da non mostrare: non si sa

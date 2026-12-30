@@ -13,9 +13,18 @@ use crate::work_file::folded;
 pub(super) struct Displaced<'a> {
     pub name: &'a str,
     pub object: ObjectId,
-    /// Falso se nel remoto è ancora lo stesso branch, o se l'utente non vuole più vedere chi non c'è: allora non serve
-    /// ricordare dove si trovava.
-    pub keeps_trace: bool,
+    pub remains: Remains,
+}
+
+/// Che cosa ne resta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Remains {
+    /// Nulla: nel remoto non c'è, e l'utente non vuole più vederlo.
+    Nothing,
+    /// Il suo posto va a un altro: se era l'ultima traccia di qualche commit, un nome che la ricorda.
+    Trace,
+    /// Tutta la sua storia: nel remoto c'è ancora, e si riscrive subito.
+    History,
 }
 
 /// Ciò che si sa quando si decide.
@@ -42,41 +51,43 @@ impl Knowledge<'_> {
         let found = groups.flat_map(|group| {
             let is_twice = group.len() > 1;
             group.iter().filter_map(move |(name, object)| {
-                let keeps_trace = self.displaces(name, *object, is_twice)?;
+                let remains = self.displaces(name, *object, is_twice)?;
                 Some(Displaced {
                     name,
                     object: *object,
-                    keeps_trace,
+                    remains,
                 })
             })
         });
         found.collect()
     }
 
-    /// Niente se può restare; altrimenti, se ne va tenuta la traccia. `is_twice` vuol dire che git ne ricorda uno in un
-    /// file e un altro, nello stesso posto, in un elenco.
-    fn displaces(&self, name: &str, object: ObjectId, is_twice: bool) -> Option<bool> {
+    /// Niente se può restare dov'è. `is_twice` vuol dire che git ne ricorda uno in un file e un altro, nello stesso
+    /// posto, in un elenco.
+    fn displaces(&self, name: &str, object: ObjectId, is_twice: bool) -> Option<Remains> {
         let Some(owner) = self.learned.owner_at(name) else {
             // Se lo contendono in tanti, o dove si trova deve stare un altro.
-            return Some(true);
+            return Some(Remains::Trace);
         };
         let Some(commit) = self.listed.commit_of(&owner.name) else {
             if self.learned.has_rivals(name) {
-                return Some(true);
+                return Some(Remains::Trace);
             }
             let is_unwanted = self.rules.prunes && self.rules.wants(&owner.name);
             // Dal terminale può averlo riscritto uno che qui non si può nemmeno indicare.
             let is_another = self.listed.is_unreadable_at(object.as_commit());
-            return (is_unwanted || is_another).then_some(false);
+            return (is_unwanted || is_another).then_some(Remains::Nothing);
         };
         if !is_twice && object.as_commit() == commit {
             return None;
         }
         // Il nome che aveva nel remoto quello che si vede. Se non si sa, conta com'è scritto.
         let known = self.before.and_then(|before| before.sure_name_at(name));
-        let is_another = known.unwrap_or(name) != owner.name;
+        if known.unwrap_or(name) != owner.name {
+            return Some(Remains::Trace);
+        }
         // Scritto con altre lettere: si toglie e si riscrive, o git non troverebbe quello che è finito in un elenco.
-        (is_another || is_twice || name != owner.name).then_some(is_another)
+        (is_twice || name != owner.name).then_some(Remains::History)
     }
 }
 
@@ -85,6 +96,7 @@ mod tests {
     use super::super::listed::Listed;
     use super::super::rules::FetchRules;
     use super::Knowledge;
+    use super::Remains::{self, History, Nothing, Trace};
     use crate::object_id::ObjectId;
     use crate::remote_names::{Evidence, Learned};
     use crate::work_file::IS_CASE_IGNORED;
@@ -101,13 +113,13 @@ mod tests {
         learned
     }
 
-    /// Chi se ne va, e se ne resta la traccia.
+    /// Chi se ne va, e che cosa ne resta.
     fn displaced(
         there: &[(&str, char)],
         here: &[(&'static str, char)],
         before: &Learned,
         rules: &FetchRules,
-    ) -> Vec<(&'static str, bool)> {
+    ) -> Vec<(&'static str, Remains)> {
         let lines = there
             .iter()
             .map(|(name, digit)| format!("{}\trefs/heads/{name}\n", id(*digit)));
@@ -127,7 +139,7 @@ mod tests {
         };
         let shown = here.iter().map(|(name, digit)| (*name, id(*digit)));
         let found = knowledge.find_displaced(shown);
-        found.iter().map(|it| (it.name, it.keeps_trace)).collect()
+        found.iter().map(|it| (it.name, it.remains)).collect()
     }
 
     #[test]
@@ -137,12 +149,12 @@ mod tests {
         let there = [("main", '1'), ("topic/part", '2')];
         let here = [("gone", '3'), ("main", '9'), ("topic", '4')];
         let found = displaced(&there, &here, &before, &usual);
-        assert_eq!(found, [("topic", true)]);
+        assert_eq!(found, [("topic", Trace)]);
         // Chi non vuole più vedere quelli che non ci sono non ne vuole nemmeno la traccia.
         let mut pruning = FetchRules::usual("origin");
         pruning.prunes = true;
         let found = displaced(&there, &here, &before, &pruning);
-        assert_eq!(found, [("gone", false), ("topic", true)]);
+        assert_eq!(found, [("gone", Nothing), ("topic", Trace)]);
     }
 
     #[test]
@@ -154,7 +166,7 @@ mod tests {
         // `topic` non c'è più, ed è nato `Topic`: se si trova altrove, dove si trovava quello di prima va ricordato.
         let before = sure_of(&["topic"]);
         let found = |digit| displaced(&[("Topic", digit)], &[("topic", '1')], &before, &usual);
-        assert_eq!(found('2'), [("topic", true)]);
+        assert_eq!(found('2'), [("topic", Trace)]);
         assert_eq!(found('1'), []);
         // Lo stesso branch, in una cartella scritta da altri: si riscrive, se si è mosso.
         let before = sure_of(&["release/1"]);
@@ -162,11 +174,11 @@ mod tests {
             let there = [("release/1", digit)];
             displaced(&there, &[("Release/1", '1')], &before, &usual)
         };
-        assert_eq!(found('2'), [("Release/1", false)]);
+        assert_eq!(found('2'), [("Release/1", History)]);
         assert_eq!(found('1'), []);
         // Uno in un file e uno in un elenco.
         let here = [("Release/1", '3'), ("release/1", '1')];
         let found = displaced(&[("release/1", '1')], &here, &before, &usual);
-        assert_eq!(found, [("Release/1", false), ("release/1", false)]);
+        assert_eq!(found, [("Release/1", History), ("release/1", History)]);
     }
 }

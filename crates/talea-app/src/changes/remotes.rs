@@ -15,6 +15,8 @@ pub async fn add_remote(
     address: &RemoteAddress,
 ) -> Result<(), OperationError> {
     refuse_taken(turn, name).await?;
+    let names = turn.repository().network().remote_names();
+    names.forget(turn.layout(), name.as_str());
     let work = talea_git::add_remote(turn.git(), turn.layout(), name, address);
     let added = change_settings(turn, work).await?;
     let label = UndoLabel::RemoteAdded {

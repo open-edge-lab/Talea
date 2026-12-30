@@ -42,15 +42,13 @@ impl Evidence<'_> {
         let mut has_doubts = false;
         let mut places: BTreeMap<String, Vec<&str>> = BTreeMap::new();
         for name in &self.unreadable {
-            let why = WhyLeftOut::NotAllowed;
-            decided.left_out.insert((*name).to_owned(), why);
+            decided.leave_out(name, WhyLeftOut::NotAllowed);
         }
         for name in &self.listed {
             if can_be_a_file(name) {
                 places.entry(folded(name)).or_default().push(name);
             } else {
-                let why = WhyLeftOut::NotAllowed;
-                decided.left_out.insert((*name).to_owned(), why);
+                decided.leave_out(name, WhyLeftOut::NotAllowed);
             }
         }
         let gone = self.followed.iter().copied();
@@ -75,7 +73,7 @@ impl Evidence<'_> {
                 } else {
                     WhyLeftOut::SameFile { other }
                 };
-                decided.left_out.insert((*name).to_owned(), why);
+                decided.leave_out(name, why);
             }
             if let Some(owner) = owner {
                 decided.own(owner);
@@ -143,7 +141,7 @@ impl Evidence<'_> {
             decided.owners.remove(&folded(name));
             let other = other.clone();
             let why = WhyLeftOut::SameFile { other };
-            decided.left_out.insert(name.clone(), why);
+            decided.leave_out(name, why);
         }
         has_doubts
     }

@@ -37,12 +37,15 @@ impl Operation for RemoteListInput {
         let reading = read_remotes(state.git().await?, repository.layout());
         let known = repository.queue().run(Self::RISK, reading).await?;
         let names = repository.network().remote_names();
+        let mut left_out = names.left_out(repository.layout());
+        // Quelli di un remoto tolto si ricordano ancora, se si torna indietro.
+        left_out.retain(|it| known.all.iter().any(|remote| remote.name == it.remote));
         let current = known.current().map(|remote| remote.name.clone());
         let sending = known.for_sending().map(|remote| remote.name.clone());
         Ok(KnownRemotes {
             sending: sending.filter(|sending| current.as_ref() != Some(sending)),
             current,
-            left_out: names.left_out(repository.layout()),
+            left_out,
             remotes: known.all,
         })
     }

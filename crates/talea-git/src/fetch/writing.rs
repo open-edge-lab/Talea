@@ -1,23 +1,22 @@
 //! Scrivere i nomi dei branch e dei tag appena scaricati.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use talea_core::WhyLeftOut;
 
-use super::displaced::{Displaced, Knowledge};
+use super::displaced::Knowledge;
 use super::download::{Download, Look};
 use super::rules::FetchRules;
 use super::tags::ChosenTags;
 use crate::error::GitError;
-use crate::known_commits::read_unreachable;
 use crate::known_references::{KnownReferences, REMOTES, TAGS};
 use crate::object_id::ObjectId;
 use crate::reference_changes::{ReferenceChange, change_references};
 use crate::work_file::{IS_CASE_IGNORED, folded};
 
 /// Nomi che non si sono potuti scrivere, e perché.
-struct Unwritten {
-    names: Vec<String>,
+pub(super) struct Unwritten {
+    pub names: Vec<String>,
     reason: Option<GitError>,
 }
 
@@ -37,8 +36,10 @@ impl Download<'_> {
             rules,
         };
         let displaced = knowledge.find_displaced(here.branches_of(self.remote));
+        let freed: BTreeSet<_> = displaced.iter().map(|branch| folded(branch.name)).collect();
+        let mut rewriting = BTreeSet::new();
         if !displaced.is_empty() {
-            self.remove(&displaced, &here, &look).await?;
+            rewriting = self.remove(&displaced, &here, &look).await?;
             here = self.read_now().await?;
         }
         // Prima di scriverli: se ci si ferma a metà si sa già come si chiamano.
@@ -48,7 +49,13 @@ impl Download<'_> {
         names.change(self.repository, self.remote, |known| {
             known.clone_from(&learned);
         });
-        let branches = self.write_branches(&look, &here).await;
+        let branches = self.write_branches(&look, &here, &freed).await;
+        self.forget_logs(
+            branches
+                .names
+                .iter()
+                .filter(|name| rewriting.contains(*name)),
+        );
         let new_tags = self.write_tags(&tags, &here).await;
         let Some(reason) = branches.reason.or(new_tags.reason) else {
             return Ok(());
@@ -59,12 +66,11 @@ impl Download<'_> {
         }
         // Può averli scritti qualcun altro, proprio adesso.
         let here = self.read_now().await?;
-        let shown = here.branches_of(self.remote);
-        let shown: BTreeMap<_, _> = shown.map(|(name, object)| (folded(name), object)).collect();
+        let shown = here.places_of(self.remote);
         for name in branches.names {
             let target = look.listed.commit_of(&name).map(ObjectId::of_commit);
             if shown.get(&folded(&name)).copied() != target {
-                learned.is_not_written(&name);
+                learned.leave_out(&name, WhyLeftOut::NotWritten);
             }
         }
         let mut left_out = tags.left_out;
@@ -78,20 +84,29 @@ impl Download<'_> {
         Ok(())
     }
 
-    async fn write_branches(&self, look: &Look, here: &KnownReferences) -> Unwritten {
-        let start = format!("{REMOTES}{}/", self.remote);
-        let shown = here.branches_of(self.remote);
-        let shown: BTreeMap<_, _> = shown.map(|(name, object)| (folded(name), object)).collect();
+    /// `freed` sono i posti che Talea ha appena liberato.
+    async fn write_branches(
+        &self,
+        look: &Look,
+        here: &KnownReferences,
+        freed: &BTreeSet<String>,
+    ) -> Unwritten {
+        let start = self.start_of_names();
+        let at_first = self.network.known().places_of(self.remote);
+        let shown = here.places_of(self.remote);
         let changes = look.targets().filter_map(|(name, commit)| {
-            let (place, to) = (format!("{start}{name}"), ObjectId::of_commit(commit));
-            match shown.get(&folded(name)) {
-                Some(from) if *from == to => None,
-                Some(from) => Some(ReferenceChange::Move {
-                    name: place,
-                    from: *from,
-                    to,
-                }),
-                None => Some(ReferenceChange::Create { name: place, to }),
+            let place = folded(name);
+            let from = shown.get(&place).copied();
+            // Intanto lo ha scritto qualcun altro, che ne sa di più: per esempio chi ha appena inviato dal terminale.
+            let is_newer = !freed.contains(&place)
+                && from != at_first.get(&place).copied()
+                && !from.is_some_and(|object| look.is_of_a_rival(name, object));
+            let (name, to) = (format!("{start}{name}"), ObjectId::of_commit(commit));
+            match from {
+                _ if is_newer => None,
+                Some(from) if from == to => None,
+                Some(from) => Some(ReferenceChange::Move { name, from, to }),
+                None => Some(ReferenceChange::Create { name, to }),
             }
         });
         self.change(changes.collect(), &start).await
@@ -106,91 +121,8 @@ impl Download<'_> {
         self.change(changes.collect(), TAGS).await
     }
 
-    /// Toglie dei branch da quelli che si vedono qui. Se uno era l'ultima traccia di qualche commit ne resta un altro,
-    /// come `topic-1a2b3c4`.
-    async fn remove(
-        &self,
-        displaced: &[Displaced<'_>],
-        here: &KnownReferences,
-        look: &Look,
-    ) -> Result<(), GitError> {
-        let start = format!("{REMOTES}{}/", self.remote);
-        let in_remote: BTreeSet<_> = look.listed.commits().collect();
-        let may_be_last = displaced.iter().filter(|branch| {
-            let commit = branch.object.as_commit();
-            branch.keeps_trace && !in_remote.contains(&commit)
-        });
-        let may_be_last: Vec<_> = may_be_last.collect();
-        let mut staying = BTreeSet::new();
-        if !may_be_last.is_empty() {
-            let leaving = displaced
-                .iter()
-                .map(|branch| format!("{start}{}", branch.name));
-            let last = self
-                .find_last_traces(&may_be_last, &leaving.collect(), look)
-                .await?;
-            let mut taken: BTreeMap<_, _> = here
-                .branches_of(self.remote)
-                .map(|(name, object)| (folded(name), Some(object)))
-                .chain(look.listed.names().map(|name| (folded(name), None)))
-                .collect();
-            let mut traces = Vec::new();
-            for branch in may_be_last {
-                if !last.contains(&branch.object) {
-                    continue;
-                }
-                let Some(trace) = name_trace(branch, &mut taken) else {
-                    continue;
-                };
-                traces.push((trace, branch));
-            }
-            let changes = traces
-                .iter()
-                .map(|(trace, branch)| ReferenceChange::Create {
-                    name: format!("{start}{trace}"),
-                    to: branch.object,
-                });
-            let failed = self.change(changes.collect(), &start).await.names;
-            // Senza la sua traccia quel branch resta dov'è.
-            let kept = traces.iter().filter(|(trace, _)| failed.contains(trace));
-            staying = kept.map(|(_, branch)| branch.name).collect();
-        }
-        let leaving = displaced
-            .iter()
-            .filter(|branch| !staying.contains(branch.name));
-        let changes = leaving.map(|branch| ReferenceChange::Remove {
-            name: format!("{start}{}", branch.name),
-        });
-        // Se uno non si può togliere resta dov'è, e chi ne vuole il posto non lo si potrà scrivere.
-        self.change(changes.collect(), &start).await;
-        Ok(())
-    }
-
-    /// Fra questi, quelli i cui commit poi non si raggiungerebbero più da nessuna parte. `leaving` sono i nomi completi
-    /// di tutti quelli che se ne vanno.
-    async fn find_last_traces(
-        &self,
-        branches: &[&Displaced<'_>],
-        leaving: &BTreeSet<String>,
-        look: &Look,
-    ) -> Result<BTreeSet<ObjectId>, GitError> {
-        let (git, repository) = (self.git.reader(), self.repository);
-        let all = KnownReferences::read(git, repository, &["refs/"]).await?;
-        let is_lasting = |name: &str| {
-            // I primi spariscono da soli, il secondo cambia di continuo.
-            !name.starts_with("refs/talea/") && name != "refs/stash" && !leaving.contains(name)
-        };
-        let staying = all.all().filter(|(name, _)| is_lasting(name));
-        let staying = staying.map(|(_, object)| object);
-        let arriving = look
-            .targets()
-            .map(|(_, commit)| ObjectId::of_commit(commit));
-        let wanted = branches.iter().map(|branch| branch.object).collect();
-        read_unreachable(git, repository, &wanted, staying.chain(arriving)).await
-    }
-
     /// `start` è l'inizio dei nomi, che nella risposta non c'è.
-    async fn change(&self, changes: Vec<ReferenceChange>, start: &str) -> Unwritten {
+    pub(super) async fn change(&self, changes: Vec<ReferenceChange>, start: &str) -> Unwritten {
         let why = format!("fetch {}", self.remote);
         let unchanged = change_references(self.git, self.repository, &why, changes).await;
         let names = unchanged.changes.iter().map(ReferenceChange::name);
@@ -205,25 +137,4 @@ impl Download<'_> {
         let own = format!("{REMOTES}{}", self.remote);
         KnownReferences::read(self.git.reader(), self.repository, &[&own, TAGS]).await
     }
-}
-
-/// Un nome che non ha nessuno, né qui né nel remoto. Niente se quella traccia c'è già.
-fn name_trace(
-    branch: &Displaced<'_>,
-    taken: &mut BTreeMap<String, Option<ObjectId>>,
-) -> Option<String> {
-    let commit: String = branch.object.to_string().chars().take(7).collect();
-    let first = format!("{}-{commit}", branch.name.replace('/', "-"));
-    let others = (2..).map(|number| format!("{first}-{number}"));
-    for name in [first.clone()].into_iter().chain(others) {
-        match taken.get(&folded(&name)) {
-            None => {
-                taken.insert(folded(&name), Some(branch.object));
-                return Some(name);
-            }
-            Some(object) if *object == Some(branch.object) => return None,
-            Some(_) => {}
-        }
-    }
-    None
 }

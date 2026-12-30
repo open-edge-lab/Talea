@@ -21,6 +21,7 @@ use crate::network_failure::network_failure;
 use crate::object_id::ObjectId;
 use crate::remote_names::{Evidence, Learned};
 use crate::runner::{Answer, ChangingGit, Network};
+use crate::work_file::folded;
 
 /// Un remoto da cui si scarica.
 #[derive(Debug, Clone, Copy)]
@@ -54,6 +55,14 @@ impl Look {
     pub fn targets(&self) -> impl Iterator<Item = (&str, CommitId)> {
         let owners = self.learned.names();
         owners.filter_map(|name| Some((name, self.listed.commit_of(name)?)))
+    }
+
+    /// Vero se lì si trova un branch che qui si confonde con questo: dal terminale git li scrive nello stesso posto.
+    pub fn is_of_a_rival(&self, name: &str, object: ObjectId) -> bool {
+        let commit = object.as_commit();
+        let mut rivals = self.learned.rivals_of(name);
+        rivals.any(|rival| self.listed.commit_of(rival) == Some(commit))
+            || self.listed.is_unreadable_at(commit)
     }
 }
 
@@ -130,11 +139,11 @@ impl Download<'_> {
     /// restituisce ciò che ha detto git.
     async fn bring_new(&self, rules: &FetchRules, look: &Look) -> Result<Option<Answer>, GitError> {
         let known = self.network.known();
-        let here: BTreeSet<_> = known.branches_of(self.remote).collect();
-        let moved = look
+        let here = known.places_of(self.remote);
+        let targets = look
             .targets()
             .map(|(name, commit)| (name, ObjectId::of_commit(commit)));
-        let moved = moved.filter(|branch| !here.contains(branch));
+        let moved = targets.filter(|(name, object)| here.get(&folded(name)) != Some(object));
         let mut objects: BTreeSet<_> = moved.map(|(_, object)| object).collect();
         if rules.tags == WantedTags::All {
             let tags = choose_tags(&look.listed, known.tags().map(|(name, _)| name));

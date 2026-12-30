@@ -5,6 +5,7 @@ mod download;
 mod followed;
 mod listed;
 mod places;
+mod removing;
 mod rules;
 mod single;
 mod tags;

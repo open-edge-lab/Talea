@@ -104,7 +104,12 @@ impl RemoteNames {
     pub fn rename(&self, repository: &RepositoryLayout, from: &str, to: &str) {
         let known = self.of(repository, from).unwrap_or_default();
         self.change(repository, to, |learned| *learned = known);
-        self.change(repository, from, |learned| *learned = Learned::default());
+        self.forget(repository, from);
+    }
+
+    /// Un remoto nuovo può avere il nome di uno di prima: con i suoi branch non c'entra.
+    pub fn forget(&self, repository: &RepositoryLayout, remote: &str) {
+        self.change(repository, remote, |learned| *learned = Learned::default());
     }
 
     /// Ciò che non si scarica, da dire all'utente.

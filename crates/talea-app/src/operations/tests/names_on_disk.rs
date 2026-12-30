@@ -7,6 +7,8 @@ mod attacks;
 mod first_contact;
 mod gone;
 mod interrupted;
+mod renamed;
+mod rewritten;
 mod rules;
 mod tags;
 mod unwritable;

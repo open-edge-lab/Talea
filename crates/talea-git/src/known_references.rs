@@ -7,6 +7,7 @@ use talea_core::RepositoryLayout;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::Git;
+use crate::work_file::folded;
 
 pub(crate) const REMOTES: &str = "refs/remotes/";
 pub(crate) const TAGS: &str = "refs/tags/";
@@ -64,6 +65,14 @@ impl KnownReferences {
     /// I branch di un remoto, senza il suo nome.
     pub(crate) fn branches_of(&self, remote: &str) -> impl Iterator<Item = (&str, ObjectId)> {
         self.inside(format!("{REMOTES}{remote}/"))
+    }
+
+    /// I branch di un remoto, sotto al posto che occupano sul disco.
+    pub(crate) fn places_of(&self, remote: &str) -> BTreeMap<String, ObjectId> {
+        let branches = self.branches_of(remote);
+        branches
+            .map(|(name, object)| (folded(name), object))
+            .collect()
     }
 
     pub(crate) fn all(&self) -> impl Iterator<Item = (&str, ObjectId)> {
