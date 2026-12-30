@@ -181,3 +181,27 @@ async fn a_password_in_an_address_is_never_shown() {
         assert!(!text.contains("secret-word"), "{text}");
     }
 }
+
+/// Il nome di un remoto può contenere una `/`: i suoi branch sono di quel remoto, e ci si lavora come con gli altri.
+#[tokio::test]
+async fn a_remote_with_a_folder_in_its_name_is_like_the_others() {
+    let bench = with_team().await;
+    bench.test.git(&["branch", "--quiet", "-D", "topic"]);
+    let renaming = origin(json!({ "newName": "team/fork" }));
+    bench.call("remote.rename", renaming).await;
+    let known = bench.call("refs.list", json!({})).await;
+    let branches = known["remoteBranches"].as_array().unwrap().iter();
+    let branches: Vec<_> = branches
+        .map(|branch| {
+            (
+                branch["remote"].as_str().unwrap(),
+                branch["name"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(branches, [("team/fork", "main"), ("team/fork", "topic")]);
+    let input = json!({ "remote": "team/fork", "name": "topic", "localChanges": "keep" });
+    assert_eq!(bench.call("branch.track", input).await["kind"], "done");
+    let pulled = bench.call("pull.merge", json!({})).await;
+    assert_eq!(pulled["kind"], "up_to_date");
+}
