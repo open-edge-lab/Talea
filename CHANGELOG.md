@@ -27,7 +27,13 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
   one file for Git: the second could take the place of the first, and then every pull was refused. Talea keeps the main
   one, or the one you follow, always under the name it has in the remote. When it cannot tell which one is yours it
   downloads neither, and says so. A tag you have not sent yet is never replaced.
-- A remote branch or tag that Windows does not allow, such as `aux`, no longer stops every pull and every clone.
+- A remote branch or tag that Windows does not allow, such as `aux` or one with a very long name, no longer stops every
+  pull and every clone. Neither can a branch called `main.LOCK`, which for Windows and macOS is the file Git uses to
+  reserve `main`.
+- When a remote branch disappears and was the only way to reach some commits, a name such as `topic-1a2b3c4` keeps them
+  if something else needs its place.
+- A clone tells you if it could not write the main branch, instead of leaving an empty repository.
+- Remotes whose name contains a slash, such as `team/fork`, show their own branches.
 - A repository that receives in an unusual way, for example pull requests in the place of the main branch, says so
   before you trust it.
 - Undo gives up a stash or a new branch only when your files are really back. With a file held open by another program,

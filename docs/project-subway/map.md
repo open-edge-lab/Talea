@@ -37,7 +37,7 @@ _None._
 - [2026-12-29] decisions/update | 0022: il token non passa da git dove il servizio è solo una cartella di un server
 - [2026-12-29] decisions/update | 0023: approvare vale anche per il branch in cui va; quali nomi non si usano
 - [2026-12-30] decisions/ingest | 0024: i branch di un remoto hanno il nome che dice lui, e i nomi li scrive Talea
-- [2026-12-30] lessons/update | Due branch di un remoto possono essere lo stesso file: quattro revisioni, e chi scrive per primo
+- [2026-12-30] lessons/update | Due branch di un remoto possono essere lo stesso file: cinque revisioni, chi scrive per primo, e che cosa si ricorda
 - [2026-12-30] decisions/update | 0019: se il branch seguito non c'è più il pull lo dice, e non unisce nulla
 - [2026-12-30] decisions/update | 0017: senza la memoria di git un commit arrivato all'ultimo può restare senza branch
 

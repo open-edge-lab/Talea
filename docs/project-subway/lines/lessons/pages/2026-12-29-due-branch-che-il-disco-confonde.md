@@ -32,7 +32,7 @@ quello del remoto.
 Un nome che arriva da fuori e diventa un file, o una parte di un comando: branch, tag, cartelle. E la domanda "che cosa
 è arrivato?" a cui si risponde rileggendo un nome, invece di chiederlo a chi lo ha scaricato.
 
-Ci sono volute quattro revisioni, e ogni volta la correzione di prima lasciava una strada:
+Ci sono volute cinque revisioni, e ogni volta la correzione di prima lasciava una strada:
 
 1. leggere il commit da unire da un riferimento proprio salva il pull, ma Talea scarica anche da sé, ogni cinque minuti,
    e da lì in poi `origin/main` restava sul commit sbagliato;
@@ -42,13 +42,19 @@ Ci sono volute quattro revisioni, e ogni volta la correzione di prima lasciava u
    sconosciuto poi lo crea;
 4. guardare che cosa ha scritto `git` e rimetterlo a posto arriva sempre dopo. Se ci si ferma in quel momento resta
    sbagliato, un tag dell'utente è già sparito, e un nome strano, di cui `git` parla a modo suo, faceva scartare tutti
-   gli altri.
+   gli altri;
+5. scrivendo i nomi da sé, Talea ricordava quello nuovo anche quando non era riuscita a togliere quello vecchio. Basta
+   un branch chiamato `Release/2.0.LOCK`: per il disco è il file con cui `git` prenota quel posto, e da lì in poi non si
+   toglie e non si scrive più nulla. Il commit dello sconosciuto restava lì, con il nome del team.
 
 **Quando un nome può mentire** ci si chiede chi decide ogni indizio che si usa. L'ordine di arrivo, le minuscole e il
 modo in cui il disco scrive una cartella li decide chi crea il branch.
 
 **Quando una riparazione ne chiede un'altra**, il difetto è in chi scrive per primo. Qui bastava non lasciar scrivere
 `git`.
+
+**Ciò che si ricorda vale solo dopo aver visto che è successo.** Un nome si dà a ciò che si trova sul disco, non a ciò
+che ci si voleva mettere.
 
 ## Fix
 
@@ -63,6 +69,11 @@ modo in cui il disco scrive una cartella li decide chi crea il branch.
   l'altro.
 - **Fra due branch confusi bastano solo due prove**: uno è il principale del remoto, o un branch locale lo segue. Se no
   **non se ne scarica nessuno**, e l'utente lo legge accanto al remoto.
+- **Dopo aver tolto si riguarda** (`fetch/writing.rs`): se in quel posto c'è ancora qualcosa, chi doveva arrivare
+  aspetta. Con ogni nome si ricorda il commit, e così si sa se ciò che si trova è ancora lui.
+- **Chi non si può scrivere si riconosce prima** (`remote_names/writable.rs`): `.lock` con qualsiasi maiuscola, `head`,
+  i percorsi troppo lunghi. Se qualcuno fallisce lo stesso, la volta dopo viene dopo gli altri: tanti nomi strani non
+  impediscono a `main` di arrivare.
 - **Ciò che non è testo non si chiede**: `ls-remote` lo elenca byte per byte, e basta non ordinarlo.
 - **Un pull chiede solo il suo branch**, con il nome esatto.
 - Per provare una richiesta il nome del suo branch si usa solo se qui non vuol dire già altro

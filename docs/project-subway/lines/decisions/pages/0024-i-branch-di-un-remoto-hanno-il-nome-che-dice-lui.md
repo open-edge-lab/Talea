@@ -20,7 +20,8 @@ fermerebbe ogni pull e ogni clone.
 ## Decision
 
 - **I nomi li scrive Talea, non `git`.** Chiede al remoto che cosa ha, sceglie, scarica solo i commit e alla fine scrive
-  i nomi tutti insieme, o nessuno. Se ci si ferma prima non è cambiato nulla.
+  i nomi tutti insieme, o nessuno. Se ci si ferma prima non è cambiato nulla. Per primi il branch principale e quelli
+  che si seguono, per ultimi i tag.
 - **Il nome è quello che elenca il remoto**, mai come lo scrive il disco. Talea lo mostra, lo segue e lo ricorda in
   `.git/talea-remote-names`, anche senza rete. Chi chiede `release/1.0` non riceve mai `Release/1.0`.
 - **Fra due branch che qui sono lo stesso file serve una prova.** Valgono solo due: è il principale del remoto, o lo
@@ -30,6 +31,13 @@ fermerebbe ogni pull e ogni clone.
   vederli tutti e due. Un branch non è di chi arriva prima, perché può essere proprio chi inganna.
 - **Se il branch che si segue sparisce, chi gli somiglia non ne prende il posto.** Il pull dice che non c'è più, e non
   unisce l'ultimo commit che si conosceva.
+- **Chi arriva non prende il nome finché il posto non è libero.** Se quello di prima non si riesce a togliere, resta lui
+  con il suo nome; se non si sa chi sia, lì non si vede nessuno. Con ogni nome Talea ricorda anche il commit a cui l'ha
+  visto: se poi si trova altrove, ce lo ha messo un altro programma.
+- **Se era l'ultimo a portare a dei commit resta un nome che li ricorda**, come `topic-1a2b3c4`. Non basta che li abbia
+  anche un branch del remoto: può essere uno che qui non si può scrivere.
+- **I nomi con cui `git` lavora non li può avere nessuno**: `main.LOCK` qui è il file con cui prenota `main`, `head`
+  quello che ricorda il branch principale. Nemmeno quelli che qui sarebbero troppo lunghi: non fermano gli altri.
 - **Un tag che c'è già non si tocca mai**, e si invia indicando l'oggetto.
 - **Un pull scarica solo il branch che si segue**, con il suo nome esatto. Il resto arriva subito dopo, senza far
   aspettare nessuno; se non ci riesce, l'utente lo legge accanto all'esito.
@@ -59,4 +67,9 @@ Su Linux il disco distingue ogni nome: lì fa tutto `git`, con un collegamento s
   nome.
 - I tag in una cartella si vedono come la scrive il disco: `releases/2.0` può comparire come `Releases/2.0`. Il commit è
   sempre quello giusto.
+- I tag di commit che qui non ci sono si cercano una volta sola, e per pochi secondi: se sono migliaia, uno nuovo può
+  arrivare qualche controllo dopo.
+- Queste difese dipendono dal sistema, non dal disco: Talea per Linux non le ha su un disco di Windows, come `/mnt/c`, o
+  su una chiavetta. E su macOS non riconosce due nomi scritti con accenti composti in modo diverso: uno dei due non si
+  scrive, e la spiegazione non dice perché.
 - Ciò che si scarica dal terminale lo scrive `git`: Talea rimette a posto alla prima occasione.

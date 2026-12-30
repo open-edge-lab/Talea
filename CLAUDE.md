@@ -81,8 +81,10 @@ il piano.**
 - Dove il disco non distingue le maiuscole `origin/Main` e `origin/main` sono lo stesso file, e una cartella resta
   scritta come la prima volta. Perciò scaricando i nomi non li scrive `git`: Talea chiede l'elenco al remoto, sceglie,
   scarica i commit e scrive i nomi tutti insieme (`talea-git/src/fetch/{download,writing}.rs`, `reference_changes.rs`).
-  Fra due confusi vale solo quello principale o quello seguito, se no nessuno (decisione 0024). Chi cerca un branch di
-  un remoto per nome passa da `RemoteNames::find`, chi cerca un tag da `NamedReference::read_listed`.
+  Fra due confusi vale solo quello principale o quello seguito, se no nessuno (decisione 0024). Un nome si dà a ciò che
+  si trova sul disco dopo aver guardato, mai a ciò che ci si voleva mettere. Chi cerca un branch di un remoto per nome
+  passa da `RemoteNames::find`, chi cerca un tag da `NamedReference::read_listed`; quali nomi qui non si possono
+  scrivere lo dice `Room`.
 - L'account collegato non passa da `git` dove il servizio è solo una cartella di un server
   (`ServerAddress::shares_its_host`): `git` non sa tenerlo lì.
 - Ciò che risponde un server non è mai un argomento, né una parola di `git`: dall'output di un comando in rete escono

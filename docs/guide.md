@@ -145,7 +145,8 @@ which remote branch it follows.
 On Windows and macOS two branches that differ only in capital letters, such as `Main` and `main`, are one file for Git.
 Talea downloads the main one, or the one you follow. If it cannot know which one is yours it downloads neither, because
 one could pass for the other: beside the remote you read which ones they are. To see them, one has to be renamed in the
-remote.
+remote. A name such as `topic-1a2b3c4` comes from Talea: it is the last one that leads to some commits of a branch that
+is gone, and you can delete it when you no longer need them.
 
 **Passwords and keys** are the ones Git already uses: Git Credential Manager, the keychain, the SSH agent, and then
 the connected account. If they are missing Talea asks for them, and hands them to Git without writing them in an
