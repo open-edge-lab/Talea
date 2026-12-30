@@ -27,3 +27,9 @@ Evita di uscire da Talea nel momento più delicato di un merge.
 ## Notes / open questions
 
 I dati vengono dagli stage 1, 2 e 3 dell'indice, non dai marcatori scritti nel file.
+
+Da decidere, visto il 30 dicembre 2026 con Git 2.37.2 e 2.56.1: con `rebase.backend=apply` un rebase lavora con le
+patch, e a saltare un commit è ancora `git`. Un file messo in stage dal terminale proprio in quell'istante sparisce, e
+`git` non si può far rifiutare come con l'altro metodo. Talea può scegliere sempre `--merge` per i rebase che comincia
+lei: resterebbero solo quelli cominciati dal terminale. Accanto, dei conflitti fra patch si sa meno: manca la versione
+di partenza di alcuni file.

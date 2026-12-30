@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [process]
 tags: [revisione, prove]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo, lessons/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge, lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi, reports/2026-12-28-prove-del-pull, lessons/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, lessons/2026-12-26-un-operazione-fallita-non-e-sola, lessons/2026-12-26-una-rinomina-di-sole-maiuscole-e-un-file-solo, lessons/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge, lessons/2026-12-28-una-regola-sola-per-migliaia-di-casi, reports/2026-12-28-prove-del-pull, lessons/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato, lessons/2026-12-30-impedire-e-meglio-che-riconoscere] }
 ---
 
 # Quindici correzioni provate una per una hanno creato sette problemi nuovi

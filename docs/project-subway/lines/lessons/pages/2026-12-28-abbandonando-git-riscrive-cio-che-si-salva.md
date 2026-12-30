@@ -4,7 +4,7 @@ date: 2026-12-28
 categories: [software]
 tags: [git, perdita-di-dati, concorrenza]
 status: active
-links: { related: [decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-un-unione-rifiutata-cancella-dei-file] }
+links: { related: [decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-un-unione-rifiutata-cancella-dei-file, lessons/2026-12-30-impedire-e-meglio-che-riconoscere] }
 ---
 
 # Abbandonando un rebase git riscrive ciò che si sta salvando

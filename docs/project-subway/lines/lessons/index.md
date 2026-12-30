@@ -39,6 +39,7 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [Quindici correzioni provate una per una hanno creato sette problemi nuovi](pages/2026-12-26-le-correzioni-vanno-riviste.md) — revisione, prove — una correzione che introduce un criterio nuovo
 - [Una regola sola, provata su migliaia di casi, trova ciò che le revisioni non vedono](pages/2026-12-28-una-regola-sola-per-migliaia-di-casi.md) — prove, perdita-di-dati — un'operazione con tre dimensioni indipendenti e una regola che vale sempre
 - [L'eccezione scritta in una prova nascondeva proprio il difetto peggiore](pages/2026-12-28-l-eccezione-di-una-prova-nasconde-un-difetto.md) — prove, revisione — un `if` in una prova che toglie un controllo in un caso intero
+- [Un commit nato per sbaglio è meglio impedirlo che riconoscerlo](pages/2026-12-30-impedire-e-meglio-che-riconoscere.md) — git, perdita-di-dati, revisione — una regola che cerca le tracce di qualcosa, e a ogni revisione ha bisogno di un'eccezione
 
 ## decision
 
