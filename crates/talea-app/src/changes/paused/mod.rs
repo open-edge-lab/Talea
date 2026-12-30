@@ -17,7 +17,6 @@ mod stale_files;
 mod step;
 mod suspended;
 mod unborn;
-mod unforeseen;
 mod way;
 
 use std::iter;
@@ -41,7 +40,6 @@ use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
 use self::suspended::{Suspended, in_the_way, without_submodules};
 use self::unborn::at_risk_without_commits;
-use self::unforeseen::{Expected, stopped_at};
 use super::ChangeTurn;
 use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
@@ -206,11 +204,15 @@ async fn advance(
     let (git, layout) = (turn.git(), turn.layout());
     let known = read_references(git.reader(), layout).await?;
     let mut arrivals = read_remaining(git.reader(), layout, &suspended.paused).await;
-    if let (true, Some(commit)) = (skipped.is_some(), stopped_at(&suspended.paused)) {
-        // Un rebase può non averlo nemmeno cominciato, e allora è fra quelli che mancano.
-        leave_out(&mut arrivals, commit);
+    if let PausedOperation::Rebase {
+        commit: Some(commit),
+        ..
+    } = &suspended.paused
+        && skipped.is_some()
+    {
+        // Può non averlo nemmeno cominciato, e allora è fra quelli che mancano.
+        leave_out(&mut arrivals, *commit);
     }
-    let expected = Expected::read(turn, &suspended.paused, skipped.is_none(), &arrivals).await?;
     if let Some(blocked) = make_way(turn, &suspended.status, &arrivals).await? {
         return Ok(blocked);
     }
@@ -223,11 +225,18 @@ async fn advance(
         }
         None => None,
     };
+    // Di un'unione si registra anche che non cambia nulla.
+    let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
+    let going_on = if is_rebase && suspended.status.staged.is_empty() {
+        Step::Proceed
+    } else {
+        Step::Continue
+    };
     let mut rewrite = {
         let interruption = &turn.repository().interruptible().token;
         match &retreat {
             Some(retreat) => retreat.skip(turn, &suspended.paused, interruption).await,
-            None => resume(git, layout, &suspended.paused, Step::Continue, interruption)
+            None => resume(git, layout, &suspended.paused, going_on, interruption)
                 .await
                 .map_err(OperationError::from),
         }
@@ -242,7 +251,7 @@ async fn advance(
     {
         // Risolto tenendo tutto com'era: il commit sarebbe vuoto, e git aspetta che lo si salti.
         let never = CancellationToken::new();
-        let skipped = resume(git, layout, &suspended.paused, Step::Skip, &never).await;
+        let skipped = resume(git, layout, &suspended.paused, Step::Next, &never).await;
         rewrite = skipped.map_err(OperationError::from);
     }
     if matches!(rewrite, Err(_) | Ok(Rewrite::Refused { .. })) {
@@ -250,7 +259,8 @@ async fn advance(
     }
     let after = read_status(git.reader(), layout).await?;
     if after.paused.is_none() {
-        return finish(turn, suspended, rewrite, &after, &known, &expected).await;
+        let is_concluded = retreat.is_none();
+        return finish(turn, suspended, rewrite, &after, &known, is_concluded).await;
     }
     let is_still_there =
         after.paused.as_ref() == Some(&suspended.paused) && after.head == suspended.status.head;

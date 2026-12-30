@@ -39,9 +39,12 @@ pub async fn register_as_written(
         _ => return Ok(None),
     };
     let written = read_message(git.reader(), repository, commit).await?;
-    let Some(written) = written.as_deref().map(str::trim_end) else {
+    if place == OF_COPY && std::str::from_utf8(&written).is_err() {
+        // È scritto in un'altra codifica (`i18n.commitEncoding`): riscrivendolo si rovinerebbero gli accenti.
         return Ok(None);
-    };
+    }
+    let written = String::from_utf8_lossy(&written);
+    let written = written.trim_end();
     // Di solito finisce qui, senza chiedere altro.
     let may_be_a_mark = |line: &str| line.starts_with(|first: char| first.is_ascii_punctuation());
     if !written.lines().any(may_be_a_mark) {
@@ -106,12 +109,11 @@ async fn read_mark(git: &Git, repository: &RepositoryLayout) -> Result<String, G
     Ok(if is_usual { "#" } else { chosen }.to_owned())
 }
 
-/// Niente se è scritto in un'altra codifica (`i18n.commitEncoding`): riscrivendolo si rovinerebbero gli accenti.
 async fn read_message(
     git: &Git,
     repository: &RepositoryLayout,
     commit: CommitId,
-) -> Result<Option<String>, GitError> {
+) -> Result<Vec<u8>, GitError> {
     let commit = commit.to_string();
     let arguments = [
         "--no-commit-header",
@@ -119,8 +121,8 @@ async fn read_message(
         "--format=%B",
         &commit,
     ];
-    let output = git.reading(repository, "rev-list", arguments);
-    Ok(String::from_utf8(output.output().await?).ok())
+    let reading = git.reading(repository, "rev-list", arguments);
+    reading.output().await
 }
 
 #[cfg(test)]

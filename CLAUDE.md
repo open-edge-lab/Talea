@@ -37,8 +37,10 @@ il piano.**
   rimette solo ciò che ha scritto `git`, e chi ha scritto un file lo dicono il nome e il contenuto
   (`talea-git/src/authorship.rs`), mai il momento. Un file si sostituisce solo dopo averlo spostato via e controllato
   (`talea-git/src/{moved_files,replacing,taking_back}.rs`). `git` torna indietro con `--abort` e `--skip` riscrivendo
-  tutto: per rinunciare a un'operazione in pausa si passa da `changes/paused/retreat.rs`. Com'è andata si legge dal
-  repository, non dal testo di `git` o dal suo codice di uscita: lì può metterci del suo anche un hook.
+  tutto: per rinunciare a un'operazione in pausa si passa da `changes/paused/retreat.rs`. Se non c'è nulla da
+  registrare si mette `git` in uno stato in cui, trovando qualcosa in stage, si rifiuta (`talea-git/src/going_past.rs`).
+  Com'è andata si legge dal repository, non dal testo di `git` o dal suo codice di uscita: lì può metterci del suo anche
+  un hook.
 - Riprendendo uno stash non si prevede che cosa scriverà `git`, si controlla dopo: ogni file tolto per fargli posto
   dev'essere tornato identico, se no si rimette tutto (`changes/stash/making_way.rs`). Ciò che non è ancora in un commit
   si unisce sempre riga per riga, mai con un programma del repository (`talea-git/src/merging_by_line.rs`).

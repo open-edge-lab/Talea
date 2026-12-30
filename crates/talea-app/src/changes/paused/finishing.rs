@@ -1,14 +1,15 @@
 //! Un'operazione in pausa che è arrivata in fondo.
 
-use talea_core::{OperationError, PausedOperation, References, WorkTreeStatus};
-use talea_git::Rewrite;
+use talea_core::{Head, OperationError, PausedOperation, References, WorkTreeStatus};
+use talea_git::{Rewrite, read_first_change};
 
 use super::label::label_of;
+use super::own_changes::only_staged;
 use super::stale_files::replace_stale_files;
 use super::suspended::Suspended;
-use super::unforeseen::Expected;
 use crate::changes::ChangeTurn;
 use crate::changes::conflicts::forget_conflicts;
+use crate::changes::local_work::ChangedFiles;
 use crate::changes::movers::has_gone_alone;
 use crate::changes::moving::{ChangeOutcome, complete};
 use crate::changes::parking::{Parked, Restored};
@@ -18,13 +19,15 @@ use crate::undo::Inverse;
 
 /// L'operazione non è più in pausa. Se qualcosa è andato storto conta comunque dove si trova il branch:
 /// un'interruzione può arrivare a commit già creato, mentre lavora un hook.
+///
+/// `is_concluded` è falso se il commit su cui ci si era fermati è stato saltato.
 pub async fn finish(
     turn: &ChangeTurn,
     suspended: Suspended,
     rewrite: Result<Rewrite, OperationError>,
     after: &WorkTreeStatus,
     known: &References,
-    expected: &Expected,
+    is_concluded: bool,
 ) -> Result<ChangeOutcome, OperationError> {
     let rewrite = match rewrite {
         Ok(Rewrite::Done) => Ok(()),
@@ -51,7 +54,7 @@ pub async fn finish(
     if let Err(error) = rewrite {
         tracing::warn!(%error, "the operation was completed, but git complained");
     }
-    let has_more = expected.is_exceeded(turn, &paused, &status, after).await;
+    let has_more = is_concluded && has_taken_more(turn, &paused, &status, after).await;
     let start = match start.filter(|start| start.commit().is_some()) {
         Some(start) if !has_more && has_gone_alone(turn, &paused, &start).await => start,
         // Git non ricorda da dove era partita, non c'era nessun commit, o c'è anche il lavoro di qualcun altro: non si
@@ -88,4 +91,33 @@ pub async fn finish(
     };
     // In un'allocazione a sé: è grande.
     Box::pin(complete(turn, Some((label, actions)), returning)).await
+}
+
+/// Vero se nel commit che ha concluso l'operazione c'è anche un file che poco prima non era in stage. Può avercelo
+/// messo l'utente proprio in quell'istante: tornando indietro sparirebbe, e non saprebbe nemmeno che era finito lì.
+async fn has_taken_more(
+    turn: &ChangeTurn,
+    paused: &PausedOperation,
+    before: &WorkTreeStatus,
+    after: &Head,
+) -> bool {
+    let staged = only_staged(before);
+    let staged = ChangedFiles::of(&staged).tracked;
+    let (Some(head), Some(after)) = (before.head.commit(), after.commit()) else {
+        return false;
+    };
+    if staged.is_empty() && !matches!(paused, PausedOperation::Merge { .. }) {
+        // Non c'era nulla da registrare. Se è arrivato proprio adesso, git si è rifiutato di andare avanti.
+        return false;
+    }
+    match read_first_change(turn.git().reader(), turn.layout(), head, after).await {
+        Ok(changed) => changed.is_some_and(|names| {
+            let mut names = names.iter();
+            names.any(|name| !staged.contains(name.as_str()))
+        }),
+        Err(error) => {
+            tracing::warn!(%error, "the files of a new commit are unknown");
+            true
+        }
+    }
 }

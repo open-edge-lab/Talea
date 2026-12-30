@@ -4,6 +4,7 @@
 mod commits;
 mod pending_commits;
 mod refusals;
+mod skips;
 
 use std::ffi::OsString;
 use std::path::PathBuf;

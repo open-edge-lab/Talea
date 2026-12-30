@@ -38,6 +38,8 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
 - A commit message with lines that start with `#`, such as `#42 Fix the pump`, stays as you wrote it when a rebase or a
   copy goes on after a conflict. Git alone takes those lines for its own comments, and drops them without a word.
 - Skipping a commit that Git had not even been able to start, because a file was in the way, now leaves it out.
+- A file you stage from the terminal in the very moment Talea skips a commit stays where it is. Git would put it inside a
+  commit of the rebase, or take it away with the copy you gave up.
 - Undo gives up a stash or a new branch only when your files are really back. With a file held open by another program,
   Git says that it went back even when it did not.
 - Undo no longer takes away a file you saved, or a commit you made from the terminal, in the very moment an operation

@@ -166,13 +166,12 @@ impl Retreat {
     ) -> Result<Rewrite, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let is_alone = is_with_patches(layout, paused) || self.head.commit().is_none();
-        let step = match paused {
-            PausedOperation::Rebase { .. } if !is_alone => Step::Next,
-            _ => Step::Skip,
-        };
-        if !is_alone {
+        let step = if is_alone {
+            Step::Skip
+        } else {
             self.take_away(turn).await?;
-        }
+            Step::Next
+        };
         Ok(resume(git, layout, paused, step, interruption).await?)
     }
 

@@ -136,7 +136,8 @@ async fn a_corrected_commit_stays_one() {
     assert_eq!(bench.test.git(&["show", "HEAD:own.txt"]), "corrected");
 }
 
-/// In un'altra codifica il messaggio lo riscrive git, come ha sempre fatto: gli accenti contano più del titolo.
+/// In un'altra codifica un messaggio copiato lo riscrive git, come ha sempre fatto: gli accenti contano più del titolo.
+/// In un rebase restano tutti e due.
 #[tokio::test]
 async fn accents_survive_in_another_encoding() {
     let test = with_message("Other");
@@ -146,15 +147,24 @@ async fn accents_survive_in_another_encoding() {
     let message = format!("--file={}", file.display());
     let options = ["--amend", "--quiet", "--cleanup=verbatim", &message];
     test.git(&[&["commit"][..], &options].concat());
-    test.git(&["switch", "--quiet", "topic"]);
     let bench = Bench::new(test).await;
+    let shown = "i18n.logOutputEncoding=UTF-8";
+    let written = || bench.test.git(&["-c", shown, "log", "-1", "--format=%B"]);
     let copy = json!({ "commit": bench.test.git(&["rev-parse", "main"]), "localChanges": "keep" });
+
+    assert_eq!(
+        bench.call("rebase.start", rebase("keep")).await,
+        conflicts()
+    );
+    bench.call("conflict.choose", side("theirs")).await;
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    assert_eq!(written(), "#42 Caffè\n\nLa pompa è rotta");
+
+    bench.test.git(&["switch", "--quiet", "topic"]);
     assert_eq!(bench.call("commit.cherry_pick", copy).await, conflicts());
     bench.call("conflict.choose", side("theirs")).await;
     assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
-    let shown = "i18n.logOutputEncoding=UTF-8";
-    let copied = bench.test.git(&["-c", shown, "log", "-1", "--format=%B"]);
-    assert_eq!(copied.lines().last(), Some("La pompa è rotta"));
+    assert_eq!(written().lines().last(), Some("La pompa è rotta"));
 }
 
 /// Il commit c'è già, e poi git non è riuscito ad andare avanti: continuando di nuovo si va avanti davvero.

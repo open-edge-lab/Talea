@@ -5,22 +5,24 @@ use tokio_util::sync::CancellationToken;
 
 use crate::discard::is_stage_empty;
 use crate::error::GitError;
+use crate::going_past::{WithheldMessage, forget_stopped};
 use crate::merging_by_line::merging_autostash_by_line;
 use crate::own_message::register_as_written;
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
 use crate::series::Series;
-use crate::steps::{is_to_be_retried, leave_out_next};
 
 /// Che cosa fare di un'operazione in pausa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Registra ciò che è stato risolto e va avanti.
     Continue,
-    /// Lascia perdere il commit su cui si è fermata e passa al successivo.
+    /// Va avanti in un rebase quando non c'è nulla da registrare.
+    Proceed,
+    /// Lascia perdere il commit su cui si è fermata e passa al successivo. Fa tutto git, che riporta indietro lo stage
+    /// e la cartella, qualunque cosa contengano.
     Skip,
-    /// Lo stesso, in un rebase da cui chi chiama ha già tolto i file di questo commit: `git rebase --skip` riporterebbe
-    /// indietro tutta la cartella, qualunque cosa contenga.
+    /// Lo stesso, se chi chiama ha già tolto i file di questo commit: git non ne tocca altri.
     Next,
     /// Rimette branch, stage e file com'erano prima di cominciare.
     Abort,
@@ -46,11 +48,11 @@ pub async fn resume(
     let option = match step {
         // Fra un commit e l'altro git non sa saltare nulla. Continuando, però, dà il primo per concluso.
         Step::Skip if is_between => "--continue",
-        Step::Continue | Step::Next => "--continue",
+        Step::Continue | Step::Proceed | Step::Next => "--continue",
         Step::Skip => "--skip",
         Step::Abort => "--abort",
     };
-    let is_going_on = step == Step::Continue;
+    let is_registering = step == Step::Continue;
     let is_picking = matches!(
         paused,
         PausedOperation::CherryPick { .. } | PausedOperation::Revert { .. }
@@ -61,32 +63,23 @@ pub async fn resume(
         None
     };
     if step == Step::Next {
-        // Saltando, git dimentica anche l'unione che stava rifacendo. Continuando no: a rebase finito sembrerebbe
-        // un'unione da concludere, senza nulla dentro, e `rerere` imparerebbe che il conflitto si risolve rinunciando
-        // al commit.
-        let forgetting = git.change(repository, "merge", ["--quit"]);
-        forgetting.without_stage().run().await?;
-        if let PausedOperation::Rebase {
-            commit: Some(commit),
-            ..
-        } = paused
-            && is_to_be_retried(repository, *commit).await?
-        {
-            leave_out_next(repository).await?;
+        forget_stopped(git, repository, paused).await?;
+        if is_picking && series.is_none() {
+            return Ok(Rewrite::Done);
         }
     }
     if let Some(series) = &series
-        && is_going_on
+        && is_registering
         && is_between
     {
         series.keep_first(git.reader(), repository).await?;
     }
     let is_merge = matches!(paused, PausedOperation::Merge { .. });
     // Di una serie, dopo il primo commit ne arrivano altri: fermarla a metà lascerebbe i file a metà.
-    let is_one_commit = is_going_on && series.is_none() && (is_merge || is_picking);
+    let is_one_commit = is_registering && series.is_none() && (is_merge || is_picking);
     let never = CancellationToken::new();
     let interruption = if is_one_commit { interruption } else { &never };
-    if is_going_on
+    if is_registering
         && let Some(answer) = register_as_written(git, repository, paused, interruption).await?
     {
         match answer.exit_code {
@@ -111,8 +104,20 @@ pub async fn resume(
         .leaving_nested_alone()
         .following_folders()
         .interruptible(interruption);
-    let answer = change.answer().await?;
-    if answer.is_unexplained() && is_going_on {
+    let withheld = match step {
+        Step::Proceed | Step::Next => WithheldMessage::take(repository)?,
+        _ => None,
+    };
+    let answer = change.answer().await;
+    if let Some(message) = withheld
+        && message.settle(git.reader(), repository, paused).await?
+        && !is_stage_empty(git.reader(), repository).await
+    {
+        // Qualcosa è arrivato nello stage proprio adesso. Git lo dice con parole diverse da una versione all'altra.
+        return Ok(Rewrite::Blocked { files: Vec::new() });
+    }
+    let answer = answer?;
+    if answer.is_unexplained() && matches!(step, Step::Continue | Step::Proceed) {
         // Lo dice anche il testo, ma lì può scrivere qualsiasi cosa anche un hook. Un'unione può non
         // cambiare nulla.
         if !is_merge && !is_between && is_stage_empty(git.reader(), repository).await {

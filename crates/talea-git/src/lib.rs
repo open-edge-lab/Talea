@@ -25,6 +25,7 @@ mod filters;
 mod first_commit;
 mod following;
 mod foreseen_merge;
+mod going_past;
 mod half_abandoned;
 mod hand_written;
 mod hashing;
@@ -135,7 +136,7 @@ pub use fetch::{
     Arrived, fetch, fetch_branch, fetch_commits, fetch_everything, fetch_followed, is_in_remote,
 };
 pub use filters::{read_filtered, uses_filters};
-pub use first_commit::{has_copy_of, read_changed_names, read_first_created};
+pub use first_commit::read_first_change;
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
     Changes, ForeseenMerge, Foresight, can_foresee, foresee_changes, foresee_merge, remake,
