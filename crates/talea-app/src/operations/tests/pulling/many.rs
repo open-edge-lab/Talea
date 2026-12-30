@@ -9,7 +9,7 @@ use tokio::runtime::Runtime;
 use tokio::time::timeout;
 
 /// Quanto può durare un caso, anche con il PC occupato.
-const LONGEST: Duration = Duration::from_mins(5);
+const LONGEST: Duration = Duration::from_mins(15);
 
 pub trait Case: Send {
     fn name(&self) -> String;

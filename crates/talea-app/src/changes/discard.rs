@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus};
 use talea_git::{
     Clearing, GitError, Reach, clear_files, find_obstructed, is_repository, is_work_file,
-    read_status, restore_from_stage, unstage_files,
+    read_status, restore_from_stage, unstage_files, wait_until_stage_is_free,
 };
 
 use self::plan::DiscardPlan;
@@ -101,6 +101,10 @@ impl<'a> Discard<'a> {
 
     /// Scarta tutto. Se non riesce rimette tutto com'era.
     pub async fn run(&self) -> Result<(), OperationError> {
+        if self.destination == Destination::Commit || !self.forgotten.is_empty() {
+            // Prima di toccare qualcosa: finché qualcuno usa lo stage non si potrebbe finire.
+            wait_until_stage_is_free(self.turn.layout()).await?;
+        }
         let mut touched = BTreeSet::new();
         let done = self.advance(&mut touched).await;
         let Err(stopped) = done else {

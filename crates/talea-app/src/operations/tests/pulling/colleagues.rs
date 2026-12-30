@@ -21,7 +21,7 @@ use super::chance::Dice;
 use super::many::{Case, try_out};
 
 /// Meno di quanto può durare un caso qualunque: così si sa anche che cosa stava facendo.
-const LONGEST: Duration = Duration::from_mins(4);
+const LONGEST: Duration = Duration::from_mins(12);
 
 /// Partono dagli stessi file, e si scambiano i commit attraverso una cartella.
 async fn meet() -> [Person; 2] {

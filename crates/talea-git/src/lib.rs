@@ -103,7 +103,7 @@ pub use branches::{
 };
 pub use checked_out::{written_exactly_from, written_from_stage};
 pub use chosen_versions::{ChosenVersions, forget_chosen_versions};
-pub use clearing::{Clearing, clear_files};
+pub use clearing::{Clearing, advance_stage, clear_files};
 pub use clone::{
     ObjectFormat, RemoteHead, create_repository, read_name_for_remote, read_remote_head,
     read_waiting_branch, start_from, wait_for_first_commit, write_first_files,
@@ -188,7 +188,7 @@ pub use returning::{ReturningStash, forget_returning, read_returning, write_retu
 pub use rewrite::Rewrite;
 pub use runner::{
     Assistant, ChangingGit, CommandLog, Consent, Git, Network, Origin, Questions, Reach, Reading,
-    RecentCommands, on_behalf_of, wait_for_stage,
+    RecentCommands, on_behalf_of, wait_for_stage, wait_until_stage_is_free,
 };
 pub use saved_files::SavedFiles;
 pub use stage::{announce_again, stage_files, unstage_files};

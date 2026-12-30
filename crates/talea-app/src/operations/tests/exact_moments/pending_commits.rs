@@ -14,8 +14,13 @@ use talea_testkit::TestRepository;
 use super::{Find, Moment};
 use crate::operations::tests::bench::{Bench, with_two_stories};
 
-/// L'hook aspetta di poter finire.
+/// L'hook aspetta di poter finire. Intanto guarda se nella cartella manca qualcosa, e alla fine registra ciò che vede,
+/// come fa chi sistema i file prima di un commit.
 const WAIT: &str = "touch ../waiting; \
+    while [ ! -e ../go ] && [ $((tries += 1)) -lt 1200 ]; do \
+    [ -e README.md ] || touch ../missing; sleep 0.05; done; git add --update";
+/// Lo stesso, senza toccare nulla.
+const ONLY_WAIT: &str = "touch ../waiting; \
     while [ ! -e ../go ] && [ $((tries += 1)) -lt 1200 ]; do sleep 0.05; done";
 /// Talea ha già smesso di aspettare che lo stage si liberi.
 const TOO_LATE: Duration = Duration::from_millis(4500);
@@ -29,7 +34,12 @@ struct PendingCommit {
 impl PendingCommit {
     /// Con `--all` git tiene occupato lo stage finché non ha finito.
     async fn start(bench: &Bench, hook: &str, options: &[&str]) -> Self {
-        bench.user_hook(hook, WAIT);
+        let script = if hook == "pre-commit" {
+            WAIT
+        } else {
+            ONLY_WAIT
+        };
+        bench.user_hook(hook, script);
         let mut git = Command::new("git");
         git.args(["commit", "--quiet", "--message", "Fix"])
             .args(options);
@@ -113,46 +123,108 @@ async fn files_of_a_commit_that_was_under_way_are_all_there() {
     }
 }
 
-/// Lo stage è occupato, e Talea aspetta: `new.txt` è già nel cestino quando arriva il commit che lo contiene.
+/// Nel commit in corso un file è eliminato, e un altro ha cambiato nome: quelli che Talea stava rimettendo non tornano.
 #[tokio::test]
-async fn a_new_file_of_a_commit_that_was_under_way_is_there() {
-    let bench = Bench::new(all_staged()).await;
-    let commit = PendingCommit::start(&bench, "pre-commit", &["--all"]).await;
-    let trash = bench.test.parent().join("trash").join("new.txt");
-    let ending = commit.end_after(move || trash.exists(), Duration::ZERO);
-    let moment = resetting(&bench, |_| None);
-    let outcome = bench.try_call(moment.operation, moment.input).await;
-    ending.join().unwrap();
-    assert_as_committed(&bench, outcome, "waiting");
+async fn files_that_the_commit_takes_away_do_not_come_back() {
+    let changed = || {
+        let test = with_two_stories();
+        test.write("gone.txt", "gone\n");
+        test.write("old.txt", "a file with a name\n");
+        test.commit("More");
+        test.git(&["rm", "--quiet", "gone.txt"]);
+        test.git(&["mv", "old.txt", "renamed.txt"]);
+        test
+    };
+    let last: Find = |names| names.iter().rposition(|name| *name == "switch");
+    let bench = Bench::new(changed()).await;
+    let twin = Bench::new(changed()).await;
+    let position = resetting(&twin, last).position(&twin).await;
+    let commit = PendingCommit::start(&bench, "commit-msg", &[]).await;
+    let moment = resetting(&bench, last);
+    let outcome = moment.at(position, &bench, commit.ends()).await;
+    assert_eq!(outcome, Err(ErrorCode::FilesChanged));
+    assert_eq!(bench.test.git(&["status", "--porcelain"]), "");
+    assert_eq!(bench.text("gone.txt"), None);
+    assert_eq!(bench.text("old.txt"), None);
+    assert!(bench.text("renamed.txt").is_some());
 }
 
-/// Talea ha già tolto il file, poi si stanca di aspettare: il commit arriva mentre lei rimette tutto a posto. Lo stage
-/// di prima non gli torna sopra, o il prossimo commit lo toglierebbe.
+/// Un hook può guardare la cartella mentre lavora, e registrare ciò che ci vede: finché lo stage è occupato Talea non
+/// toglie nulla.
 #[tokio::test]
-async fn a_commit_that_makes_talea_give_up_stays() {
-    for operation in ["branch.reset_hard", "discard.files", "stash.push"] {
-        let test = with_two_stories();
-        test.write("README.md", "mine\n");
-        let bench = Bench::new(test).await;
+async fn a_hook_never_misses_a_file() {
+    for operation in ["branch.reset_hard", "discard.all", "stash.push"] {
+        let bench = Bench::new(all_staged()).await;
+        bench.test.git(&["reset", "--quiet"]);
+        std::fs::remove_file(bench.test.work_tree().join("new.txt")).unwrap();
         let input = match operation {
             "branch.reset_hard" => resetting(&bench, |_| None).input,
             "stash.push" => json!({ "message": null }),
-            _ => json!({ "files": ["README.md"] }),
+            _ => json!({}),
         };
         let commit = PendingCommit::start(&bench, "pre-commit", &["--all"]).await;
-        let file = bench.test.work_tree().join("README.md");
-        let ending = commit.end_after(move || !file.exists(), TOO_LATE);
+        let ending = commit.end_after(|| true, TOO_LATE);
         let outcome = bench.try_call(operation, input).await;
         ending.join().unwrap();
-        let case = format!("{operation}: {outcome:?}");
-        assert!(bench.subjects().starts_with("Fix, "), "{case}");
+        assert_eq!(outcome, Err(ErrorCode::RepositoryBusy), "{operation}");
+        let missing = bench.test.parent().join("missing");
+        assert!(!missing.exists(), "{operation}");
         let committed = bench.test.git(&["show", "HEAD:README.md"]);
-        assert_eq!(committed, "mine", "{case}");
-        let staged = bench.test.git(&["diff", "--cached", "--name-only"]);
-        assert_eq!(staged, "", "{case}");
-        if outcome.is_err() {
-            let file = bench.text("README.md");
-            assert_eq!(file.as_deref(), Some("mine\n"), "{case}");
-        }
+        assert_eq!(committed, "mine", "{operation}");
+        assert_eq!(
+            bench.test.git(&["status", "--porcelain"]),
+            "",
+            "{operation}"
+        );
     }
+}
+
+/// Lo stage viene occupato proprio quando il file non c'è già più: torna subito, prima di aspettare che si liberi.
+#[tokio::test]
+async fn a_file_is_back_before_waiting_for_anybody() {
+    let test = with_two_stories();
+    test.write("README.md", "mine\n");
+    let bench = Bench::new(test).await;
+    let root = bench.test.work_tree().to_owned();
+    let (file, lock) = (root.join("README.md"), root.join(".git/index.lock"));
+    let (sender, was_back) = std::sync::mpsc::channel();
+    let occupying = Fault::Meanwhile(Box::new(move || {
+        assert!(!file.exists());
+        std::fs::write(&lock, "").unwrap();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(5));
+            sender.send(file.exists()).unwrap();
+            std::fs::remove_file(lock).unwrap();
+        });
+    }));
+    let writing = Moment {
+        operation: "branch.reset_hard",
+        input: resetting(&bench, |_| None).input,
+        step: Step::Changing,
+        find: |_| None,
+    };
+    let outcome = writing.at(0, &bench, occupying).await;
+    assert!(outcome.is_err(), "{outcome:?}");
+    assert!(was_back.recv().unwrap());
+    assert_eq!(bench.text("README.md").as_deref(), Some("mine\n"));
+    assert_eq!(bench.test.git(&["diff", "--cached", "--name-only"]), "");
+}
+
+/// `discard.files` non ha bisogno dello stage, e finisce mentre il commit è in corso: resta quello, e ciò che si è
+/// scartato è una modifica.
+#[tokio::test]
+async fn a_commit_under_way_does_not_stop_a_discard() {
+    let test = with_two_stories();
+    test.write("README.md", "mine\n");
+    let bench = Bench::new(test).await;
+    let commit = PendingCommit::start(&bench, "pre-commit", &["--all"]).await;
+    let ending = commit.end_after(|| true, TOO_LATE);
+    let discarding = json!({ "files": ["README.md"] });
+    assert_eq!(
+        bench.try_call("discard.files", discarding).await,
+        Ok(Value::Null)
+    );
+    ending.join().unwrap();
+    assert!(bench.subjects().starts_with("Fix, "));
+    assert_eq!(bench.test.git(&["diff", "--cached", "--name-only"]), "");
 }

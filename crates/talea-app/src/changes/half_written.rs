@@ -196,8 +196,18 @@ pub async fn put_back_written(
     let files = files.into_iter();
     let (present, missing): (Vec<_>, Vec<_>) =
         files.partition(|path| is_work_file(turn.layout(), path));
-    let (written, _) = recognise(turn, present, versions).await?;
+    let written = find_written(turn, present, versions).await?;
     put_back(turn, written.into_iter().chain(missing)).await
+}
+
+/// Fra i file indicati, quelli che ha scritto git partendo da uno dei commit indicati.
+pub async fn find_written(
+    turn: &ChangeTurn,
+    files: Vec<RepositoryPath>,
+    versions: &[String],
+) -> Result<Vec<RepositoryPath>, OperationError> {
+    let (written, _) = recognise(turn, files, versions).await?;
+    Ok(written)
 }
 
 /// Divide i file fra quelli che ha scritto git partendo da uno dei commit indicati, e gli altri. Mancano quelli che del

@@ -76,7 +76,7 @@ impl Choices {
         self.contents
             .put_exact_back(turn, &versions, |_| true)
             .await;
-        if let Err(error) = self.contents.put_missing_back(turn).await {
+        if let Err(error) = self.contents.put_missing_back(turn, |_| true).await {
             tracing::error!(%error, "the choices on the returning changes were not put back");
         }
         if let Err(error) = self.stage.restore(turn.git(), turn.layout()).await {

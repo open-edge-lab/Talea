@@ -1,12 +1,12 @@
 //! File di lavoro che tornano all'ultimo commit, dopo che ne è stata fatta una copia.
 
-use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
+use talea_core::{ChosenFiles, CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::discard::{are_as_staged, find_obstructed};
 use crate::error::GitError;
 use crate::moved_files::MovedFiles;
 use crate::registered::read_registered;
-use crate::runner::{ChangingGit, Reach};
+use crate::runner::{ChangingGit, Reach, wait_until_stage_is_free};
 use crate::stage::unstage_files;
 use crate::staged_file::StagedFiles;
 use crate::stamps::Stamps;
@@ -36,6 +36,9 @@ pub async fn clear_files(
     clearing: Clearing,
 ) -> Result<(), GitError> {
     let staged = empty_stage(git, repository, files).await?;
+    // Prima di togliere i file: chi sta creando un commit dal terminale può tenere occupato lo stage a lungo, e intanto
+    // un suo hook guarda la cartella.
+    wait_until_stage_is_free(repository).await?;
     let (known, new): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
     // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un
     // file invece occupa il suo posto.
@@ -66,6 +69,30 @@ pub async fn clear_files(
         Err(_) => Ok(()),
     };
     taken.and(written)
+}
+
+/// Porta all'ultimo commit lo stage dei file che contiene ancora come li registra `before`. Ciò che qualcuno ci ha
+/// messo da allora resta.
+pub async fn advance_stage(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    files: &ChosenFiles,
+    before: CommitId,
+) -> Result<(), GitError> {
+    let names: Vec<_> = files.names().collect();
+    let before = before.to_string();
+    let (staged, registered) = tokio::try_join!(
+        StagedFiles::read(git.reader(), repository, files),
+        read_registered(git.reader(), repository, &before, &names),
+    )?;
+    let registered = StagedFiles::registered(files, &registered);
+    let same = files
+        .iter()
+        .filter(|path| staged.is_same_for(path, &registered));
+    match ChosenFiles::try_from(same.cloned().collect::<Vec<_>>()) {
+        Ok(same) => unstage_files(git, repository, &same).await,
+        Err(_) => Ok(()),
+    }
 }
 
 /// Riporta all'ultimo commit lo stage di alcuni file, e dice che cosa contiene allora. Di solito non c'è nulla da

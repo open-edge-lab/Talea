@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, OperationError, RepositoryPath};
 use talea_git::{
-    Clearing, Purpose, SavedFiles, StagedFiles, Stamps, announce_again, as_staged, clear_files,
+    Clearing, Purpose, SavedFiles, Stamps, advance_stage, announce_again, as_staged, clear_files,
     is_work_file, known_contents, read_difference, read_head, unstage_files, wait_for_stage,
     written_from_any,
 };
@@ -12,7 +12,7 @@ use talea_git::{
 use super::LocalWork;
 use crate::changes::ChangeTurn;
 use crate::changes::attempt::TIME_TO_REPAIR;
-use crate::changes::half_written::put_back_written;
+use crate::changes::half_written::find_written;
 
 impl LocalWork {
     /// Rimette tutto com'era. Se un file non si può riscrivere, gli altri tornano comunque. `seen` è da prima di aver
@@ -85,39 +85,42 @@ impl LocalWork {
         turn: &ChangeTurn,
         is_touched: impl Fn(&RepositoryPath) -> bool,
     ) -> Result<bool, OperationError> {
-        let (git, layout) = (turn.git(), turn.layout());
+        // Subito, prima di aspettare chiunque: può essere in corso un commit, e un suo hook guardare la cartella.
+        let missing = self.put_missing_back(turn, &is_touched).await;
         let newer = self.registered_since(turn).await?;
         let is_newer = |path: &RepositoryPath| newer.contains(path.as_str());
-        let written = async {
-            let seen = Stamps::of(layout, self.files.iter());
-            let (mut present, mut missing) = self.changed(turn).await?;
-            present.retain(|path| is_touched(path) && !is_newer(path));
-            missing.retain(|path| is_touched(path) && !is_newer(path));
-            let mut cleared = as_staged(git.reader(), layout, present).await?;
-            cleared.extend(missing);
-            self.put_these_back(turn, &cleared, &seen).await
-        };
-        let written = written.await;
+        let cleared = self.put_cleared_back(turn, |path| is_touched(path) && !is_newer(path));
+        let cleared = cleared.await;
         self.put_stage_back(turn, &newer).await?;
-        written?;
-        let touched: Vec<_> = self.files.iter().filter(|path| is_touched(path)).collect();
-        let registered = touched.iter().filter(|path| is_newer(path));
-        let registered = registered.map(|path| (*path).clone()).collect();
-        self.leave_as_registered(turn, registered).await?;
+        let registered = self.leave_as_registered(turn, &newer, &is_touched).await;
+        missing.and(cleared).and(registered)?;
         let back = self.unchanged(turn).await?;
-        Ok(touched.into_iter().all(|path| back.contains(path)))
+        let mut touched = self.files.iter().filter(|path| is_touched(path));
+        Ok(touched.all(|path| back.contains(path)))
+    }
+
+    /// Rimette i file che contengono la versione in stage.
+    async fn put_cleared_back(
+        &self,
+        turn: &ChangeTurn,
+        is_wanted: impl Fn(&RepositoryPath) -> bool,
+    ) -> Result<(), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        let seen = Stamps::of(layout, self.files.iter());
+        let (mut present, _) = self.changed(turn).await?;
+        present.retain(is_wanted);
+        let cleared = as_staged(git.reader(), layout, present).await?;
+        self.put_these_back(turn, &cleared, &seen).await
     }
 
     /// File che un commit arrivato dopo la copia ha cambiato. Chi lo sta creando dal terminale tiene occupato lo stage
-    /// finché non ha finito, e solo allora si sa che cosa contiene.
+    /// finché non ha finito, e solo allora si sa che cosa contiene: se non finisce, lo stage non si può toccare.
     async fn registered_since(
         &self,
         turn: &ChangeTurn,
     ) -> Result<BTreeSet<String>, OperationError> {
         let (git, layout) = (turn.git().reader(), turn.layout());
-        if let Err(error) = wait_for_stage(layout, TIME_TO_REPAIR).await {
-            tracing::warn!(%error, "another program is still using the stage");
-        }
+        wait_for_stage(layout, TIME_TO_REPAIR).await?;
         let now = read_head(git, layout).await?.commit();
         match self.head.zip(now).filter(|(known, now)| known != now) {
             Some((known, now)) => Ok(read_difference(git, layout, known, now).await?),
@@ -125,27 +128,37 @@ impl LocalWork {
         }
     }
 
-    /// Dei file che Talea aveva già tolto, o riportato al commit di prima, e che ora sono in uno più nuovo: si vedono
-    /// come lì, in stage e nella cartella. Se intanto l'utente ci ha scritto altro, resta quello.
+    /// Dei file che un commit arrivato intanto ha cambiato, in stage e nella cartella resta la sua versione: quella di
+    /// prima, che ci aveva messo Talea, sembrerebbe una modifica che la toglie. Se ci ha scritto altro l'utente, resta
+    /// quello.
     async fn leave_as_registered(
         &self,
         turn: &ChangeTurn,
-        files: Vec<RepositoryPath>,
+        newer: &BTreeSet<String>,
+        is_touched: impl Fn(&RepositoryPath) -> bool,
     ) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
-        // Quasi sempre.
-        let Ok(files) = ChosenFiles::try_from(files) else {
+        let files = self.files.iter();
+        let newer = files.filter(|path| newer.contains(path.as_str()));
+        // Quasi sempre nessuno.
+        let (Some(before), Ok(newer)) = (
+            self.head,
+            ChosenFiles::try_from(newer.cloned().collect::<Vec<_>>()),
+        ) else {
             return Ok(());
         };
-        unstage_files(git, layout, &files).await?;
-        let staged = StagedFiles::read(git.reader(), layout, &files).await?;
-        let files = files.iter().filter(|path| staged.contains(path));
-        let before = self
-            .head
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>();
-        put_back_written(turn, files.cloned().collect(), &before).await
+        advance_stage(git, layout, &newer, before).await?;
+        let seen = Stamps::of(layout, newer.iter());
+        let touched = newer.iter().filter(|path| is_touched(path)).cloned();
+        let (present, missing): (Vec<_>, Vec<_>) =
+            touched.partition(|path| is_work_file(layout, path));
+        let mut own = find_written(turn, present, &[before.to_string()]).await?;
+        own.extend(missing);
+        match ChosenFiles::try_from(own) {
+            // Anche quelli che il commit ha eliminato, o a cui ha dato un altro nome.
+            Ok(own) => Ok(clear_files(git, layout, &own, &seen, Clearing::WhatIsPossible).await?),
+            Err(_) => Ok(()),
+        }
     }
 
     /// Rimette in stage ciò che c'era, tranne i file `newer`, che un commit arrivato intanto ha cambiato: la versione
@@ -231,9 +244,14 @@ impl LocalWork {
         }
     }
 
-    /// Rimette solo i file che non ci sono più.
-    pub async fn put_missing_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
-        let (_, missing) = self.changed(turn).await?;
+    /// Rimette solo i file che non ci sono più, fra quelli che si vogliono.
+    pub async fn put_missing_back(
+        &self,
+        turn: &ChangeTurn,
+        is_wanted: impl Fn(&RepositoryPath) -> bool,
+    ) -> Result<(), OperationError> {
+        let (_, mut missing) = self.changed(turn).await?;
+        missing.retain(is_wanted);
         // Uno che compare adesso lo ha scritto l'utente.
         let nothing = Stamps::of(turn.layout(), []);
         self.put_these_back(turn, &missing, &nothing).await

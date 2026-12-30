@@ -61,6 +61,12 @@ pub fn network_locks(repository: &RepositoryLayout) -> Vec<PathBuf> {
     locks
 }
 
+/// Come [`wait_for_stage`], per il tempo che un comando concede agli altri. Va fatto prima di togliere dei file dalla
+/// cartella: se no resterebbero via per tutta l'attesa.
+pub async fn wait_until_stage_is_free(repository: &RepositoryLayout) -> Result<(), GitError> {
+    wait_for_stage(repository, PATIENCE).await
+}
+
 /// Aspetta che nessun altro programma stia usando lo stage.
 pub async fn wait_for_stage(
     repository: &RepositoryLayout,
