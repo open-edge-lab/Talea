@@ -57,8 +57,8 @@ attorno passavano tutte. Li ha trovati la suite intera, e su Windows: su Linux i
 
 **Una dimensione provata a turno lascia dei buchi che si spostano.** Per ogni guasto l'utente a volte annullava e a
 volte andava avanti, un passo sì e uno no: provarle entrambe durava il doppio. Una correzione ha aggiunto un passo, i
-turni si sono scambiati, ed è uscito un difetto che c'era da settimane: un'unione conclusa dal terminale un attimo prima
-di Talea, con parole che Annulla faceva sparire. Prima di una versione si provano tutte e due (`BOTH=1`).
+turni si sono scambiati, ed è uscito un difetto che c'era già da giorni: un'unione conclusa dal terminale un attimo
+prima di Talea, con parole che Annulla faceva sparire. Prima di una versione si provano tutte e due (`BOTH=1`).
 
 Tre errori da non ripetere, tutti della prova e non del prodotto:
 
