@@ -38,8 +38,8 @@ _None._
 - [2026-12-30] decisions/update | 0019: se il branch seguito non c'è più il pull lo dice, e non unisce nulla
 - [2026-12-30] decisions/update | 0017: senza la memoria di git un commit arrivato all'ultimo può restare senza branch
 - [2026-12-30] lessons/ingest | Prima si aspetta, poi si tolgono i file
-- [2026-12-30] lessons/update | Due branch di un remoto possono essere lo stesso file: otto revisioni, e dove si mette ciò che si vuole proteggere
-- [2026-12-30] decisions/update | 0024: gli ultimi commit di un branch restano in un posto di Talea; due remoti nella stessa cartella
+- [2026-12-30] lessons/update | Due branch di un remoto possono essere lo stesso file: nove revisioni, dove si mette ciò che si vuole proteggere, e quando non si interviene
+- [2026-12-30] decisions/update | 0024: gli ultimi commit di un branch restano in un posto di Talea; un branch eliminato si tocca solo con una prova; due remoti nella stessa cartella
 
 ---
 

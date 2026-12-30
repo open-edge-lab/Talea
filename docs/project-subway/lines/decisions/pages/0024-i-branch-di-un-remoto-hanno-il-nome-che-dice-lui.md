@@ -34,16 +34,13 @@ fermerebbe ogni pull e ogni clone.
 - **Chi arriva non prende il nome finché il posto non è libero.** Se quello di prima non si riesce a togliere, resta lui
   con il suo nome; se non si sa chi sia, lì non si vede nessuno. Con ogni nome Talea ricorda anche il commit a cui l'ha
   visto: se poi si trova altrove, ce lo ha messo un altro programma.
-- **I suoi ultimi commit restano per tre mesi in `refs/talea/kept`**, fuori dalla vista: `git` tiene la storia di un
-  nome finché c'è il nome, e lì nessun remoto può scrivere. Vale anche se un altro programma ci ha già scritto sopra.
-  Per ciò che passa soltanto non si tiene nulla: un editor che scarica da sé due branch che qui si confondono, finché il
-  remoto li ha ancora.
-- **Un branch eliminato resta dove Talea lo aveva visto.** Se un editor ci scrive sopra uno che per il disco è lo
-  stesso, e che poi sparisce, torna al suo posto.
-- **Di un branch che non c'è più, e che Talea non ha mai visto nel remoto, non si sa il nome** se sta in una cartella:
-  la può aver scritta un altro, e non si mostra.
-- **Conta chi ha scritto un nome.** Restano com'erano quelli che l'utente ha inviato, o chiesto per nome dal terminale,
-  e quelli che ci tiene un altro programma, come `git svn`.
+- **Gli ultimi commit di chi perde il posto restano per tre mesi in `refs/talea/kept`**, fuori dalla vista: `git` tiene
+  la storia di un nome finché c'è il nome, e lì nessun remoto può scrivere. Vale anche se un altro programma ci ha già
+  scritto sopra. Non si tiene ciò che qui non è mai stato di nessuno, come i nomi che un editor riporta ogni volta.
+- **Un branch eliminato si tocca solo con una prova che è un altro**: nel remoto ce n'è uno che per il disco è lo
+  stesso, il file porta il suo nome, o è un nome che non è testo e che `git` trasforma proprio in quello. Allora torna
+  dov'era. Senza una prova resta ciò che c'è, come per `git`: di solito è lui, andato avanti prima di essere unito ed
+  eliminato.
 - **I nomi con cui `git` lavora non li può avere nessuno**: `main.LOCK` qui è il file con cui prenota `main`, `head`
   quello che ricorda il branch principale. Nemmeno quelli che qui sarebbero troppo lunghi: non fermano gli altri. Vale
   anche per i branch locali e i tag.
@@ -71,6 +68,8 @@ Su Linux il disco distingue ogni nome: lì fa tutto `git`, con un collegamento s
 - **Il formato `reftable` di git**, in cui i nomi non sono file: risolve alla radice, ma dal 2024, e tanti programmi non
   sanno ancora leggerlo.
 - **Un nome diverso per ogni branch, sotto `refs/talea`**: il terminale e gli editor non li troverebbero più.
+- **Diffidare di ogni branch eliminato che si è spostato da quando Talea lo aveva visto**: Talea scarica solo mentre la
+  si usa, e in una giornata passata nel terminale si spostano tutti. Tornavano a uno stato vecchio che sembrava giusto.
 - **Un nome fra gli altri, come `topic-1a2b3c4`, per gli ultimi commit di un branch**: era così. Chi può creare dei
   branch lo poteva prevedere, bloccare o spostare, e a un team con due nomi simili riempiva l'elenco.
 
@@ -88,5 +87,7 @@ Su Linux il disco distingue ogni nome: lì fa tutto `git`, con un collegamento s
   su una chiavetta. E su macOS non riconosce due nomi scritti con accenti composti in modo diverso: uno dei due non si
   scrive, e la spiegazione non dice perché.
 - Ciò che si scarica dal terminale lo scrive `git`: Talea rimette a posto alla prima occasione.
+- Di un branch eliminato che sta in una cartella Talea mostra l'ultimo commit che trova. Se ce lo ha messo uno che
+  cambia solo nella cartella, come `Release/2.0`, nato e sparito fra due controlli, non può saperlo: né lo sa `git`.
 - Un nome che torna nel remoto dopo essere stato eliminato è lo stesso branch, come per `git`: ciò a cui portava prima
   resta solo nella sua storia (`git reflog`), per qualche settimana.

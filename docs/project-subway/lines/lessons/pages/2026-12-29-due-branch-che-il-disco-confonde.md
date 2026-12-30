@@ -32,7 +32,7 @@ quello del remoto.
 Un nome che arriva da fuori e diventa un file, o una parte di un comando: branch, tag, cartelle. E la domanda "che cosa
 è arrivato?" a cui si risponde rileggendo un nome, invece di chiederlo a chi lo ha scaricato.
 
-Ci sono volute otto revisioni, e ogni volta la correzione di prima lasciava una strada:
+Ci sono volute nove revisioni, e ogni volta la correzione di prima lasciava una strada:
 
 1. leggere il commit da unire da un riferimento proprio salva il pull, ma Talea scarica anche da sé, ogni cinque minuti,
    e da lì in poi `origin/main` restava sul commit sbagliato;
@@ -52,7 +52,9 @@ Ci sono volute otto revisioni, e ogni volta la correzione di prima lasciava una 
 7. chi difende da uno sconosciuto può dare fastidio a un team onesto. Con `Fix` e `fix` tutti e due veri, ogni invio
    lasciava nell'elenco un nome in più;
 8. per non perdere gli ultimi commit di un branch, Talea scriveva accanto agli altri un nome come `topic-1a2b3c4`. Lo si
-   poteva prevedere, bloccare, coprire e spostare, e ogni correzione ne chiedeva altre due.
+   poteva prevedere, bloccare, coprire e spostare, e ogni correzione ne chiedeva altre due;
+9. diffidando di ogni branch eliminato che si era spostato, Talea lo riportava dove lo aveva visto lei. Ma chi lavora
+   dal terminale sposta branch tutto il giorno: i suoi tornavano al mattino, senza gli ultimi invii.
 
 **Quando un nome può mentire** ci si chiede chi decide ogni indizio che si usa. L'ordine di arrivo, le minuscole e il
 modo in cui il disco scrive una cartella li decide chi crea il branch.
@@ -66,6 +68,9 @@ che ci si voleva mettere.
 **Ciò che si vuole proteggere non si mette dove scrive chi attacca.** Per sette revisioni si è discusso di quale nome
 dare a quei commit fra i branch del remoto. Bastava tenerli in un posto di Talea, dove nessun remoto scrive: sono
 spariti due file di regole, e sei osservazioni su otto.
+
+**Senza una prova non si interviene.** Un'anomalia non è una prova: prima di trattarla come un attacco ci si chiede
+quante volte al giorno capita a chi lavora e basta.
 
 **Una difesa va provata anche con chi non c'entra**: due colleghi che usano davvero due nomi simili, un editor che
 scarica nello stesso momento, chi tiene le pull request fra i branch del remoto.
