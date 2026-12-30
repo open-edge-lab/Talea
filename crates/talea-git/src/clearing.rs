@@ -1,12 +1,14 @@
 //! File di lavoro che tornano all'ultimo commit, dopo che ne è stata fatta una copia.
 
+use std::time::Duration;
+
 use talea_core::{ChosenFiles, CommitId, RepositoryLayout, RepositoryPath};
 
 use crate::discard::{are_as_staged, find_obstructed};
 use crate::error::GitError;
 use crate::moved_files::MovedFiles;
 use crate::registered::read_registered;
-use crate::runner::{ChangingGit, Reach, wait_until_stage_is_free};
+use crate::runner::{ChangingGit, Reach, wait_for_stage, wait_until_stage_is_free};
 use crate::stage::unstage_files;
 use crate::staged_file::StagedFiles;
 use crate::stamps::Stamps;
@@ -35,10 +37,12 @@ pub async fn clear_files(
     seen: &Stamps,
     clearing: Clearing,
 ) -> Result<(), GitError> {
-    let staged = empty_stage(git, repository, files).await?;
     // Prima di togliere i file: chi sta creando un commit dal terminale può tenere occupato lo stage a lungo, e intanto
     // un suo hook guarda la cartella.
     wait_until_stage_is_free(repository).await?;
+    let staged = empty_stage(git, repository, files).await?;
+    // Se qualcuno lo ha preso proprio ora, ciò che si è letto può non valere più.
+    wait_for_stage(repository, Duration::ZERO).await?;
     let (known, new): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
     // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un
     // file invece occupa il suo posto.

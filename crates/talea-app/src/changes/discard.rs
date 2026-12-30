@@ -6,10 +6,12 @@ mod plan;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus};
+use talea_core::{
+    ChosenFiles, CommitId, ErrorCode, OperationError, RepositoryPath, WorkTreeStatus,
+};
 use talea_git::{
     Clearing, GitError, Reach, clear_files, find_obstructed, is_repository, is_work_file,
-    read_status, restore_from_stage, unstage_files, wait_until_stage_is_free,
+    read_head, read_status, restore_from_stage, unstage_files, wait_until_stage_is_free,
 };
 
 use self::plan::DiscardPlan;
@@ -27,7 +29,7 @@ pub async fn discard_files(turn: &ChangeTurn, files: &ChosenFiles) -> Result<(),
     let status = read_status(turn.git().reader(), turn.layout()).await?;
     let plan = DiscardPlan::of_files(&status, &files)
         .map_err(|name| outdated(format!("{name} has no change to discard")))?;
-    let discard = Discard::prepare(turn, &plan, Scope::Files).await?;
+    let discard = Discard::prepare(turn, &status, &plan, Scope::Files).await?;
     discard.run().await?;
     discard.finish().await
 }
@@ -38,7 +40,7 @@ pub async fn discard_everything(turn: &ChangeTurn) -> Result<(), OperationError>
     let status = read_status(git.reader(), layout).await?;
     refuse_if_paused(&status)?;
     let plan = DiscardPlan::of_everything(&status);
-    let discard = Discard::prepare(turn, &plan, Scope::FilesAndStage(&status)).await?;
+    let discard = Discard::prepare(turn, &status, &plan, Scope::FilesAndStage(&status)).await?;
     discard.run().await?;
     discard.finish().await
 }
@@ -68,6 +70,8 @@ pub struct Discard<'a> {
     has_copy: HasCopy,
     /// Copia di tutti gli altri e, se c'è, di quelli nuovi.
     before: Option<LocalWork>,
+    /// L'ultimo commit quando si è deciso che cosa scartare.
+    head: Option<CommitId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +94,7 @@ impl<'a> Discard<'a> {
         // Fino alla fine dell'operazione varrebbe la versione dell'ultimo commit.
         turn.git()
             .beware_of_files(plan.files(), Reach::ManyCommands)?;
-        let discard = Self::prepare(turn, &plan, Scope::FilesAndStage(status)).await?;
+        let discard = Self::prepare(turn, status, &plan, Scope::FilesAndStage(status)).await?;
         Ok(Some(discard))
     }
 
@@ -102,8 +106,13 @@ impl<'a> Discard<'a> {
     /// Scarta tutto. Se non riesce rimette tutto com'era.
     pub async fn run(&self) -> Result<(), OperationError> {
         if self.destination == Destination::Commit || !self.forgotten.is_empty() {
+            let (git, layout) = (self.turn.git().reader(), self.turn.layout());
             // Prima di toccare qualcosa: finché qualcuno usa lo stage non si potrebbe finire.
-            wait_until_stage_is_free(self.turn.layout()).await?;
+            wait_until_stage_is_free(layout).await?;
+            if read_head(git, layout).await?.commit() != self.head {
+                // Forse stava creando un commit: ciò che si voleva scartare può essere finito lì.
+                return Err(outdated("another commit arrived in the meantime"));
+            }
         }
         let mut touched = BTreeSet::new();
         let done = self.advance(&mut touched).await;
@@ -147,6 +156,7 @@ impl<'a> Discard<'a> {
 
     async fn prepare(
         turn: &'a ChangeTurn,
+        status: &WorkTreeStatus,
         plan: &DiscardPlan<'_>,
         scope: Scope<'_>,
     ) -> Result<Self, OperationError> {
@@ -193,6 +203,7 @@ impl<'a> Discard<'a> {
                 .collect(),
             has_copy,
             before,
+            head: status.head.commit(),
         })
     }
 

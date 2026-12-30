@@ -124,13 +124,18 @@ async fn files_of_a_commit_that_was_under_way_are_all_there() {
 }
 
 /// Nel commit in corso un file è eliminato, e un altro ha cambiato nome: quelli che Talea stava rimettendo non tornano.
+/// Resta invece quello che l'utente ha tolto solo da git, come un file di password.
 #[tokio::test]
 async fn files_that_the_commit_takes_away_do_not_come_back() {
     let changed = || {
         let test = with_two_stories();
         test.write("gone.txt", "gone\n");
         test.write("old.txt", "a file with a name\n");
+        test.write("keep.env", "secret\n");
+        test.write("Case.txt", "only the case changes\n");
         test.commit("More");
+        test.git(&["rm", "--quiet", "--cached", "keep.env"]);
+        test.git(&["mv", "Case.txt", "case.txt"]);
         test.git(&["rm", "--quiet", "gone.txt"]);
         test.git(&["mv", "old.txt", "renamed.txt"]);
         test
@@ -143,7 +148,9 @@ async fn files_that_the_commit_takes_away_do_not_come_back() {
     let moment = resetting(&bench, last);
     let outcome = moment.at(position, &bench, commit.ends()).await;
     assert_eq!(outcome, Err(ErrorCode::FilesChanged));
-    assert_eq!(bench.test.git(&["status", "--porcelain"]), "");
+    assert_eq!(bench.test.git(&["status", "--porcelain"]), "?? keep.env");
+    assert_eq!(bench.text("keep.env").as_deref(), Some("secret\n"));
+    assert!(bench.text("case.txt").is_some());
     assert_eq!(bench.text("gone.txt"), None);
     assert_eq!(bench.text("old.txt"), None);
     assert!(bench.text("renamed.txt").is_some());
@@ -227,4 +234,62 @@ async fn a_commit_under_way_does_not_stop_a_discard() {
     ending.join().unwrap();
     assert!(bench.subjects().starts_with("Fix, "));
     assert_eq!(bench.test.git(&["diff", "--cached", "--name-only"]), "");
+}
+
+/// Mentre Talea aspetta lo stage arriva un commit, con dentro proprio ciò che si voleva scartare: resta lì.
+#[tokio::test]
+async fn whatever_was_just_committed_is_not_discarded() {
+    for operation in ["branch.reset_hard", "discard.all", "stash.push"] {
+        let bench = Bench::new(all_staged()).await;
+        bench.test.write("README.md", "mine again\n");
+        let input = match operation {
+            "branch.reset_hard" => resetting(&bench, |_| None).input,
+            "stash.push" => json!({ "message": null }),
+            _ => json!({}),
+        };
+        let commit = PendingCommit::start(&bench, "pre-commit", &["--all"]).await;
+        let ending = commit.end_after(|| true, Duration::from_secs(1));
+        let outcome = bench.try_call(operation, input).await;
+        ending.join().unwrap();
+        if operation != "stash.push" {
+            assert_eq!(outcome, Err(ErrorCode::FilesChanged), "{operation}");
+        }
+        assert_eq!(
+            bench.text("README.md").as_deref(),
+            Some("mine again\n"),
+            "{operation}"
+        );
+        assert!(bench.text("new.txt").is_some(), "{operation}");
+        assert!(bench.subjects().starts_with("Fix, "), "{operation}");
+        assert_eq!(
+            bench.test.git(&["status", "--porcelain"]),
+            "",
+            "{operation}"
+        );
+    }
+}
+
+/// Qualcuno prende lo stage quando i file sono già tornati all'ultimo commit, e non lo lascia più: ciò che si voleva
+/// scartare torna lo stesso nella cartella.
+#[tokio::test]
+async fn files_come_back_even_if_the_stage_stays_busy() {
+    let last: Find = |names| names.iter().rposition(|name| *name == "switch");
+    let changed = || {
+        let test = with_two_stories();
+        test.write("README.md", "mine\n");
+        test
+    };
+    let bench = Bench::new(changed()).await;
+    let twin = Bench::new(changed()).await;
+    let position = resetting(&twin, last).position(&twin).await;
+    let lock = bench.test.work_tree().join(".git/index.lock");
+    let place = lock.clone();
+    let occupying = Fault::Meanwhile(Box::new(move || std::fs::write(&place, "").unwrap()));
+    let outcome = resetting(&bench, last)
+        .at(position, &bench, occupying)
+        .await;
+    assert!(outcome.is_err(), "{outcome:?}");
+    assert_eq!(bench.text("README.md").as_deref(), Some("mine\n"));
+    std::fs::remove_file(lock).unwrap();
+    assert_eq!(bench.test.git(&["status", "--porcelain"]), " M README.md");
 }

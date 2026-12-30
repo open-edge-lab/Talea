@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{ChosenFiles, OperationError, RepositoryPath};
+use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath};
 use talea_git::{
-    Clearing, Purpose, SavedFiles, Stamps, advance_stage, announce_again, as_staged, clear_files,
-    is_work_file, known_contents, read_difference, read_head, unstage_files, wait_for_stage,
-    written_from_any,
+    Clearing, Purpose, SavedFiles, StagedFiles, Stamps, advance_stage, announce_again, as_staged,
+    clear_files, is_work_file, known_contents, read_difference, read_head, unstage_files,
+    wait_for_stage, written_from_any,
 };
 
 use super::LocalWork;
@@ -87,13 +87,18 @@ impl LocalWork {
     ) -> Result<bool, OperationError> {
         // Subito, prima di aspettare chiunque: può essere in corso un commit, e un suo hook guardare la cartella.
         let missing = self.put_missing_back(turn, &is_touched).await;
-        let newer = self.registered_since(turn).await?;
+        let waited = self.registered_since(turn).await;
+        let nobody = BTreeSet::new();
+        let newer = waited.as_ref().unwrap_or(&nobody);
         let is_newer = |path: &RepositoryPath| newer.contains(path.as_str());
         let cleared = self.put_cleared_back(turn, |path| is_touched(path) && !is_newer(path));
-        let cleared = cleared.await;
-        self.put_stage_back(turn, &newer).await?;
-        let registered = self.leave_as_registered(turn, &newer, &is_touched).await;
-        missing.and(cleared).and(registered)?;
+        let mut outcome = missing.and(cleared.await);
+        // Finché lo usa qualcun altro, lo stage non si tocca.
+        if waited.is_ok() {
+            outcome = outcome.and(self.put_stage_back(turn, newer).await);
+            outcome = outcome.and(self.leave_as_registered(turn, newer, &is_touched).await);
+        }
+        outcome.and(waited.map(drop))?;
         let back = self.unchanged(turn).await?;
         let mut touched = self.files.iter().filter(|path| is_touched(path));
         Ok(touched.all(|path| back.contains(path)))
@@ -148,17 +153,22 @@ impl LocalWork {
             return Ok(());
         };
         advance_stage(git, layout, &newer, before).await?;
-        let seen = Stamps::of(layout, newer.iter());
+        let staged = StagedFiles::read(git.reader(), layout, &newer).await?;
         let touched = newer.iter().filter(|path| is_touched(path)).cloned();
-        let (present, missing): (Vec<_>, Vec<_>) =
-            touched.partition(|path| is_work_file(layout, path));
-        let mut own = find_written(turn, present, &[before.to_string()]).await?;
-        own.extend(missing);
-        match ChosenFiles::try_from(own) {
-            // Anche quelli che il commit ha eliminato, o a cui ha dato un altro nome.
-            Ok(own) => Ok(clear_files(git, layout, &own, &seen, Clearing::WhatIsPossible).await?),
-            Err(_) => Ok(()),
-        }
+        let (known, gone): (Vec<_>, Vec<_>) = touched.partition(|path| staged.contains(path));
+        // Quelli che il commit non contiene più tornano com'erano: con `git rm --cached` l'utente ha tolto solo il
+        // nome. Per primi, perché possono stare dove devono andare gli altri.
+        let seen = Stamps::of(layout, &gone);
+        let gone = keep_untouched(turn, gone, before).await?;
+        let outcome = self.put_these_back(turn, &gone, &seen).await;
+        let seen = Stamps::of(layout, &known);
+        let known = keep_untouched(turn, known, before).await?;
+        let Ok(known) = ChosenFiles::try_from(known) else {
+            return outcome;
+        };
+        let clearing = Clearing::WhatIsPossible;
+        let known = clear_files(git, layout, &known, &seen, clearing).await;
+        outcome.and(known.map_err(OperationError::from))
     }
 
     /// Rimette in stage ciò che c'era, tranne i file `newer`, che un commit arrivato intanto ha cambiato: la versione
@@ -264,4 +274,18 @@ impl LocalWork {
             tracing::error!(%error, "the local changes could not be put back");
         }
     }
+}
+
+/// Fra questi, quelli in cui l'utente non ha scritto nulla: mancano, o contengono proprio ciò che registra quel commit.
+async fn keep_untouched(
+    turn: &ChangeTurn,
+    files: Vec<RepositoryPath>,
+    commit: CommitId,
+) -> Result<Vec<RepositoryPath>, OperationError> {
+    let files = files.into_iter();
+    let (present, missing): (Vec<_>, Vec<_>) =
+        files.partition(|path| is_work_file(turn.layout(), path));
+    let mut untouched = find_written(turn, present, &[commit.to_string()]).await?;
+    untouched.extend(missing);
+    Ok(untouched)
 }
