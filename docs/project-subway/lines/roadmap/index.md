@@ -20,6 +20,7 @@ Priority: `critical` 🔴 / `high` 🟠 / `medium` 🟡 / `low` ⚪.
 
 ## Proposed
 
+- [Revisione guidata delle pull request](pages/2026-12-30-revisione-guidata.md) — `high` 🟠 — un LLM le divide in capitoli, l'utente le controlla
 - [Dopo la v1](pages/2026-12-25-dopo-la-v1.md) — `low` ⚪ — terminale, rebase interattivo, submodule e LFS
 
 ## Done

@@ -4,7 +4,7 @@ date: 2026-12-29
 deciders: [Andrea]
 tags: [github, gitlab, pull-request, sicurezza]
 status: accepted
-links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0022-un-codice-da-confermare-e-i-token-nel-portachiavi, roadmap/2026-12-25-fase-3-remoti, lessons/2026-12-29-due-branch-che-il-disco-confonde, decisions/0024-i-branch-di-un-remoto-hanno-il-nome-che-dice-lui], enables: [features/2026-12-29-account-e-pull-request] }
+links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0022-un-codice-da-confermare-e-i-token-nel-portachiavi, roadmap/2026-12-25-fase-3-remoti, lessons/2026-12-29-due-branch-che-il-disco-confonde, decisions/0024-i-branch-di-un-remoto-hanno-il-nome-che-dice-lui, roadmap/2026-12-30-revisione-guidata], enables: [features/2026-12-29-account-e-pull-request] }
 ---
 
 # 0023 — Una pull request vale per ciò che si è visto

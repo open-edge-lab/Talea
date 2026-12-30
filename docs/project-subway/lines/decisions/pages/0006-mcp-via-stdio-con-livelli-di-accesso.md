@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [mcp, sicurezza, llm]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-5-mcp, decisions/0022-un-codice-da-confermare-e-i-token-nel-portachiavi] }
+links: { related: [roadmap/2026-12-25-fase-5-mcp, decisions/0022-un-codice-da-confermare-e-i-token-nel-portachiavi, roadmap/2026-12-30-revisione-guidata] }
 ---
 
 # 0006 — Server MCP via stdio con livelli di accesso
