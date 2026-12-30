@@ -1,6 +1,7 @@
 //! Ciò che hanno in comune le operazioni che modificano un repository.
 
 mod attempt;
+mod branch_names;
 mod branches;
 mod changed_files;
 mod commit;
@@ -37,9 +38,9 @@ mod work_return;
 mod work_trees;
 
 pub use self::attempt::{Plan, attempt};
+pub use self::branch_names::{BranchDeletion, delete_branch, delete_merged_branch, rename_branch};
 pub use self::branches::{
-    BranchDeletion, StartOfBranch, create_branch, delete_branch, delete_merged_branch, detach_head,
-    rename_branch, switch_branch, switch_branch_at, track_branch,
+    StartOfBranch, create_branch, detach_head, switch_branch, switch_branch_at, track_branch,
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
 pub use self::conflicts::{
