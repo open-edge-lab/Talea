@@ -1,7 +1,8 @@
 import { request as httpRequest } from 'node:https';
-import { expect, test } from '@playwright/test';
+import { speakItalian } from '../support/language.ts';
 import { repositoryWithChanges } from '../support/repository.ts';
 import { TestService } from '../support/service.ts';
+import { expect, test } from '../support/shell.ts';
 
 let service: TestService;
 test.beforeAll(async () => {
@@ -18,7 +19,8 @@ test('a sign-in link works once and leaves the address bar', async ({ page, brow
   await page.reload();
   await expect(page.getByLabel('Cartella del repository')).toBeVisible();
 
-  const stranger = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'it-IT' });
+  const stranger = await browser.newContext({ ignoreHTTPSErrors: true });
+  await speakItalian(stranger);
   const second = await stranger.newPage();
   await second.goto(link);
   await expect(second.getByRole('alert')).toContainText('scaduto o è già stato usato');

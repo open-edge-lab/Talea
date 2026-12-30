@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { type FormEvent, useState } from 'react';
+import { Dialog } from '../components/Dialog';
 import { FailureNotice } from '../components/FailureNotice';
 import type { ConnectedAccount } from '../generated/api';
 import { useMessages } from '../i18n/language';
@@ -16,14 +17,10 @@ export function TokenDialog(props: {
   const { onClose } = props;
   const { transport, refresh } = useAccounts();
   const { token: messages } = useMessages().accounts;
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const [server, setServer] = useState(props.server);
   const [isRunning, setIsRunning] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const isInvalid = server.trim() !== '' && isServerAddress(server) === false;
-
-  useEffect(() => dialog.current?.showModal(), []);
 
   const connect = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -43,21 +40,8 @@ export function TokenDialog(props: {
   };
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      onClose={(event) => {
-        event.stopPropagation();
-        onClose(null);
-      }}
-      onCancel={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-      className="question"
-    >
+    <Dialog title={messages.title} onClose={() => onClose(null)}>
       <form onSubmit={(event) => void connect(event)} className="grid gap-3">
-        <h2 id={titleId} className="text-[16.5px] leading-[1.3] font-[650]">
-          {messages.title}
-        </h2>
         <p>{messages.explanation}</p>
         <Field label={messages.server}>
           <input
@@ -95,6 +79,6 @@ export function TokenDialog(props: {
           </button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }

@@ -62,7 +62,13 @@ export const it: Messages = {
     openAnother: 'Apri un altro repository',
     goToHead: 'Vai al commit su cui lavori',
     refresh: 'Aggiorna',
-    theme: 'Cambia tema',
+  },
+  settings: {
+    title: 'Impostazioni',
+    language: 'Lingua',
+    appearance: 'Aspetto',
+    appearances: { system: 'Come il sistema', light: 'Chiaro', dark: 'Scuro' },
+    close: 'Chiudi',
   },
   head: {
     detached: (commit) => `Commit ${commit}, senza branch`,

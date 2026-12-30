@@ -21,5 +21,21 @@
       "style": { "noNonNullAssertion": "error", "useImportType": "error" },
       "suspicious": { "noConsole": "error", "noExplicitAny": "error" }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["ui/src/**/*.tsx", "!**/*.test.tsx"],
+      "plugins": ["./ui/untranslated-attributes.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noJsxLiterals": {
+              "level": "error",
+              "options": { "allowedStrings": ["Talea", "SHA", "+", "−"] }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

@@ -1,5 +1,6 @@
 import { test as base, type Page } from '@playwright/test';
 import { TestHosting } from './hosting.ts';
+import { speakItalian } from './language.ts';
 import type { TestRepository } from './repository.ts';
 import { TestService } from './service.ts';
 import { TestWindow } from './window.ts';
@@ -24,6 +25,10 @@ interface Shells {
 
 export const test = base.extend<Shells>({
   environment: [{}, { option: true }],
+  context: async ({ context }, use) => {
+    await speakItalian(context);
+    await use(context);
+  },
   // biome-ignore lint/correctness/noEmptyPattern: Playwright ricava le dipendenze dal primo parametro
   hosting: async ({}, use) => {
     const hosting = await TestHosting.start();
@@ -69,8 +74,9 @@ export const test = base.extend<Shells>({
       await use(async (repository, ...folders) => {
         const service = await TestService.start([repository.parent, ...folders]);
         cleanup.push(() => service.stop());
-        const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'it-IT' });
+        const context = await browser.newContext({ ignoreHTTPSErrors: true });
         cleanup.unshift(() => context.close());
+        await speakItalian(context);
         const page = await context.newPage();
         await page.goto(service.signInLink());
         return page;

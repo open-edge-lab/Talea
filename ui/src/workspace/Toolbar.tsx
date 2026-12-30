@@ -9,7 +9,7 @@ import { shortDistance } from '../references/ReferenceRow';
 import { PullButton } from '../remotes/PullButton';
 import { PushButton } from '../remotes/PushButton';
 import { SearchBox } from '../search/SearchBox';
-import { toggleTheme } from '../theme';
+import { SettingsButton } from '../settings/SettingsButton';
 import { useActions, useChanges, useChangesState, useWorkspaceState } from './context';
 import { countChanges } from './files';
 import { RepositoryMenu, type RepositoryOpener } from './RepositoryMenu';
@@ -41,13 +41,13 @@ export function Toolbar(props: {
       <IconButton icon="refresh" label={toolbar.refresh} onClick={() => void actions.refresh()} />
       <SearchBox input={props.searchInput} />
       <AccountButton />
-      <IconButton icon="theme" label={toolbar.theme} onClick={toggleTheme} />
+      <SettingsButton />
     </header>
   );
 }
 
 function IconButton(props: {
-  readonly icon: 'panel' | 'refresh' | 'theme';
+  readonly icon: 'panel' | 'refresh';
   readonly label: string;
   readonly onClick: () => void;
 }) {

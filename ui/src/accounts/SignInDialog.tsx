@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Dialog } from '../components/Dialog';
 import { FailureNotice } from '../components/FailureNotice';
 import { Icon } from '../components/Icon';
 import { useCopy } from '../details/use-copy';
@@ -17,8 +18,6 @@ export function SignInDialog(props: {
   const { service, onClose } = props;
   const { transport, refresh } = useAccounts();
   const { signIn: messages } = useMessages().accounts;
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const signIn = useSignIn({
     transport,
     service,
@@ -28,34 +27,14 @@ export function SignInDialog(props: {
     },
   });
   const name = SERVICE_NAMES[service];
-
-  useEffect(() => dialog.current?.showModal(), []);
-
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      onClose={(event) => {
-        // Vale solo per questo dialogo, che può stare dentro un altro.
-        event.stopPropagation();
-        onClose(null);
-      }}
-      onCancel={(event) => event.stopPropagation()}
-      // I tasti della schermata sotto non valgono finché il dialogo è aperto.
-      onKeyDown={(event) => event.stopPropagation()}
-      className="question"
-    >
-      <div className="grid gap-3">
-        <h2 id={titleId} className="text-[16.5px] leading-[1.3] font-[650]">
-          {messages.title(name)}
-        </h2>
-        <Step signIn={signIn} name={name}>
-          <button type="button" onClick={() => onClose(null)} className="button">
-            {messages.no}
-          </button>
-        </Step>
-      </div>
-    </dialog>
+    <Dialog title={messages.title(name)} onClose={() => onClose(null)}>
+      <Step signIn={signIn} name={name}>
+        <button type="button" onClick={() => onClose(null)} className="button">
+          {messages.no}
+        </button>
+      </Step>
+    </Dialog>
   );
 }
 

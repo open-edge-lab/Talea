@@ -6,6 +6,7 @@ import { OpenRepositoryForm } from '../components/OpenRepositoryForm';
 import { RecentRepositories } from '../components/RecentRepositories';
 import type { AppInfo } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import { SettingsButton } from '../settings/SettingsButton';
 import { useLoaded } from '../state/use-loaded';
 import type { Transport } from '../transport/transport';
 import type { RepositoryOpener } from './RepositoryMenu';
@@ -30,6 +31,7 @@ export function Welcome(props: {
         <div className="ml-auto flex items-center gap-3">
           {info.kind === 'ready' && <Versions info={info.value} />}
           <AccountButton />
+          <SettingsButton />
         </div>
       </header>
       {info.kind === 'failed' && <FailureNotice failure={info.failure} />}

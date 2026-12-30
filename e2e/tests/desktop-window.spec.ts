@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { openRepository } from '../support/interface.ts';
 import { TestRepository } from '../support/repository.ts';
 import { expect, test } from '../support/shell.ts';
+import { TestWindow } from '../support/window.ts';
 
 test('the window can only reach the engine through its own command', async ({ desktopWindow }) => {
   const { page } = desktopWindow;
@@ -65,5 +66,22 @@ test('the window finishes a running change before closing', async ({ desktopWind
     expect(repository.read(['stash', 'list'])).toBe('');
   } finally {
     await repository.remove();
+  }
+});
+
+test('the window starts in English, and remembers the language that was chosen', async () => {
+  const first = await TestWindow.open(undefined, {}, { isAsInstalled: true });
+  let window = first;
+  try {
+    await expect(window.page.getByLabel('Repository folder')).toBeVisible();
+    await window.page.getByRole('button', { name: 'Settings' }).click();
+    await window.page.getByLabel('Language').selectOption('Italiano');
+    await expect(window.page.getByRole('dialog', { name: 'Impostazioni' })).toBeVisible();
+    await window.askToClose();
+
+    window = await TestWindow.open(first.home, {}, { isAsInstalled: true });
+    await expect(window.page.getByLabel('Cartella del repository')).toBeVisible();
+  } finally {
+    await window.close();
   }
 });

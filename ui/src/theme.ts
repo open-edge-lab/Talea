@@ -1,43 +1,52 @@
 import { useSyncExternalStore } from 'react';
+import { followPreferences, readPreference, usePreference } from './state/use-preference';
 
 type Theme = 'light' | 'dark';
 
-const STORAGE_KEY = 'talea.theme';
+/** Ciò che l'utente può scegliere: un tema, o quello del sistema. */
+export const APPEARANCES = ['system', 'light', 'dark'] as const;
+export type Appearance = (typeof APPEARANCES)[number];
+
+const NAME = 'theme';
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
-const listeners = new Set<() => void>();
 
-systemTheme.addEventListener('change', notify);
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener();
-  }
+function chosenAppearance(): Appearance {
+  return readPreference(NAME, APPEARANCES, 'system');
 }
 
-function chosenTheme(): Theme | null {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  return saved === 'light' || saved === 'dark' ? saved : null;
+export function useAppearance(): readonly [Appearance, (appearance: Appearance) => void] {
+  return usePreference<Appearance>(NAME, APPEARANCES, 'system');
+}
+
+/** Da chiamare all'avvio, prima di disegnare la pagina. Poi segue da solo ciò che sceglie l'utente. */
+export function startTheme(): void {
+  applyTheme();
+  followPreferences(applyTheme);
+}
+
+function applyTheme(): void {
+  const chosen = chosenAppearance();
+  document.documentElement.style.colorScheme = chosen === 'system' ? '' : chosen;
+}
+
+function currentTheme(): Theme {
+  const chosen = chosenAppearance();
+  if (chosen !== 'system') {
+    return chosen;
+  }
+  return systemTheme.matches === true ? 'dark' : 'light';
+}
+
+function followTheme(follower: () => void): () => void {
+  const stop = followPreferences(follower);
+  systemTheme.addEventListener('change', follower);
+  return () => {
+    stop();
+    systemTheme.removeEventListener('change', follower);
+  };
 }
 
 /** Tema in uso: quello scelto dall'utente o, senza una scelta, quello del sistema. */
-function currentTheme(): Theme {
-  return chosenTheme() ?? (systemTheme.matches === true ? 'dark' : 'light');
-}
-
-/** Da chiamare all'avvio, prima di disegnare la pagina. */
-export function applyTheme(): void {
-  document.documentElement.style.colorScheme = chosenTheme() ?? '';
-}
-
-export function toggleTheme(): void {
-  localStorage.setItem(STORAGE_KEY, currentTheme() === 'dark' ? 'light' : 'dark');
-  applyTheme();
-  notify();
-}
-
 export function useTheme(): Theme {
-  return useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  }, currentTheme);
+  return useSyncExternalStore(followTheme, currentTheme);
 }

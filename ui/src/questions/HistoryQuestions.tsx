@@ -5,6 +5,9 @@ import { useWorkspaceState } from '../workspace/context';
 import { QuestionForm } from './QuestionForm';
 import type { OpenQuestion, Question } from './question';
 
+/** Come si dice a git quale editor aprire. */
+const EXAMPLE_COMMAND = 'git config --global core.editor "code --wait"';
+
 type Asked<K extends Question['kind']> = {
   readonly question: Extract<Question, { kind: K }>;
   readonly close: OpenQuestion['close'];
@@ -108,9 +111,7 @@ export function EditorQuestion({ question, close }: Asked<'editor'>) {
         ))}
       </div>
       <p className="text-muted">{messages.elsewhere}</p>
-      <code className="rounded-sm bg-surface px-2 py-1 text-xs">
-        git config --global core.editor "code --wait"
-      </code>
+      <code className="rounded-sm bg-surface px-2 py-1 text-xs">{EXAMPLE_COMMAND}</code>
     </QuestionForm>
   );
 }

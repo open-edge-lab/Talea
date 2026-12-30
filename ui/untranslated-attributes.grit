@@ -1,0 +1,9 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Un testo che si legge o si ascolta sta nei file di traduzione, anche quando è in un attributo.
+JsxAttribute(name=$name, initializer=$value) as $attribute where {
+  $name <: r"^(?:title|alt|placeholder|label|aria-label|aria-description)$",
+  $value <: r"^=\"[^\"]*[A-Za-z]{2,}[^\"]*\"$",
+  register_diagnostic(span=$attribute, message="This text belongs in ui/src/i18n, in every language.", severity="error")
+}

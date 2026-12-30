@@ -1,4 +1,5 @@
 import type { ChangeKind, ConflictKind, GitDanger } from '../generated/api';
+import type { Appearance } from '../theme';
 import type { Failure } from '../transport/transport';
 import type { AccountMessages } from './accounts/messages';
 import type { ChangingMessages } from './changing/messages';
@@ -53,7 +54,13 @@ export interface Messages {
     readonly openAnother: string;
     readonly goToHead: string;
     readonly refresh: string;
-    readonly theme: string;
+  };
+  readonly settings: {
+    readonly title: string;
+    readonly language: string;
+    readonly appearance: string;
+    readonly appearances: Readonly<Record<Appearance, string>>;
+    readonly close: string;
   };
   readonly head: {
     readonly detached: (commit: string) => string;

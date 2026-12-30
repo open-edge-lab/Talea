@@ -101,7 +101,7 @@ function Facts(props: { readonly details: CommitDetails }) {
       )}
       <Fact name={details.date}>
         {dates.full(author.at)}{' '}
-        <span className="text-muted">({dates.elapsed(author.at, now)})</span>
+        <span className="text-muted">{`(${dates.elapsed(author.at, now)})`}</span>
       </Fact>
       <Fact name="SHA">
         <CommitCode id={id} />

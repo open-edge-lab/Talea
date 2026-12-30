@@ -51,10 +51,11 @@ const SHAPES = {
   down: <path d="m4 6 4 4 4-4" />,
   close: <path d="m4 4 8 8M12 4l-8 8" />,
   unfold: <path d="m5 5.5 3-3 3 3M5 10.5l3 3 3-3" />,
-  theme: (
+  settings: (
     <>
-      <circle cx="8" cy="8" r="5.4" />
-      <path d="M8 2.6v10.8a5.4 5.4 0 0 0 0-10.8z" className="fill-current stroke-none" />
+      <circle cx="8" cy="8" r="4.3" />
+      <circle cx="8" cy="8" r="1.5" />
+      <path d="M8 1.7v2M8 12.3v2M1.7 8h2M12.3 8h2M3.55 3.55l1.4 1.4M11.05 11.05l1.4 1.4M3.55 12.45l1.4-1.4M11.05 4.95l1.4-1.4" />
     </>
   ),
   panel: (

@@ -60,7 +60,13 @@ export const en: Messages = {
     openAnother: 'Open another repository',
     goToHead: 'Go to the commit you are working on',
     refresh: 'Refresh',
-    theme: 'Change theme',
+  },
+  settings: {
+    title: 'Settings',
+    language: 'Language',
+    appearance: 'Appearance',
+    appearances: { system: 'Like the system', light: 'Light', dark: 'Dark' },
+    close: 'Close',
   },
   head: {
     detached: (commit) => `Commit ${commit}, no branch`,

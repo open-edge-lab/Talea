@@ -6,6 +6,7 @@ import { useLoaded } from '../state/use-loaded';
 import { useActions, useWorkspace, useWorkspaceState } from '../workspace/context';
 
 const PERIODS = [7, 30, 90, 365] as const;
+const EXAMPLE_PATH = 'src/main.rs';
 
 /** Ricerca nella storia per testo, autore e periodo. */
 export function SearchBox(props: { readonly input: RefObject<HTMLInputElement | null> }) {
@@ -97,7 +98,7 @@ function Filters() {
         <input
           value={criteria.path}
           onChange={({ target }) => actions.search({ ...criteria, path: target.value })}
-          placeholder="src/main.rs"
+          placeholder={EXAMPLE_PATH}
           autoComplete="off"
           spellCheck={false}
           className="field text-text"

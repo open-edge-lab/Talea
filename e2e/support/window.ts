@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { type Browser, chromium, type Page } from '@playwright/test';
+import { speakItalian } from './language.ts';
 import { isolatedGit, removeFolder, stopWithChildren } from './temporary.ts';
 
 /** Finestra desktop vera, comandata attraverso il protocollo di debug di WebView2. */
@@ -21,9 +22,11 @@ export class TestWindow {
     this.home = home;
   }
 
+  /** `isAsInstalled` lascia la lingua che trova chi apre Talea per la prima volta. Il sistema è sempre in italiano. */
   static async open(
     home = mkdtempSync(join(tmpdir(), 'talea-window-')),
     environment: Readonly<Record<string, string>> = {},
+    { isAsInstalled = false } = {},
   ): Promise<TestWindow> {
     const executable =
       process.env.TALEA_DESKTOP_EXE ??
@@ -44,8 +47,12 @@ export class TestWindow {
     const browser = await connect(`http://127.0.0.1:${port}`, window);
     const context = browser.contexts()[0];
     const page = context?.pages()[0] ?? (await context?.waitForEvent('page'));
-    if (page === undefined) {
+    if (context === undefined || page === undefined) {
       throw new Error('the window has no page');
+    }
+    if (isAsInstalled === false) {
+      await speakItalian(context);
+      await page.reload();
     }
     return new TestWindow(window, browser, page, home);
   }
