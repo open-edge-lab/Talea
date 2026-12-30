@@ -23,6 +23,7 @@ pub const ONCE_LOST: &[(&str, &str, Trouble)] = &[
         "rebase",
         Trouble::Writes("shared.txt"),
     ),
+    ("skipping my commit", "rebase", Trouble::Stages),
     ("giving up the choice", "switch", Trouble::Commits),
     ("undoing", "file", Trouble::Writes("shared.txt")),
     ("onto my lines", "stash", Trouble::Stages),

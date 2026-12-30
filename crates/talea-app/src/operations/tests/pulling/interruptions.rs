@@ -31,6 +31,18 @@ enum Reaction {
     GoesOn,
 }
 
+impl Reaction {
+    /// Provarle sempre entrambe durerebbe il doppio: per lo stesso passo si alternano, con guasti diversi. E al passo
+    /// dopo si scambiano.
+    fn usual_at(place: usize) -> Self {
+        if place.is_multiple_of(2) {
+            Self::GivesUp
+        } else {
+            Self::GoesOn
+        }
+    }
+}
+
 struct Interruption {
     scene: &'static Scene,
     start: Arc<TestRepository>,
@@ -43,6 +55,7 @@ struct Interruption {
     after: usize,
     command: &'static str,
     reaction: Reaction,
+    was_once_lost: bool,
 }
 
 impl Case for Interruption {
@@ -123,10 +136,6 @@ impl Case for Interruption {
 }
 
 impl Interruption {
-    fn was_once_lost(&self) -> bool {
-        ONCE_LOST.contains(&(self.scene.name, self.command, self.trouble))
-    }
-
     /// Ciò che farebbe l'utente leggendo l'interfaccia, finché non resta nulla in sospeso.
     async fn follow(&self, bench: &Bench, troubled: &Troubled) -> Result<(), String> {
         let mut can_go_on = true;
@@ -234,13 +243,11 @@ fn every_interruption() -> Vec<Interruption> {
         for step in [Step::Changing, Step::Writing, Step::Reading] {
             for (after, command) in steps.reached(step).into_iter().enumerate() {
                 for (kind, trouble) in Trouble::at(step).iter().enumerate() {
-                    // Entrambe, per lo stesso passo, ma con guasti diversi. E al passo dopo si scambiano.
-                    let reaction = if (after + kind).is_multiple_of(2) {
-                        Reaction::GivesUp
-                    } else {
-                        Reaction::GoesOn
-                    };
-                    all.push(Interruption {
+                    let was_once_lost = ONCE_LOST.contains(&(scene.name, command, *trouble));
+                    let usual = Reaction::usual_at(after + kind);
+                    let reactions = [Reaction::GivesUp, Reaction::GoesOn].into_iter();
+                    let reactions = reactions.filter(|it| was_once_lost || *it == usual);
+                    all.extend(reactions.map(|reaction| Interruption {
                         scene,
                         start: Arc::clone(&start),
                         untouched: Arc::clone(&untouched),
@@ -250,7 +257,8 @@ fn every_interruption() -> Vec<Interruption> {
                         after,
                         command,
                         reaction,
-                    });
+                        was_once_lost,
+                    }));
                 }
             }
         }
@@ -261,7 +269,7 @@ fn every_interruption() -> Vec<Interruption> {
 #[test]
 fn something_goes_wrong_at_some_steps() {
     let interruptions = every_interruption().into_iter().enumerate();
-    let chosen = interruptions.filter(|(index, it)| index % 499 == 0 || it.was_once_lost());
+    let chosen = interruptions.filter(|(index, it)| index % 499 == 0 || it.was_once_lost);
     try_out(chosen.map(|(_, it)| it).collect(), 2);
 }
 

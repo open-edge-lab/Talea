@@ -134,7 +134,7 @@ pub use fetch::{
     Arrived, fetch, fetch_branch, fetch_commits, fetch_everything, fetch_followed, is_in_remote,
 };
 pub use filters::{read_filtered, uses_filters};
-pub use first_commit::read_first_change;
+pub use first_commit::{read_changed_names, read_first_created};
 pub use following::{Followed, PullSettings, read_followed, read_pull_settings};
 pub use foreseen_merge::{
     Changes, ForeseenMerge, Foresight, can_foresee, foresee_changes, foresee_merge, remake,
