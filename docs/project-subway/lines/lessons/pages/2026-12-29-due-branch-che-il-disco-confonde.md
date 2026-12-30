@@ -32,7 +32,7 @@ quello del remoto.
 Un nome che arriva da fuori e diventa un file, o una parte di un comando: branch, tag, cartelle. E la domanda "che cosa
 è arrivato?" a cui si risponde rileggendo un nome, invece di chiederlo a chi lo ha scaricato.
 
-Ci sono volute cinque revisioni, e ogni volta la correzione di prima lasciava una strada:
+Ci sono volute sette revisioni, e ogni volta la correzione di prima lasciava una strada:
 
 1. leggere il commit da unire da un riferimento proprio salva il pull, ma Talea scarica anche da sé, ogni cinque minuti,
    e da lì in poi `origin/main` restava sul commit sbagliato;
@@ -45,7 +45,12 @@ Ci sono volute cinque revisioni, e ogni volta la correzione di prima lasciava un
    gli altri;
 5. scrivendo i nomi da sé, Talea ricordava quello nuovo anche quando non era riuscita a togliere quello vecchio. Basta
    un branch chiamato `Release/2.0.LOCK`: per il disco è il file con cui `git` prenota quel posto, e da lì in poi non si
-   toglie e non si scrive più nulla. Il commit dello sconosciuto restava lì, con il nome del team.
+   toglie e non si scrive più nulla. Il commit dello sconosciuto restava lì, con il nome del team;
+6. a scrivere i nomi non c'è solo Talea. Un editor che scarica da sé ne porta di quelli che lei non ha mai visto, o
+   scrive sopra a un branch eliminato: togliendo il suo, Talea ne buttava anche la storia, e con quella gli ultimi
+   commit;
+7. chi difende da uno sconosciuto può dare fastidio a un team onesto. Con `Fix` e `fix` tutti e due veri, ogni invio
+   lasciava nell'elenco un nome in più.
 
 **Quando un nome può mentire** ci si chiede chi decide ogni indizio che si usa. L'ordine di arrivo, le minuscole e il
 modo in cui il disco scrive una cartella li decide chi crea il branch.
@@ -55,6 +60,9 @@ modo in cui il disco scrive una cartella li decide chi crea il branch.
 
 **Ciò che si ricorda vale solo dopo aver visto che è successo.** Un nome si dà a ciò che si trova sul disco, non a ciò
 che ci si voleva mettere.
+
+**Una difesa va provata anche con chi non c'entra**: due colleghi che usano davvero due nomi simili, un editor che
+scarica nello stesso momento, chi tiene le pull request fra i branch del remoto.
 
 ## Fix
 

@@ -40,6 +40,7 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
   Git says that it went back even when it did not.
 - Undo no longer takes away a file you saved, or a commit you made from the terminal, in the very moment an operation
   was finishing.
+- While a commit made from the terminal is running, Talea takes no file out of the folder: its hooks always find them.
 - If a commit arrives while a branch goes back and your changes are given up, nothing covers it. What you had given up
   and cannot come back is in the trash, and Talea tells you.
 

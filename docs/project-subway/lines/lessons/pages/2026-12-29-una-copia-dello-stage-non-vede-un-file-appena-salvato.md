@@ -4,7 +4,7 @@ date: 2026-12-29
 categories: [software]
 tags: [git, perdita-di-dati, prestazioni]
 status: active
-links: { related: [lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste] }
+links: { related: [lessons/2026-12-26-uno-stash-non-contiene-tutto, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-30-prima-si-aspetta-e-poi-si-toglie] }
 ---
 
 # Una copia dello stage può non accorgersi di un file appena salvato

@@ -133,3 +133,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-30] lessons/update | Due branch di un remoto possono essere lo stesso file: cinque revisioni, chi scrive per primo, e che cosa si ricorda
 ## [2026-12-30] decisions/update | 0019: se il branch seguito non c'è più il pull lo dice, e non unisce nulla
 ## [2026-12-30] decisions/update | 0017: senza la memoria di git un commit arrivato all'ultimo può restare senza branch
+## [2026-12-30] lessons/ingest | Prima si aspetta, poi si tolgono i file
+## [2026-12-30] lessons/update | Due branch di un remoto possono essere lo stesso file: sette revisioni, gli altri programmi e chi non c'entra
+## [2026-12-30] decisions/update | 0024: chi conta per non perdere dei commit, ciò che passa soltanto, due remoti nella stessa cartella
