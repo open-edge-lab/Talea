@@ -2,11 +2,12 @@
 //! nessuno dei commit che arrivano: resta dov'è.
 
 use serde_json::{Value, json};
-use talea_git::faults::{Fault, Step};
+use talea_git::faults::{Fault, Faults, Step};
+use talea_testkit::TestRepository;
 
 use super::{Elsewhere, Find, Moment};
 use crate::operations::tests::bench::{
-    Bench, blocked, conflicts, done, rebase_topic as rebase, with_conflict,
+    Bench, blocked, conflicts, done, rebase_topic as rebase, side, with_conflict,
 };
 
 /// Il comando con cui si comincia ad andare oltre: prima si sono già tolti i file del commit.
@@ -37,11 +38,19 @@ fn staged(bench: &Bench) -> String {
         .git(&["diff", "--cached", "--name-only", "--diff-filter=A"])
 }
 
-/// Ferma su un conflitto, con un altro commit che verrà dopo.
-async fn stopped(operation: &str) -> Bench {
+/// Il conflitto è solo in `shared.txt`, e in `main` c'è un altro commit che verrà dopo.
+fn clashing() -> TestRepository {
     let test = with_conflict();
+    test.git(&["switch", "--quiet", "topic"]);
+    test.write("shared.txt", "TOPIC AGAIN\nb\nc\nd\ne\nf\ng\nh\n");
+    test.commit("Topic again");
+    test.git(&["switch", "--quiet", "main"]);
     test.write("shared.txt", "MAIN AGAIN\nb\nc\nd\ne\nf\ng\nh\n");
     test.commit("Main again");
+    test
+}
+
+async fn stopped(operation: &str, test: TestRepository) -> Bench {
     let commit = |name: &str| {
         let commit = test.git(&["rev-parse", name]);
         json!({ "commit": commit, "localChanges": "keep" })
@@ -56,10 +65,18 @@ async fn stopped(operation: &str) -> Bench {
     bench
 }
 
+async fn two_stopped(operation: &str) -> (Bench, Bench) {
+    let (bench, twin) = (clashing(), clashing());
+    (
+        stopped(operation, bench).await,
+        stopped(operation, twin).await,
+    )
+}
+
 #[tokio::test]
 async fn a_file_staged_while_skipping_a_copy_stays_there() {
     for operation in ["commit.cherry_pick", "commit.revert"] {
-        let (bench, twin) = (stopped(operation).await, stopped(operation).await);
+        let (bench, twin) = two_stopped(operation).await;
         let subjects = bench.subjects();
         let skipping = going_past("paused.skip");
         let outcome = skipping.with(&bench, &twin, staging(&bench)).await;
@@ -74,7 +91,7 @@ async fn a_file_staged_while_skipping_a_copy_stays_there() {
 /// Un rebase con qualcosa in stage non va avanti. Tolto quello, sì.
 #[tokio::test]
 async fn a_file_staged_while_skipping_stops_a_rebase() {
-    let (bench, twin) = (stopped("rebase.start").await, stopped("rebase.start").await);
+    let (bench, twin) = two_stopped("rebase.start").await;
     let (before, shown) = (bench.status().await, bench.text("shared.txt"));
     let skipping = going_past("paused.skip");
     let outcome = skipping.with(&bench, &twin, staging(&bench)).await;
@@ -88,7 +105,7 @@ async fn a_file_staged_while_skipping_stops_a_rebase() {
     bench.test.git(&["rm", "--quiet", "--cached", "later.txt"]);
     assert_eq!(bench.call("paused.skip", json!({})).await, conflicts());
     assert_eq!(bench.call("paused.skip", json!({})).await, done(false));
-    assert_eq!(bench.subjects(), "Topic, Second, First commit");
+    assert_eq!(bench.subjects(), "Topic again, Topic, Second, First commit");
     assert_eq!(bench.text("later.txt").as_deref(), Some("later\n"));
 }
 
@@ -137,4 +154,69 @@ async fn a_file_staged_while_going_on_waits_for_a_choice() {
     assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
     assert_eq!(bench.subjects(), subjects);
     assert_eq!(bench.test.git(&["show", "HEAD:later.txt"]), "later");
+}
+
+/// Si è tenuto tutto com'era, e il commit sarebbe vuoto: git ne farebbe uno con dentro solo quel file.
+#[tokio::test]
+async fn a_file_staged_while_an_empty_copy_is_concluded_stays_there() {
+    for operation in ["commit.cherry_pick", "commit.revert"] {
+        let (bench, twin) = two_stopped(operation).await;
+        let subjects = bench.subjects();
+        for bench in [&bench, &twin] {
+            bench.call("conflict.choose", side("ours")).await;
+        }
+        let going_on = going_past("paused.continue");
+        let outcome = going_on.with(&bench, &twin, staging(&bench)).await;
+        assert_eq!(outcome, Ok(json!({ "kind": "unchanged" })), "{operation}");
+        assert_eq!(staged(&bench), "later.txt", "{operation}");
+        assert_eq!(bench.status().await["paused"], Value::Null);
+        assert_eq!(bench.subjects(), subjects);
+    }
+}
+
+/// A una patch a cui non resta nulla git si rifiuta, ma ne farebbe un commit se proprio adesso arrivasse un file: non
+/// gli si chiede nemmeno.
+#[tokio::test]
+async fn an_empty_patch_is_not_even_tried() {
+    let bench = Bench::new(clashing()).await;
+    bench.terminal(&[
+        "format-patch",
+        "--quiet",
+        "-1",
+        "topic",
+        "--output=../patch",
+    ]);
+    bench.terminal(&["am", "--3way", "../patch"]);
+    bench.call("conflict.choose", side("ours")).await;
+    let steps = Faults::default();
+    let outcome = steps.during(bench.call("paused.continue", json!({}))).await;
+    assert_eq!(outcome, Some(json!({ "kind": "unchanged" })));
+    assert_eq!(steps.reached(Step::Changing), Vec::<&str>::new());
+}
+
+/// Dopo `--edit-todo` git conta di nuovo i passi, e poi si rifiuta: ci si trova comunque dov'era il conflitto, e lo si
+/// può ancora risolvere.
+#[tokio::test]
+async fn a_shorter_list_does_not_hide_a_refused_skip() {
+    let shortened = async || {
+        let test = clashing();
+        test.write("last.txt", "last\n");
+        test.commit("Last");
+        let bench = stopped("rebase.start", test).await;
+        let editor = "sequence.editor=sed -i -e '/Last/d'";
+        bench.terminal(&["-c", editor, "rebase", "--edit-todo"]);
+        bench
+    };
+    let (bench, twin) = (shortened().await, shortened().await);
+    let (before, shown) = (bench.status().await, bench.text("shared.txt"));
+    let skipping = going_past("paused.skip");
+    let outcome = skipping.with(&bench, &twin, staging(&bench)).await;
+    assert_eq!(outcome, Ok(blocked(&["later.txt"])));
+    assert_eq!(bench.status().await["conflicted"], before["conflicted"]);
+    assert_eq!(bench.text("shared.txt"), shown);
+
+    bench.call("conflict.choose", side("theirs")).await;
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    let subjects = bench.subjects();
+    assert!(subjects.starts_with("Main again, Main, Topic again"));
 }

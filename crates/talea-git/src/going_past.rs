@@ -46,8 +46,10 @@ impl WithheldMessage {
         if !self.aside.exists() {
             return Ok(false);
         }
+        let now = read_paused(git, repository).await?;
+        let is_here = now.is_some_and(|now| now.is_same_stop(paused));
         // Fermandosi altrove git ne scrive un altro, o nessuno se lì non c'è nulla da registrare.
-        if self.place.exists() || read_paused(git, repository).await?.as_ref() != Some(paused) {
+        if self.place.exists() || !is_here {
             remove(&self.aside).map_err(|error| GitError::file(&self.aside, error))?;
             return Ok(false);
         }

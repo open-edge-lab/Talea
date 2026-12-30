@@ -60,4 +60,51 @@ impl PausedOperation {
     pub fn allows_commits(&self) -> bool {
         matches!(self, Self::Rebase { commit: None, .. })
     }
+
+    /// Vero se ci si è fermati ancora allo stesso punto. Di un rebase i passi non contano: prima di rifiutarsi git li
+    /// conta di nuovo, e può trovarne di più o di meno.
+    pub fn is_same_stop(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Rebase {
+                    commit: Some(commit),
+                    ..
+                },
+                Self::Rebase {
+                    commit: Some(other),
+                    ..
+                },
+            ) => commit == other,
+            _ => self == other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PausedOperation;
+    use crate::CommitId;
+
+    fn stopped(commit: Option<char>, step: u32, total: u32) -> PausedOperation {
+        let named = |digit: char| CommitId::parse(&digit.to_string().repeat(40)).unwrap();
+        PausedOperation::Rebase {
+            branch: Some("main".to_owned()),
+            onto: named('a'),
+            commit: commit.map(named),
+            step,
+            total,
+        }
+    }
+
+    #[test]
+    fn a_stop_is_where_the_commit_is() {
+        let here = stopped(Some('1'), 1, 4);
+        assert!(here.is_same_stop(&stopped(Some('1'), 1, 3)));
+        assert!(!here.is_same_stop(&stopped(Some('2'), 2, 4)));
+        // Fra un commit e l'altro restano solo i passi.
+        let between = stopped(None, 1, 4);
+        assert!(between.is_same_stop(&between));
+        assert!(!between.is_same_stop(&stopped(None, 2, 4)));
+        assert!(!here.is_same_stop(&between));
+    }
 }

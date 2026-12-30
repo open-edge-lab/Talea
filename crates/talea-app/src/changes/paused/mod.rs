@@ -28,7 +28,6 @@ use talea_git::{
     Arrival, Reach, Rewrite, Stamps, Step, can_follow_folders, find_overwritten, read_paused,
     read_references, read_remaining, read_status, resume,
 };
-use tokio_util::sync::CancellationToken;
 
 pub use self::abandon::{Abandonment, abandon_paused};
 use self::announced::without_announced;
@@ -150,7 +149,7 @@ async fn skip(
         hidden.try_to_put_back(turn).await;
     }
     let after = read_paused(git.reader(), layout).await?;
-    let is_still_there = after.as_ref() == Some(&paused);
+    let is_still_there = after.as_ref().is_some_and(|now| now.is_same_stop(&paused));
     if let Some(stash) = choices.filter(|_| is_still_there) {
         forget_choices(turn, stash).await;
     }
@@ -225,14 +224,20 @@ async fn advance(
         }
         None => None,
     };
-    // Di un'unione si registra anche che non cambia nulla.
-    let is_rebase = matches!(suspended.paused, PausedOperation::Rebase { .. });
-    let going_on = if is_rebase && suspended.status.staged.is_empty() {
-        Step::Proceed
-    } else {
-        Step::Continue
+    let has_nothing = suspended.status.staged.is_empty();
+    let going_on = match &suspended.paused {
+        PausedOperation::Rebase { .. } if has_nothing => Step::Proceed,
+        // Risolto tenendo tutto com'era: il commit sarebbe vuoto, e git aspetterebbe che lo si salti.
+        PausedOperation::CherryPick {
+            commit: Some(_), ..
+        }
+        | PausedOperation::Revert {
+            commit: Some(_), ..
+        } if has_nothing => Step::Next,
+        // Di un'unione si registra anche che non cambia nulla.
+        _ => Step::Continue,
     };
-    let mut rewrite = {
+    let rewrite = {
         let interruption = &turn.repository().interruptible().token;
         match &retreat {
             Some(retreat) => retreat.skip(turn, &suspended.paused, interruption).await,
@@ -241,19 +246,6 @@ async fn advance(
                 .map_err(OperationError::from),
         }
     };
-    let is_picking = matches!(
-        suspended.paused,
-        PausedOperation::CherryPick { .. } | PausedOperation::Revert { .. }
-    );
-    if matches!(rewrite, Ok(Rewrite::Nothing))
-        && is_picking
-        && read_paused(git.reader(), layout).await?.as_ref() == Some(&suspended.paused)
-    {
-        // Risolto tenendo tutto com'era: il commit sarebbe vuoto, e git aspetta che lo si salti.
-        let never = CancellationToken::new();
-        let skipped = resume(git, layout, &suspended.paused, Step::Next, &never).await;
-        rewrite = skipped.map_err(OperationError::from);
-    }
     if matches!(rewrite, Err(_) | Ok(Rewrite::Refused { .. })) {
         loose.put_missing_back(turn).await;
     }
@@ -262,8 +254,9 @@ async fn advance(
         let is_concluded = retreat.is_none();
         return finish(turn, suspended, rewrite, &after, &known, is_concluded).await;
     }
+    let is_same_stop = |now: &PausedOperation| now.is_same_stop(&suspended.paused);
     let is_still_there =
-        after.paused.as_ref() == Some(&suspended.paused) && after.head == suspended.status.head;
+        after.paused.as_ref().is_some_and(is_same_stop) && after.head == suspended.status.head;
     match &retreat {
         Some(retreat) if is_still_there => retreat.make_up(turn).await,
         // Si può riprovare solo se la cartella è come prima.

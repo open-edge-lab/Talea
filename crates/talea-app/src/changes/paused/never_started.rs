@@ -10,6 +10,7 @@ use talea_git::{
 
 use super::step::Step;
 use super::suspended::Suspended;
+use super::way::is_with_patches;
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::parse_all;
 
@@ -69,6 +70,10 @@ pub async fn refuse_never_started(
 /// l'utente.
 pub async fn is_emptied(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool, OperationError> {
     let Suspended { paused, status, .. } = suspended;
+    if is_with_patches(turn.layout(), paused) {
+        // Git si rifiuterebbe, tranne che per un file messo in stage proprio adesso: ne farebbe un commit.
+        return Ok(status.staged.is_empty());
+    }
     let PausedOperation::Rebase { commit, .. } = paused else {
         return Ok(false);
     };
