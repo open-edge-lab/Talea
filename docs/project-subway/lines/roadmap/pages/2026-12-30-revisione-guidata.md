@@ -1,16 +1,16 @@
 ---
-title: Revisione guidata delle pull request
+title: Fase 5 — Revisione guidata delle pull request
 proposed_date: 2026-12-30
 target_date:
 done_date:
 priority: high
 owner: Andrea
 tags: [v1]
-status: proposed
+status: planned
 links: { related: [decisions/0006-mcp-via-stdio-con-livelli-di-accesso, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, roadmap/2026-12-25-fase-5-mcp] }
 ---
 
-# Revisione guidata delle pull request
+# Fase 5 — Revisione guidata delle pull request
 
 ## What
 
@@ -33,7 +33,9 @@ controlla in modo diverso.
 
 ## Notes / open questions
 
-- Quale LLM, e come ci si collega: una chiave di un servizio, un modello sul PC, o l'assistente dell'utente tramite MCP.
+- **Quale LLM**, deciso dall'utente il 30 dicembre 2026: Claude, OpenRouter, OpenAI e qualsiasi servizio con le stesse
+  API, compresi i modelli sul PC. L'assistente dell'utente arriva con la fase MCP.
+- **Quando**: subito dopo l'editor dei conflitti. MCP e distribuzione scalano di uno.
 - Il codice esce dal PC: si dice prima a chi va, quanto è e quanto costa, e si chiede per ogni progetto.
 - Le regole del progetto si leggono dal branch di destinazione: quelle della pull request le scrive chi la propone.
 - I commenti sulle singole righe oggi si scrivono sul sito: qui servono, quindi fanno parte di questo lavoro.

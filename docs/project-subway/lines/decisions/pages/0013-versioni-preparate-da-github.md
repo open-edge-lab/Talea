@@ -11,7 +11,7 @@ links: { related: [roadmap/2026-12-25-fase-6-distribuzione-v1, decisions/0012-li
 
 ## Context
 
-L'utente ha chiesto di pubblicare le versioni su GitHub già adesso, prima della Fase 6. Servono pacchetti
+L'utente ha chiesto di pubblicare le versioni su GitHub già adesso, prima della fase di distribuzione. Servono pacchetti
 per tre sistemi, e sul PC di sviluppo si possono preparare solo quelli per Windows.
 
 ## Decision
@@ -36,7 +36,7 @@ per tre sistemi, e sul PC di sviluppo si possono preparare solo quelli per Windo
 ## Consequences
 
 - I pacchetti non sono firmati: Windows e macOS avvisano al primo avvio. Una firma richiede certificati a
-  pagamento e si decide nella Fase 6.
+  pagamento e si decide nella fase di distribuzione.
 - L'app si identifica come `io.github.open-edge-lab.talea`: dopo la prima versione cambiarlo farebbe perdere
   a chi la usa le preferenze della finestra.
 - I pacchetti Linux nascono in Debian 12, così funzionano anche su sistemi non recenti.
