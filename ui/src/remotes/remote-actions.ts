@@ -111,12 +111,22 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
     }
   }
 
+  /** `withdrawn` è l'ultimo dei commit che l'utente ha visto non esserci più nel remoto, e che non vuole tenere. */
+  function ask(how: Pull, withdrawn: string | null) {
+    return how === 'pull.rebase'
+      ? call(how, { repository: repository.id, withdrawn })
+      : call(how, { repository: repository.id });
+  }
+
   /** Vero se ora il branch contiene tutto ciò che c'è nel remoto. */
-  async function receive(how: Pull = 'pull.start'): Promise<boolean> {
+  async function receive(
+    how: Pull = 'pull.start',
+    withdrawn: string | null = null,
+  ): Promise<boolean> {
     if (changes.getState().network !== null) {
       return false;
     }
-    const result = await overNetwork('receive', () => call(how, { repository: repository.id }));
+    const result = await overNetwork('receive', () => ask(how, withdrawn));
     if (result?.ok === true) {
       const others = fetchOthers();
       await tell(result.value);
@@ -125,7 +135,9 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
     }
     // Ciò che è stato scaricato resta, anche se poi non si è potuto unire.
     await settle(null, EVERYTHING);
-    explain(result?.failure ?? null, () => pull(how));
+    explain(result?.failure ?? null, async () => {
+      await receive(how, withdrawn);
+    });
     return false;
   }
 
@@ -163,7 +175,7 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
 
   /** Unendo tornerebbero dei commit che qualcuno ha tolto: decide l'utente. */
   async function askRewritten(outcome: Extract<PullOutcome, { kind: 'rewritten' }>): Promise<void> {
-    const { from: branch, withdrawn, own } = outcome;
+    const { from: branch, withdrawn, last, own } = outcome;
     const from = branch.kind === 'remote' ? `${branch.remote}/${branch.name}` : branch.name;
     const merge = async () => {
       const run = (localChanges: 'keep' | 'put_aside') =>
@@ -177,7 +189,7 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
       merge: () => void merge(),
     });
     if (isReplaying === true) {
-      await pull('pull.rebase');
+      await receive('pull.rebase', last);
     }
   }
 
@@ -185,7 +197,7 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
   const pushing = createPushActions(parts, changing, {
     overNetwork,
     explain: (failure, retry) => explain(failure, retry, 'send'),
-    pull: receive,
+    pull: () => receive(),
     addRemote: settings.addRemote,
   });
 

@@ -136,6 +136,7 @@ describe('Pull', () => {
       kind: 'rewritten',
       from: { kind: 'remote', remote: 'origin', name: 'main' },
       withdrawn: [{ commit, subject: 'Add a password', author: 'Marco Testa' }],
+      last: commit,
       own: 1,
     }));
     const user = await open();
@@ -153,6 +154,8 @@ describe('Pull', () => {
     const again = await screen.findByRole('dialog', { name });
     await user.click(within(again).getByRole('button', { name: 'Metti i miei dopo i nuovi' }));
     await waitFor(() => expect(sent('pull.rebase')).toHaveLength(1));
+    // Quei commit li ha visti: non glielo si chiede di nuovo.
+    expect(sent('pull.rebase')[0]?.input).toMatchObject({ withdrawn: commit });
   });
 
   it('lets the user choose between their changes and those received', async () => {

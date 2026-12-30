@@ -42,7 +42,10 @@ async fn a_pull_after_a_fetch_still_knows_what_was_withdrawn() {
         }
         let case = format!("packed: {is_packed}");
         assert_that_the_pull_asks(&scene, &case).await;
-        scene.bench().call("pull.rebase", json!({})).await;
+        scene
+            .bench()
+            .call("pull.rebase", json!({ "withdrawn": null }))
+            .await;
         assert_eq!(scene.tip(), scene.reviewed, "{case}");
     }
 }
@@ -58,7 +61,43 @@ async fn a_fetch_does_not_forget_what_the_pull_has_found() {
         scene.fetch().await;
         assert_that_the_pull_asks(&scene, &case).await;
         scene.fetch().await;
-        scene.bench().call("pull.rebase", json!({})).await;
+        scene
+            .bench()
+            .call("pull.rebase", json!({ "withdrawn": null }))
+            .await;
         assert_eq!(scene.tip(), scene.strange, "{case}");
+    }
+}
+
+/// Un altro branch, che per il disco è lo stesso, è passato dal commit che l'utente ha appena creato: git ricorda che
+/// il remoto si è trovato lì. Un rebase non toglie quel commit senza chiederlo.
+#[tokio::test]
+async fn a_rebase_does_not_trust_a_history_that_may_be_mixed() {
+    let scene = working_on_a_release(false).await;
+    let bench = scene.bench();
+    bench.test.git(&["config", "pull.rebase", "true"]);
+    bench.test.write("mine.txt", "mine\n");
+    bench.test.commit("Mine");
+    let mine = scene.tip();
+    bench.terminal(&["push", "--quiet", "origin", "HEAD:refs/heads/feature"]);
+    scene.set("Release/1.0", &mine);
+    scene.remove("release/1.0");
+    bench.terminal(&["fetch", "--quiet", "origin"]);
+    scene.remove("Release/1.0");
+    scene.set("release/1.0", &scene.strange);
+    scene.fetch().await;
+    let outcome = bench.call("pull.start", json!({})).await;
+    if outcome["kind"] == "rewritten" {
+        // Chi lo vuole deve dire che li ha visti.
+        let again = bench
+            .call("pull.rebase", json!({ "withdrawn": null }))
+            .await;
+        assert_eq!(again["kind"], "rewritten");
+        assert_eq!(scene.tip(), mine);
+        let seen = json!({ "withdrawn": outcome["last"] });
+        assert_eq!(bench.call("pull.rebase", seen).await["kind"], "done");
+    } else {
+        assert_eq!(outcome["withdrawn"], 1, "{outcome}");
+        assert_eq!(bench.text("mine.txt").as_deref(), Some("mine\n"));
     }
 }

@@ -2,9 +2,9 @@
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use talea_core::{OperationError, PullWay, RepositoryId, Risk};
+use talea_core::{CommitId, OperationError, PullWay, RepositoryId, Risk};
 
-use crate::changes::PullOutcome;
+use crate::changes::{PullOutcome, WantedPull};
 use crate::operation::Operation;
 use crate::pulling::pull;
 use crate::state::AppState;
@@ -13,6 +13,9 @@ use crate::state::AppState;
 #[serde(deny_unknown_fields)]
 pub struct PullRebaseInput {
     pub repository: RepositoryId,
+    /// L'ultimo dei commit che l'utente ha visto non esserci più nel remoto, e che non vuole tenere: è `last` in
+    /// [`PullOutcome::Rewritten`]. Senza, se Talea non è sicura che siano stati tolti lo chiede.
+    pub withdrawn: Option<CommitId>,
 }
 
 impl Operation for PullRebaseInput {
@@ -22,6 +25,10 @@ impl Operation for PullRebaseInput {
     type Output = PullOutcome;
 
     async fn run(self, state: &AppState) -> Result<PullOutcome, OperationError> {
-        pull(state, &self.repository, Some(PullWay::Rebase), Self::NAME).await
+        let wanted = WantedPull {
+            way: Some(PullWay::Rebase),
+            withdrawn: self.withdrawn,
+        };
+        pull(state, &self.repository, wanted, Self::NAME).await
     }
 }

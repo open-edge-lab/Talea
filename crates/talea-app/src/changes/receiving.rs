@@ -49,6 +49,8 @@ pub enum PullOutcome {
     Rewritten {
         from: AnyBranch,
         withdrawn: Vec<CommitSummary>,
+        /// L'ultimo di loro: chi va avanti senza deve dire che li ha visti.
+        last: CommitId,
         /// Commit dell'utente, venuti dopo.
         own: u64,
     },
@@ -68,6 +70,15 @@ pub enum FoundAt {
     },
 }
 
+/// Che cosa ha chiesto l'utente.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WantedPull {
+    /// Se manca vale la sua configurazione.
+    pub way: Option<PullWay>,
+    /// L'ultimo dei commit che ha visto non esserci più nel remoto, e che non vuole tenere.
+    pub withdrawn: Option<CommitId>,
+}
+
 /// Unisce al branch indicato, se è ancora quello corrente, ciò che si è appena scaricato. Dalla cartella toglie solo le
 /// modifiche d'intralcio, e poi le rimette.
 pub async fn receive(
@@ -75,7 +86,7 @@ pub async fn receive(
     branch: &str,
     followed: &Followed,
     found: FoundAt,
-    way: Option<PullWay>,
+    wanted: WantedPull,
 ) -> Result<PullOutcome, OperationError> {
     let (git, layout) = (turn.git().reader(), turn.layout());
     let tracking = followed.tracking.full_name();
@@ -111,6 +122,7 @@ pub async fn receive(
     })?;
     let pulling = Pulling {
         turn,
+        withdrawn: wanted.withdrawn,
         into: branch,
         commit,
         from: &followed.tracking,
@@ -123,7 +135,7 @@ pub async fn receive(
         return pulling.described(outcome, 0, 0);
     }
     let received = read_received(git, layout, &tracking, commit).await?;
-    settings.way = way.unwrap_or(settings.way);
+    settings.way = wanted.way.unwrap_or(settings.way);
     // In un'allocazione a sé: è grande.
     Box::pin(pulling.join(head, received, settings)).await
 }
@@ -139,6 +151,7 @@ enum Joining {
 
 struct Pulling<'a> {
     turn: &'a ChangeTurn,
+    withdrawn: Option<CommitId>,
     /// Branch che riceve.
     into: &'a str,
     commit: CommitId,
@@ -164,10 +177,11 @@ impl Pulling<'_> {
                 own,
                 withdrawn,
             } = rewritten;
-            if way != PullWay::Rebase {
+            if way != PullWay::Rebase || !self.knows_withdrawn(last) {
                 return Ok(PullOutcome::Rewritten {
                     from: self.from.clone(),
                     withdrawn,
+                    last,
                     own,
                 });
             }
@@ -200,6 +214,13 @@ impl Pulling<'_> {
         };
         let outcome = self.start(joining).await?;
         self.described(outcome, received.new, 0)
+    }
+
+    /// Vero se quei commit nel remoto c'erano davvero, o se l'utente li ha appena visti. Quelli che git ricorda
+    /// soltanto possono essere suoi: un altro branch, che per il disco è lo stesso, può essere passato di lì.
+    fn knows_withdrawn(&self, last: CommitId) -> bool {
+        let names = self.turn.repository().network().remote_names();
+        self.withdrawn == Some(last) || names.has_seen(self.turn.layout(), self.from, last)
     }
 
     /// Mette da parte solo le modifiche d'intralcio. Se git si ferma davanti a una che non lo sembrava, tutte.

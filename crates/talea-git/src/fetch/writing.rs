@@ -1,6 +1,6 @@
 //! Scrivere i nomi dei branch appena scaricati.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::displaced::{Displaced, Knowledge, Remains};
 use super::download::{Download, Look};
@@ -54,11 +54,15 @@ impl Download<'_> {
             unwritten.join(self.change(changes).await);
         }
         if unwritten.all().next().is_some() {
-            self.tell_unwritten(look, &unwritten).await?;
+            let here = self.tell_unwritten(look, &unwritten).await?;
             let names = unwritten
                 .all()
                 .filter_map(|it| it.name().strip_prefix(&start));
-            self.forget_logs(names.filter(|name| removal.rewriting.contains(*name)));
+            // Può averne appena scritto uno un altro programma.
+            let is_gone = |name: &&str| !here.contains_key(&folded(name));
+            self.forget_logs(
+                names.filter(|name| removal.rewriting.contains(*name) && is_gone(name)),
+            );
         }
         if !removal.traces.is_empty() {
             self.drop_useless(&removal.traces).await?;
@@ -121,7 +125,12 @@ impl Download<'_> {
     }
 
     /// Dei nomi che non si sono potuti scrivere l'utente deve sapere, e al loro posto non deve vedere altro.
-    async fn tell_unwritten(&self, look: &mut Look, unwritten: &Unchanged) -> Result<(), GitError> {
+    /// Restituisce ciò che c'è adesso.
+    async fn tell_unwritten(
+        &self,
+        look: &mut Look,
+        unwritten: &Unchanged,
+    ) -> Result<BTreeMap<String, ObjectId>, GitError> {
         // Può averli scritti qualcun altro, proprio adesso.
         let here = self.read_now().await?;
         let shown = here.places_of(self.remote);
@@ -148,7 +157,7 @@ impl Download<'_> {
             }
         }
         self.remember(look);
-        Ok(())
+        Ok(shown)
     }
 
     /// Resta su disco: con che nome si vede ogni branch, e chi non si è potuto scaricare.

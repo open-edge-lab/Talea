@@ -35,6 +35,8 @@ pub(crate) struct Owner {
     pub is_sure: bool,
     /// Dove lo ha visto Talea. Se qui si trova altrove, ce lo ha messo un altro programma.
     pub commit: Option<CommitId>,
+    /// Dove lo aveva visto prima, dal più recente. Solo per chi è seguito da un branch locale.
+    pub earlier: Vec<CommitId>,
 }
 
 impl Owner {
@@ -44,7 +46,20 @@ impl Owner {
             name: name.to_owned(),
             is_sure: false,
             commit: None,
+            earlier: Vec::new(),
         }
+    }
+
+    fn is_at(&mut self, commit: CommitId) {
+        /// Chi non riceve da così tanto risponde a una domanda in più.
+        const MOST: usize = 30;
+        if self.commit == Some(commit) {
+            return;
+        }
+        let before = self.commit.replace(commit);
+        self.earlier.retain(|known| *known != commit);
+        self.earlier.splice(..0, before);
+        self.earlier.truncate(MOST);
     }
 }
 
@@ -187,13 +202,23 @@ impl Learned {
 
     /// Un branch che nel remoto c'è, o che l'utente ci ha appena messo.
     pub fn own(&mut self, name: &str, commit: Option<CommitId>) {
-        let owner = Owner {
-            name: name.to_owned(),
+        let known = self.owners.remove(&folded(name));
+        let known = known.filter(|owner| owner.is_sure && owner.name == name);
+        let mut owner = known.unwrap_or_else(|| Owner {
             is_sure: true,
-            commit,
-        };
+            ..Owner::seen(name)
+        });
+        if let Some(commit) = commit {
+            owner.is_at(commit);
+        }
         self.owners.insert(folded(name), owner);
         self.let_in(name);
+    }
+
+    /// Vero se Talea ha visto proprio questo branch in quel commit.
+    pub fn has_seen(&self, name: &str, commit: CommitId) -> bool {
+        let owner = self.owner_at(name).filter(|owner| owner.name == name);
+        owner.is_some_and(|owner| owner.commit == Some(commit) || owner.earlier.contains(&commit))
     }
 
     /// Un nome che si trova qui, e nel remoto no.
@@ -206,10 +231,24 @@ impl Learned {
         self.owners.clear();
     }
 
-    /// Dove si trovano adesso, secondo il remoto.
-    pub fn locate(&mut self, commit_of: impl Fn(&str) -> Option<CommitId>) {
+    /// Dove si trovano adesso, secondo il remoto. Di quelli che si seguono resta il ricordo di dov'erano `before`.
+    pub fn locate(
+        &mut self,
+        before: &Self,
+        commit_of: impl Fn(&str) -> Option<CommitId>,
+        is_followed: impl Fn(&str) -> bool,
+    ) {
         for owner in self.owners.values_mut() {
-            owner.commit = commit_of(&owner.name).or(owner.commit);
+            let known = before.owner_at(&owner.name);
+            if let Some(known) = known.filter(|known| known.is_sure && known.name == owner.name) {
+                owner.clone_from(known);
+            }
+            if let Some(commit) = commit_of(&owner.name) {
+                owner.is_at(commit);
+            }
+            if !is_followed(&owner.name) {
+                owner.earlier.clear();
+            }
         }
     }
 

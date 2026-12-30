@@ -9,7 +9,7 @@ use std::time::SystemTime;
 use talea_core::{CommitId, ReferenceName, RepositoryLayout, WhyLeftOut};
 use tempfile::NamedTempFile;
 
-use super::learned::{Learned, Owner};
+use super::learned::Learned;
 use crate::object_id::ObjectId;
 
 const NAME: &str = "talea-remote-names";
@@ -73,7 +73,12 @@ pub(super) fn read(repository: &RepositoryLayout) -> BTreeMap<String, Learned> {
 fn add(learned: &mut Learned, kind: &str, names: &[&str]) {
     match (kind, names) {
         (OWN, [name]) => learned.own(name, None),
-        (OWN, [name, commit]) => learned.own(name, CommitId::parse(commit)),
+        (OWN, [name, commits @ ..]) => {
+            // Dal più recente.
+            for commit in commits.iter().rev() {
+                learned.own(name, CommitId::parse(commit));
+            }
+        }
         (SEEN, [name]) => learned.saw(name),
         (UNKNOWN, [name]) => learned.leave_place(name, None),
         (FAILED, [name]) => learned.fail(name),
@@ -116,12 +121,12 @@ pub(super) fn write(
     let mut writer = BufWriter::new(&mut file);
     for (remote, learned) in known {
         for owner in learned.owners.values() {
-            let Owner { name, commit, .. } = owner;
-            match commit {
-                _ if !owner.is_sure => writeln!(writer, "{remote} {SEEN} {name}")?,
-                Some(commit) => writeln!(writer, "{remote} {OWN} {name} {commit}")?,
-                None => writeln!(writer, "{remote} {OWN} {name}")?,
+            let kind = if owner.is_sure { OWN } else { SEEN };
+            write!(writer, "{remote} {kind} {}", owner.name)?;
+            for commit in owner.commit.iter().chain(&owner.earlier) {
+                write!(writer, " {commit}")?;
             }
+            writeln!(writer)?;
         }
         for (kind, names) in [(UNKNOWN, &learned.unknown), (FAILED, &learned.failed)] {
             for name in names {

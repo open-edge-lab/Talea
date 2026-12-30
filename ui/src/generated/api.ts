@@ -1648,11 +1648,16 @@ export type PullOutcome =
   | { readonly kind: 'conflicts' }
   | { readonly kind: 'paused' }
   | { readonly kind: 'refused'; readonly output: string }
-  | { readonly from: AnyBranch; readonly kind: 'rewritten'; readonly own: number; readonly withdrawn: ReadonlyArray<CommitSummary> }
+  | { readonly from: AnyBranch; readonly kind: 'rewritten'; readonly last: CommitId; readonly own: number; readonly withdrawn: ReadonlyArray<CommitSummary> }
   | { readonly kind: 'branch_changed' };
 
 export interface PullRebaseInput {
   readonly repository: RepositoryId;
+  /**
+   * L'ultimo dei commit che l'utente ha visto non esserci più nel remoto, e che non vuole tenere: è `last` in
+   * [`PullOutcome::Rewritten`]. Senza, se Talea non è sicura che siano stati tolti lo chiede.
+   */
+  readonly withdrawn?: CommitId | null;
 }
 
 export interface PullStartInput {
@@ -3561,6 +3566,7 @@ export function isPullOutcome(value: unknown): value is PullOutcome {
     (isRecord(value) &&
     isAnyBranch(value.from) &&
     value.kind === 'rewritten' &&
+    isCommitId(value.last) &&
     typeof value.own === 'number' &&
     Array.isArray(value.withdrawn) && value.withdrawn.every((item: unknown) => isCommitSummary(item))) ||
     (isRecord(value) &&

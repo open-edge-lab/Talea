@@ -56,7 +56,7 @@ pub use self::parking::{
     LocalChanges, Parked, Reason, WaitingChanges, WaitingStashes, read_waiting_stashes,
 };
 pub use self::paused::{Abandonment, abandon_paused, continue_paused, skip_paused};
-pub use self::receiving::{FoundAt, PullOutcome, receive};
+pub use self::receiving::{FoundAt, PullOutcome, WantedPull, receive};
 pub use self::remotes::{
     add_remote, change_remote_url, find_followed, follow_branch, remove_remote, rename_remote,
 };

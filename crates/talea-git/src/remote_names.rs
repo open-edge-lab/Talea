@@ -141,6 +141,21 @@ impl RemoteNames {
         }
     }
 
+    /// Vero se nel remoto quel branch si è trovato proprio lì. Dove il disco confonde due nomi non basta che lo ricordi
+    /// git: dal terminale può averci messo l'altro.
+    pub fn has_seen(
+        &self,
+        repository: &RepositoryLayout,
+        branch: &AnyBranch,
+        commit: CommitId,
+    ) -> bool {
+        let AnyBranch::Remote { remote, name } = branch else {
+            return true;
+        };
+        let learned = || self.of(repository, remote.as_str());
+        !IS_CASE_IGNORED || learned().is_some_and(|learned| learned.has_seen(name.as_str(), commit))
+    }
+
     /// Un remoto ha cambiato nome, e i suoi branch sono gli stessi.
     pub fn rename(&self, repository: &RepositoryLayout, from: &str, to: &str) {
         let known = self.of(repository, from).unwrap_or_default();

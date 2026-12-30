@@ -2,21 +2,22 @@
 
 use std::sync::Arc;
 
-use talea_core::{ErrorCode, OperationError, PullWay, RepositoryId, RepositoryLayout, Risk};
+use talea_core::{ErrorCode, OperationError, RepositoryId, RepositoryLayout, Risk};
 use talea_git::{Followed, Git, read_followed, read_head, read_paused, read_remotes};
 
-use crate::changes::{FoundAt, PullOutcome, receive};
+use crate::changes::{FoundAt, PullOutcome, WantedPull, receive};
 use crate::network::ChosenRemote;
 use crate::state::AppState;
 
-/// `operation` è il nome di quella che l'utente ha chiesto. Senza `way` si unisce come vuole la sua configurazione.
+/// `operation` è il nome di quella che l'utente ha chiesto. Se non dice come, si unisce come vuole la sua
+/// configurazione.
 ///
 /// La rete e le modifiche hanno due turni: mentre si scarica l'utente può continuare a lavorare, e solo l'unione
 /// aspetta che finisca. Si prendono sempre in quest'ordine.
 pub async fn pull(
     state: &AppState,
     id: &RepositoryId,
-    way: Option<PullWay>,
+    wanted: WantedPull,
     operation: &'static str,
 ) -> Result<PullOutcome, OperationError> {
     let repository = state.repository(id).await?;
@@ -29,7 +30,7 @@ pub async fn pull(
     let Some(remote) = &followed.remote else {
         // Segue un branch di questo stesso repository: non c'è nulla da scaricare.
         let turn = state.change(id).await?;
-        return Box::pin(receive(&turn, &name, &followed, FoundAt::Here, way)).await;
+        return Box::pin(receive(&turn, &name, &followed, FoundAt::Here, wanted)).await;
     };
     let remote =
         ChosenRemote::among(&remotes, state, Arc::clone(&repository), Some(remote)).await?;
@@ -46,7 +47,7 @@ pub async fn pull(
         &name,
         &followed,
         FoundAt::Remote { url, commit },
-        way,
+        wanted,
     ))
     .await
 }

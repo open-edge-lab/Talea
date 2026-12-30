@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{OperationError, PullWay, RepositoryId, Risk};
 
-use crate::changes::PullOutcome;
+use crate::changes::{PullOutcome, WantedPull};
 use crate::operation::Operation;
 use crate::pulling::pull;
 use crate::state::AppState;
@@ -22,6 +22,10 @@ impl Operation for PullMergeInput {
     type Output = PullOutcome;
 
     async fn run(self, state: &AppState) -> Result<PullOutcome, OperationError> {
-        pull(state, &self.repository, Some(PullWay::Merge), Self::NAME).await
+        let wanted = WantedPull {
+            way: Some(PullWay::Merge),
+            ..WantedPull::default()
+        };
+        pull(state, &self.repository, wanted, Self::NAME).await
     }
 }

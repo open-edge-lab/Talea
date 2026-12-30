@@ -148,7 +148,11 @@ impl Download<'_> {
         }
         let main = evidence.main.map(str::to_owned);
         let mut learned = decision.learned;
-        learned.locate(|name| listed.commit_of(name));
+        learned.locate(
+            &known,
+            |name| listed.commit_of(name),
+            |name| rules.followed.contains(name),
+        );
         learned.keep_tags_of(&known);
         for (name, why) in learned.left_out() {
             tracing::warn!(remote, name, ?why, "a branch of the remote is left out");

@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use talea_core::{OperationError, RepositoryId, Risk};
 
-use crate::changes::PullOutcome;
+use crate::changes::{PullOutcome, WantedPull};
 use crate::operation::Operation;
 use crate::pulling::pull;
 use crate::state::AppState;
@@ -22,6 +22,6 @@ impl Operation for PullStartInput {
     type Output = PullOutcome;
 
     async fn run(self, state: &AppState) -> Result<PullOutcome, OperationError> {
-        pull(state, &self.repository, None, Self::NAME).await
+        pull(state, &self.repository, WantedPull::default(), Self::NAME).await
     }
 }
