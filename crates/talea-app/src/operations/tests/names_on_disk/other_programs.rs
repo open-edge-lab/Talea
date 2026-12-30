@@ -6,27 +6,73 @@
 use super::{Scene, names};
 
 /// Il team ha eliminato `release/2.0`. Quello dello sconosciuto nasce e sparisce fra due controlli di Talea, ma nel
-/// frattempo lo scarica un altro programma.
+/// frattempo lo scarica un altro programma. Resta quello del team, dov'era, anche per git.
 #[tokio::test]
 async fn what_somebody_else_downloaded_is_not_the_deleted_branch() {
-    for is_restarted in [false, true] {
-        let mut scene = Scene::new().await;
-        scene.set("release/2.0", &scene.reviewed);
-        scene.fetch().await;
-        scene.remove("release/2.0");
-        scene.set("Release/2.0", &scene.strange);
-        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-        scene.remove("Release/2.0");
-        if is_restarted {
-            scene.restart().await;
+    for is_packed in [false, true] {
+        for is_restarted in [false, true] {
+            let mut scene = Scene::new().await;
+            scene.set("release/2.0", &scene.reviewed);
+            scene.fetch().await;
+            if is_packed {
+                // Come dopo un clone.
+                scene.git(&["pack-refs", "--all"]);
+            }
+            scene.remove("release/2.0");
+            scene.set("Release/2.0", &scene.strange);
+            scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+            scene.remove("Release/2.0");
+            for _ in 0..2 {
+                if is_restarted {
+                    scene.restart().await;
+                }
+                scene.fetch().await;
+                let case = format!("packed: {is_packed}, restarted: {is_restarted}");
+                let shown = names([("release/2.0", &scene.reviewed)]);
+                assert_eq!(scene.shown().await, shown, "{case}");
+                let place = "refs/remotes/origin/release/2.0";
+                assert_eq!(scene.git(&["rev-parse", place]), scene.reviewed, "{case}");
+            }
         }
+    }
+}
+
+/// Lo stesso, per un branch eliminato prima che Talea leggesse il primo elenco: qui è rimasto, come in ogni clone di
+/// qualche tempo fa.
+#[tokio::test]
+async fn a_branch_that_was_already_gone_is_not_replaced() {
+    let mut scene = Scene::new().await;
+    scene.set("release/2.0", &scene.reviewed);
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    scene.remove("release/2.0");
+    scene.fetch().await;
+    let shown = names([("release/2.0", &scene.reviewed)]);
+    assert_eq!(scene.shown().await, shown);
+    scene.set("Release/2.0", &scene.strange);
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    scene.remove("Release/2.0");
+    for _ in 0..2 {
+        scene.restart().await;
         scene.fetch().await;
-        let trace = format!("release-2.0-{}", &scene.strange[..7]);
-        assert_eq!(
-            scene.shown().await,
-            names([(&trace, &scene.strange)]),
-            "restarted: {is_restarted}"
-        );
+        assert_eq!(scene.shown().await, shown);
+    }
+}
+
+/// Fra i branch del remoto può tenere i suoi anche un altro programma, come `git svn`: li sposta quando vuole.
+#[tokio::test]
+async fn whatever_another_tool_keeps_there_is_left_alone() {
+    let scene = Scene::new().await;
+    let place = "refs/remotes/origin/trunk/last";
+    for number in 1..3 {
+        let test = &scene.bench().test;
+        test.write("mine.txt", &format!("{number}\n"));
+        test.commit("Mine");
+        let (commit, why) = (scene.tip(), format!("r{number}"));
+        scene.git(&["update-ref", "-m", &why, place, &commit]);
+        for _ in 0..2 {
+            scene.fetch().await;
+            assert_eq!(scene.shown().await, names([("trunk/last", &commit)]));
+        }
     }
 }
 
@@ -40,11 +86,11 @@ async fn a_branch_that_talea_never_saw_does_not_look_like_one_of_the_team() {
     scene.set("Release/3.0", &scene.strange);
     scene.bench().terminal(&["fetch", "--quiet", "origin"]);
     scene.remove("Release/3.0");
-    let trace = format!("release-3.0-{}", &scene.strange[..7]);
-    let expected = names([(&trace, &scene.strange), ("release/2.0", &scene.reviewed)]);
+    let expected = names([("release/2.0", &scene.reviewed)]);
     for _ in 0..2 {
         scene.fetch().await;
         assert_eq!(scene.shown().await, expected);
+        assert_eq!(scene.kept(), scene.strange);
         scene.restart().await;
     }
 }

@@ -18,7 +18,8 @@ fn what_was_learned_is_read_again() {
         learned.own("release/1.0", CommitId::parse(&digit.repeat(40)));
     }
     learned.own("sent", None);
-    learned.saw("old");
+    learned.saw("old", CommitId::parse(&"4".repeat(40)));
+    learned.saw("older", None);
     learned.leave_place("strange", None);
     learned.fail("busy");
     let same = |other: &str| WhyLeftOut::SameFile {
@@ -54,7 +55,7 @@ fn what_was_learned_is_read_again() {
     write(&layout, &strange).unwrap();
     assert_eq!(read(&layout), known);
     // Chi ci ha messo le mani non fa danni.
-    let strange = "origin\norigin seen a b\norigin own ../x\n\n origin own x\norigin else x\n";
+    let strange = "origin\norigin seen a b c\norigin own ../x\n\n origin own x\norigin else x\n";
     std::fs::write(folder.path().join(NAME), strange).unwrap();
     let left = read(&layout);
     assert!(left.values().all(|learned| learned.owners.is_empty()));

@@ -43,11 +43,11 @@ pub(crate) struct Owner {
 
 impl Owner {
     /// Uno che si è solo trovato qui.
-    pub fn seen(name: &str) -> Self {
+    pub fn seen(name: &str, commit: Option<CommitId>) -> Self {
         Self {
             name: name.to_owned(),
             is_sure: false,
-            commit: None,
+            commit,
             earlier: Vec::new(),
         }
     }
@@ -194,7 +194,7 @@ impl Learned {
         let known = known.filter(|owner| owner.is_sure && owner.name == name);
         let mut owner = known.unwrap_or_else(|| Owner {
             is_sure: true,
-            ..Owner::seen(name)
+            ..Owner::seen(name, None)
         });
         if let Some(commit) = commit {
             owner.is_at(commit);
@@ -210,8 +210,15 @@ impl Learned {
     }
 
     /// Un nome che si trova qui, e nel remoto no.
-    pub fn saw(&mut self, name: &str) {
-        self.owners.insert(folded(name), Owner::seen(name));
+    pub fn saw(&mut self, name: &str, commit: Option<CommitId>) {
+        self.owners.insert(folded(name), Owner::seen(name, commit));
+    }
+
+    /// Dove si trova qui un branch che il remoto non elenca: se poi si sposta, ci ha scritto un altro programma.
+    pub fn found_at(&mut self, name: &str, commit: CommitId) {
+        if let Some(owner) = self.owners.get_mut(&folded(name)) {
+            owner.commit = Some(commit);
+        }
     }
 
     /// Dove il disco distingue ogni nome basta sapere chi è rimasto fuori.

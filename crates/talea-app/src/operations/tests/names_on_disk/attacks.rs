@@ -79,12 +79,10 @@ async fn without_a_proof_nobody_is_downloaded() {
                 scene.restart().await;
             }
             scene.set(other, &scene.reviewed);
-            // Ciò che si vedeva resta, con un nome che non può sembrare quello di nessuno.
-            let trace = format!("{first}-{}", &scene.strange[..7]);
             for _ in 0..2 {
                 scene.fetch().await;
-                let shown = names([(&trace, &scene.strange)]);
-                assert_eq!(scene.shown().await, shown, "{first} came first");
+                assert_eq!(scene.shown().await, names([]), "{first} came first");
+                assert_eq!(scene.kept(), scene.strange);
                 let expected = ["Release-2.0: release-2.0", "release-2.0: Release-2.0"];
                 assert_eq!(scene.left_out().await, expected);
             }
@@ -92,11 +90,7 @@ async fn without_a_proof_nobody_is_downloaded() {
             scene.remove(first);
             scene.set("another", &scene.strange);
             scene.fetch().await;
-            let shown = names([
-                ("another", &scene.strange),
-                (other, &scene.reviewed),
-                (&trace, &scene.strange),
-            ]);
+            let shown = names([("another", &scene.strange), (other, &scene.reviewed)]);
             assert_eq!(scene.shown().await, shown);
             assert_eq!(scene.left_out().await, Vec::<String>::new());
         }

@@ -39,7 +39,7 @@ pub(crate) async fn read_remote_names(
 #[derive(Debug, Default)]
 struct Written {
     names: BTreeSet<String>,
-    /// Vero se la configurazione ne include un'altra.
+    /// Vero se la configurazione ne include un'altra, o se di un remoto non si capisce il nome.
     has_others: bool,
 }
 
@@ -48,20 +48,28 @@ impl Written {
         let mut found = Self::default();
         for line in config.lines() {
             // Git accetta anche `[Remote "origin"]`.
-            let Some((kind, rest)) = line.trim_start().split_once(['"', ']']) else {
-                continue;
-            };
-            match kind.to_ascii_lowercase().trim_end() {
-                "[remote" => {
-                    let name = rest.rsplit_once('"').map_or(rest, |(name, _)| name);
-                    found.names.insert(name.to_owned());
+            let line = line.trim();
+            let kind = line.to_ascii_lowercase();
+            if kind.starts_with("[include") {
+                found.has_others = true;
+            } else if kind.starts_with("[remote") {
+                match simple_name(line) {
+                    Some(name) => {
+                        found.names.insert(name.to_owned());
+                    }
+                    None => found.has_others = true,
                 }
-                "[include" | "[includeif" => found.has_others = true,
-                _ => {}
             }
         }
         found
     }
+}
+
+/// Il nome in una riga come le scrive git: `[remote "origin"]`. Niente se è scritta in un altro modo.
+fn simple_name(line: &str) -> Option<&str> {
+    let (_, rest) = line.split_once(' ')?;
+    let name = rest.strip_prefix('"')?.strip_suffix("\"]")?;
+    (!name.contains(['"', '\\', ']'])).then_some(name)
 }
 
 #[cfg(test)]
@@ -75,7 +83,15 @@ mod tests {
         let found = Written::among(config);
         assert!(found.names.iter().eq(["origin", "team/fork"]));
         assert!(!found.has_others);
-        for config in ["[include]\n\tpath = x\n", "[includeIf \"gitdir:x\"]\n"] {
+        for config in [
+            "[include]\n\tpath = x\n",
+            "[includeIf \"gitdir:x\"]\n",
+            "[remote \"team/fork\"] url = \"x\"\n",
+            "[remote \"fork\"] # \"x\"]\n",
+            "[remote.fork]\n",
+            "[remote  \"fork\"]\n",
+            "[remote \"a\\\"b\"]\n",
+        ] {
             assert!(Written::among(config).has_others, "{config}");
         }
     }

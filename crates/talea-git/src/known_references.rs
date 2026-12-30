@@ -92,13 +92,6 @@ impl KnownReferences {
         own.strip_prefix('/')
     }
 
-    /// Quelli di tutti i remoti, con il nome completo.
-    pub(crate) fn mains(&self) -> impl Iterator<Item = &str> {
-        let heads = self.others.iter();
-        let heads = heads.filter(|(name, _)| name.starts_with(REMOTES) && name.ends_with("/HEAD"));
-        heads.map(|(_, main)| main.as_str())
-    }
-
     fn inside(&self, folder: String) -> impl Iterator<Item = (&str, ObjectId)> {
         let from = self.objects.range(folder.clone()..);
         from.map_while(move |(name, object)| {
@@ -130,7 +123,6 @@ mod tests {
         assert_eq!(own, ["main", "topic/a"]);
         assert_eq!(known.main_of("origin"), Some("main"));
         assert_eq!(known.main_of("original"), None);
-        assert!(known.mains().eq(["refs/remotes/origin/main"]));
         assert_eq!(
             known.tags().map(|(name, _)| name).collect::<Vec<_>>(),
             ["v1"]

@@ -4,13 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::displaced::{Knowledge, Remains};
 use super::download::{Download, Look};
-use super::removing::{Leaving, Removal};
+use super::removing::Leaving;
 use super::rules::FetchRules;
 use crate::error::GitError;
+use crate::known_commits::{is_contained, read_present};
 use crate::known_references::{KnownReferences, REMOTES, TAGS};
 use crate::object_id::ObjectId;
 use crate::reference_changes::{ReferenceChange, Unchanged, change_references};
-use crate::reference_logs::is_from_the_user;
+use crate::reference_logs::is_from_a_download;
 use crate::remote_names::Room;
 use crate::work_file::{IS_CASE_IGNORED, folded};
 
@@ -24,50 +25,36 @@ impl Download<'_> {
         let at_first = self.read_now().await?;
         let start = self.start_of_names();
         let leaving = self.find_leaving(rules, look, &at_first);
-        let mut removal = Removal::default();
+        self.note_places(look, &leaving, &at_first);
+        let mut rewriting = BTreeSet::new();
         let mut later = None;
-        if !leaving.displaced.is_empty() || !leaving.overwritten.is_empty() {
-            removal = self.remove(&leaving, &at_first, look, rules).await?;
+        if !leaving.is_empty() {
+            rewriting = self.remove(&leaving, look).await?;
             later = Some(self.read_now().await?);
         }
         let here = later.as_ref().unwrap_or(&at_first);
-        let shown = here.places_of(self.remote);
-        let mut freed = BTreeSet::new();
-        for branch in &leaving.displaced {
-            let place = folded(branch.name);
-            if !shown.contains_key(&place) {
-                look.learned.forget_seen(branch.name);
-                freed.insert(place);
-            } else if branch.remains != Remains::History {
-                // Non lo si è potuto togliere: con il nome di chi doveva prenderne il posto, sembrerebbe lui.
-                let known = look.known_at(branch.name, branch.object);
-                look.learned.leave_place(branch.name, known);
-                // Finché resta lì, a quei commit porta lui.
-                removal.moving.remove(&place);
-            }
-        }
-        for trace in removal.traces.keys() {
-            look.learned.saw(trace);
-        }
+        let returning = self.find_returning(look, &leaving, here).await?;
+        let freed = self.free_places(look, &leaving, here, &returning);
         // Prima di scriverli: se ci si ferma a metà si sa già come si chiamano.
         self.remember(look);
         let mut unwritten = Unchanged::default();
-        for changes in self.plan(rules, look, here, &freed) {
+        let returning = returning.into_iter();
+        let returning = returning.map(|(name, to)| ReferenceChange::Create {
+            name: format!("{start}{name}"),
+            to,
+        });
+        let plan = self.plan(rules, look, here, &freed);
+        for changes in plan.into_iter().chain([returning.collect()]) {
             unwritten.join(self.change(changes).await);
         }
         if unwritten.all().next().is_some() {
-            let here = self.tell_unwritten(look, &unwritten).await?;
+            let here = self.tell_unwritten(rules, look, &unwritten).await?;
             let names = unwritten
                 .all()
                 .filter_map(|it| it.name().strip_prefix(&start));
             // Può averne appena scritto uno un altro programma.
             let is_gone = |name: &&str| !here.contains_key(&folded(name));
-            self.forget_logs(
-                names.filter(|name| removal.rewriting.contains(*name) && is_gone(name)),
-            );
-        }
-        if !removal.traces.is_empty() {
-            self.drop_useless(&removal).await?;
+            self.forget_logs(names.filter(|name| rewriting.contains(*name) && is_gone(name)));
         }
         Ok(())
     }
@@ -78,24 +65,96 @@ impl Download<'_> {
         look: &Look,
         here: &'h KnownReferences,
     ) -> Leaving<'h> {
-        let at_first = self.network.known().places_of(self.remote);
         let knowledge = Knowledge {
             listed: &look.listed,
             learned: &look.learned,
             before: look.before.as_ref(),
             rules,
             room: Room::for_branches(self.repository, self.remote, rules.has_long_paths),
-            is_own: &|name| is_from_the_user(self.repository, self.remote, name),
-            was_here: &|name, object| at_first.get(&folded(name)) == Some(&object),
+            is_own: &|name| !is_from_a_download(self.repository, self.remote, name),
+            was_here: &|name, object| self.was_here(name, object),
         };
-        let displaced = knowledge.find_displaced(here.branches_of(self.remote));
-        let overwritten = knowledge.find_overwritten(here.branches_of(self.remote), &displaced);
+        let shown = || here.branches_of(self.remote);
+        let displaced = knowledge.find_displaced(shown());
+        let overwritten = knowledge.find_overwritten(shown(), &displaced);
         let overwritten = overwritten.into_iter();
         let overwritten = overwritten.map(|(name, object)| (name.to_owned(), object));
         Leaving {
             overwritten: overwritten.collect(),
             displaced,
         }
+    }
+
+    /// Vero se era già lì quando ci si è collegati.
+    fn was_here(&self, name: &str, object: ObjectId) -> bool {
+        let known = self.network.known();
+        known.get(&format!("{}{name}", self.start_of_names())) == Some(object)
+    }
+
+    /// Di chi resta anche se il remoto non lo elenca si ricorda dove si trova.
+    fn note_places(&self, look: &mut Look, leaving: &Leaving<'_>, here: &KnownReferences) {
+        let displaced = leaving.displaced.iter();
+        let displaced: BTreeSet<_> = displaced.map(|branch| branch.name).collect();
+        for (name, object) in here.branches_of(self.remote) {
+            let owner = look.learned.owner_at(name);
+            let is_gone = owner.is_some_and(|owner| look.is_gone(&owner.name));
+            if is_gone && !displaced.contains(name) && self.was_here(name, object) {
+                look.learned.found_at(name, object.as_commit());
+            }
+        }
+    }
+
+    /// Branch che nel remoto non ci sono più, e che un altro programma aveva coperto: tornano dove li aveva visti
+    /// Talea, come se non fosse successo nulla.
+    async fn find_returning(
+        &self,
+        look: &Look,
+        leaving: &Leaving<'_>,
+        here: &KnownReferences,
+    ) -> Result<BTreeMap<String, ObjectId>, GitError> {
+        let shown = here.places_of(self.remote);
+        let returning = leaving.overwritten.iter().filter(|(name, _)| {
+            let owner = look.learned.owner_at(name);
+            let is_his = owner.is_some_and(|owner| owner.name == *name);
+            is_his && look.is_gone(name) && !shown.contains_key(&folded(name))
+        });
+        let mut returning: BTreeMap<_, _> = returning.cloned().collect();
+        if !returning.is_empty() {
+            let commits = returning.values().copied().collect();
+            let present = read_present(self.git.reader(), self.repository, &commits).await?;
+            returning.retain(|_, commit| present.contains(commit));
+        }
+        Ok(returning)
+    }
+
+    /// Restituisce i posti rimasti liberi. Dove invece c'è ancora chi doveva andarsene, chi arriva aspetta: con il suo
+    /// nome si vedrebbe l'altro.
+    fn free_places(
+        &self,
+        look: &mut Look,
+        leaving: &Leaving<'_>,
+        here: &KnownReferences,
+        returning: &BTreeMap<String, ObjectId>,
+    ) -> BTreeSet<String> {
+        let start = self.start_of_names();
+        let shown = here.places_of(self.remote);
+        let returning: BTreeSet<_> = returning.keys().map(|name| folded(name)).collect();
+        let mut freed = BTreeSet::new();
+        for branch in &leaving.displaced {
+            let place = folded(branch.name);
+            let is_still_there =
+                here.get(&format!("{start}{}", branch.name)) == Some(branch.object);
+            if is_still_there && branch.remains != Remains::History {
+                let known = look.known_at(branch.name, branch.object);
+                look.learned.leave_place(branch.name, known);
+            } else if !shown.contains_key(&place) {
+                if !returning.contains(&place) {
+                    look.learned.forget_seen(branch.name);
+                }
+                freed.insert(place);
+            }
+        }
+        freed
     }
 
     /// Che cosa scrivere, per primo ciò che conta di più: se non si riuscisse a scrivere troppi nomi, gli altri
@@ -138,6 +197,7 @@ impl Download<'_> {
     /// Restituisce ciò che c'è adesso.
     async fn tell_unwritten(
         &self,
+        rules: &FetchRules,
         look: &mut Look,
         unwritten: &Unchanged,
     ) -> Result<BTreeMap<String, ObjectId>, GitError> {
@@ -161,7 +221,19 @@ impl Download<'_> {
             let before = look.before.as_ref().and_then(|it| it.owner_at(name));
             let seen = before.and_then(|owner| owner.commit);
             let is_known = found.is_none_or(|object| seen == Some(object.as_commit()));
-            if is_known || is_from_the_user(self.repository, self.remote, name) {
+            let is_own = || !is_from_a_download(self.repository, self.remote, name);
+            let is_behind = is_known || is_own() || {
+                // Un commit che porta a quello del remoto è suo, chiunque ce lo abbia messo.
+                let there = look.listed.commit_of(name).map(ObjectId::of_commit);
+                let ends = found.zip(there).filter(|_| look.is_important(name, rules));
+                match ends {
+                    Some((here, there)) => {
+                        is_contained(self.git.reader(), self.repository, here, there).await?
+                    }
+                    None => false,
+                }
+            };
+            if is_behind {
                 look.learned.stay_behind(name, seen);
             } else {
                 // Può avercelo messo un altro programma, e non essere lui.

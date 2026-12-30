@@ -107,10 +107,23 @@ fn size_of(text: &str) -> usize {
     }
 }
 
-/// Vero se git crederebbe che qualcuno sta cambiando un altro nome. Lui si accorge solo di `.lock`, ma dove il disco
-/// non distingue le maiuscole `main.LOCK` è lo stesso file: finché c'è, `main` non si può più toccare.
-pub(crate) fn blocks_others(name: &str) -> bool {
-    IS_CASE_IGNORED && name.split('/').any(is_a_lock)
+/// Quanti altri nomi, uno dopo l'altro, questo impedisce di cambiare. Git si accorge solo di `.lock`, ma dove il disco
+/// non distingue le maiuscole `main.LOCK` è lo stesso file: finché c'è, `main` non si può più toccare. E finché c'è
+/// `main.LOCK.LOCK`, nemmeno lui.
+pub(crate) fn lock_depth(name: &str) -> usize {
+    if !IS_CASE_IGNORED {
+        return 0;
+    }
+    let place = folded(name);
+    let ends = place.split('/').map(|part| {
+        let mut rest = part;
+        std::iter::from_fn(|| {
+            rest = rest.strip_suffix(LOCK)?;
+            Some(())
+        })
+        .count()
+    });
+    ends.sum()
 }
 
 fn is_a_lock(part: &str) -> bool {
@@ -135,7 +148,7 @@ fn is_allowed_by_windows(part: &str) -> bool {
 mod tests {
     use talea_core::WhyLeftOut::{NotAllowed, TooLong};
 
-    use super::{LOCK, Room, blocks_others, is_allowed_by_windows};
+    use super::{LOCK, Room, is_allowed_by_windows, lock_depth};
     use crate::work_file::IS_CASE_IGNORED;
 
     #[test]
@@ -174,8 +187,21 @@ mod tests {
         for name in ["x/head", "headless", "main.locked", "lock"] {
             assert_eq!(branches.refuses(name), None, "{name}");
         }
-        assert_eq!(blocks_others("x/main.LOCK"), IS_CASE_IGNORED);
-        assert!(!blocks_others("head"));
+    }
+
+    #[test]
+    fn whoever_blocks_another_goes_first() {
+        let expected = [
+            ("main", 0),
+            ("x/main.LOCK", 1),
+            ("main.lock.LOCK", 2),
+            ("main.LOCK/x.Lock", 2),
+            ("main.locked", 0),
+        ];
+        for (name, depth) in expected {
+            let depth = if IS_CASE_IGNORED { depth } else { 0 };
+            assert_eq!(lock_depth(name), depth, "{name}");
+        }
     }
 
     #[test]

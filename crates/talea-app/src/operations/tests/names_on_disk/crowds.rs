@@ -2,6 +2,9 @@
 
 #![cfg(any(windows, target_os = "macos"))]
 
+use serde_json::json;
+use talea_core::ErrorCode;
+
 use super::{Scene, names};
 
 /// Il primo nome che si scrive non è mai uno di questi: chi ne crea tanti non impedisce agli altri di arrivare.
@@ -122,4 +125,54 @@ async fn the_right_name_is_blamed() {
         assert_eq!(scene.left_out().await, ["release'x: not written"]);
     }
     std::fs::remove_file(lock).unwrap();
+}
+
+/// `main.LOCK` è la prenotazione di `main`, e `main.LOCK.LOCK` quella di `main.LOCK`: vanno tolti uno per volta.
+#[tokio::test]
+async fn a_chain_of_locks_does_not_stop_anybody() {
+    let scene = Scene::new().await;
+    scene.set("topic", &scene.reviewed);
+    scene.fetch().await;
+    for commit in [&scene.reviewed, &scene.newer] {
+        for name in [
+            "main.LOCK",
+            "main.LOCK.LOCK",
+            "topic.LOCK/x",
+            "topic.LOCK/x.LOCK",
+        ] {
+            scene.set(name, &scene.strange);
+        }
+        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+        scene.set("main", commit);
+        scene.set("topic", commit);
+        scene.fetch().await;
+        assert_eq!(scene.team.known(), *commit);
+        assert_eq!(scene.shown().await, names([("topic", commit)]));
+    }
+}
+
+/// Un editor ha appena scaricato `main.LOCK`, e per un momento si vede: come branch locale fermerebbe `main`.
+#[tokio::test]
+async fn a_name_that_blocks_others_is_not_opened() {
+    let scene = Scene::new().await;
+    scene.set("main.LOCK", &scene.reviewed);
+    let bench = scene.bench();
+    bench.terminal(&["fetch", "--quiet", "origin"]);
+    let folder = dunce::canonicalize(bench.test.parent())
+        .unwrap()
+        .join("other");
+    let branch = json!({ "kind": "remote", "remote": "origin", "name": "main.LOCK" });
+    let track = json!({ "remote": "origin", "name": "main.LOCK", "localChanges": "keep" });
+    for (operation, input) in [
+        (
+            "worktree.add",
+            json!({ "folder": folder, "branch": branch }),
+        ),
+        ("branch.track", track),
+    ] {
+        let refused = bench.try_call(operation, input).await;
+        assert_eq!(refused, Err(ErrorCode::NameNotAllowed), "{operation}");
+    }
+    bench.test.write("mine.txt", "mine\n");
+    bench.test.commit("Mine");
 }

@@ -9,6 +9,7 @@ use crate::discover::discover_repository;
 use crate::error::GitError;
 use crate::hashing::{Purpose, hash_as_registered};
 use crate::hidden_files::read_hidden;
+use crate::remote_names::refuse_forbidden;
 use crate::runner::{ChangingGit, Git};
 use crate::staged_file::read_entries;
 use crate::status::read_status;
@@ -25,6 +26,9 @@ pub async fn add_work_tree(
     folder: &Path,
     destination: Destination<'_>,
 ) -> Result<(), GitError> {
+    if let Destination::NewBranch { name, .. } | Destination::Tracking { name, .. } = destination {
+        refuse_forbidden(name)?;
+    }
     let (options, start) = match destination {
         Destination::Branch(name) | Destination::Moved { name, .. } => (vec![], name.to_string()),
         Destination::Commit(commit) => (vec!["--detach"], commit.to_string()),

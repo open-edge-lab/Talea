@@ -81,7 +81,8 @@ fn add(learned: &mut Learned, kind: &str, names: &[&str]) {
                 learned.own(name, CommitId::parse(commit));
             }
         }
-        (SEEN, [name]) => learned.saw(name),
+        (SEEN, [name]) => learned.saw(name, None),
+        (SEEN, [name, commit]) => learned.saw(name, CommitId::parse(commit)),
         (UNKNOWN, [name]) => learned.leave_place(name, None),
         (FAILED, [name]) => learned.fail(name),
         (NOT_ALLOWED, [name]) => learned.leave_out(name, WhyLeftOut::NotAllowed),

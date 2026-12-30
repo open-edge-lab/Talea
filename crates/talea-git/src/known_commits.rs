@@ -60,19 +60,15 @@ pub(crate) async fn read_arrived(
     list(git, repository, &["--ignore-missing"], commits).await
 }
 
-/// Fra i commit indicati, quelli che non si raggiungono da nessuno degli altri.
-pub(crate) async fn read_unreachable(
+/// Vero se il primo è uno dei commit che portano al secondo.
+pub(crate) async fn is_contained(
     git: &Git,
     repository: &RepositoryLayout,
-    commits: &BTreeSet<ObjectId>,
-    others: impl Iterator<Item = ObjectId>,
-) -> Result<BTreeSet<ObjectId>, GitError> {
-    let wanted = commits.iter().map(ToString::to_string);
-    let known = others.map(|other| format!("^{other}"));
-    let mut found = list(git, repository, &[], wanted.chain(known).collect()).await?;
-    // Fra loro ci sono anche i commit che li precedono.
-    found.retain(|commit| commits.contains(commit));
-    Ok(found)
+    commit: ObjectId,
+    other: ObjectId,
+) -> Result<bool, GitError> {
+    let extra = read_arrived(git, repository, &[commit].into(), [other].into_iter()).await?;
+    Ok(extra.is_empty())
 }
 
 async fn list(

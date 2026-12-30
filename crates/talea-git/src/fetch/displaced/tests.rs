@@ -1,7 +1,7 @@
 use super::super::listed::Listed;
 use super::super::rules::FetchRules;
 use super::Knowledge;
-use super::Remains::{self, History, Nothing, Trace};
+use super::Remains::{self, Commits, History, Nothing};
 use crate::object_id::ObjectId;
 use crate::remote_names::{Evidence, Learned, Room};
 use crate::work_file::IS_CASE_IGNORED;
@@ -64,18 +64,17 @@ fn displaced(
 }
 
 #[test]
-fn whoever_is_in_the_way_leaves_a_trace() {
+fn whoever_is_in_the_way_leaves_its_commits() {
     let usual = FetchRules::usual("origin");
     let before = sure_of(&["topic", "gone", "main"]);
     let there = [("main", '1'), ("topic/part", '2')];
     let here = [("gone", '3'), ("main", '9'), ("topic", '4')];
     let found = displaced(&there, &here, &before, &usual);
-    assert_eq!(found, [("topic", Trace)]);
-    // Chi non vuole più vedere quelli che non ci sono non ne vuole nemmeno la traccia.
+    assert_eq!(found, [("topic", Commits)]);
     let mut pruning = FetchRules::usual("origin");
     pruning.prunes = true;
     let found = displaced(&there, &here, &before, &pruning);
-    assert_eq!(found, [("gone", Nothing), ("topic", Trace)]);
+    assert_eq!(found, [("gone", Nothing), ("topic", Commits)]);
 }
 
 #[test]
@@ -87,7 +86,7 @@ fn a_new_branch_is_not_the_old_one() {
     // `topic` non c'è più, ed è nato `Topic`: se si trova altrove, dove si trovava quello di prima va ricordato.
     let before = sure_of(&["topic"]);
     let found = |digit| displaced(&[("Topic", digit)], &[("topic", '1')], &before, &usual);
-    assert_eq!(found('2'), [("topic", Trace)]);
+    assert_eq!(found('2'), [("topic", Commits)]);
     assert_eq!(found('1'), []);
     // Lo stesso branch, in una cartella scritta da altri: si riscrive, se si è mosso.
     let before = sure_of(&["release/1"]);
@@ -116,7 +115,7 @@ fn whatever_somebody_wrote_later_is_not_the_same_branch() {
         displaced(&[("main", '9')], &here, &before, &usual)
     };
     assert_eq!(found('1'), []);
-    assert_eq!(found('2'), [("topic", Trace)]);
+    assert_eq!(found('2'), [("topic", Commits)]);
     // Chi riceve solo `main` ne può aggiornare un altro a mano, dal terminale.
     let mut narrow = FetchRules::usual("origin");
     narrow.receive_only("main");
@@ -126,9 +125,9 @@ fn whatever_somebody_wrote_later_is_not_the_same_branch() {
     assert_eq!(displaced(&[("main", '9')], &here, &before, &narrow), []);
     // Quello che prima qui c'era, e nel remoto no, non è quello che ci è nato adesso.
     let mut before = Learned::default();
-    before.saw("topic");
+    before.saw("topic", None);
     let found = |digit| displaced(&[("topic", '2')], &[("topic", digit)], &before, &usual);
-    assert_eq!(found('1'), [("topic", Trace)]);
+    assert_eq!(found('1'), [("topic", Commits)]);
     assert_eq!(found('2'), []);
     // Mai visto: può averlo portato git dal terminale, ed è quello.
     let nothing = Learned::default();
@@ -143,8 +142,8 @@ fn whatever_somebody_wrote_later_is_not_the_same_branch() {
     before.own("topic", None);
     before.leave_place("topic", None);
     let found = |there| displaced(there, &[("topic", '1')], &before, &usual);
-    assert_eq!(found(&[("topic", '2')]), [("topic", Trace)]);
-    assert_eq!(found(&[("main", '9')]), [("topic", Trace)]);
+    assert_eq!(found(&[("topic", '2')]), [("topic", Commits)]);
+    assert_eq!(found(&[("main", '9')]), [("topic", Commits)]);
 }
 
 /// Il disco scrive una cartella come la prima volta: di uno mai visto nel remoto non si sa il nome.
@@ -164,9 +163,9 @@ fn a_name_never_seen_may_be_misspelled() {
     before.note_list();
     assert_eq!(
         displaced(&there, &here, &before, &usual),
-        [("a/new", Trace)]
+        [("a/new", Commits)]
     );
-    before.saw("a/new");
+    before.saw("a/new", None);
     assert_eq!(displaced(&there, &here, &before, &usual), []);
 }
 
@@ -190,11 +189,11 @@ fn whoever_passes_by_leaves_nothing() {
     assert_eq!(found('1', '3'), [("Fix", Nothing), ("main.LOCK", Nothing)]);
     assert_eq!(found('2', '3'), [("Fix", Nothing), ("main.LOCK", Nothing)]);
     // Nel remoto non c'è più.
-    assert_eq!(found('4', '4'), [("Fix", Trace), ("main.LOCK", Trace)]);
+    assert_eq!(found('4', '4'), [("Fix", Commits), ("main.LOCK", Commits)]);
     // Qui era di qualcuno.
     let before = sure_of(&["fix"]);
     let found = displaced(&there, &[("Fix", '2')], &before, &usual);
-    assert_eq!(found, [("Fix", Trace)]);
+    assert_eq!(found, [("Fix", Commits)]);
 }
 
 /// Un altro programma ha scritto altro dove Talea aveva visto un branch.

@@ -3,6 +3,7 @@
 mod displaced;
 mod download;
 mod followed;
+mod keeping;
 mod listed;
 mod new_tags;
 mod places;
@@ -10,7 +11,6 @@ mod removing;
 mod rules;
 mod single;
 mod tags;
-mod traces;
 mod writing;
 
 use talea_core::{CommitId, ReferenceName, RepositoryLayout};

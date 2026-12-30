@@ -60,21 +60,13 @@ impl Look {
     }
 
     /// Vero per il branch principale e per quelli che si seguono.
-    fn is_important(&self, name: &str, rules: &FetchRules) -> bool {
+    pub fn is_important(&self, name: &str, rules: &FetchRules) -> bool {
         self.main.as_deref() == Some(name) || rules.followed.contains(name)
     }
 
-    /// I posti degli altri: chi può scrivere nel remoto li sposta quando vuole.
-    pub fn moving(&self, rules: &FetchRules) -> BTreeSet<String> {
-        let (important, others): (Vec<_>, Vec<_>) = self
-            .listed
-            .names()
-            .partition(|name| self.is_important(name, rules));
-        let mut moving: BTreeSet<_> = others.into_iter().map(folded).collect();
-        for name in important {
-            moving.remove(&folded(name));
-        }
-        moving
+    /// Vero se il remoto non lo elenca.
+    pub fn is_gone(&self, name: &str) -> bool {
+        self.listed.commit_of(name).is_none()
     }
 
     /// Quando scriverlo: per primi quelli importanti, per ultimi quelli che l'altra volta non si erano potuti scrivere.
@@ -90,7 +82,7 @@ impl Look {
     pub fn known_at(&self, name: &str, object: ObjectId) -> Option<Owner> {
         let owner = self.before.as_ref()?.owner_at(name)?;
         let is_there = owner.commit.map(ObjectId::of_commit) == Some(object);
-        (owner.is_sure && is_there).then(|| owner.clone())
+        is_there.then(|| owner.clone())
     }
 
     /// Vero se lì si trova un branch che qui si confonde con questo: dal terminale git li scrive nello stesso posto.

@@ -32,26 +32,3 @@ async fn a_deleted_branch_keeps_its_name() {
     assert_eq!(refused, ErrorCode::RemoteBranchMissing);
     assert_eq!(scene.tip(), scene.newer);
 }
-
-/// Il team elimina `topic`, e lo sconosciuto crea `Topic`. Crea anche il branch che sembrerebbe la traccia di quello di
-/// prima.
-#[tokio::test]
-async fn the_last_trace_is_not_taken_by_a_stranger() {
-    let scene = Scene::new().await;
-    scene.set("topic", &scene.newer);
-    scene.fetch().await;
-    scene.remove("topic");
-    let trace = format!("topic-{}", &scene.newer[..7]);
-    let other = trace.to_uppercase();
-    scene.set("Topic", &scene.strange);
-    scene.set(&other, &scene.strange);
-    for _ in 0..2 {
-        scene.fetch().await;
-        let expected = names([
-            ("Topic", &scene.strange),
-            (&other, &scene.strange),
-            (&format!("{trace}-2"), &scene.newer),
-        ]);
-        assert_eq!(scene.shown().await, expected);
-    }
-}

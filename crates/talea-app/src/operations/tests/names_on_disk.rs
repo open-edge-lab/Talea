@@ -8,13 +8,13 @@ mod crowds;
 mod first_contact;
 mod gone;
 mod interrupted;
+mod kept;
 mod other_programs;
 mod renamed;
 mod rewritten;
 mod rules;
 mod tags;
 mod taken_places;
-mod traces;
 mod unwritable;
 
 use std::collections::BTreeMap;
@@ -91,6 +91,11 @@ impl Scene {
         server.set_packed("team.git", name.as_bytes(), None);
     }
 
+    /// I commit che Talea tiene in un posto suo, perché qui il loro branch ha perso il posto.
+    fn kept(&self) -> String {
+        self.git(&["for-each-ref", "--format=%(objectname)", "refs/talea/kept"])
+    }
+
     async fn fetch(&self) {
         self.team.fetch().await;
     }
@@ -111,31 +116,19 @@ fn names<const N: usize>(branches: [(&str, &str); N]) -> BTreeMap<String, String
     owned.collect()
 }
 
-/// Nel remoto `topic` non c'è più, ed è nato `topic/part`. Se dei commit si trovavano solo lì restano con un altro
-/// nome: che ci porti un branch qualunque del remoto non basta, perché domani può portare altrove.
+/// Nel remoto `topic` non c'è più, ed è nato `topic/part`: dove c'è un file non può esserci una cartella. I suoi ultimi
+/// commit restano, in un posto di Talea.
 #[tokio::test]
-async fn the_last_trace_of_some_commits_stays() {
-    for is_last in [true, false] {
-        let scene = Scene::new().await;
-        let topic = if is_last {
-            &scene.newer
-        } else {
-            &scene.reviewed
-        };
-        scene.set("main", &scene.reviewed);
-        scene.set("other", topic);
-        scene.set("topic", topic);
+async fn the_last_commits_of_a_branch_are_kept() {
+    let scene = Scene::new().await;
+    scene.set("topic", &scene.newer);
+    scene.fetch().await;
+    scene.remove("topic");
+    scene.set("topic/part", &scene.reviewed);
+    for _ in 0..2 {
         scene.fetch().await;
-        scene.remove("topic");
-        scene.set("topic/part", &scene.reviewed);
-        let trace = format!("topic-{}", &topic[..7]);
-        for _ in 0..2 {
-            scene.fetch().await;
-            let mut expected = names([("other", topic), ("topic/part", &scene.reviewed)]);
-            if is_last {
-                expected.insert(trace.clone(), topic.clone());
-            }
-            assert_eq!(scene.shown().await, expected);
-        }
+        let shown = names([("topic/part", &scene.reviewed)]);
+        assert_eq!(scene.shown().await, shown);
+        assert_eq!(scene.kept(), scene.newer);
     }
 }

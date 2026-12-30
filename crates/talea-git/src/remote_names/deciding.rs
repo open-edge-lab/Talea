@@ -96,8 +96,13 @@ impl Evidence<'_> {
         self.followed.contains(name) && (!name.contains('/') || self.is_sure_of(name))
     }
 
+    /// Vero se Talea aveva letto proprio questo nome in un elenco del remoto. Vale anche se poi non era riuscita a
+    /// scriverlo.
     fn is_sure_of(&self, name: &str) -> bool {
-        self.before.is_some_and(|before| before.is_sure_of(name))
+        self.before.is_some_and(|before| {
+            let why = before.left_out().get(name);
+            before.is_sure_of(name) || why == Some(&WhyLeftOut::NotWritten)
+        })
     }
 
     /// Dove c'è un file non può esserci una cartella: `Main/x` non può stare accanto a `main`. Cede chi non si segue, e
@@ -163,8 +168,8 @@ impl Evidence<'_> {
                 continue;
             }
             let known = self.before.and_then(|before| before.owner_at(name));
-            let known = known.filter(|owner| owner.is_sure).cloned();
-            let owner = known.unwrap_or_else(|| Owner::seen(name));
+            let owner = known.cloned();
+            let owner = owner.unwrap_or_else(|| Owner::seen(name, None));
             decided.owners.insert(folded(&owner.name), owner);
         }
     }

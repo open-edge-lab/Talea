@@ -18,17 +18,21 @@ pub(crate) fn read_log(repository: &RepositoryLayout, name: &str) -> io::Result<
     }
 }
 
-/// Vero se dove si trova adesso questo branch di un remoto ce lo ha portato l'utente: con un invio, o chiedendo dal
-/// terminale proprio quello.
-pub(crate) fn is_from_the_user(repository: &RepositoryLayout, remote: &str, name: &str) -> bool {
+/// Vero se dove si trova adesso questo branch di un remoto ce lo ha portato chi scarica tutto senza badare ai nomi,
+/// come un editor. Falso se lo ha inviato l'utente, se dal terminale ha chiesto proprio quello, o se fra i branch del
+/// remoto tiene i suoi un altro programma, come `git svn`. Senza una storia non si sa.
+pub(crate) fn is_from_a_download(repository: &RepositoryLayout, remote: &str, name: &str) -> bool {
     let full = format!("{REMOTES}{remote}/{name}");
     let log = read_log(repository, &full).ok().flatten();
     let log = String::from_utf8_lossy(log.as_deref().unwrap_or_default()).into_owned();
-    let last = log
-        .lines()
-        .next_back()
-        .and_then(|line| line.split_once('\t'));
-    last.is_some_and(|(_, why)| why == "update by push" || is_asked(why, remote, name))
+    let Some(last) = log.lines().next_back() else {
+        return true;
+    };
+    let why = last.split_once('\t').map_or("", |(_, why)| why);
+    let is_download = ["fetch", "pull", "clone"]
+        .iter()
+        .any(|it| why.starts_with(it));
+    is_download && !is_asked(why, remote, name)
 }
 
 /// `why` è il comando che lo ha scritto, come `fetch origin topic: storing head`. In ogni lingua è in inglese.

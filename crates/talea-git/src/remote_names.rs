@@ -22,7 +22,7 @@ pub(crate) use self::deciding::Evidence;
 pub(crate) use self::learned::{Learned, Owner};
 use self::storing::Stamp;
 pub use self::writable::is_forbidden_here;
-pub(crate) use self::writable::{Room, blocks_others, refuse_forbidden};
+pub(crate) use self::writable::{Room, lock_depth, refuse_forbidden};
 use crate::error::GitError;
 use crate::known_references::{KnownReferences, REMOTES};
 use crate::named_references::NamedReference;

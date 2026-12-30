@@ -45,31 +45,21 @@ async fn a_newcomer_never_gets_the_commit_of_the_one_before() {
             scene.remove("Release/2.0");
             scene.set("release/2.0", &scene.reviewed);
             scene.set("topic", &scene.newer);
-            let trace = format!("Release-2.0-{}", &scene.strange[..7]);
             for _ in 0..2 {
                 scene.fetch().await;
                 // Quello di prima si vede ancora, con il suo nome.
                 let expected = names([("Release/2.0", &scene.strange), ("topic", &scene.newer)]);
-                let mut shown = scene.shown().await;
-                if packed {
-                    // Finché l'elenco è occupato non si toglie nemmeno il nome che era servito a non perderlo.
-                    shown.remove(&trace);
-                }
-                assert_eq!(shown, expected, "packed: {packed}");
+                assert_eq!(scene.shown().await, expected, "packed: {packed}");
                 assert_eq!(scene.left_out().await, ["release/2.0: not written"]);
                 scene.refuses_to_merge("release/2.0").await;
                 if is_restarted {
                     scene.restart().await;
                 }
             }
-            // Appena si libera torna tutto a posto, e di ciò che c'era resta la traccia.
+            // Appena si libera torna tutto a posto.
             std::fs::remove_file(lock).unwrap();
             scene.fetch().await;
-            let expected = names([
-                (&trace, &scene.strange),
-                ("release/2.0", &scene.reviewed),
-                ("topic", &scene.newer),
-            ]);
+            let expected = names([("release/2.0", &scene.reviewed), ("topic", &scene.newer)]);
             assert_eq!(scene.shown().await, expected, "packed: {packed}");
             assert_eq!(scene.left_out().await, Vec::<String>::new());
         }
@@ -99,8 +89,8 @@ async fn whatever_has_no_name_is_not_shown() {
     }
     std::fs::remove_file(lock).unwrap();
     scene.fetch().await;
-    let trace = format!("Release-2.0-{}", &scene.strange[..7]);
-    assert_eq!(scene.shown().await, names([(&trace, &scene.strange)]));
+    assert_eq!(scene.shown().await, names([]));
+    assert!(scene.kept().contains(&scene.strange));
 }
 
 /// `main.LOCK` per il disco è il file con cui git prenota `main`. Git non ammette quel nome, ma scritto così sì.
@@ -127,10 +117,7 @@ async fn nobody_can_block_a_branch_with_a_name() {
         assert_eq!(scene.team.known(), scene.newer, "{case}");
         let mut shown = scene.shown().await;
         assert_eq!(shown.remove("topic"), Some(scene.newer.clone()), "{case}");
-        // Ciò che aveva scritto il terminale resta con un nome che non dà fastidio.
-        for (name, commit) in shown {
-            assert!(is_from_terminal && name.ends_with(&commit[..7]), "{name}");
-        }
+        assert_eq!(shown, names([]), "{case}");
         let left_out = scene.left_out().await;
         let expected = ["HEAD.LOCK", "main.LOCK", "topic.Lock/x"];
         let expected = expected.map(|name| format!("{name}: not allowed"));
@@ -234,4 +221,30 @@ async fn a_place_that_cannot_be_repaired_shows_nobody() {
     std::fs::remove_file(lock).unwrap();
     scene.bench().terminal(&["fetch", "--quiet", "origin"]);
     assert_eq!(scene.shown().await.get("later"), Some(&scene.reviewed));
+}
+
+/// L'utente segue `team/mine`, e un editor ci ha scritto sopra quello di uno sconosciuto. Se poi una scrittura non
+/// riesce, la volta dopo torna tutto a posto.
+#[tokio::test]
+async fn a_followed_branch_survives_a_failed_write() {
+    let mut scene = Scene::new().await;
+    scene.set("team/mine", &scene.reviewed);
+    scene.fetch().await;
+    scene.open("team/mine").await;
+    scene.set("Team/mine", &scene.strange);
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    scene.set("team/mine", &scene.newer);
+    let lock = scene.lock("refs/remotes/origin/team/mine");
+    scene.fetch().await;
+    let shown = scene.shown().await;
+    assert!(
+        !shown.values().any(|commit| *commit == scene.strange),
+        "{shown:?}"
+    );
+    std::fs::remove_file(lock).unwrap();
+    scene.restart().await;
+    scene.fetch().await;
+    assert_eq!(scene.shown().await, names([("team/mine", &scene.newer)]));
+    assert_eq!(scene.pull().await.unwrap(), "done");
+    assert_eq!(scene.tip(), scene.newer);
 }

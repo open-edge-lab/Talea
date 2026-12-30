@@ -1,69 +1,72 @@
 //! Togliere dei branch di un remoto da quelli che si vedono qui, senza perdere né i commit né la loro storia.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::displaced::{Displaced, Remains};
 use super::download::{Download, Look};
-use super::rules::FetchRules;
 use crate::error::GitError;
-use crate::known_references::{KnownReferences, REMOTES};
+use crate::known_references::REMOTES;
 use crate::object_id::ObjectId;
 use crate::reference_changes::ReferenceChange;
 use crate::reference_logs::{put_log_back, read_log, remove_log};
-use crate::remote_names::blocks_others;
+use crate::remote_names::lock_depth;
 
 /// Che cosa non deve più vedersi.
 #[derive(Debug, Default)]
 pub(super) struct Leaving<'a> {
     pub displaced: Vec<Displaced<'a>>,
-    /// Branch che hanno già perso il loro posto, e dove si trovavano.
+    /// Branch al cui posto c'è già altro, e dove si trovavano.
     pub overwritten: Vec<(String, ObjectId)>,
 }
 
-/// Ciò che resta dopo aver tolto dei branch.
-#[derive(Debug, Default)]
-pub(super) struct Removal {
-    /// Nomi nuovi che ricordano dei commit, come `topic-1a2b3c4`, e dove portano.
-    pub traces: BTreeMap<String, ObjectId>,
-    /// Branch da riscrivere subito, con il nome che hanno nel remoto: la loro storia li aspetta.
-    pub rewriting: BTreeSet<String>,
-    /// I posti dei branch che domani possono portare altrove.
-    pub moving: BTreeSet<String>,
+impl Leaving<'_> {
+    pub fn is_empty(&self) -> bool {
+        self.displaced.is_empty() && self.overwritten.is_empty()
+    }
 }
 
 impl Download<'_> {
+    /// Restituisce i branch da riscrivere subito, con il nome che hanno nel remoto: la loro storia li aspetta.
     pub(super) async fn remove(
         &self,
         leaving: &Leaving<'_>,
-        here: &KnownReferences,
         look: &Look,
-        rules: &FetchRules,
-    ) -> Result<Removal, GitError> {
+    ) -> Result<BTreeSet<String>, GitError> {
         let start = self.start_of_names();
-        let moving = look.moving(rules);
-        let (traces, staying) = self.leave_traces(leaving, here, look, &moving).await?;
-        let leaving = leaving.displaced.iter();
-        let leaving = leaving.filter(|branch| !staying.contains(branch.name));
+        let Leaving {
+            displaced,
+            overwritten,
+        } = leaving;
+        let commits = displaced.iter().filter(|it| it.remains == Remains::Commits);
+        let commits = commits.map(|branch| branch.object);
+        let commits = commits.chain(overwritten.iter().map(|(_, object)| *object));
+        let unkept = self.keep(commits.collect()).await?;
+        // Chi porta a dei commit che non si è riusciti a tenere resta dov'è.
+        let displaced = displaced.iter();
+        let displaced =
+            displaced.filter(|it| it.remains != Remains::Commits || !unkept.contains(&it.object));
         let mut logs = BTreeMap::new();
-        for branch in leaving.clone().filter(|it| it.remains == Remains::History) {
-            let Some(owner) = look.learned.owner_at(branch.name) else {
-                continue;
-            };
-            match read_log(self.repository, &format!("{start}{}", branch.name)) {
-                Ok(Some(log)) => {
-                    logs.insert(owner.name.clone(), log);
+        // Finché c'è `main.LOCK` non si può togliere `main`, e finché c'è `main.LOCK.LOCK` nemmeno il primo.
+        let mut groups: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for branch in displaced {
+            let name = format!("{start}{}", branch.name);
+            let owner = look.learned.owner_at(branch.name);
+            if let Some(owner) = owner.filter(|_| branch.remains == Remains::History) {
+                match read_log(self.repository, &name) {
+                    Ok(Some(log)) => {
+                        logs.insert(owner.name.clone(), log);
+                    }
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(%error, "the history of a branch is lost"),
                 }
-                Ok(None) => {}
-                Err(error) => tracing::warn!(%error, "the history of a branch is lost"),
             }
+            let depth = Reverse(lock_depth(branch.name));
+            let group = groups.entry(depth).or_default();
+            group.push(ReferenceChange::Remove { name });
         }
-        // Finché ci sono i primi, degli altri non se ne può togliere nessuno.
-        let (first, then): (Vec<_>, Vec<_>) = leaving.partition(|it| blocks_others(it.name));
-        for group in [first, then] {
-            let changes = group.iter().map(|branch| ReferenceChange::Remove {
-                name: format!("{start}{}", branch.name),
-            });
-            self.change(changes.collect()).await;
+        for changes in groups.into_values() {
+            self.change(changes).await;
         }
         for (name, log) in &logs {
             let put_back = put_log_back(self.repository, &format!("{start}{name}"), log);
@@ -71,11 +74,7 @@ impl Download<'_> {
                 tracing::warn!(%error, "the history of a branch is lost");
             }
         }
-        Ok(Removal {
-            traces,
-            rewriting: logs.into_keys().collect(),
-            moving,
-        })
+        Ok(logs.into_keys().collect())
     }
 
     /// Di chi non si è potuto riscrivere.
