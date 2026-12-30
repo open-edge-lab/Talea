@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use super::{parse_time, shorten, without_passwords, without_terminal_codes};
 
 #[test]
@@ -108,24 +110,35 @@ fn long_secrets_are_hidden() {
     }
 }
 
-/// Ogni carattere si guarda poche volte: un testo così lungo, preparato apposta, non tiene Talea occupata.
+/// Ogni carattere si guarda poche volte: un testo così lungo, preparato apposta, non tiene Talea occupata. Il PC può
+/// essere carico: conta quanto ci mette in più di uno qualunque, lungo uguale.
 #[test]
 fn a_text_made_to_waste_time_is_read_at_once() {
+    /// Di solito sono al più quattro. Riguardando tutto a ogni passo sarebbero decine di migliaia.
+    const MOST: u32 = 100;
+    let time_of = |text: &str| {
+        let start = Instant::now();
+        assert!(without_passwords(text).len() <= text.len() + 3);
+        start.elapsed()
+    };
     let far = format!("{}/{}", "://:x".repeat(26_000), "@".repeat(130_000));
-    let start = std::time::Instant::now();
     for text in [
         far,
-        "://".repeat(700_000),
-        "a://b".repeat(400_000),
-        "x://a:b/".repeat(250_000),
-        "x://a:b/x://a:b/ ".repeat(120_000),
-        "https://a/?".repeat(180_000),
-        "ssh://a/?".repeat(220_000),
-        format!("https://{}", ":@".repeat(1_000_000)),
-        format!("https://a:b/{}", "@/".repeat(1_000_000)),
+        "://".repeat(140_000),
+        "a://b".repeat(80_000),
+        "x://a:b/".repeat(50_000),
+        "x://a:b/x://a:b/ ".repeat(24_000),
+        "https://a/?".repeat(36_000),
+        "ssh://a/?".repeat(44_000),
+        format!("https://{}", ":@".repeat(200_000)),
+        format!("https://a:b/{}", "@/".repeat(200_000)),
     ] {
-        assert!(without_passwords(&text).len() <= text.len() + 3);
+        let usual = time_of(&"a word ".repeat(text.len() / 7));
+        let taken = time_of(&text);
+        let start: String = text.chars().take(20).collect();
+        assert!(
+            taken < usual * MOST,
+            "{start}: {taken:?} instead of {usual:?}"
+        );
     }
-    let limit = if cfg!(debug_assertions) { 20 } else { 2 };
-    assert!(start.elapsed() < std::time::Duration::from_secs(limit));
 }
