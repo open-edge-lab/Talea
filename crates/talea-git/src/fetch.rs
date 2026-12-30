@@ -10,17 +10,20 @@ mod removing;
 mod rules;
 mod single;
 mod tags;
+mod traces;
 mod writing;
 
 use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use self::download::{Download, Wanted};
 pub use self::followed::fetch_followed;
+use self::new_tags::note_commits;
 pub use self::places::Arrived;
 pub(crate) use self::rules::usual_names;
 pub use self::single::fetch_branch;
 use crate::error::GitError;
 use crate::network_failure::network_failure;
+use crate::object_id::ObjectId;
 use crate::runner::{ChangingGit, Network};
 use crate::work_file::IS_CASE_IGNORED;
 
@@ -117,15 +120,16 @@ pub async fn fetch_commits(
         "--end-of-options",
         place,
     ];
-    let commits = commits.iter().map(ToString::to_string);
-    let arguments = fixed.map(str::to_owned).into_iter().chain(commits);
+    let named = commits.iter().map(ToString::to_string);
+    let arguments = fixed.map(str::to_owned).into_iter().chain(named);
     let change = git.change(repository, COMMAND, arguments);
     let answer = change.over(network).answer().await?;
-    if answer.exit_code == Some(0) {
-        Ok(())
-    } else {
-        Err(network_failure(answer, COMMAND))
+    if answer.exit_code != Some(0) {
+        return Err(network_failure(answer, COMMAND));
     }
+    let new = commits.iter().copied().map(ObjectId::of_commit).collect();
+    note_commits(git, repository, network, &new).await;
+    Ok(())
 }
 
 /// Vero se nel remoto c'è un branch, o un tag, con quel nome completo.

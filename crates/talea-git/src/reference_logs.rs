@@ -8,6 +8,8 @@ use std::path::PathBuf;
 
 use talea_core::RepositoryLayout;
 
+use crate::known_references::REMOTES;
+
 /// `name` è completo. Niente se non ne ha una.
 pub(crate) fn read_log(repository: &RepositoryLayout, name: &str) -> io::Result<Option<Vec<u8>>> {
     match std::fs::read(place_of(repository, name)) {
@@ -16,14 +18,26 @@ pub(crate) fn read_log(repository: &RepositoryLayout, name: &str) -> io::Result<
     }
 }
 
-/// Vero se dove si trova adesso ce lo ha portato un invio.
-pub(crate) fn is_last_sent(repository: &RepositoryLayout, name: &str) -> bool {
-    let log = read_log(repository, name)
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-    // Git lo scrive così in ogni lingua.
-    log.trim_ascii_end().ends_with(b"\tupdate by push")
+/// Vero se dove si trova adesso questo branch di un remoto ce lo ha portato l'utente: con un invio, o chiedendo dal
+/// terminale proprio quello.
+pub(crate) fn is_from_the_user(repository: &RepositoryLayout, remote: &str, name: &str) -> bool {
+    let full = format!("{REMOTES}{remote}/{name}");
+    let log = read_log(repository, &full).ok().flatten();
+    let log = String::from_utf8_lossy(log.as_deref().unwrap_or_default()).into_owned();
+    let last = log
+        .lines()
+        .next_back()
+        .and_then(|line| line.split_once('\t'));
+    last.is_some_and(|(_, why)| why == "update by push" || is_asked(why, remote, name))
+}
+
+/// `why` è il comando che lo ha scritto, come `fetch origin topic: storing head`. In ogni lingua è in inglese.
+fn is_asked(why: &str, remote: &str, name: &str) -> bool {
+    let there = format!("refs/heads/{name}");
+    let here = format!("{REMOTES}{remote}/{name}");
+    let words = why.split([' ', ':']).filter(|word| *word != remote);
+    let mut words = words.map(|word| word.trim_start_matches('+'));
+    words.any(|word| [name, &there, &here].contains(&word))
 }
 
 /// Va fatto prima di riscrivere il nome: poi git ci aggiunge da sé dove si trova adesso. Se intanto qualcuno lo ha già
@@ -53,4 +67,36 @@ pub(crate) fn remove_log(repository: &RepositoryLayout, name: &str) -> io::Resul
 
 fn place_of(repository: &RepositoryLayout, name: &str) -> PathBuf {
     repository.common_dir().join("logs").join(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_asked;
+
+    #[test]
+    fn a_branch_that_the_user_asked_for_is_recognised() {
+        let request = "fetch origin refs/pull/12/head:refs/remotes/origin/pr/12: storing head";
+        for (why, name) in [
+            (request, "pr/12"),
+            ("fetch origin team/topic: fast-forward", "team/topic"),
+            ("pull origin team/topic: storing head", "team/topic"),
+            (
+                "fetch origin +refs/heads/a/b:refs/remotes/origin/a/b: forced-update",
+                "a/b",
+            ),
+        ] {
+            assert!(is_asked(why, "origin", name), "{why}");
+        }
+        for why in [
+            "fetch origin: storing head",
+            "fetch --all: storing head",
+            "fetch origin Team/topic: storing head",
+            "fetch origin team/topics: storing head",
+            request,
+        ] {
+            assert!(!is_asked(why, "origin", "team/topic"), "{why}");
+        }
+        // Un remoto può chiamarsi come un branch.
+        assert!(!is_asked("fetch a/b: storing head", "a/b", "a/b"));
+    }
 }

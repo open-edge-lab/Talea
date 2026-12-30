@@ -17,6 +17,7 @@ const NAME: &str = "talea-remote-names";
 /// Più di così non lo ha scritto Talea.
 const LONGEST_BYTES: u64 = 64 * 1024 * 1024;
 
+const LISTED: &str = "listed";
 const OWN: &str = "own";
 const SEEN: &str = "seen";
 const NOT_ALLOWED: &str = "not-allowed";
@@ -72,6 +73,7 @@ pub(super) fn read(repository: &RepositoryLayout) -> BTreeMap<String, Learned> {
 
 fn add(learned: &mut Learned, kind: &str, names: &[&str]) {
     match (kind, names) {
+        (LISTED, []) => learned.is_listed = true,
         (OWN, [name]) => learned.own(name, None),
         (OWN, [name, commits @ ..]) => {
             // Dal più recente.
@@ -120,6 +122,9 @@ pub(super) fn write(
     let mut file = NamedTempFile::new_in(repository.common_dir())?;
     let mut writer = BufWriter::new(&mut file);
     for (remote, learned) in known {
+        if learned.is_listed {
+            writeln!(writer, "{remote} {LISTED}")?;
+        }
         for owner in learned.owners.values() {
             let kind = if owner.is_sure { OWN } else { SEEN };
             write!(writer, "{remote} {kind} {}", owner.name)?;

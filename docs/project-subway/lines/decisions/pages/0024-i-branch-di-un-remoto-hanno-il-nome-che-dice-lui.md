@@ -34,10 +34,20 @@ fermerebbe ogni pull e ogni clone.
 - **Chi arriva non prende il nome finché il posto non è libero.** Se quello di prima non si riesce a togliere, resta lui
   con il suo nome; se non si sa chi sia, lì non si vede nessuno. Con ogni nome Talea ricorda anche il commit a cui l'ha
   visto: se poi si trova altrove, ce lo ha messo un altro programma.
-- **Se era l'ultimo a portare a dei commit resta un nome che li ricorda**, come `topic-1a2b3c4`. Non basta che li abbia
-  anche un branch del remoto: può essere uno che qui non si può scrivere.
+- **Se era l'ultimo a portare a dei commit resta un nome che li ricorda**, come `topic-1a2b3c4`. Che ci porti anche un
+  altro branch del remoto non basta: chi lo ha creato domani lo può spostare. Contano solo i branch locali, i tag, il
+  branch principale e quelli che si seguono. Vale anche se un altro programma ci ha già scritto sopra.
+- **Ciò che passa soltanto non lascia nulla.** Se un editor scarica da sé due branch che qui si confondono, Talea toglie
+  quel nome ogni volta, e finché il remoto li ha ancora non serve ricordarli.
+- **Di un branch che non c'è più, e che Talea non ha mai visto nel remoto, non si sa il nome** se sta in una cartella:
+  la può aver scritta un altro. Restano com'erano quelli che l'utente ha inviato, o chiesto per nome dal terminale.
 - **I nomi con cui `git` lavora non li può avere nessuno**: `main.LOCK` qui è il file con cui prenota `main`, `head`
-  quello che ricorda il branch principale. Nemmeno quelli che qui sarebbero troppo lunghi: non fermano gli altri.
+  quello che ricorda il branch principale. Nemmeno quelli che qui sarebbero troppo lunghi: non fermano gli altri. Vale
+  anche per i branch locali e i tag.
+- **Due remoti come `team` e `team/fork` non si usano insieme**: tengono i loro branch nella stessa cartella, e un
+  `fork/main` del primo sarebbe il `main` del secondo.
+- **Un rebase toglie dei commit da solo solo se Talea li aveva visti in quel branch.** La storia che tiene `git` può
+  essere mescolata con quella di un altro: se è l'unica a dirlo, Talea chiede.
 - **Un tag che c'è già non si tocca mai**, e si invia indicando l'oggetto.
 - **Un pull scarica solo il branch che si segue**, con il suo nome esatto. Il resto arriva subito dopo, senza far
   aspettare nessuno; se non ci riesce, l'utente lo legge accanto all'esito.
@@ -73,3 +83,5 @@ Su Linux il disco distingue ogni nome: lì fa tutto `git`, con un collegamento s
   su una chiavetta. E su macOS non riconosce due nomi scritti con accenti composti in modo diverso: uno dei due non si
   scrive, e la spiegazione non dice perché.
 - Ciò che si scarica dal terminale lo scrive `git`: Talea rimette a posto alla prima occasione.
+- Un nome che torna nel remoto dopo essere stato eliminato è lo stesso branch, come per `git`: ciò a cui portava prima
+  resta solo nella sua storia (`git reflog`), per qualche settimana.

@@ -48,6 +48,8 @@ pub(super) struct Look {
     pub before: Option<Learned>,
     /// Il branch principale del remoto, se si sa.
     main: Option<String>,
+    /// Commit appena arrivati: quelli dei branch e, se un tag li aspettava, anche gli altri.
+    pub arrived: BTreeSet<ObjectId>,
 }
 
 impl Look {
@@ -57,10 +59,27 @@ impl Look {
         owners.filter_map(|name| Some((name, self.listed.commit_of(name)?)))
     }
 
-    /// Quando scriverlo: per primi il branch principale e quelli che si seguono, per ultimi quelli che l'altra volta
-    /// non si erano potuti scrivere.
+    /// Vero per il branch principale e per quelli che si seguono.
+    fn is_important(&self, name: &str, rules: &FetchRules) -> bool {
+        self.main.as_deref() == Some(name) || rules.followed.contains(name)
+    }
+
+    /// I posti degli altri: chi può scrivere nel remoto li sposta quando vuole.
+    pub fn moving(&self, rules: &FetchRules) -> BTreeSet<String> {
+        let (important, others): (Vec<_>, Vec<_>) = self
+            .listed
+            .names()
+            .partition(|name| self.is_important(name, rules));
+        let mut moving: BTreeSet<_> = others.into_iter().map(folded).collect();
+        for name in important {
+            moving.remove(&folded(name));
+        }
+        moving
+    }
+
+    /// Quando scriverlo: per primi quelli importanti, per ultimi quelli che l'altra volta non si erano potuti scrivere.
     pub fn turn_of(&self, name: &str, rules: &FetchRules) -> usize {
-        if self.main.as_deref() == Some(name) || rules.followed.contains(name) {
+        if self.is_important(name, rules) {
             return 0;
         }
         let before = self.before.as_ref();
@@ -154,6 +173,7 @@ impl Download<'_> {
             |name| rules.followed.contains(name),
         );
         learned.keep_tags_of(&known);
+        learned.note_list();
         for (name, why) in learned.left_out() {
             tracing::warn!(remote, name, ?why, "a branch of the remote is left out");
         }
@@ -162,6 +182,7 @@ impl Download<'_> {
             learned,
             before: IS_CASE_IGNORED.then_some(known),
             main,
+            arrived: BTreeSet::new(),
         })
     }
 
@@ -187,8 +208,7 @@ impl Download<'_> {
         }
         let outdated = self.bring(&objects).await?;
         if outdated.is_none() {
-            self.look_again_for_tags(&mut look.learned, &commits)
-                .await?;
+            self.note_arrived(look, &commits).await?;
         }
         Ok(outdated)
     }

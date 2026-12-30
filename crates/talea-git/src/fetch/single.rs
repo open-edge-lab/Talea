@@ -4,12 +4,12 @@ use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 
 use super::COMMAND;
 use super::download::Download;
+use super::new_tags::note_commits;
 use super::places::{Arrived, new_place};
 use crate::error::GitError;
 use crate::known_references::REMOTES;
 use crate::named_references::NamedReference;
 use crate::network_failure::network_failure;
-use crate::object_id::ObjectId;
 use crate::remote_names::Room;
 use crate::runner::{Answer, ChangingGit, Network};
 use crate::work_file::folded;
@@ -68,23 +68,11 @@ impl Download<'_> {
             return Err(network_failure(answer, COMMAND));
         };
         if is_known && there.strip_prefix("refs/heads/") == Some(here) {
-            self.note_arrival(here, object).await;
+            let names = self.network.names();
+            names.own(self.repository, self.remote, here, object.as_commit());
         }
+        note_commits(self.git, self.repository, self.network, &[object].into()).await;
         Ok(Some(Arrived::at(place, object)))
-    }
-
-    /// Da adesso si sa che qui si trova lì, e che sono arrivati dei commit.
-    async fn note_arrival(&self, name: &str, object: ObjectId) {
-        let names = self.network.names();
-        names.own(self.repository, self.remote, name, object.as_commit());
-        let mut learned = names.of(self.repository, self.remote).unwrap_or_default();
-        let new = [object].into();
-        match self.look_again_for_tags(&mut learned, &new).await {
-            Ok(()) => names.change(self.repository, self.remote, |known| {
-                known.keep_tags_of(&learned);
-            }),
-            Err(error) => tracing::warn!(%error, "some tags may wait for a long time"),
-        }
     }
 
     async fn fetch_into(

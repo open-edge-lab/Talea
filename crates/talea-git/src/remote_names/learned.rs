@@ -9,6 +9,8 @@ use crate::work_file::folded;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Learned {
+    /// Vero se si è già letto tutto l'elenco del remoto: da allora un nome mai visto è nuovo.
+    pub(super) is_listed: bool,
     /// Di chi è ogni posto. Un posto è un nome come lo vede il disco.
     pub(super) owners: BTreeMap<String, Owner>,
     /// I branch che non si scaricano, come li chiama il remoto.
@@ -69,6 +71,14 @@ impl Learned {
         self.owners.get(&folded(name))
     }
 
+    pub fn is_listed(&self) -> bool {
+        self.is_listed
+    }
+
+    pub fn note_list(&mut self) {
+        self.is_listed = true;
+    }
+
     /// Chi ha un posto.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.owners.values().map(|owner| owner.name.as_str())
@@ -82,28 +92,6 @@ impl Learned {
 
     pub fn left_out(&self) -> &BTreeMap<String, WhyLeftOut> {
         &self.left_out
-    }
-
-    pub fn left_out_tags(&self) -> &BTreeMap<String, WhyLeftOut> {
-        &self.left_out_tags
-    }
-
-    pub fn leave_out_tags(&mut self, tags: BTreeMap<String, WhyLeftOut>) {
-        self.left_out_tags = tags;
-    }
-
-    pub fn absent_tags(&self) -> &BTreeMap<String, ObjectId> {
-        &self.absent_tags
-    }
-
-    pub fn remember_absent_tags(&mut self, tags: BTreeMap<String, ObjectId>) {
-        self.absent_tags = tags;
-    }
-
-    /// Dei tag si decide a parte.
-    pub fn keep_tags_of(&mut self, before: &Self) {
-        self.left_out_tags.clone_from(&before.left_out_tags);
-        self.absent_tags.clone_from(&before.absent_tags);
     }
 
     pub fn leave_out(&mut self, name: &str, why: WhyLeftOut) {
@@ -229,6 +217,7 @@ impl Learned {
     /// Dove il disco distingue ogni nome basta sapere chi è rimasto fuori.
     pub fn disown_all(&mut self) {
         self.owners.clear();
+        self.is_listed = false;
     }
 
     /// Dove si trovano adesso, secondo il remoto. Di quelli che si seguono resta il ricordo di dov'erano `before`.

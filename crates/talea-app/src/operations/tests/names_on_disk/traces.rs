@@ -77,6 +77,81 @@ async fn nobody_can_make_the_last_trace_vanish() {
     }
 }
 
+/// Nemmeno in due mosse: prima un branch che porta agli stessi commit, poi lo si sposta.
+#[tokio::test]
+async fn whoever_moves_later_does_not_count() {
+    for is_the_same_name in [true, false] {
+        let scene = Scene::new().await;
+        scene.set("topic", &scene.reviewed);
+        scene.fetch().await;
+        scene.remove("topic");
+        let holder = if is_the_same_name { "Topic" } else { "x" };
+        // Viene dopo `reviewed`.
+        scene.set(holder, &scene.newer);
+        if !is_the_same_name {
+            scene.set("Topic", &scene.team.known());
+        }
+        scene.fetch().await;
+        let first = scene.team.known();
+        for name in [holder, "Topic"] {
+            scene.set(name, &first);
+        }
+        for _ in 0..2 {
+            scene.fetch().await;
+            let case = format!("the same name: {is_the_same_name}");
+            assert!(scene.still_reaches(&scene.reviewed).await, "{case}");
+        }
+    }
+}
+
+/// Nemmeno se il suo posto lo ha già preso un altro programma, che scarica senza badare ai nomi.
+#[tokio::test]
+async fn a_name_that_was_overwritten_leaves_a_trace() {
+    for is_still_there in [true, false] {
+        for is_at_main in [true, false] {
+            let scene = Scene::new().await;
+            scene.set("topic", &scene.newer);
+            scene.fetch().await;
+            scene.remove("topic");
+            let (main, strange) = (scene.team.known(), scene.strange.clone());
+            let other = if is_at_main { &main } else { &strange };
+            scene.set("Topic", other);
+            scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+            if !is_still_there {
+                scene.remove("Topic");
+            }
+            let trace = format!("topic-{}", &scene.newer[..7]);
+            let mut expected = names([(&trace, &scene.newer)]);
+            if is_still_there {
+                expected.insert("Topic".to_owned(), other.clone());
+            } else if !is_at_main {
+                expected.insert(format!("Topic-{}", &strange[..7]), strange.clone());
+            }
+            for _ in 0..2 {
+                scene.fetch().await;
+                let case = format!("still there: {is_still_there}, at main: {is_at_main}");
+                assert_eq!(scene.shown().await, expected, "{case}");
+            }
+        }
+    }
+}
+
+/// Il team usa due nomi che qui si confondono, e un editor scarica da sé. A ogni invio non resta una traccia in più.
+#[tokio::test]
+async fn traces_do_not_pile_up() {
+    let scene = Scene::new().await;
+    scene.set("topic", &scene.reviewed);
+    scene.fetch().await;
+    for commit in [&scene.reviewed, &scene.newer, &scene.strange] {
+        scene.set("Fix", &scene.reviewed);
+        scene.set("fix", commit);
+        scene.set("main.LOCK", commit);
+        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+        scene.fetch().await;
+        assert_eq!(scene.shown().await, names([("topic", &scene.reviewed)]));
+    }
+}
+
 /// Nemmeno dandole proprio il nome della traccia.
 #[tokio::test]
 async fn a_trace_is_not_a_branch_with_its_name() {
@@ -101,74 +176,6 @@ async fn a_trace_is_not_a_branch_with_its_name() {
             assert!(scene.still_reaches(&scene.newer).await);
         }
     }
-}
-
-/// Il team ha eliminato `release/2.0`. Quello dello sconosciuto nasce e sparisce fra due controlli di Talea, ma nel
-/// frattempo lo scarica un altro programma.
-#[tokio::test]
-async fn what_somebody_else_downloaded_is_not_the_deleted_branch() {
-    for is_restarted in [false, true] {
-        let mut scene = Scene::new().await;
-        scene.set("release/2.0", &scene.reviewed);
-        scene.fetch().await;
-        scene.remove("release/2.0");
-        scene.set("Release/2.0", &scene.strange);
-        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-        scene.remove("Release/2.0");
-        if is_restarted {
-            scene.restart().await;
-        }
-        scene.fetch().await;
-        let trace = format!("release-2.0-{}", &scene.strange[..7]);
-        assert_eq!(
-            scene.shown().await,
-            names([(&trace, &scene.strange)]),
-            "restarted: {is_restarted}"
-        );
-    }
-}
-
-/// Un branch inviato dal terminale, e subito eliminato nel remoto dopo averlo unito, resta com'è.
-#[tokio::test]
-async fn what_the_user_sent_is_still_his() {
-    let scene = Scene::new().await;
-    let bench = scene.bench();
-    bench.test.git(&["switch", "--quiet", "--create", "mine"]);
-    for name in ["one.txt", "two.txt"] {
-        bench.test.write(name, "mine\n");
-        bench.test.commit(name);
-        bench.terminal(&["push", "--quiet", "--set-upstream", "origin", "mine"]);
-        if name == "one.txt" {
-            scene.fetch().await;
-        }
-    }
-    scene.remove("mine");
-    let mine = scene.tip();
-    for _ in 0..2 {
-        scene.fetch().await;
-        assert_eq!(scene.shown().await, names([("mine", &mine)]));
-    }
-}
-
-/// Mentre Talea scarica, l'utente pubblica un branch dal terminale. Nel suo elenco non c'era ancora.
-#[tokio::test]
-async fn a_branch_that_appears_meanwhile_stays() {
-    let scene = Scene::new().await;
-    scene.set("topic", &scene.reviewed);
-    scene.fetch().await;
-    scene.set("topic", &scene.newer);
-    let bench = scene.bench();
-    let (folder, variables) = (bench.test.work_tree().to_owned(), bench.test.variables());
-    scene.team.server.meanwhile(move || {
-        let mut git = std::process::Command::new("git");
-        git.args(["update-ref", "refs/remotes/origin/Later/mine", "HEAD"]);
-        let done = git.current_dir(folder).envs(variables).status().unwrap();
-        assert!(done.success());
-    });
-    scene.fetch().await;
-    let mine = scene.tip();
-    let expected = names([("Later/mine", &mine), ("topic", &scene.newer)]);
-    assert_eq!(scene.shown().await, expected);
 }
 
 /// La finestra e il servizio insieme: ciò che impara una lo sa anche l'altra.

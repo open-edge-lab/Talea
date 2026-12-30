@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
+use crate::known_references::KnownReferences;
 use crate::object_id::ObjectId;
 use crate::runner::ChangingGit;
 
@@ -36,6 +37,22 @@ impl ReferenceChange {
     pub fn name(&self) -> &str {
         match self {
             Self::Create { name, .. } | Self::Move { name, .. } | Self::Remove { name } => name,
+        }
+    }
+
+    /// Dove ci si aspetta di trovarlo.
+    pub fn from(&self) -> Option<ObjectId> {
+        match self {
+            Self::Move { from, .. } => Some(*from),
+            Self::Create { .. } | Self::Remove { .. } => None,
+        }
+    }
+
+    fn is_done(&self, known: &KnownReferences) -> bool {
+        let now = known.get(self.name());
+        match self {
+            Self::Create { to, .. } | Self::Move { to, .. } => now == Some(*to),
+            Self::Remove { .. } => now.is_none(),
         }
     }
 
@@ -92,10 +109,13 @@ pub(crate) async fn change_references(
             continue;
         };
         since.get_or_insert_with(Instant::now);
-        let blamed = if group.len() == 1 {
-            Some(0)
-        } else {
-            find_blamed(&error, &group)
+        if !is_from_the_start(&error) {
+            drop_done(git, repository, &mut group).await;
+        }
+        let blamed = match group.len() {
+            0 => continue,
+            1 => Some(0),
+            _ => find_blamed(&error, &group),
         };
         let Some(blamed) = blamed else {
             let second = group.split_off(group.len() / 2);
@@ -111,15 +131,42 @@ pub(crate) async fn change_references(
     unchanged
 }
 
+/// Prima di cambiare qualcosa git prenota tutti i nomi.
+const NOT_RESERVED: &str = "cannot lock ref '";
+/// Poi li scrive uno per uno, ognuno con la sua storia.
+const NOT_WRITTEN: &str = "cannot update the ref '";
+
+/// Vero se si è fermato prima di cambiare qualcosa.
+fn is_from_the_start(error: &GitError) -> bool {
+    matches!(error, GitError::Failed { stderr, .. } if stderr.contains(NOT_RESERVED))
+}
+
+/// Toglie dal gruppo quelli che git ha cambiato prima di fermarsi: riprovandoci, si lamenterebbe di loro.
+async fn drop_done(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    group: &mut Vec<ReferenceChange>,
+) {
+    match KnownReferences::read(git.reader(), repository, &["refs/"]).await {
+        Ok(known) => group.retain(|change| !change.is_done(&known)),
+        Err(error) => tracing::warn!(%error, "it is not known which references have changed"),
+    }
+}
+
 /// Quello di cui si lamenta git, senza dover cercare a metà. Se non si capisce non importa.
 fn find_blamed(error: &GitError, group: &[ReferenceChange]) -> Option<usize> {
     let GitError::Failed { stderr, .. } = error else {
         return None;
     };
-    let (_, complaint) = stderr.split_once("cannot lock ref '")?;
+    let complaints = [NOT_RESERVED, NOT_WRITTEN];
+    let mut complaints = complaints
+        .iter()
+        .filter_map(|start| stderr.split_once(start));
+    let (_, complaint) = complaints.next()?;
     group.iter().position(|change| {
+        // Un nome non contiene i due punti, ma un apostrofo sì.
         let rest = complaint.strip_prefix(change.name());
-        rest.is_some_and(|rest| rest.starts_with('\''))
+        rest.is_some_and(|rest| rest.starts_with("':"))
     })
 }
 

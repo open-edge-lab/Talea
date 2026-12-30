@@ -5,9 +5,10 @@
 //! vecchie. Perciò lo si guarda una volta sola, un po' per volta, e si ricorda la risposta.
 
 use std::collections::BTreeSet;
+use std::hash::{BuildHasher, RandomState};
 use std::time::{Duration, Instant};
 
-use talea_core::WhyLeftOut;
+use talea_core::{RepositoryLayout, WhyLeftOut};
 
 use super::COMMAND;
 use super::download::{Download, Look};
@@ -19,7 +20,8 @@ use crate::known_references::{KnownReferences, TAGS};
 use crate::network_failure::network_failure;
 use crate::object_id::ObjectId;
 use crate::reference_changes::{ReferenceChange, Unchanged};
-use crate::remote_names::{Learned, Room};
+use crate::remote_names::Room;
+use crate::runner::{ChangingGit, Network};
 
 /// Poi si lascia stare fino alla prossima volta.
 const TIME_TO_LOOK: Duration = Duration::from_secs(5);
@@ -38,7 +40,7 @@ impl Download<'_> {
         let room = Room::for_tags(self.repository, rules.has_long_paths);
         let mut tags = choose_tags(&look.listed, here.tags().map(|(name, _)| name), room);
         if rules.tags == WantedTags::Usual {
-            let present = self.find_present(&tags, &mut look.learned).await?;
+            let present = self.find_present(&tags, look).await?;
             tags.new.retain(|_, tag| present.contains(&tag.target));
         }
         let objects = tags.new.values().map(|tag| tag.object).collect();
@@ -72,18 +74,25 @@ impl Download<'_> {
     async fn find_present(
         &self,
         tags: &ChosenTags,
-        learned: &mut Learned,
+        look: &mut Look,
     ) -> Result<BTreeSet<ObjectId>, GitError> {
         let (git, repository) = (self.git.reader(), self.repository);
-        let mut absent = learned.absent_tags().clone();
+        let mut absent = look.learned.absent_tags().clone();
         // Un tag può essere stato eliminato, o spostato.
         absent.retain(|name, target| tags.new.get(name).is_some_and(|tag| tag.target == *target));
         let unknown = tags.new.iter();
         let unknown = unknown.filter(|(name, _)| !absent.contains_key(*name));
         let unknown: Vec<_> = unknown.collect();
-        let waiting: BTreeSet<_> = unknown.iter().map(|(_, tag)| tag.target).collect();
+        let targets: BTreeSet<_> = unknown.iter().map(|(_, tag)| tag.target).collect();
+        // Di quelli appena arrivati si sa già.
+        let (mut present, waiting): (BTreeSet<_>, BTreeSet<_>) = targets
+            .into_iter()
+            .partition(|target| look.arrived.contains(target));
         let mut waiting: Vec<_> = waiting.into_iter().collect();
-        let (mut looked, mut present) = (BTreeSet::new(), BTreeSet::new());
+        // In un ordine che nessuno può prevedere: chi ne crea migliaia non può farli passare sempre davanti agli altri.
+        let chance = RandomState::new();
+        waiting.sort_by_cached_key(|target| chance.hash_one(target));
+        let mut looked = BTreeSet::new();
         let start = Instant::now();
         let mut most = 64;
         while !waiting.is_empty() && start.elapsed() < TIME_TO_LOOK {
@@ -103,26 +112,46 @@ impl Download<'_> {
             .into_iter()
             .filter(|(_, tag)| looked.contains(&tag.target) && !present.contains(&tag.target));
         absent.extend(missing.map(|(name, tag)| (name.clone(), tag.target)));
-        learned.remember_absent_tags(absent);
+        look.learned.remember_absent_tags(absent);
         Ok(present)
     }
 
-    /// Sono arrivati dei commit, e fra loro possono esserci quelli di tag che finora mancavano: la prossima volta si
-    /// guarda di nuovo.
-    pub(super) async fn look_again_for_tags(
+    /// Sono arrivati dei commit, e fra loro possono esserci quelli di tag che finora mancavano: si guarda di nuovo.
+    pub(super) async fn note_arrived(
         &self,
-        learned: &mut Learned,
+        look: &mut Look,
         new: &BTreeSet<ObjectId>,
     ) -> Result<(), GitError> {
-        if new.is_empty() || learned.absent_tags().is_empty() {
+        look.arrived.clone_from(new);
+        let names = self.network.names();
+        // Leggerli tutti può costare: si fa solo se qualcuno li aspetta.
+        if new.is_empty() || !names.has_absent_tags(self.repository) {
             return Ok(());
         }
         let known = self.network.known().branches_of(self.remote);
         let known = known.map(|(_, object)| object);
         let arrived = read_arrived(self.git.reader(), self.repository, new, known).await?;
-        let mut absent = learned.absent_tags().clone();
-        absent.retain(|_, target| !arrived.contains(target));
-        learned.remember_absent_tags(absent);
+        names.look_again_for_tags(self.repository, &arrived);
+        look.learned.look_again_for_tags(&arrived);
+        look.arrived.extend(arrived);
         Ok(())
+    }
+}
+
+/// Lo stesso, per commit arrivati senza chiedere i tag: li può volere uno di un remoto qualunque.
+pub(super) async fn note_commits(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    network: &Network,
+    new: &BTreeSet<ObjectId>,
+) {
+    let names = network.names();
+    if new.is_empty() || !names.has_absent_tags(repository) {
+        return;
+    }
+    let known = network.known().all().map(|(_, object)| object);
+    match read_arrived(git.reader(), repository, new, known).await {
+        Ok(arrived) => names.look_again_for_tags(repository, &arrived),
+        Err(error) => tracing::warn!(%error, "some tags may wait for a long time"),
     }
 }

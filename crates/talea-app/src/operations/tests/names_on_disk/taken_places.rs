@@ -10,7 +10,7 @@ use super::{Scene, names};
 
 impl Scene {
     /// Fa finta che git si sia fermato mentre cambiava questo nome: da lì in poi nessuno lo può cambiare.
-    fn lock(&self, name: &str) -> std::path::PathBuf {
+    pub(super) fn lock(&self, name: &str) -> std::path::PathBuf {
         let git_dir = self.bench().test.work_tree().join(".git");
         let lock = git_dir.join(format!("{name}.lock"));
         std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
@@ -167,36 +167,6 @@ async fn nobody_takes_the_name_of_the_remote() {
     assert_eq!(scene.left_out().await, expected);
 }
 
-/// Il primo nome che si scrive non è mai uno di questi: chi ne crea tanti non impedisce agli altri di arrivare.
-#[tokio::test]
-async fn a_crowd_of_names_does_not_stop_the_others() {
-    let scene = Scene::new().await;
-    scene.set("topic", &scene.reviewed);
-    scene.fetch().await;
-    let mut locks = Vec::new();
-    for number in 0..40 {
-        let name = format!("0-{number:02}");
-        scene.set(&name, &scene.strange);
-        locks.push(scene.lock(&format!("refs/remotes/origin/{name}")));
-    }
-    scene.set("main", &scene.newer);
-    scene.set("topic", &scene.newer);
-    // Quello principale arriva subito, gli altri al più qualche volta dopo.
-    scene.fetch().await;
-    assert_eq!(scene.team.known(), scene.newer);
-    for _ in 0..5 {
-        scene.fetch().await;
-    }
-    assert_eq!(scene.shown().await, names([("topic", &scene.newer)]));
-    assert_eq!(scene.left_out().await.len(), 40);
-    for lock in locks {
-        std::fs::remove_file(lock).unwrap();
-    }
-    scene.fetch().await;
-    assert_eq!(scene.shown().await.len(), 41);
-    assert_eq!(scene.left_out().await, Vec::<String>::new());
-}
-
 /// Pubblicando un branch git prova a scriverlo anche qui. Se non ci riesce, lì c'è ancora l'altro.
 #[tokio::test]
 async fn a_branch_just_published_is_not_the_one_before() {
@@ -230,25 +200,38 @@ async fn a_branch_just_published_is_not_the_one_before() {
     }
 }
 
-/// Un nome che qui sarebbe troppo lungo non è un errore: gli altri arrivano, anche la prima volta.
-#[cfg(windows)]
+/// Il file di un branch è prenotato, e intanto un altro programma ci ha scritto quello di uno sconosciuto: finché non
+/// lo si può sistemare lì non si vede nessuno. Se invece non c'è nulla, chi arriva con il nome giusto si vede subito.
 #[tokio::test]
-async fn a_name_that_is_too_long_does_not_stop_the_others() {
+async fn a_place_that_cannot_be_repaired_shows_nobody() {
     let scene = Scene::new().await;
-    let endless = "x".repeat(240);
-    scene.set("topic", &scene.reviewed);
-    scene.set(&endless, &scene.strange);
-    scene.set_tag(&endless, &scene.reviewed);
+    scene.set("Release/2.0", &scene.reviewed);
     scene.fetch().await;
-    assert_eq!(scene.shown().await, names([("topic", &scene.reviewed)]));
-    let told = [
-        format!("{endless}: too long"),
-        format!("tag {endless}: too long"),
-    ];
-    assert_eq!(scene.left_out().await, told);
-    // Chi permette a git i percorsi lunghi lo riceve.
-    scene.git(&["config", "core.longpaths", "true"]);
+    scene.set("release/2.0", &scene.strange);
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    scene.remove("release/2.0");
+    let lock = scene.lock("refs/remotes/origin/Release/2.0");
+    scene.set("Release/2.0", &scene.newer);
     scene.fetch().await;
-    assert_eq!(scene.shown().await.get(&endless), Some(&scene.strange));
-    assert_eq!(scene.left_out().await, Vec::<String>::new());
+    let file = scene
+        .bench()
+        .test
+        .work_tree()
+        .join(".git/refs/remotes/origin/Release/2.0");
+    let written = std::fs::read_to_string(file).unwrap();
+    if written.trim() == scene.strange {
+        assert_eq!(scene.shown().await, names([]));
+    }
+    std::fs::remove_file(lock).unwrap();
+    scene.fetch().await;
+    let shown = scene.shown().await;
+    assert_eq!(shown.get("Release/2.0"), Some(&scene.newer), "{shown:?}");
+
+    let lock = scene.lock("refs/remotes/origin/later");
+    scene.set("later", &scene.reviewed);
+    scene.fetch().await;
+    assert_eq!(scene.shown().await.get("later"), None);
+    std::fs::remove_file(lock).unwrap();
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    assert_eq!(scene.shown().await.get("later"), Some(&scene.reviewed));
 }

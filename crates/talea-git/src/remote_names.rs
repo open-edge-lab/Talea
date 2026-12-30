@@ -8,9 +8,10 @@
 mod deciding;
 mod learned;
 mod storing;
+mod tags;
 mod writable;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use talea_core::{
@@ -25,6 +26,7 @@ pub(crate) use self::writable::{Room, blocks_others, refuse_forbidden};
 use crate::error::GitError;
 use crate::known_references::{KnownReferences, REMOTES};
 use crate::named_references::NamedReference;
+use crate::object_id::ObjectId;
 use crate::push::Push;
 use crate::runner::Git;
 use crate::work_file::{IS_CASE_IGNORED, folded};
@@ -167,6 +169,27 @@ impl RemoteNames {
     /// Un remoto nuovo può avere il nome di uno di prima: con i suoi branch non c'entra.
     pub fn forget(&self, repository: &RepositoryLayout, remote: &str) {
         self.change(repository, remote, |learned| *learned = Learned::default());
+    }
+
+    /// Vero se di qualche tag, in un remoto qualsiasi, qui manca il commit.
+    pub(crate) fn has_absent_tags(&self, repository: &RepositoryLayout) -> bool {
+        let known = self.open(repository);
+        let mut remotes = known.remotes.values();
+        remotes.any(|learned| !learned.absent_tags().is_empty())
+    }
+
+    /// Sono arrivati dei commit: i tag che ci portano non mancano più, di qualunque remoto siano.
+    pub(crate) fn look_again_for_tags(
+        &self,
+        repository: &RepositoryLayout,
+        commits: &BTreeSet<ObjectId>,
+    ) {
+        let remotes: Vec<_> = self.open(repository).remotes.keys().cloned().collect();
+        for remote in remotes {
+            self.change(repository, &remote, |learned| {
+                learned.look_again_for_tags(commits);
+            });
+        }
     }
 
     /// Ciò che non si scarica, da dire all'utente.

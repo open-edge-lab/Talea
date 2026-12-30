@@ -9,6 +9,7 @@ use crate::object_id::ObjectId;
 use crate::runner::Git;
 use crate::work_file::folded;
 
+pub(crate) const BRANCHES: &str = "refs/heads/";
 pub(crate) const REMOTES: &str = "refs/remotes/";
 pub(crate) const TAGS: &str = "refs/tags/";
 
@@ -59,7 +60,7 @@ impl KnownReferences {
 
     /// Nomi dei branch locali.
     pub(crate) fn branches(&self) -> impl Iterator<Item = &str> {
-        self.inside("refs/heads/".to_owned()).map(|(name, _)| name)
+        self.inside(BRANCHES.to_owned()).map(|(name, _)| name)
     }
 
     /// I branch di un remoto, senza il suo nome.
@@ -89,6 +90,13 @@ impl KnownReferences {
         let main = self.others.get(&format!("{REMOTES}{remote}/HEAD"))?;
         let own = main.strip_prefix(REMOTES)?.strip_prefix(remote)?;
         own.strip_prefix('/')
+    }
+
+    /// Quelli di tutti i remoti, con il nome completo.
+    pub(crate) fn mains(&self) -> impl Iterator<Item = &str> {
+        let heads = self.others.iter();
+        let heads = heads.filter(|(name, _)| name.starts_with(REMOTES) && name.ends_with("/HEAD"));
+        heads.map(|(_, main)| main.as_str())
     }
 
     fn inside(&self, folder: String) -> impl Iterator<Item = (&str, ObjectId)> {
@@ -122,6 +130,7 @@ mod tests {
         assert_eq!(own, ["main", "topic/a"]);
         assert_eq!(known.main_of("origin"), Some("main"));
         assert_eq!(known.main_of("original"), None);
+        assert!(known.mains().eq(["refs/remotes/origin/main"]));
         assert_eq!(
             known.tags().map(|(name, _)| name).collect::<Vec<_>>(),
             ["v1"]

@@ -66,7 +66,8 @@ impl Room {
         const LONGEST_PART: usize = 255 - LOCK.len();
         /// Oltre, git per Windows si rifiuta: se non glielo si permette con `core.longpaths`.
         const LONGEST_PATH: usize = 259 - LOCK.len();
-        const LONGEST_FOLDER: usize = 247;
+        /// La storia di ogni nome sta in un'altra cartella, che è un po' più lunga.
+        const LONGEST_FOLDER: usize = 247 - "logs/".len();
         let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
         name.split('/').all(|part| size_of(part) <= LONGEST_PART)
             && self.used.is_none_or(|used| {
@@ -194,7 +195,7 @@ mod tests {
         assert_eq!(here.refuses(&"x".repeat(longest)), None);
         assert_eq!(here.refuses(&"x".repeat(longest + 1)), Some(TooLong));
         // Una cartella deve lasciare il posto a un file.
-        let folder = "x".repeat(247 - 60);
+        let folder = "x".repeat(247 - "logs/".len() - 60);
         assert_eq!(here.refuses(&format!("{folder}/y")), None);
         assert_eq!(here.refuses(&format!("{folder}x/y")), Some(TooLong));
     }

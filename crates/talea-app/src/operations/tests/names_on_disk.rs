@@ -4,9 +4,11 @@
 mod acting;
 mod asked_by_name;
 mod attacks;
+mod crowds;
 mod first_contact;
 mod gone;
 mod interrupted;
+mod other_programs;
 mod renamed;
 mod rewritten;
 mod rules;
@@ -110,7 +112,7 @@ fn names<const N: usize>(branches: [(&str, &str); N]) -> BTreeMap<String, String
 }
 
 /// Nel remoto `topic` non c'è più, ed è nato `topic/part`. Se dei commit si trovavano solo lì restano con un altro
-/// nome.
+/// nome: che ci porti un branch qualunque del remoto non basta, perché domani può portare altrove.
 #[tokio::test]
 async fn the_last_trace_of_some_commits_stays() {
     for is_last in [true, false] {
@@ -120,7 +122,8 @@ async fn the_last_trace_of_some_commits_stays() {
         } else {
             &scene.reviewed
         };
-        scene.set("kept", &scene.reviewed);
+        scene.set("main", &scene.reviewed);
+        scene.set("other", topic);
         scene.set("topic", topic);
         scene.fetch().await;
         scene.remove("topic");
@@ -128,7 +131,7 @@ async fn the_last_trace_of_some_commits_stays() {
         let trace = format!("topic-{}", &topic[..7]);
         for _ in 0..2 {
             scene.fetch().await;
-            let mut expected = names([("kept", &scene.reviewed), ("topic/part", &scene.reviewed)]);
+            let mut expected = names([("other", topic), ("topic/part", &scene.reviewed)]);
             if is_last {
                 expected.insert(trace.clone(), topic.clone());
             }

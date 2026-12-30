@@ -6,12 +6,10 @@ use talea_core::{CommitId, ReferenceName};
 
 use super::download::Download;
 use crate::error::GitError;
-use crate::known_references::TAGS;
+use crate::known_references::{BRANCHES, TAGS};
 use crate::network_failure::network_failure;
 use crate::object_id::ObjectId;
 use crate::runner::LONGEST_LIST_BYTES;
-
-const BRANCHES: &str = "refs/heads/";
 
 /// In fondo al nome di un tag vuol dire "il commit a cui porta".
 const TARGET: &str = "^{}";

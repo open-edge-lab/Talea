@@ -70,9 +70,12 @@ async fn a_name_that_is_not_text_invents_nothing() {
             scene.fetch().await;
             assert_eq!(scene.shown().await, before);
         }
-        // Al suo posto resta un nome che dice il commit, e che non può sembrare quello di una versione.
+        // Dove c'era un branch resta un nome che dice il commit, e che non può sembrare quello di una versione.
         let trace = format!("release-1.90-{}", &scene.strange[..7]);
-        let left = names([("release/1.89", &scene.reviewed), (&trace, &scene.strange)]);
+        let mut left = names([("release/1.89", &scene.reviewed)]);
+        if was_there {
+            left.insert(trace, scene.strange.clone());
+        }
         for _ in 0..2 {
             scene.bench().terminal(&["fetch", "--quiet", "origin"]);
             scene.fetch().await;
