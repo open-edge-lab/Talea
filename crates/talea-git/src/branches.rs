@@ -5,6 +5,7 @@ use talea_core::{CommitId, ReferenceName, RepositoryLayout};
 use crate::error::GitError;
 use crate::exclusive_commits::{OWN_PLACES, count_commits};
 use crate::named_references::NamedReference;
+use crate::remote_names::refuse_forbidden;
 use crate::runner::{Answer, ChangingGit, Git};
 
 const COMMAND: &str = "branch";
@@ -15,6 +16,7 @@ pub async fn create_branch(
     name: &ReferenceName,
     start: CommitId,
 ) -> Result<(), GitError> {
+    refuse_forbidden(name)?;
     let arguments = ["--no-track", name.as_str(), &start.to_string()].map(str::to_owned);
     let answer = git.change(repository, COMMAND, arguments).answer().await?;
     explain(answer, name)
@@ -27,6 +29,7 @@ pub async fn rename_branch(
     name: &ReferenceName,
     new_name: &ReferenceName,
 ) -> Result<(), GitError> {
+    refuse_forbidden(new_name)?;
     let arguments = ["--move", name.as_str(), new_name.as_str()].map(str::to_owned);
     let answer = git.change(repository, COMMAND, arguments).answer().await?;
     explain(answer, new_name)

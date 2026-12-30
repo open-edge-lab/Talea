@@ -138,12 +138,13 @@ async fn a_branch_that_cannot_be_reached_stays_where_it_was() {
 }
 
 /// Uno sconosciuto può chiamare il suo branch come vuole. `Main` su Windows è lo stesso file di `main`. Dal terminale
-/// `origin/main` prenderebbe il posto di quello vero, `1a2b3c4` quello di un commit, `v1.0` quello di un tag.
+/// `origin/main` prenderebbe il posto di quello vero, `1a2b3c4` quello di un commit, `v1.0` quello di un tag. E finché
+/// c'è `main.LOCK` git crede che qualcuno stia cambiando `main`.
 #[tokio::test]
 async fn a_name_chosen_to_confuse_is_not_used() {
     let mut names = vec!["origin/main", "1a2b3c4", "heads/main", "v1.0"];
     if cfg!(any(windows, target_os = "macos")) {
-        names.push("Main");
+        names.extend(["Main", "main.LOCK"]);
     }
     // Da solo non può stare insieme al primo.
     for names in [names, vec!["origin"]] {
@@ -168,6 +169,9 @@ async fn a_name_chosen_to_confuse_is_not_used() {
             assert_eq!(place, (format!("pr/{number}"), commit), "{name}");
             assert_eq!(known(), before, "{name}");
         }
+        team.git(&["switch", "--quiet", "main"]);
+        team.bench.test.write("mine.txt", "mine\n");
+        team.bench.test.commit("Mine");
     }
 }
 

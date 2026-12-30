@@ -9,6 +9,7 @@ use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
 use crate::known_references::{KnownReferences, REMOTES};
+use crate::remotes::read_remote_names;
 use crate::runner::Git;
 use crate::settings::{Setting, read_settings};
 use crate::work_file::folded;
@@ -52,6 +53,29 @@ pub async fn check_kept_apart(
         Ok(None) => Ok(KnownReferences::parse(&names)),
         Ok(Some(link)) => Err(elsewhere(&link.to_string_lossy())),
         Err(error) => Err(GitError::file(repository.common_dir(), error)),
+    }
+}
+
+/// Da chiamare prima di collegarsi a un remoto. I branch di `team/fork` stanno in una cartella di `team`: se ci sono
+/// tutti e due, chi può creare il branch `fork/main` nel primo farebbe passare i suoi commit per il `main` del secondo.
+pub async fn check_own_folder(
+    git: &Git,
+    repository: &RepositoryLayout,
+    remote: &str,
+) -> Result<(), GitError> {
+    let folder = |name: &str| format!("{}/", folded(name));
+    let own = folder(remote);
+    let overlaps = |name: &String| {
+        let other = folder(name);
+        name.as_str() != remote && (other.starts_with(&own) || own.starts_with(&other))
+    };
+    let names = read_remote_names(git, repository, |names| names.iter().any(overlaps)).await?;
+    match names.into_iter().find(overlaps) {
+        Some(other) => Err(GitError::RemotesOverlap {
+            remote: remote.to_owned(),
+            other,
+        }),
+        None => Ok(()),
     }
 }
 

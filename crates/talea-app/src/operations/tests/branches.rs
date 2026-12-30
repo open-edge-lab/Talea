@@ -160,6 +160,41 @@ async fn names_already_taken_are_refused() {
     assert_eq!(bench.picture(), before);
 }
 
+/// Con un branch che si chiama `main.LOCK` non si potrebbe più creare un commit in `main`, e git non lo impedisce.
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn names_that_would_block_others_are_refused() {
+    let bench = Bench::new(with_topic()).await;
+    let head = bench.test.git(&["rev-parse", "HEAD"]);
+    let before = bench.picture();
+    let mut names = vec!["main.LOCK", "topic.Lock/x"];
+    if cfg!(windows) {
+        names.extend(["aux", "docs/con.txt"]);
+    }
+    for name in names {
+        let mut attempts = vec![
+            ("branch.rename", json!({ "name": "topic", "newName": name })),
+            (
+                "tag.create",
+                json!({ "name": name, "commit": head, "message": null }),
+            ),
+        ];
+        for switch in [Value::Null, json!("keep")] {
+            let input = json!({ "name": name, "start": head, "switch": switch });
+            attempts.push(("branch.create", input));
+        }
+        for (operation, input) in attempts {
+            let refused = bench.try_call(operation, input).await;
+            assert_eq!(
+                refused,
+                Err(ErrorCode::NameNotAllowed),
+                "{operation} {name}"
+            );
+        }
+    }
+    assert_eq!(bench.picture(), before);
+}
+
 #[tokio::test]
 async fn tags_are_created_and_deleted_reversibly() {
     let bench = Bench::new(TestRepository::with_commit()).await;

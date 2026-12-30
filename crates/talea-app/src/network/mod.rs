@@ -20,8 +20,8 @@ use talea_core::{
 };
 use talea_git::{
     AccountVerdict, Arrived, Assistant, ChangingGit, Followed, GitError, Keychains, Network, Push,
-    PushAnswer, Questions, check_kept_apart, fetch, fetch_branch, fetch_commits, fetch_followed,
-    is_in_remote, read_silent_ssh, tidy_up,
+    PushAnswer, Questions, check_kept_apart, check_own_folder, fetch, fetch_branch, fetch_commits,
+    fetch_followed, is_in_remote, read_silent_ssh, tidy_up,
 };
 
 pub use self::accounts::{Account, AccountSources, KnownAccounts};
@@ -57,7 +57,7 @@ impl NetworkTurn {
         askpass: Option<&Path>,
     ) -> Result<Option<Self>, OperationError> {
         let layout = repository.layout();
-        let is_automatic = task.is_automatic;
+        let (remote, is_automatic) = (task.remote.clone(), task.is_automatic);
         let keychains = Keychains::read(git.reader(), layout).await?;
         // Dove il servizio divide il server con altri l'account collegato non passa da git, che non saprebbe tenerlo in
         // una cartella: basta un rinvio, o una riga in un progetto da clonare, perché lo consegni alla pagina di un
@@ -76,6 +76,7 @@ impl NetworkTurn {
         };
         // Solo ora: chi occupava il posto può averne scaricati altri.
         let known = check_kept_apart(git.reader(), layout).await?;
+        check_own_folder(git.reader(), layout, &remote).await?;
         let channel = askpass.map(|_| QuestionChannel::open(Arc::clone(&desk)));
         let channel = channel
             .transpose()

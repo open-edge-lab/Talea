@@ -17,6 +17,8 @@ export const errorsEn: ErrorMessages = {
     'This repository says that its files are in another folder (core.worktree). Talea does not open it, because it could change files that have nothing to do with it.',
   remote_branches_elsewhere:
     'In this repository something among the remote branches leads to other references, so connecting would change your own branches too. Nothing was done. If you received it from somebody, clone it again.',
+  remotes_overlap:
+    'Two remotes keep their branches in the same place, like “team” and “team/fork”, so nobody could tell whose they are. Nothing was done. Rename one of them, then try again.',
   repository_not_watchable: 'Changes in this folder cannot be noticed automatically: use Refresh.',
   repository_busy:
     'Another program is using the repository. If none is, a Git command was interrupted and left the file index.lock behind.',
@@ -38,6 +40,7 @@ export const errorsEn: ErrorMessages = {
   signing_failed:
     'The commit was not signed, so it was not created. Check signing in your Git configuration.',
   name_taken: 'This name already exists, or another name leaves no room for it.',
+  name_not_allowed: 'On this computer a branch or a tag cannot have this name. Choose another one.',
   branch_in_use: 'This branch is checked out in a work tree.',
   files_in_the_way:
     'Some files ignored by Git would be overwritten, so nothing was changed. Move them and try again.',

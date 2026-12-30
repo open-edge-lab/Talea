@@ -5,6 +5,7 @@ use talea_core::{CommitId, CommitMessage, ReferenceName, RepositoryLayout};
 use crate::error::GitError;
 use crate::known_references::KnownReferences;
 use crate::object_id::ObjectId;
+use crate::remote_names::refuse_forbidden;
 use crate::runner::{ChangingGit, Git};
 use crate::work_file::folded;
 
@@ -153,6 +154,7 @@ pub async fn create_tag(
     commit: CommitId,
     message: Option<&CommitMessage>,
 ) -> Result<(), GitError> {
+    refuse_forbidden(name)?;
     let options: &[&str] = match message {
         Some(_) => &["--annotate", "--file=-", "--cleanup=whitespace"],
         // Anche se la configurazione dell'utente chiede di firmarli tutti: servirebbe un messaggio.

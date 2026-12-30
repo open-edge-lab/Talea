@@ -833,6 +833,7 @@ export type ErrorCode =
   | 'identity_unknown'
   | 'signing_failed'
   | 'name_taken'
+  | 'name_not_allowed'
   | 'branch_in_use'
   | 'files_in_the_way'
   | 'hidden_changes_in_the_way'
@@ -864,6 +865,7 @@ export type ErrorCode =
   | 'access_denied'
   | 'server_not_trusted'
   | 'remote_branches_elsewhere'
+  | 'remotes_overlap'
   | 'service_unreachable'
   | 'service_answer_invalid'
   | 'service_refused'
@@ -3074,6 +3076,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'identity_unknown') ||
     (value === 'signing_failed') ||
     (value === 'name_taken') ||
+    (value === 'name_not_allowed') ||
     (value === 'branch_in_use') ||
     (value === 'files_in_the_way') ||
     (value === 'hidden_changes_in_the_way') ||
@@ -3105,6 +3108,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'access_denied') ||
     (value === 'server_not_trusted') ||
     (value === 'remote_branches_elsewhere') ||
+    (value === 'remotes_overlap') ||
     (value === 'service_unreachable') ||
     (value === 'service_answer_invalid') ||
     (value === 'service_refused') ||

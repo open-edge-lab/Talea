@@ -7,6 +7,7 @@ use talea_core::{CommitId, Head, ReferenceName, RepositoryLayout};
 use crate::error::GitError;
 use crate::head::read_head;
 use crate::named_references::NamedReference;
+use crate::remote_names::refuse_forbidden;
 use crate::rewrite::Rewrite;
 use crate::runner::{Answer, ChangingGit};
 
@@ -83,6 +84,9 @@ pub async fn switch(
     repository: &RepositoryLayout,
     destination: Destination<'_>,
 ) -> Result<Rewrite, GitError> {
+    if let Destination::NewBranch { name, .. } | Destination::Tracking { name, .. } = destination {
+        refuse_forbidden(name)?;
+    }
     let change = git.change(repository, COMMAND, arguments_for(destination));
     explain(change.answer().await?, git, repository, destination).await
 }

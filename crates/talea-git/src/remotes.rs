@@ -4,6 +4,7 @@
 mod tests;
 
 mod changing;
+mod names;
 
 use std::collections::BTreeMap;
 
@@ -13,6 +14,7 @@ pub use self::changing::{
     RemoteBranches, add_remote, change_remote_url, follow_branch, read_remote_branches,
     remove_remote, rename_remote, track_remote_branch,
 };
+pub(crate) use self::names::read_remote_names;
 use crate::error::GitError;
 use crate::head::read_head;
 use crate::runner::Git;

@@ -205,3 +205,41 @@ async fn a_remote_with_a_folder_in_its_name_is_like_the_others() {
     let pulled = bench.call("pull.merge", json!({})).await;
     assert_eq!(pulled["kind"], "up_to_date");
 }
+
+/// Le versioni vecchie di git accettano `team/fork` accanto a `team`, e i branch dei due stanno nella stessa cartella:
+/// chi può scrivere nel primo ci può mettere un `fork/main`. Non ci si collega finché uno dei due non cambia nome.
+#[tokio::test]
+async fn remotes_that_share_a_folder_are_not_used() {
+    let bench = with_team().await;
+    let renaming = origin(json!({ "newName": "team" }));
+    bench.call("remote.rename", renaming).await;
+    for (key, value) in [
+        ("remote.team/fork.url", "../team.git"),
+        (
+            "remote.team/fork.fetch",
+            "+refs/heads/*:refs/remotes/team/fork/*",
+        ),
+    ] {
+        bench.test.git(&["config", key, value]);
+    }
+    bench.trust().await;
+    let before = settings(&bench);
+    for remote in ["team", "team/fork"] {
+        let input = json!({ "remote": remote, "isAutomatic": false });
+        let refused = bench.try_call("remote.fetch", input).await;
+        assert_eq!(refused, Err(ErrorCode::RemotesOverlap), "{remote}");
+    }
+    let refused = bench.try_call("pull.merge", json!({})).await;
+    assert_eq!(refused, Err(ErrorCode::RemotesOverlap));
+    assert_eq!(settings(&bench), before);
+    let renaming = json!({ "name": "team/fork", "newName": "fork" });
+    bench.call("remote.rename", renaming).await;
+    for remote in ["team", "fork"] {
+        let input = json!({ "remote": remote, "isAutomatic": false });
+        bench.call("remote.fetch", input).await;
+    }
+    let known = bench.call("refs.list", json!({})).await;
+    let branches = known["remoteBranches"].as_array().unwrap().iter();
+    let forked = branches.filter(|branch| branch["remote"] == "fork").count();
+    assert_eq!(forked, 2);
+}

@@ -5,8 +5,9 @@
 
 use std::path::Path;
 
-use talea_core::{RepositoryLayout, WhyLeftOut};
+use talea_core::{ReferenceName, RepositoryLayout, WhyLeftOut};
 
+use crate::error::GitError;
 use crate::known_references::{REMOTES, TAGS};
 use crate::work_file::{IS_CASE_IGNORED, folded};
 
@@ -72,6 +73,20 @@ impl Room {
                 used + size_of(name) <= LONGEST_PATH && used + size_of(folder) <= LONGEST_FOLDER
             })
     }
+}
+
+/// Vero se qui nessun branch, e nessun tag, può chiamarsi così.
+pub fn is_forbidden_here(name: &ReferenceName) -> bool {
+    Room::default().is_forbidden(name.as_str())
+}
+
+/// Da chiamare prima di scrivere un nome nuovo: con `main.LOCK` git non toccherebbe più `main`.
+pub(crate) fn refuse_forbidden(name: &ReferenceName) -> Result<(), GitError> {
+    if is_forbidden_here(name) {
+        let name = name.to_string();
+        return Err(GitError::NameNotAllowed { name });
+    }
+    Ok(())
 }
 
 /// Niente se il sistema non mette un limite a tutto il percorso, o se è così lontano da non contare.

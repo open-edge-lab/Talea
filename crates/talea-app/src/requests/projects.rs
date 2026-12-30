@@ -9,7 +9,10 @@ use talea_core::{
     ChangeRequestSummary, CommitId, HostingService, LocalBranch, OperationError, ProjectPath,
     ProjectPlace, ReferenceName, Remote, RemoteBranch, RepositoryId, RequestSource, Risk, Tag,
 };
-use talea_git::{Git, PushDestination, folded, read_destination, read_references, read_remotes};
+use talea_git::{
+    Git, PushDestination, folded, is_forbidden_here, read_destination, read_references,
+    read_remotes,
+};
 use talea_hosting::HostingSite;
 
 use super::confusing_names::{has_a_meaning, is_another_way_to_write};
@@ -164,11 +167,12 @@ impl HostedProjects {
 
     /// Vero se il nome di un branch, che può averlo scelto uno sconosciuto, qui indicherebbe anche altro. Dove il
     /// sistema non distingue le maiuscole `Main` e `main` sono lo stesso file: scaricando il primo si riscriverebbe il
-    /// secondo. E dal terminale un branch `origin/main` prenderebbe il posto di quello del remoto, e uno che si chiama
-    /// come un tag il posto del tag.
+    /// secondo, e con `main.LOCK` git non lo toccherebbe più. Dal terminale un branch `origin/main` prenderebbe il
+    /// posto di quello del remoto, e uno che si chiama come un tag il posto del tag.
     fn is_confusing(&self, remote: &ReferenceName, name: &ReferenceName) -> bool {
         let is_tag = |tag: &Tag| folded(&tag.name) == folded(name.as_str());
-        if has_a_meaning(name.as_str()) || self.tags.iter().any(is_tag) {
+        let is_unusable = has_a_meaning(name.as_str()) || is_forbidden_here(name);
+        if is_unusable || self.tags.iter().any(is_tag) {
             return true;
         }
         let own = self.branches.iter().map(|branch| branch.name.as_str());

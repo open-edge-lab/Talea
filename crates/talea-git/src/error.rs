@@ -46,6 +46,9 @@ pub enum GitError {
     LinesNotSelectable { path: String },
     #[error("{name} already exists, or another name does not leave room for it")]
     NameTaken { name: String },
+    /// Non può essere quello di un file, o git crederebbe che qualcuno stia cambiando un altro nome.
+    #[error("no branch or tag can be named {name} on this computer")]
+    NameNotAllowed { name: String },
     /// Unendolo potrebbero arrivare i commit dell'altro.
     #[error("on this computer {name} cannot be told apart from another branch of the remote")]
     BranchesConfused { name: String },
@@ -97,6 +100,9 @@ pub enum GitError {
     /// Vedi [`crate::check_kept_apart`].
     #[error("what is known of the remote branches leads to {place}")]
     RemoteBranchesElsewhere { place: String },
+    /// Vedi [`crate::check_own_folder`].
+    #[error("the branches of the remotes {remote:?} and {other:?} are in the same place")]
+    RemotesOverlap { remote: String, other: String },
     /// Il certificato, o la chiave di ssh, non è quello atteso.
     #[error("the identity of the server is not known: {reason}")]
     ServerNotTrusted { reason: String },
@@ -148,6 +154,7 @@ impl GitError {
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
             Self::ConflictsLeft => ErrorCode::ConflictsLeft,
             Self::NameTaken { .. } => ErrorCode::NameTaken,
+            Self::NameNotAllowed { .. } => ErrorCode::NameNotAllowed,
             Self::BranchesConfused { .. } => ErrorCode::BranchesConfused,
             Self::Obstructed { .. } => ErrorCode::FileObstructed,
             Self::FolderNotEmpty { .. } => ErrorCode::FolderNotEmpty,
@@ -162,6 +169,7 @@ impl GitError {
             Self::AccessDenied { .. } => ErrorCode::AccessDenied,
             Self::ServerNotTrusted { .. } => ErrorCode::ServerNotTrusted,
             Self::RemoteBranchesElsewhere { .. } => ErrorCode::RemoteBranchesElsewhere,
+            Self::RemotesOverlap { .. } => ErrorCode::RemotesOverlap,
             Self::NotARepository { .. } => ErrorCode::RepositoryNotFound,
             Self::NotTrusted { .. } => ErrorCode::RepositoryNotTrusted,
             Self::WithoutWorkTree { .. } => ErrorCode::RepositoryWithoutWorkTree,

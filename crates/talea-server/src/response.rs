@@ -58,6 +58,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::IdentityUnknown
         | ErrorCode::SigningFailed
         | ErrorCode::NameTaken
+        | ErrorCode::NameNotAllowed
         | ErrorCode::BranchesConfused
         | ErrorCode::BranchInUse
         | ErrorCode::FilesInTheWay
@@ -90,6 +91,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::RepositoryNotWatchable
         | ErrorCode::RepositoryWithoutWorkTree
         | ErrorCode::RemoteBranchesElsewhere
+        | ErrorCode::RemotesOverlap
         | ErrorCode::WorkTreeElsewhere => StatusCode::CONFLICT,
         // Un accesso negato non è 401 né 403: lo nega un altro server, e quello a Talea vale ancora.
         ErrorCode::AccessDenied

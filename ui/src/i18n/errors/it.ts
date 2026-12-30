@@ -17,6 +17,8 @@ export const errorsIt: ErrorMessages = {
     'Questo repository dichiara che i suoi file sono in un’altra cartella (core.worktree). Talea non lo apre, perché potrebbe modificare file che non c’entrano.',
   remote_branches_elsewhere:
     'In questo repository qualcosa fra i branch remoti porta ad altri riferimenti, e collegandosi cambierebbero anche i tuoi branch. Non ho fatto nulla. Se lo hai ricevuto da qualcuno, clonalo di nuovo.',
+  remotes_overlap:
+    'Due remoti tengono i loro branch nello stesso posto, come «team» e «team/fork», e non si capirebbe di chi sono. Non ho fatto nulla. Cambia nome a uno dei due, poi riprova.',
   repository_not_watchable:
     'Non è possibile accorgersi da soli delle novità in questa cartella: usa Aggiorna.',
   repository_busy:
@@ -39,6 +41,8 @@ export const errorsIt: ErrorMessages = {
   signing_failed:
     'Il commit non è stato firmato, quindi non è stato creato. Controlla la firma nella configurazione di Git.',
   name_taken: 'Questo nome esiste già, oppure un altro nome non gli lascia posto.',
+  name_not_allowed:
+    'Su questo computer un branch o un tag non può chiamarsi così. Scegli un altro nome.',
   branch_in_use: 'Questo branch è aperto in una cartella di lavoro.',
   files_in_the_way:
     'Alcuni file ignorati da Git verrebbero sovrascritti, quindi non ho cambiato nulla. Spostali e riprova.',

@@ -1,14 +1,14 @@
 //! Lettura di branch, tag e modifiche messe da parte.
 
-use std::collections::BTreeSet;
+use std::cmp::Reverse;
 
 use talea_core::{
     CommitId, Head, LocalBranch, References, RemoteBranch, RepositoryLayout, Stash, Tag,
 };
 
 use crate::error::GitError;
+use crate::remotes::read_remote_names;
 use crate::runner::Git;
-use crate::settings::{read_settings, split};
 use crate::text::parse_time;
 use crate::work_trees::read_work_trees;
 
@@ -136,30 +136,16 @@ fn split_remote<'n>(name: &'n str, nested: &[String]) -> Option<(&'n str, &'n st
     nested.or_else(|| name.split_once('/'))
 }
 
-/// I remoti con una `/` nel nome, come `team/fork`: per gli altri quello che la precede basta. Sono così rari che di
-/// solito si capisce guardando la configurazione che non ce ne sono, senza chiederlo a git.
+/// I remoti con una `/` nel nome, come `team/fork`: per gli altri quello che la precede basta. Per primi i più lunghi.
 async fn read_nested_remotes(
     git: &Git,
     repository: &RepositoryLayout,
 ) -> Result<Vec<String>, GitError> {
-    let content = std::fs::read_to_string(repository.common_dir().join("config"));
-    let has_any = content.unwrap_or_default().lines().any(|line| {
-        let line = line.trim_start().to_ascii_lowercase();
-        line.starts_with("[remote ") && line.contains('/')
-    });
-    if !has_any {
-        return Ok(Vec::new());
-    }
-    // In un'allocazione a sé: è grande, e di solito non serve.
-    let settings = Box::pin(read_settings(git, repository)).await?;
-    let names = settings
-        .iter()
-        .filter_map(|setting| match split(&setting.key) {
-            ("remote", Some(name), _) if name.contains('/') => Some(name.to_owned()),
-            _ => None,
-        });
-    let names: BTreeSet<_> = names.collect();
-    Ok(names.into_iter().collect())
+    let is_nested = |name: &String| name.contains('/');
+    let names = read_remote_names(git, repository, |names| names.iter().any(is_nested));
+    let mut nested: Vec<_> = names.await?.into_iter().filter(is_nested).collect();
+    nested.sort_by_key(|name| Reverse(name.len()));
+    Ok(nested)
 }
 
 /// `refs/remotes/origin/main` diventa `origin/main`, `refs/heads/main` diventa `main`.

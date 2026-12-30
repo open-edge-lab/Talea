@@ -146,7 +146,7 @@ pub use head::{move_head, read_head};
 pub use hidden_files::read_hidden;
 pub use history::{read_commits_changing, read_history};
 pub use identity::{read_identity, save_identity};
-pub use kept_apart::check_kept_apart;
+pub use kept_apart::{check_kept_apart, check_own_folder};
 pub use known_commits::read_absent;
 pub use known_contents::KnownContents;
 pub use known_references::KnownReferences;
@@ -177,7 +177,7 @@ pub use received::{Received, Rewritten, read_received};
 pub use references::read_references;
 pub use registered::{Registered, has_registered_there, read_registered, registered_names};
 pub use remade_files::{Remade, staged_as_remade};
-pub use remote_names::RemoteNames;
+pub use remote_names::{RemoteNames, is_forbidden_here};
 pub use remotes::{
     RemoteBranches, Remotes, add_remote, change_remote_url, follow_branch, read_remote_branches,
     read_remotes, remove_remote, rename_remote, track_remote_branch,
