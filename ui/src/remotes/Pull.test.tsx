@@ -56,6 +56,19 @@ describe('Pull', () => {
     expect(screen.getByTitle('Annulla: pull da origin/main')).toBeDefined();
   });
 
+  it('asks for everything else right after, without making anybody wait', async () => {
+    engine.answer('pull.start', () => ({ kind: 'up_to_date' }));
+    const user = await open();
+    const before = sent('remote.fetch').length;
+    // Anche se il server ormai non risponde: il pull è riuscito.
+    engine.refuse('remote.fetch', 'remote_unreachable');
+    await user.click(await screen.findByRole('button', { name: /^Pull/ }));
+    await waitFor(() => expect(sent('remote.fetch')).toHaveLength(before + 1));
+    expect(sent('remote.fetch').at(-1)?.input).toMatchObject({ isAutomatic: true });
+    await screen.findByText('Hai già tutto ciò che c’è nel remoto');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('can put the commits of the user after the new ones', async () => {
     const user = await open();
     await choose(user, /Ricevi e metti i tuoi commit dopo/);
