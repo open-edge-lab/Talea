@@ -48,19 +48,25 @@ async fn resolved(operation: &str) -> Bench {
     bench
 }
 
-/// Il commit del terminale è l'operazione stessa, ma con le parole dell'utente: Annulla le farebbe sparire.
+/// Il commit del terminale è l'operazione stessa, ma con le parole dell'utente, al posto del titolo proposto o sotto:
+/// Annulla le farebbe sparire.
 #[tokio::test]
 async fn words_written_in_the_terminal_are_not_undone() {
     for operation in ["merge.start", "commit.cherry_pick", "commit.revert"] {
-        let (bench, twin) = (resolved(operation).await, resolved(operation).await);
-        let committing = Elsewhere::of(&bench).does(|here| {
-            here.git(&["commit", "--quiet", "--message", "Words of mine"]);
-        });
-        let outcome = concluding().with(&bench, &twin, committing).await;
-        assert_eq!(outcome, Ok(done(false)), "{operation}");
-        let undone = bench.try_call("undo.last", json!({})).await;
-        assert_eq!(undone, Err(ErrorCode::NothingToUndo), "{operation}");
-        assert!(bench.subjects().starts_with("Words of mine, Main again"));
+        for keeps_title in [false, true] {
+            let (bench, twin) = (resolved(operation).await, resolved(operation).await);
+            let proposed = bench.text(".git/MERGE_MSG").unwrap();
+            let title = proposed.lines().next().filter(|_| keeps_title);
+            let message = [title.unwrap_or_default(), "Words of mine"].join("\n\n");
+            let committing = Elsewhere::of(&bench)
+                .does(move |here| here.git(&["commit", "--quiet", "--message", &message]));
+            let outcome = concluding().with(&bench, &twin, committing).await;
+            assert_eq!(outcome, Ok(done(false)), "{operation}");
+            let undone = bench.try_call("undo.last", json!({})).await;
+            assert_eq!(undone, Err(ErrorCode::NothingToUndo), "{operation}");
+            let said = bench.test.git(&["log", "-1", "--format=%B"]);
+            assert!(said.ends_with("Words of mine"), "{said}");
+        }
     }
 }
 

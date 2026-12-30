@@ -33,5 +33,11 @@ pub const ONCE_LOST: &[(&str, &str, Trouble)] = &[
         "merge",
         Trouble::Stages,
     ),
+    ("going on with a merge", "for-each-ref", Trouble::Commits),
+    (
+        "going on with a merge onto my lines",
+        "ls-files",
+        Trouble::Commits,
+    ),
     ("rebasing", "commit-tree", Trouble::Commits),
 ];

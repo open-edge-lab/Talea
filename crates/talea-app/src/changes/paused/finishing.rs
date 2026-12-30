@@ -1,7 +1,7 @@
 //! Un'operazione in pausa che è arrivata in fondo.
 
 use talea_core::{Head, OperationError, PausedOperation, References, WorkTreeStatus};
-use talea_git::{GitError, Rewrite, read_changed_names, read_commit, read_first_created};
+use talea_git::{GitError, Rewrite, read_changed_names, read_first_created, read_words};
 
 use super::label::label_of;
 use super::own_changes::only_staged;
@@ -43,7 +43,7 @@ pub async fn finish(
         paused,
         start,
         status,
-        title,
+        words,
     } = suspended;
     let after = &after.head;
     if start.as_ref() == Some(after) {
@@ -58,11 +58,10 @@ pub async fn finish(
     }
     // Se git non dice di averla conclusa lui può averlo fatto qualcun altro. Un rebase dice già da sé chi ha creato i
     // suoi commit.
-    let title = title.filter(|_| !is_told && is_concluded && is_one_commit(&paused));
-    let has_other_words = match title {
-        Some(title) => !has_title(turn, &status.head, after, &title).await,
-        None => false,
-    };
+    let has_other_words = !is_told
+        && is_concluded
+        && is_one_commit(&paused)
+        && says_something_else(turn, &paused, (&status.head, after), words).await;
     let has_more = is_concluded && has_taken_more(turn, &paused, &status, after).await;
     let start = match start.filter(|start| start.commit().is_some()) {
         Some(start)
@@ -137,7 +136,7 @@ async fn has_taken_more(
     })
 }
 
-/// Vero se si conclude con un commit solo, e il titolo lo propone git.
+/// Vero se si conclude con un commit solo, e che cosa dice lo propone git.
 fn is_one_commit(paused: &PausedOperation) -> bool {
     matches!(
         paused,
@@ -153,18 +152,34 @@ fn is_one_commit(paused: &PausedOperation) -> bool {
     )
 }
 
-/// Falso se il commit che ha concluso l'operazione ha un altro titolo. Dal terminale la si può concludere un attimo
-/// prima di Talea, con parole proprie: tornando indietro sparirebbero.
-async fn has_title(turn: &ChangeTurn, before: &Head, after: &Head, title: &str) -> bool {
+/// Vero se il commit che ha concluso l'operazione non dice ciò che proponeva git. Dal terminale la si può concludere un
+/// attimo prima di Talea, con parole proprie: tornando indietro sparirebbero. Nel dubbio sì.
+async fn says_something_else(
+    turn: &ChangeTurn,
+    paused: &PausedOperation,
+    (before, after): (&Head, &Head),
+    proposed: Option<String>,
+) -> bool {
     let (Some(before), Some(after)) = (before.commit(), after.commit()) else {
-        return true;
+        return false;
     };
     let (git, layout) = (turn.git().reader(), turn.layout());
     let found = async {
         let Some(first) = read_first_created(git, layout, before, after).await? else {
-            return Ok(true);
+            return Ok(false);
         };
-        Ok::<_, GitError>(read_commit(git, layout, first).await?.subject == title)
+        let said = read_words(git, layout, first).await?;
+        if proposed.as_ref() == Some(&said) {
+            return Ok(false);
+        }
+        // Una copia può avere delle righe con `#`: nella proposta sembrano commenti.
+        Ok::<_, GitError>(match paused {
+            PausedOperation::CherryPick {
+                commit: Some(copied),
+                ..
+            } => read_words(git, layout, *copied).await? != said,
+            _ => true,
+        })
     };
-    found.await.unwrap_or(false)
+    found.await.unwrap_or(true)
 }

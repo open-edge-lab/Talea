@@ -98,20 +98,28 @@ fn added_by_git(proposed: &str, written: &str, mark: &str) -> Option<String> {
     Some(lines.join("\n").trim_end().to_owned())
 }
 
-/// Titolo che git darebbe al commit con cui si conclude un'unione, una copia o un commit contrario.
-pub async fn read_proposed_title(
+/// Ciò che git direbbe nel commit con cui si conclude un'unione, una copia o un commit contrario. Qui le righe con `#`
+/// sono commenti suoi.
+pub async fn read_proposed_words(
     repository: &RepositoryLayout,
 ) -> Result<Option<String>, GitError> {
     let message = read_list(repository.git_dir(), OF_COPY).await?;
-    Ok(message.as_deref().and_then(title_of))
+    Ok(message.map(|message| words_of(message.lines().filter(|line| !line.starts_with('#')))))
 }
 
-/// Il primo capoverso su una riga sola, come lo mostra git. Qui le righe con `#` sono commenti suoi.
-fn title_of(message: &str) -> Option<String> {
-    let lines = message.lines().filter(|line| !line.starts_with('#'));
-    let lines = lines.map(str::trim).skip_while(|line| line.is_empty());
-    let title: Vec<_> = lines.take_while(|line| !line.is_empty()).collect();
-    (!title.is_empty()).then(|| title.join(" "))
+/// Ciò che dice un commit, senza badare agli spazi.
+pub async fn read_words(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: CommitId,
+) -> Result<String, GitError> {
+    let message = read_message(git, repository, commit).await?;
+    Ok(words_of(String::from_utf8_lossy(&message).lines()))
+}
+
+fn words_of<'a>(lines: impl Iterator<Item = &'a str>) -> String {
+    let lines = lines.map(str::trim_end).filter(|line| !line.is_empty());
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// Con che cosa comincia un commento, per git.
@@ -143,7 +151,7 @@ async fn read_message(
 
 #[cfg(test)]
 mod tests {
-    use super::{added_by_git, title_of};
+    use super::{added_by_git, words_of};
 
     #[test]
     fn what_git_adds_is_told_apart() {
@@ -170,10 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn a_title_is_the_first_paragraph() {
-        let merge = "Merge branch 'topic'\n\n# Conflicts:\n#\tshared.txt\n";
-        assert_eq!(title_of(merge).as_deref(), Some("Merge branch 'topic'"));
-        assert_eq!(title_of("\nOne\ntwo \n\nBody").as_deref(), Some("One two"));
-        assert_eq!(title_of("# Only comments\n"), None);
+    fn spaces_do_not_make_other_words() {
+        assert_eq!(words_of("One \n\n\ntwo\n".lines()), "One\ntwo");
     }
 }

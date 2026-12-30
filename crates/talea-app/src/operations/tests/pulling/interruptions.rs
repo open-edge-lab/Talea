@@ -220,12 +220,14 @@ async fn join_by_hand(bench: &Bench) {
     }
 }
 
-/// Ogni guasto a ogni passo di ogni scena, o solo di quella che si chiama `SCENE`.
+/// Ogni guasto a ogni passo di ogni scena, o solo di quella che si chiama `SCENE`. Con `BOTH=1` anche con ogni
+/// reazione: se no un passo in più o in meno le scambia, e un caso mai provato può restare nascosto a lungo.
 fn every_interruption() -> Vec<Interruption> {
     let runtime = Runtime::new().unwrap();
     let mut all = Vec::new();
     let only = env::var("SCENE").ok();
     let is_chosen = |scene: &&Scene| only.as_ref().is_none_or(|only| only == scene.name);
+    let has_both = env::var("BOTH").is_ok();
     for scene in SCENES.iter().filter(is_chosen) {
         let start = Arc::new(scene.prepared());
         let steps = Faults::default();
@@ -246,7 +248,8 @@ fn every_interruption() -> Vec<Interruption> {
                     let was_once_lost = ONCE_LOST.contains(&(scene.name, command, *trouble));
                     let usual = Reaction::usual_at(after + kind);
                     let reactions = [Reaction::GivesUp, Reaction::GoesOn].into_iter();
-                    let reactions = reactions.filter(|it| was_once_lost || *it == usual);
+                    let is_tried = |it: &Reaction| has_both || was_once_lost || *it == usual;
+                    let reactions = reactions.filter(is_tried);
                     all.extend(reactions.map(|reaction| Interruption {
                         scene,
                         start: Arc::clone(&start),
