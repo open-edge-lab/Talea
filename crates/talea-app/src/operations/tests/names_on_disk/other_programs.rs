@@ -15,9 +15,11 @@ async fn what_somebody_else_downloaded_is_not_the_deleted_branch() {
             scene.set("release-2.0", &scene.reviewed);
             scene.fetch().await;
             if is_packed {
-                // Come dopo un clone.
+                // Come dopo un clone: quando il branch va avanti, nell'elenco resta dov'era.
                 scene.git(&["pack-refs", "--all"]);
             }
+            scene.set("release-2.0", &scene.newer);
+            scene.fetch().await;
             scene.remove("release-2.0");
             scene.set("Release-2.0", &scene.strange);
             scene.bench().terminal(&["fetch", "--quiet", "origin"]);
@@ -28,10 +30,10 @@ async fn what_somebody_else_downloaded_is_not_the_deleted_branch() {
                 }
                 scene.fetch().await;
                 let case = format!("packed: {is_packed}, restarted: {is_restarted}");
-                let shown = names([("release-2.0", &scene.reviewed)]);
+                let shown = names([("release-2.0", &scene.newer)]);
                 assert_eq!(scene.shown().await, shown, "{case}");
                 let place = "refs/remotes/origin/release-2.0";
-                assert_eq!(scene.git(&["rev-parse", place]), scene.reviewed, "{case}");
+                assert_eq!(scene.git(&["rev-parse", place]), scene.newer, "{case}");
             }
         }
     }
@@ -71,27 +73,51 @@ async fn a_deleted_branch_stays_where_it_got_to() {
     }
 }
 
-/// L'ultimo invio non lo aveva ancora visto Talea quando lo ha coperto un altro branch: resta anche quello.
+/// L'ultimo invio non lo aveva ancora visto Talea quando lo ha coperto un altro branch: resta anche quello. Dopo un
+/// clone la storia del nome comincia solo allora.
 #[tokio::test]
 async fn whatever_was_there_before_the_twin_is_kept() {
     for is_still_there in [true, false] {
-        let scene = Scene::new().await;
-        scene.set("topic", &scene.reviewed);
-        scene.fetch().await;
-        scene.set("topic", &scene.newer);
-        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-        scene.remove("topic");
-        scene.set("Topic", &scene.strange);
-        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-        if !is_still_there {
-            scene.remove("Topic");
-        }
-        scene.fetch().await;
-        let kept = scene.kept();
-        for commit in [&scene.reviewed, &scene.newer] {
-            assert!(kept.contains(commit), "still there: {is_still_there}");
+        for is_cloned in [true, false] {
+            let scene = Scene::new().await;
+            scene.set("topic", &scene.reviewed);
+            scene.fetch().await;
+            let bench = scene.bench();
+            if is_cloned {
+                let logs = bench.test.work_tree().join(".git/logs/refs/remotes/origin");
+                std::fs::remove_file(logs.join("topic")).unwrap();
+            }
+            scene.set("topic", &scene.newer);
+            bench.terminal(&["fetch", "--quiet", "origin"]);
+            scene.remove("topic");
+            scene.set("Topic", &scene.strange);
+            bench.terminal(&["fetch", "--quiet", "origin"]);
+            if !is_still_there {
+                scene.remove("Topic");
+            }
+            scene.fetch().await;
+            let kept = scene.kept();
+            for commit in [&scene.reviewed, &scene.newer] {
+                let case = format!("still there: {is_still_there}, cloned: {is_cloned}");
+                assert!(kept.contains(commit), "{case}");
+            }
         }
     }
+}
+
+/// `fix` lo ha portato il terminale, e Talea lo mostra. Poi nasce `Fix`, e non si vede più nessuno dei due: i suoi
+/// commit restano.
+#[tokio::test]
+async fn a_new_branch_covered_by_a_twin_is_kept() {
+    let scene = Scene::new().await;
+    scene.fetch().await;
+    scene.set("fix", &scene.reviewed);
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    assert_eq!(scene.shown().await, names([("fix", &scene.reviewed)]));
+    scene.set("Fix", &scene.strange);
+    scene.fetch().await;
+    assert_eq!(scene.shown().await, names([]));
+    assert_eq!(scene.kept(), scene.reviewed);
 }
 
 /// Lo stesso, per un branch eliminato prima che Talea leggesse il primo elenco: qui è rimasto, come in ogni clone di

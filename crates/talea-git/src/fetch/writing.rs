@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::displaced::{Knowledge, Remains};
 use super::download::{Download, Look};
-use super::removing::Leaving;
+use super::removing::{Leaving, Overwritten};
 use super::rules::FetchRules;
 use crate::error::GitError;
 use crate::known_commits::{is_contained, read_present};
@@ -37,13 +37,8 @@ impl Download<'_> {
         // Prima di scriverli: se ci si ferma a metà si sa già come si chiamano.
         self.remember(look);
         let mut unwritten = Unchanged::default();
-        let returning = returning.into_iter();
-        let returning = returning.map(|(name, to)| ReferenceChange::Create {
-            name: format!("{start}{name}"),
-            to,
-        });
         let plan = self.plan(rules, look, here, &freed);
-        for changes in plan.into_iter().chain([returning.collect()]) {
+        for changes in plan.into_iter().chain([returning]) {
             unwritten.join(self.change(changes).await);
         }
         if unwritten.all().next().is_some() {
@@ -110,22 +105,32 @@ impl Download<'_> {
         look: &Look,
         leaving: &Leaving<'_>,
         here: &KnownReferences,
-    ) -> Result<BTreeMap<String, ObjectId>, GitError> {
-        let shown = here.places_of(self.remote);
-        let returning = leaving.overwritten.iter().filter(|branch| {
+    ) -> Result<Vec<ReferenceChange>, GitError> {
+        let (start, shown) = (self.start_of_names(), here.places_of(self.remote));
+        let is_his = |branch: &&Overwritten| {
             let owner = look.learned.owner_at(&branch.name);
             let is_his = owner.is_some_and(|owner| owner.name == branch.name);
-            let is_free = !shown.contains_key(&folded(&branch.name));
-            !rules.prunes && is_his && look.is_gone(&branch.name) && is_free
+            !rules.prunes && is_his && look.is_gone(&branch.name)
+        };
+        let returning = leaving.overwritten.iter().filter(is_his);
+        let changes = returning.filter_map(|branch| {
+            let (name, to) = (format!("{start}{}", branch.name), branch.last);
+            // Tolto il file dell'altro può ricomparire il suo, com'era l'ultima volta che git lo ha messo in un elenco.
+            match here.get(&name) {
+                Some(from) => (from != to).then_some(ReferenceChange::Move { name, from, to }),
+                None if shown.contains_key(&folded(&branch.name)) => None,
+                None => Some(ReferenceChange::Create { name, to }),
+            }
         });
-        let returning = returning.map(|branch| (branch.name.clone(), branch.last));
-        let mut returning: BTreeMap<_, _> = returning.collect();
-        if !returning.is_empty() {
-            let commits = returning.values().copied().collect();
-            let present = read_present(self.git.reader(), self.repository, &commits).await?;
-            returning.retain(|_, commit| present.contains(commit));
+        let changes: Vec<_> = changes.collect();
+        if changes.is_empty() {
+            return Ok(changes);
         }
-        Ok(returning)
+        let commits = changes.iter().filter_map(ReferenceChange::to).collect();
+        let present = read_present(self.git.reader(), self.repository, &commits).await?;
+        let is_present =
+            |change: &ReferenceChange| change.to().is_some_and(|to| present.contains(&to));
+        Ok(changes.into_iter().filter(is_present).collect())
     }
 
     /// Restituisce i posti rimasti liberi. Dove invece c'è ancora chi doveva andarsene, chi arriva aspetta: con il suo
@@ -135,11 +140,14 @@ impl Download<'_> {
         look: &mut Look,
         leaving: &Leaving<'_>,
         here: &KnownReferences,
-        returning: &BTreeMap<String, ObjectId>,
+        returning: &[ReferenceChange],
     ) -> BTreeSet<String> {
         let start = self.start_of_names();
         let shown = here.places_of(self.remote);
-        let returning: BTreeSet<_> = returning.keys().map(|name| folded(name)).collect();
+        let returning = returning
+            .iter()
+            .filter_map(|it| it.name().strip_prefix(&start));
+        let returning: BTreeSet<_> = returning.map(folded).collect();
         let mut freed = BTreeSet::new();
         for branch in &leaving.displaced {
             let place = folded(branch.name);

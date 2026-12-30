@@ -41,21 +41,24 @@ pub(crate) fn read_steps_since(
 fn steps_since(log: &str, commit: ObjectId) -> Vec<Step> {
     /// Gli altri li ricorda chi li ha visti.
     const MOST: usize = 100;
-    let step = |line: &str| {
-        let (_, rest) = line.split_once(' ')?;
-        let (to, rest) = rest.split_once(' ')?;
-        let why = rest.split_once('\t').map(|(_, why)| why);
-        Some(Step {
-            to: ObjectId::parse(to)?,
-            is_sent: why == Some("update by push"),
-        })
-    };
-    let last = log.lines().rev().map_while(step).take(MOST);
-    let last: Vec<_> = last.collect();
-    let Some(known) = last.iter().position(|step| step.to == commit) else {
-        return Vec::new();
-    };
-    last[..known].iter().rev().copied().collect()
+    let mut found = Vec::new();
+    for line in log.lines().rev().take(MOST) {
+        let mut ids = line.splitn(3, ' ');
+        let mut next = || ObjectId::parse(ids.next()?);
+        let (Some(from), Some(to)) = (next(), next()) else {
+            break;
+        };
+        if to != commit {
+            let is_sent = line.ends_with("\tupdate by push");
+            found.push(Step { to, is_sent });
+        }
+        // Dopo un clone la storia comincia quando ci si sposta da lì.
+        if to == commit || from == commit {
+            found.reverse();
+            return found;
+        }
+    }
+    Vec::new()
 }
 
 /// Va fatto prima di riscrivere il nome: poi git ci aggiunge da sé dove si trova adesso. Se intanto qualcuno lo ha già
@@ -111,6 +114,8 @@ mod tests {
         };
         let both = [step("2", true), step("3", false)];
         assert_eq!(steps_since(&log, id("1")), both);
+        let (_, later) = log.split_once('\n').unwrap();
+        assert_eq!(steps_since(later, id("1")), both);
         assert_eq!(steps_since(&log, id("3")), []);
         assert_eq!(steps_since(&log, id("9")), []);
         assert_eq!(steps_since("", id("1")), []);

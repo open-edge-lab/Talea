@@ -48,12 +48,16 @@ impl ReferenceChange {
         }
     }
 
-    fn is_done(&self, known: &KnownReferences) -> bool {
-        let now = known.get(self.name());
+    /// Dove deve portare. Niente se va tolto.
+    pub fn to(&self) -> Option<ObjectId> {
         match self {
-            Self::Create { to, .. } | Self::Move { to, .. } => now == Some(*to),
-            Self::Remove { .. } => now.is_none(),
+            Self::Create { to, .. } | Self::Move { to, .. } => Some(*to),
+            Self::Remove { .. } => None,
         }
+    }
+
+    fn is_done(&self, known: &KnownReferences) -> bool {
+        known.get(self.name()) == self.to()
     }
 
     /// Uno che è solo il nome di un altro si cambia lui, e non l'altro.

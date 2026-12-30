@@ -194,6 +194,11 @@ fn whoever_was_never_of_anybody_leaves_nothing() {
     assert_eq!(found, [("Fix", Commits), ("main.LOCK", Commits)]);
     before.note_list();
     let found = displaced(&there, &here, &before, &usual);
+    // Il primo lo può aver portato il terminale prima che nascesse l'altro.
+    assert_eq!(found, [("Fix", Commits), ("main.LOCK", Nothing)]);
+    let other = "fix".to_owned();
+    before.leave_out("Fix", talea_core::WhyLeftOut::SameFile { other });
+    let found = displaced(&there, &here, &before, &usual);
     assert_eq!(found, [("Fix", Nothing), ("main.LOCK", Nothing)]);
     // Qui era di qualcuno.
     before.own("fix", None);

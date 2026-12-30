@@ -132,7 +132,8 @@ impl Knowledge<'_> {
             let is_new = before.owner_at(name).is_none() && !before.is_unknown(name);
             before.is_listed() && is_new
         });
-        if is_nobodys && (self.room.is_forbidden(name) || self.learned.has_rivals(name)) {
+        let was_contested = self.before.is_some_and(|before| before.has_rivals(name));
+        if is_nobodys && (self.room.is_forbidden(name) || was_contested) {
             Remains::Nothing
         } else {
             Remains::Commits
@@ -142,7 +143,7 @@ impl Knowledge<'_> {
     /// Come [`Self::displaces`], per uno che nel remoto non c'è più.
     fn displaces_gone(&self, name: &str, object: ObjectId, owner: &Owner) -> Option<Remains> {
         let has_moved = owner.commit.map(ObjectId::of_commit) != Some(object);
-        if has_moved && self.is_a_twin(name, owner) {
+        if has_moved && self.is_a_twin(name, object, owner) {
             return Some(Remains::Commits);
         }
         // Che manchi nell'elenco non dice sempre qualcosa: l'utente può non riceverlo, e averlo aggiornato a mano, o è
@@ -152,13 +153,14 @@ impl Knowledge<'_> {
     }
 
     /// Vero se un altro programma ci ha scritto di certo un altro branch, che per il disco è lo stesso: nel remoto ce
-    /// n'è uno, il file porta il suo nome, o ha un nome che non è testo e git ne ha inventato uno.
+    /// n'è uno proprio lì, il file porta il suo nome, o ha un nome che non è testo e git ne ha inventato uno.
     ///
     /// Una cartella resta scritta come la prima volta: se cambia solo quella non lo si può sapere. Allora resta ciò che
     /// c'è, come per git: di solito è lo stesso branch, andato avanti prima di essere eliminato.
-    fn is_a_twin(&self, name: &str, owner: &Owner) -> bool {
+    fn is_a_twin(&self, name: &str, object: ObjectId, owner: &Owner) -> bool {
         let file = |name: &str| name.rsplit('/').next().map(str::to_owned);
-        self.learned.has_rivals(name)
+        let mut rivals = self.learned.rivals_of(name);
+        rivals.any(|rival| self.listed.commit_of(rival) == Some(object.as_commit()))
             || file(name) != file(&owner.name)
             || self.listed.is_invented(name)
     }

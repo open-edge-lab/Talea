@@ -83,7 +83,8 @@ async fn whatever_passes_by_does_not_pile_up() {
         scene.bench().terminal(&["fetch", "--quiet", "origin"]);
         scene.fetch().await;
         assert_eq!(scene.shown().await, names([("topic", &scene.reviewed)]));
-        assert_eq!(scene.kept(), "");
+        // Quello che c'era la prima volta, e basta.
+        assert_eq!(scene.kept(), scene.reviewed);
     }
 }
 

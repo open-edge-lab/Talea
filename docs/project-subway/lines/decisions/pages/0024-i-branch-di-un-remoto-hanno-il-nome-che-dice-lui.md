@@ -37,10 +37,10 @@ fermerebbe ogni pull e ogni clone.
 - **Gli ultimi commit di chi perde il posto restano per tre mesi in `refs/talea/kept`**, fuori dalla vista: `git` tiene
   la storia di un nome finché c'è il nome, e lì nessun remoto può scrivere. Vale anche se un altro programma ci ha già
   scritto sopra. Non si tiene ciò che qui non è mai stato di nessuno, come i nomi che un editor riporta ogni volta.
-- **Un branch eliminato si tocca solo con una prova che è un altro**: nel remoto ce n'è uno che per il disco è lo
-  stesso, il file porta il suo nome, o è un nome che non è testo e che `git` trasforma proprio in quello. Allora torna
-  dov'era. Senza una prova resta ciò che c'è, come per `git`: di solito è lui, andato avanti prima di essere unito ed
-  eliminato.
+- **Un branch eliminato si tocca solo con una prova che è un altro**: nel remoto ce n'è uno che per il disco è lo stesso
+  e si trova proprio a quel commit, il file porta il suo nome, o è un nome che non è testo e che `git` trasforma proprio
+  in quello. Allora torna dov'era. Senza una prova resta ciò che c'è, come per `git`: di solito è lui, andato avanti
+  prima di essere unito ed eliminato.
 - **I nomi con cui `git` lavora non li può avere nessuno**: `main.LOCK` qui è il file con cui prenota `main`, `head`
   quello che ricorda il branch principale. Nemmeno quelli che qui sarebbero troppo lunghi: non fermano gli altri. Vale
   anche per i branch locali e i tag.
@@ -87,7 +87,8 @@ Su Linux il disco distingue ogni nome: lì fa tutto `git`, con un collegamento s
   su una chiavetta. E su macOS non riconosce due nomi scritti con accenti composti in modo diverso: uno dei due non si
   scrive, e la spiegazione non dice perché.
 - Ciò che si scarica dal terminale lo scrive `git`: Talea rimette a posto alla prima occasione.
-- Di un branch eliminato che sta in una cartella Talea mostra l'ultimo commit che trova. Se ce lo ha messo uno che
-  cambia solo nella cartella, come `Release/2.0`, nato e sparito fra due controlli, non può saperlo: né lo sa `git`.
+- Di un branch che nel remoto non c'è più Talea mostra ciò che trova. Se lo ha portato un editor, fra due controlli, uno
+  che cambia solo nella cartella, come `Release/2.0`, si vede con il nome del team: `release/2.0`, anche se il team non
+  lo aveva più, o non lo aveva mai avuto. Lo stesso per un nome che non è testo. Non lo sa nemmeno `git`.
 - Un nome che torna nel remoto dopo essere stato eliminato è lo stesso branch, come per `git`: ciò a cui portava prima
   resta solo nella sua storia (`git reflog`), per qualche settimana.
