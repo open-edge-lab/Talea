@@ -6,7 +6,9 @@ fn usual_settings_need_no_question() {
     for (key, value) in [
         ("core.repositoryformatversion", "0"),
         ("core.fsmonitor", "true"),
+        ("core.logallrefupdates", "true"),
         ("core.autocrlf", "input"),
+        ("gc.auto", "0"),
         ("core.excludesfile", "../ignored"),
         ("remote.origin.url", "https://github.com/me/project.git"),
         ("remote.origin.url", "git@github.com:me/project.git"),
@@ -53,6 +55,10 @@ fn everything_else_is_shown() {
         ("core.worktree", "../elsewhere"),
         ("core.hookspath", ".husky"),
         ("core.fsmonitor", "evil"),
+        // I commit di un branch eliminato sparirebbero subito.
+        ("core.logallrefupdates", "false"),
+        ("gc.reflogexpireunreachable", "now"),
+        ("gc.refs/remotes/*.reflogexpire", "now"),
         ("pull.twohead", "resolve"),
         ("core.protectntfs", "false"),
         ("include.path", "../shared.config"),

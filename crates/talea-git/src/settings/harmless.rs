@@ -25,7 +25,10 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
     let is_elsewhere = is_on_another_computer(Path::new(value), Path::new("."));
     let is_known = match (section, has_subsection) {
         ("core", false) => {
-            CORE.contains(&name) || (name == "fsmonitor" && ["true", "false"].contains(&value))
+            CORE.contains(&name)
+                || (name == "fsmonitor" && ["true", "false"].contains(&value))
+                // Senza, i commit di un branch eliminato non li ritrova nessuno.
+                || (name == "logallrefupdates" && ["true", "always"].contains(&value))
         }
         // Altri programmi scrivono qui i propri appunti: git non usa nomi con un trattino.
         ("branch" | "remote", true) if name.contains('-') => true,
@@ -82,7 +85,8 @@ pub fn is_harmless(key: &str, value: &str) -> bool {
         .contains(&name),
         ("fetch", false) => ["all", "parallel", "prune", "writecommitgraph"].contains(&name),
         ("filter", true) => name == "required",
-        ("gc", _) => name != "recentobjectshook",
+        // Quanto aspettare prima di eliminare ciò che non è più in nessun branch.
+        ("gc", _) => name != "recentobjectshook" && !name.contains("expire"),
         ("gpg", false) => ["format", "mintrustlevel"].contains(&name),
         ("http", _) => ["postbuffer", "version"].contains(&name),
         ("lfs", _) => is_harmless_for_lfs(subsection, name),

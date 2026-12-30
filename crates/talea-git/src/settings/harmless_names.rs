@@ -67,7 +67,6 @@ pub const CORE: &[&str] = &[
     "fsyncmethod",
     "hidedotfiles",
     "ignorecase",
-    "logallrefupdates",
     "longpaths",
     "loosecompression",
     "multipackindex",

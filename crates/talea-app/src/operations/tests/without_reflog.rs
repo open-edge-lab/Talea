@@ -21,7 +21,11 @@ enum Memory {
 fn forget(test: &TestRepository, memory: Memory) {
     match memory {
         Memory::Off => {
-            test.git(&["config", "core.logAllRefUpdates", "false"]);
+            // Lo ha scelto l'utente, per tutti i suoi repository.
+            let global = test.global_config();
+            let global = ["--file", global.to_str().unwrap()];
+            let setting = ["core.logAllRefUpdates", "false"];
+            test.git(&[&["config"], &global[..], &setting].concat());
             std::fs::remove_dir_all(test.work_tree().join(".git/logs")).unwrap();
         }
         Memory::Expired => {
