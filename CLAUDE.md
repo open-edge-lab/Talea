@@ -15,8 +15,9 @@ il piano.**
 - **Tutto ciò che è codice è in inglese**: file e cartelle, funzioni, variabili, tipi, nomi delle
   operazioni, chiavi JSON, nomi dei test, script, messaggi di log e di commit.
 - **L'italiano solo per** commenti, documentazione, guide e decisioni.
-- I testi dell'interfaccia stanno solo in `ui/src/i18n/`, sempre in italiano e in inglese. Il
-  motore restituisce codici di errore, mai frasi da mostrare.
+- I testi dell'interfaccia stanno solo in `ui/src/i18n/`, sempre in italiano e in inglese: `npm run check` ferma quelli
+  scritti altrove. Il motore restituisce codici di errore, mai frasi da mostrare. Talea parte in inglese, e la lingua si
+  sceglie nelle impostazioni (decisione 0025).
 - La riga di comando `talea` parla inglese, come le sue opzioni.
 - `README.md` è in inglese per chi arriva da fuori, `README.it.md` è la versione italiana: si aggiornano
   insieme. Lo stesso vale per `docs/guide.md` e `docs/guide.it.md`.

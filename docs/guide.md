@@ -204,6 +204,15 @@ they take and how they end. When one is refused, what Git or the hook answered i
 - Passwords in addresses are hidden, and the options that keep a repository from starting its own programs are left out.
 - It keeps the last 500 commands of each kind, and forgets them when Talea closes.
 
+## Settings
+
+The gear at the top right opens the settings, also from the first screen.
+
+- **Language**: English or Italian. Talea starts in English, whatever the language of your computer.
+- **Appearance**: light, dark, or like the system.
+
+Every choice takes effect at once. The window and each browser remember their own.
+
 ## Keys
 
 | Key | What it does |

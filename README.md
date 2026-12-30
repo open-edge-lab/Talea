@@ -33,6 +33,7 @@ requests**: an editor for conflicts comes next. If you would like to help, [you 
   pull requests. Whoever writes the commits has the picture of their account.
 - Shows the Git commands it runs, as it runs them, with their duration and outcome.
 - Stays up to date by itself: a commit made in the terminal shows up right away.
+- Speaks English and Italian, light or dark: you choose in the settings.
 - Opens repositories you do not trust without running the programs they configure, such as hooks and
   filters. Before the first change it lists them and asks.
 

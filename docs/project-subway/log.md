@@ -143,3 +143,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-30] roadmap/ingest | Submodule: entra nella v1, chiesto dall'utente
 ## [2026-12-30] roadmap/ingest | Ricerca di base e avanzata: entra nella v1, chiesta dall'utente
 ## [2026-12-31] lessons/update | Una dimensione provata a turno lascia dei buchi, e il dubbio va dalla parte di chi non perde nulla
+## [2026-12-31] roadmap/transition | L'ordine deciso dall'utente: 4 conflitti, 5 submodule, 6 ricerca, 7 revisione guidata, 8 MCP, 9 distribuzione
+## [2026-12-31] roadmap/transition | Fase 4: piano approvato, in corso
+## [2026-12-31] decisions/ingest | 0025: l'interfaccia parte in inglese, e la lingua si sceglie nelle impostazioni

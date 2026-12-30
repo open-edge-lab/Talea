@@ -202,6 +202,15 @@ quanto durano e com'è andata. Se uno viene rifiutato, sotto c'è ciò che hanno
   avviare i suoi programmi.
 - Valgono gli ultimi 500 comandi per genere, e si dimenticano chiudendo Talea.
 
+## Impostazioni
+
+L'ingranaggio in alto a destra apre le impostazioni, anche dalla prima schermata.
+
+- **Lingua**: inglese o italiano. Talea parte in inglese, qualunque sia la lingua del PC.
+- **Aspetto**: chiaro, scuro o come il sistema.
+
+Ogni scelta vale subito. La finestra e ogni browser ricordano ognuno la propria.
+
 ## Tasti
 
 | Tasto | Che cosa fa |

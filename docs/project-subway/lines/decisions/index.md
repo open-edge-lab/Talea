@@ -31,6 +31,7 @@ ADR-style. Numerazione progressiva `NNNN`. Ogni entry:
 - [0022 — Un codice da confermare sul sito, e i token solo nel portachiavi](pages/0022-un-codice-da-confermare-e-i-token-nel-portachiavi.md) — accepted — nessun segreto nel programma, un rinnovo alla volta, un token va solo al suo server
 - [0023 — Una pull request vale per ciò che si è visto](pages/0023-una-richiesta-vale-per-cio-che-si-e-visto.md) — accepted — approvare e unire portano con sé quel commit; ciò che arriva non avvia nulla
 - [0024 — I branch di un remoto hanno il nome che dice lui](pages/0024-i-branch-di-un-remoto-hanno-il-nome-che-dice-lui.md) — accepted — fra due branch che il disco confonde serve una prova, se no non se ne scarica nessuno
+- [0025 — L'interfaccia parte in inglese](pages/0025-l-interfaccia-parte-in-inglese.md) — accepted — la lingua si sceglie nelle impostazioni, e un testo scritto fuori dai file di traduzione ferma il controllo
 
 ## Proposed
 

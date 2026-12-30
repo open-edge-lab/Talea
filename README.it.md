@@ -33,6 +33,7 @@ request**: il prossimo passo è un editor per i conflitti. Ogni aiuto è [ben ac
   pull request. Chi scrive i commit ha la foto del suo account.
 - Mostra i comandi Git che esegue, mentre li esegue, con la durata e l'esito.
 - Si aggiorna da solo: un commit fatto dal terminale compare subito.
+- Parla inglese e italiano, in chiaro e in scuro: parte in inglese, e scegli tu nelle impostazioni.
 - Apre repository di cui non ti fidi senza avviare i programmi che indicano, come hook e filtri. Prima della
   prima modifica li elenca e te lo chiede.
 

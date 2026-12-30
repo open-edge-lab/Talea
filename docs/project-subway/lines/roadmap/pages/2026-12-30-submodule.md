@@ -1,5 +1,5 @@
 ---
-title: Submodule
+title: Fase 5 — Submodule
 proposed_date: 2026-12-30
 target_date:
 done_date:
@@ -10,7 +10,7 @@ status: planned
 links: { related: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0021-un-clone-a-passi-propri, decisions/0024-i-branch-di-un-remoto-hanno-il-nome-che-dice-lui, lessons/2026-12-26-git-entra-nei-repository-annidati] }
 ---
 
-# Submodule
+# Fase 5 — Submodule
 
 ## What
 

@@ -1,5 +1,5 @@
 ---
-title: Fase 7 — Distribuzione v1
+title: Fase 9 — Distribuzione v1
 proposed_date: 2026-12-25
 target_date:
 done_date:
@@ -10,7 +10,7 @@ status: planned
 links: { related: [decisions/0007-nome-talea, decisions/0012-licenza-apache-2-0, decisions/0013-versioni-preparate-da-github] }
 ---
 
-# Fase 7 — Distribuzione v1
+# Fase 9 — Distribuzione v1
 
 ## What
 

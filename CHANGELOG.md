@@ -2,6 +2,11 @@
 
 Every version of Talea, newest first.
 
+## 0.5.0 — unreleased
+
+- Talea starts in English for everybody. The new settings, behind the gear at the top right, hold the language, English
+  or Italian, and the theme.
+
 ## 0.4.0 — unreleased
 
 Talea now works with GitHub and GitLab. An editor for conflicts comes next.
