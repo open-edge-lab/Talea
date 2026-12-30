@@ -103,7 +103,11 @@ impl Knowledge<'_> {
         if self.learned.has_rivals(name) {
             return Some(Remains::Trace);
         }
-        if self.rules.prunes && self.rules.wants(&owner.name) {
+        if !self.rules.wants(&owner.name) {
+            // L'utente non lo riceve sempre, e può averlo aggiornato a mano: che manchi nell'elenco non dice nulla.
+            return None;
+        }
+        if self.rules.prunes {
             return Some(Remains::Nothing);
         }
         // Se da quando lo ha visto Talea si è spostato ci ha scritto un altro programma, e può averci messo un branch
@@ -226,6 +230,13 @@ mod tests {
         };
         assert_eq!(found('1'), []);
         assert_eq!(found('2'), [("topic", Trace)]);
+        // Chi riceve solo `main` ne può aggiornare un altro a mano, dal terminale.
+        let mut narrow = FetchRules::usual("origin");
+        narrow.receive_only("main");
+        let here = [("topic", '2')];
+        assert_eq!(displaced(&[("main", '9')], &here, &before, &narrow), []);
+        narrow.prunes = true;
+        assert_eq!(displaced(&[("main", '9')], &here, &before, &narrow), []);
         // Quello che prima qui c'era, e nel remoto no, non è quello che ci è nato adesso.
         let mut before = Learned::default();
         before.saw("topic");

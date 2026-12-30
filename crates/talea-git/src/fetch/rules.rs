@@ -94,6 +94,12 @@ impl FetchRules {
         rules
     }
 
+    /// Come dopo un clone di un branch solo.
+    #[cfg(test)]
+    pub fn receive_only(&mut self, name: &str) {
+        self.kept = vec![name.to_owned()];
+    }
+
     fn add(&mut self, remote: &str, rule: &str) {
         if rule.starts_with('^') {
             self.refused.push(rule.to_owned());
