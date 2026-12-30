@@ -100,7 +100,7 @@ pub use branches::{
     BranchSettings, count_added_since, count_only_in_branch, count_published, count_unreachable,
     create_branch, delete_branch, read_branch_settings, rename_branch, restore_branch,
 };
-pub use checked_out::written_from_stage;
+pub use checked_out::{written_exactly_from, written_from_stage};
 pub use chosen_versions::{ChosenVersions, forget_chosen_versions};
 pub use clearing::{Clearing, clear_files};
 pub use clone::{

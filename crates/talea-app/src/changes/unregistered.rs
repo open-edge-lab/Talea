@@ -82,52 +82,42 @@ pub async fn put_back_whole(
     Ok(())
 }
 
-/// Toglie dai file che sembrano scritti da git quelli che contengono anche altro, come i risultati di un notebook: li
-/// ha salvati l'utente.
-pub async fn leave_out_unregistered(
-    turn: &ChangeTurn,
-    written: &mut Vec<RepositoryPath>,
-) -> Result<(), OperationError> {
-    let Ok(files) = ChosenFiles::try_from(written.clone()) else {
-        return Ok(());
-    };
-    let own = find_unregistered(turn, &files).await?;
-    written.retain(|path| !own.contains(path));
-    Ok(())
-}
-
 /// Mette nel cestino la copia dei file che non sono tornati com'erano, fra quelli che si erano tolti: non è in nessun
-/// altro posto. Restituisce l'errore da dare all'utente: quello che ha fermato tutto, o dove trova quei file.
+/// altro posto. Quelli `in_trash` ci sono già. Restituisce l'errore da dare all'utente: quello che ha fermato tutto, o
+/// dove trova quei file.
 pub async fn keep_what_is_not_back(
     turn: &ChangeTurn,
     work: &LocalWork,
     was_taken: impl Fn(&RepositoryPath) -> bool,
+    in_trash: &BTreeSet<RepositoryPath>,
     stopped: OperationError,
 ) -> OperationError {
-    let keeping = async {
+    let copying = async {
         let back = work.unchanged(turn).await?;
-        let files = work.files().iter();
+        let files = work.files().iter().cloned();
         let left = files.filter(|path| was_taken(path) && !back.contains(path));
-        let left: Vec<_> = left.cloned().collect();
+        let (kept, left): (Vec<_>, Vec<_>) = left.partition(|path| in_trash.contains(path));
         let copies = write_copies(turn, &work.contents_of(&left)).await?;
-        let has_left = !copies.is_empty();
-        if has_left {
-            turn.trash().take(turn.layout().root(), copies).await?;
-        }
-        Ok::<_, OperationError>(has_left)
+        Ok::<_, OperationError>((!kept.is_empty(), copies))
     };
-    match keeping.await {
-        Ok(false) => stopped,
-        Ok(true) => {
-            let detail = format!("some local changes are in the trash: {}", stopped.detail);
-            OperationError::new(ErrorCode::LocalChangesTrashed, detail)
-        }
+    let (has_kept, copies) = match copying.await {
+        Ok(copied) => copied,
         Err(error) => {
-            // Le copie già scritte restano accanto agli originali, dove l'utente le vede.
-            tracing::error!(%error, "the changes that did not come back are not in the trash");
-            stopped
+            tracing::error!(%error, "the changes that did not come back have no copy");
+            return stopped;
         }
+    };
+    if !has_kept && copies.is_empty() {
+        return stopped;
     }
+    if !copies.is_empty()
+        && let Err(error) = turn.trash().take(turn.layout().root(), copies).await
+    {
+        // Restano accanto agli originali.
+        tracing::error!(%error, "the changes that did not come back are not in the trash");
+    }
+    let detail = format!("some local changes are not back: {}", stopped.detail);
+    OperationError::new(ErrorCode::LocalChangesTrashed, detail)
 }
 
 /// Mette nel cestino ciò che uno stash non può contenere, fra i file di cui `work` ha la copia esatta. Restituisce le
@@ -164,7 +154,7 @@ pub async fn keep_what_a_stash_loses(
 }
 
 /// Fra dei file, quelli che contengono qualcosa che git non registra, e che quindi in uno stash non finirebbe.
-async fn find_unregistered(
+pub async fn find_unregistered(
     turn: &ChangeTurn,
     files: &ChosenFiles,
 ) -> Result<Vec<RepositoryPath>, OperationError> {

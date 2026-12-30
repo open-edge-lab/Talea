@@ -1,11 +1,9 @@
 //! Ritorno del branch corrente a un altro commit.
 
-use std::collections::BTreeSet;
-
 use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
     Arrival, Destination, HeadMover, Rewrite, SavedStage, find_overwritten, picture_stage,
-    read_difference, read_head, read_status, reset_branch, save_stage, switch,
+    read_status, reset_branch, save_stage, switch,
 };
 
 use super::ChangeTurn;
@@ -120,10 +118,7 @@ async fn reset_and_discard(turn: &ChangeTurn, commit: CommitId) -> Result<(), Op
     };
     if let Some(refusal) = refusal {
         if let Some(discard) = &discard {
-            // Adesso, e non prima: un commit può essere arrivato all'ultimo momento.
-            let now = read_head(git.reader(), layout).await.unwrap_or(clean.head);
-            let newer = read_newer(turn, &before.head, &now).await;
-            return Err(discard.put_back_except(refusal, &newer, |_| true).await);
+            return Err(discard.put_back(refusal, |_| true).await);
         }
         return Err(refusal);
     }
@@ -140,20 +135,4 @@ async fn reset_and_discard(turn: &ChangeTurn, commit: CommitId) -> Result<(), Op
     let label = UndoLabel::Reset { to: short(commit) };
     record_step(turn, label, actions);
     Ok(())
-}
-
-/// File che un commit creato intanto ha cambiato: ciò che contengono adesso l'utente lo ha scritto dopo.
-async fn read_newer(turn: &ChangeTurn, before: &Head, now: &Head) -> BTreeSet<String> {
-    let (Some(from), Some(to)) = (before.commit(), now.commit()) else {
-        return BTreeSet::new();
-    };
-    // Quasi sempre.
-    if from == to {
-        return BTreeSet::new();
-    }
-    let changed = read_difference(turn.git().reader(), turn.layout(), from, to).await;
-    changed.unwrap_or_else(|error| {
-        tracing::warn!(%error, "the files of a new commit are not known");
-        BTreeSet::new()
-    })
 }

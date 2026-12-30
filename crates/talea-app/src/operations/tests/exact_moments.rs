@@ -2,6 +2,7 @@
 //! qualche millesimo: qui si sceglie quale.
 
 mod commits;
+mod pending_commits;
 mod refusals;
 
 use std::ffi::OsString;

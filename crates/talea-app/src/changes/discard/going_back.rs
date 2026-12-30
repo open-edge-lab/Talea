@@ -1,7 +1,5 @@
 //! Ripensarci dopo aver scartato qualcosa, o quando lo scarto non è riuscito.
 
-use std::collections::BTreeSet;
-
 use talea_core::{OperationError, RepositoryPath};
 
 use super::Discard;
@@ -10,34 +8,20 @@ use crate::changes::work_return::WorkReturn;
 use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 impl Discard<'_> {
-    /// Rimette i file scartati, fra quelli indicati, dopo un errore. Restituisce quello da dare all'utente.
-    pub(super) async fn put_back(
+    /// Rimette i file scartati, fra quelli indicati, dopo un errore. Resta com'è adesso ciò che intanto l'utente ha
+    /// scritto o registrato: la versione scartata allora va nel cestino. Restituisce l'errore da dare all'utente.
+    pub async fn put_back(
         &self,
         stopped: OperationError,
-        is_touched: impl Fn(&RepositoryPath) -> bool,
-    ) -> OperationError {
-        self.put_back_except(stopped, &BTreeSet::new(), is_touched)
-            .await
-    }
-
-    /// Come [`Self::put_back`]. Resta com'è adesso ciò che l'utente ha scritto nel frattempo, e i file `newer`, che ha
-    /// cambiato un commit arrivato intanto: di quelli la versione scartata va nel cestino.
-    pub async fn put_back_except(
-        &self,
-        stopped: OperationError,
-        newer: &BTreeSet<String>,
         is_touched: impl Fn(&RepositoryPath) -> bool,
     ) -> OperationError {
         let Some(before) = &self.before else {
             return stopped;
         };
-        let returns = |path: &RepositoryPath| is_touched(path) && !newer.contains(path.as_str());
-        if let Err(error) = before.undo_clearing(self.turn, returns).await {
+        if let Err(error) = before.undo_clearing(self.turn, &is_touched).await {
             tracing::error!(%error, "the discarded changes could not be put back");
         }
-        // I file nuovi nel cestino ci sono già.
-        let was_taken = |path: &RepositoryPath| is_touched(path) && !self.new.contains(path);
-        keep_what_is_not_back(self.turn, before, was_taken, stopped).await
+        keep_what_is_not_back(self.turn, before, is_touched, &self.new, stopped).await
     }
 
     /// Come rimettere ciò che è stato scartato. Niente se erano solo file nuovi troppo grandi.

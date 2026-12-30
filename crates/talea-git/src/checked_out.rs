@@ -8,6 +8,7 @@ use talea_core::{RepositoryLayout, RepositoryPath};
 
 use crate::error::GitError;
 use crate::object_id::ObjectId;
+use crate::registered::read_registered;
 use crate::runner::Git;
 use crate::staged_file::{SETTLED, read_entries};
 
@@ -44,6 +45,25 @@ pub async fn written_from_stage(
         (entry.version == SETTLED).then_some((path, entry.object))
     });
     checked_out(git, repository, staged).await
+}
+
+/// Fra i file indicati, quelli identici a ciò che git scrive partendo da un commit.
+pub async fn written_exactly_from(
+    git: &Git,
+    repository: &RepositoryLayout,
+    commit: &str,
+    files: Vec<RepositoryPath>,
+) -> Result<BTreeSet<RepositoryPath>, GitError> {
+    let names: Vec<_> = files.iter().map(RepositoryPath::as_str).collect();
+    if names.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let registered = read_registered(git, repository, commit, &names).await?;
+    let known = files.into_iter().filter_map(|path| {
+        let object = registered.get(path.as_str())?.object;
+        Some((path, object))
+    });
+    checked_out(git, repository, known).await
 }
 
 /// Fra i file indicati, ognuno con un contenuto registrato, quelli identici a ciò che git scrive partendo da lì. Con

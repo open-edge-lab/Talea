@@ -73,6 +73,39 @@ async fn results_are_back_after_a_failure() {
     }
 }
 
+/// Un collega senza il filtro lo ha registrato con i risultati. Se l'operazione che lo porta non riesce se ne va come
+/// gli altri file: è identico a ciò che ha scritto git.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_notebook_registered_with_its_results_goes_away_again() {
+    use talea_core::ErrorCode;
+
+    for own in [lines(&[]), lines(&[]) + "result: mine\n"] {
+        let test = with_results();
+        test.write("zoo.txt", "zoo\n");
+        test.commit("Zoo");
+        test.git(&["switch", "--quiet", "--create", "topic"]);
+        test.write(NOTEBOOK, &(lines(&[(2, "TOPIC")]) + RESULT));
+        test.write("zoo.txt", "TOPIC\n");
+        test.git(&["-c", "filter.results.clean=cat", "add", "--all"]);
+        test.git(&["commit", "--quiet", "--message", "Topic"]);
+        let unfiltered = ["-c", "filter.results.clean=cat"];
+        test.git(&[&unfiltered[..], &["switch", "--quiet", "main"]].concat());
+        let bench = Bench::trusting(test).await;
+        bench.test.write(NOTEBOOK, &own);
+        bench.test.git(&["add", NOTEBOOK]);
+        let before = bench.picture();
+        let holding = bench.hold("zoo.txt");
+        let switching = json!({ "name": "topic", "localChanges": "put_aside" });
+        let refused = bench.refused("branch.switch", switching).await;
+        drop(holding);
+        assert_eq!(refused, ErrorCode::FileNotWritable);
+        assert_eq!(bench.text(NOTEBOOK), Some(own));
+        assert_eq!(bench.picture(), before);
+        assert_eq!(bench.test.git(&["status", "--porcelain"]), "");
+    }
+}
+
 #[tokio::test]
 async fn undo_tells_only_of_what_is_missing() {
     let whole = lines(&[(9, "CODE")]) + RESULT;

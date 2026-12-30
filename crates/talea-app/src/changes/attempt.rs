@@ -18,7 +18,7 @@ use super::work_return::changed_since;
 
 /// Attesa che un altro programma liberi lo stage, quando c'è da rimediare a un comando non riuscito. È più lunga del
 /// solito: rinunciare vorrebbe dire lasciare le cose a metà.
-const TIME_TO_REPAIR: Duration = Duration::from_secs(30);
+pub(super) const TIME_TO_REPAIR: Duration = Duration::from_secs(30);
 
 /// Rifiuta un'operazione se ce n'è un'altra in pausa, o se restano dei conflitti.
 pub fn refuse_if_paused(status: &WorkTreeStatus) -> Result<(), OperationError> {
@@ -134,16 +134,19 @@ async fn repair(
     is_refused: bool,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let failed = read_status(git.reader(), layout).await?;
-    if failed == *before {
-        // Il rifiuto è arrivato prima di toccare qualcosa: succede quasi sempre.
+    let mut failed = read_status(git.reader(), layout).await?;
+    if is_untouched(before, &failed, is_refused) {
         return Ok(());
+    }
+    if wait_for_stage(layout, Duration::ZERO).await.is_err() {
+        // Chi sta creando un commit dal terminale lo tiene occupato finché non ha finito: solo allora si sa dove si è.
+        report(wait_for_stage(layout, TIME_TO_REPAIR).await);
+        failed = read_status(git.reader(), layout).await?;
+        if is_untouched(before, &failed, is_refused) {
+            return Ok(());
+        }
     }
     let left = LeftStage::compare(before, &failed);
-    if is_refused && left == LeftStage::Untouched && failed.paused == before.paused {
-        // Lo stesso, ma intanto l'utente ha salvato qualcosa: può essere proprio ciò che lo ha impedito.
-        return Ok(());
-    }
     let home = find_home(turn, &before.head, &failed.head, plan.mover, plan.arrivals);
     let Some(home) = home.await else {
         tracing::warn!("somebody else may have moved the head: it stays where it is");
@@ -187,6 +190,15 @@ async fn repair(
         merged: merged.as_deref(),
     };
     half_written.put_files_back().await
+}
+
+/// Vero se un comando non riuscito non ha cambiato nulla: succede quasi sempre.
+fn is_untouched(before: &WorkTreeStatus, failed: &WorkTreeStatus, is_refused: bool) -> bool {
+    // Se git ha detto quali file glielo impedivano può averne appena salvato uno l'utente.
+    let is_only_saved = is_refused
+        && LeftStage::compare(before, failed) == LeftStage::Untouched
+        && failed.paused == before.paused;
+    failed == before || is_only_saved
 }
 
 /// Rimette lo stage com'era, nel commit in cui si torna.

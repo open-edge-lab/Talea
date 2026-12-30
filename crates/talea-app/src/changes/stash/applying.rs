@@ -100,7 +100,9 @@ pub async fn apply_on_top(
                 }
                 // Se la copia era vecchia non si è tolto nulla: ciò che l'utente ha salvato ha solo sostituito il suo.
                 let is_taken = error.code != ErrorCode::FilesChanged;
-                return Err(keep_what_is_not_back(turn, before, |_| is_taken, error).await);
+                let nothing = BTreeSet::new();
+                let taken = |_: &RepositoryPath| is_taken;
+                return Err(keep_what_is_not_back(turn, before, taken, &nothing, error).await);
             }
             return Err(error);
         }

@@ -7,12 +7,12 @@ use talea_core::{ChosenFiles, FileChange, Head, OperationError, RepositoryPath, 
 use talea_git::{
     Arrival, Stamps, checked_out_from, find_obstructed, find_overwritten, is_work_file,
     known_contents, moved_from, read_difference, read_status, read_touched_by, remove_files,
-    restore_from_stage, written_from,
+    restore_from_stage, written_exactly_from, written_from,
 };
 
 use super::ChangeTurn;
 use super::local_work::parse_all;
-use super::unregistered::leave_out_unregistered;
+use super::unregistered::find_unregistered;
 
 /// Ciò che un comando non riuscito ha lasciato in stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,20 +200,31 @@ pub async fn put_back_written(
     put_back(turn, written.into_iter().chain(missing)).await
 }
 
-/// Divide i file fra quelli che contengono ciò che registra uno dei commit indicati, e gli altri. Mancano quelli che ne
-/// contengono anche altro.
+/// Divide i file fra quelli che ha scritto git partendo da uno dei commit indicati, e gli altri. Mancano quelli che del
+/// commit contengono tutto e in più qualcosa che non si registra, come dei risultati appena calcolati: sono
+/// dell'utente.
 async fn recognise(
     turn: &ChangeTurn,
     files: Vec<RepositoryPath>,
     versions: &[String],
 ) -> Result<(Vec<RepositoryPath>, Vec<RepositoryPath>), OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
     let (mut written, mut unknown) = (Vec::new(), files);
+    let mut own = BTreeSet::new();
     for commit in versions {
-        let known = checked_out_from(turn.git(), turn.layout(), commit, unknown.clone()).await?;
+        let mut known = checked_out_from(git, layout, commit, unknown.clone()).await?;
+        if let Ok(files) = ChosenFiles::try_from(known.iter().cloned().collect::<Vec<_>>()) {
+            // Se è identico anche a ciò che git scrive è suo: un collega può averlo registrato con i risultati.
+            let mut more = find_unregistered(turn, &files).await?;
+            let exact = written_exactly_from(git.reader(), layout, commit, more.clone()).await?;
+            more.retain(|path| !exact.contains(path));
+            known.retain(|path| !more.contains(path));
+            own.extend(more);
+        }
         unknown.retain(|path| !known.contains(path));
         written.extend(known);
     }
-    leave_out_unregistered(turn, &mut written).await?;
+    unknown.retain(|path| !own.contains(path));
     Ok((written, unknown))
 }
 

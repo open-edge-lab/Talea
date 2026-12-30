@@ -1,13 +1,18 @@
 //! Una copia esatta che torna al suo posto, tutta o in parte.
 
+use std::collections::BTreeSet;
+
 use talea_core::{ChosenFiles, OperationError, RepositoryPath};
 use talea_git::{
-    Clearing, Purpose, SavedFiles, Stamps, announce_again, as_staged, clear_files, is_work_file,
-    known_contents, read_difference, read_head, unstage_files, written_from_any,
+    Clearing, Purpose, SavedFiles, StagedFiles, Stamps, announce_again, as_staged, clear_files,
+    is_work_file, known_contents, read_difference, read_head, unstage_files, wait_for_stage,
+    written_from_any,
 };
 
 use super::LocalWork;
 use crate::changes::ChangeTurn;
+use crate::changes::attempt::TIME_TO_REPAIR;
+use crate::changes::half_written::put_back_written;
 
 impl LocalWork {
     /// Rimette tutto com'era. Se un file non si può riscrivere, gli altri tornano comunque. `seen` è da prima di aver
@@ -64,42 +69,92 @@ impl LocalWork {
             Ok(known) => self.put_these_back(turn, &known, &seen).await,
             Err(error) => Err(error),
         };
-        self.put_stage_back(turn).await?;
+        let newer = self.registered_since(turn).await?;
+        self.put_stage_back(turn, &newer).await?;
         outcome
     }
 
     /// Rimedia a un comando che non è riuscito a riportare dei file alla versione in stage: riscrive quelli che
-    /// mancano, e quelli che la contengono. Gli altri li ha salvati l'utente.
+    /// mancano, e quelli che la contengono. Gli altri li ha salvati l'utente. Un file che intanto è finito in un commit
+    /// resta come lì.
     ///
-    /// Falso se ne ha salvato uno che non c'era più: resta il suo, e questa copia è l'unica di quello di prima.
-    /// `is_touched` dice quali potevano essere stati tolti: gli altri restano come sono, anche se intanto l'utente li
-    /// ha messi in stage o registrati.
+    /// Falso se uno non è tornato com'era: questa copia è l'unica di quello di prima. `is_touched` dice quali potevano
+    /// essere stati tolti: gli altri restano come sono, anche se intanto l'utente li ha messi in stage o registrati.
     pub async fn undo_clearing(
         &self,
         turn: &ChangeTurn,
         is_touched: impl Fn(&RepositoryPath) -> bool,
     ) -> Result<bool, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
+        let newer = self.registered_since(turn).await?;
+        let is_newer = |path: &RepositoryPath| newer.contains(path.as_str());
         let written = async {
             let seen = Stamps::of(layout, self.files.iter());
             let (mut present, mut missing) = self.changed(turn).await?;
-            present.retain(&is_touched);
-            missing.retain(&is_touched);
-            let mut cleared = as_staged(git.reader(), layout, present.clone()).await?;
-            let is_whole = cleared.len() == present.len();
+            present.retain(|path| is_touched(path) && !is_newer(path));
+            missing.retain(|path| is_touched(path) && !is_newer(path));
+            let mut cleared = as_staged(git.reader(), layout, present).await?;
             cleared.extend(missing);
-            self.put_these_back(turn, &cleared, &seen).await?;
-            Ok(is_whole)
+            self.put_these_back(turn, &cleared, &seen).await
         };
         let written = written.await;
-        self.put_stage_back(turn).await?;
-        written
+        self.put_stage_back(turn, &newer).await?;
+        written?;
+        let touched: Vec<_> = self.files.iter().filter(|path| is_touched(path)).collect();
+        let registered = touched.iter().filter(|path| is_newer(path));
+        let registered = registered.map(|path| (*path).clone()).collect();
+        self.leave_as_registered(turn, registered).await?;
+        let back = self.unchanged(turn).await?;
+        Ok(touched.into_iter().all(|path| back.contains(path)))
     }
 
-    /// Rimette in stage ciò che c'era. Se intanto qualcuno ha creato un commit, un file che non aveva modifiche deve
-    /// restare com'è lì, e anche uno che quel commit ha cambiato: la versione di prima sembrerebbe una modifica, e
-    /// toglierebbe la sua.
-    async fn put_stage_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
+    /// File che un commit arrivato dopo la copia ha cambiato. Chi lo sta creando dal terminale tiene occupato lo stage
+    /// finché non ha finito, e solo allora si sa che cosa contiene.
+    async fn registered_since(
+        &self,
+        turn: &ChangeTurn,
+    ) -> Result<BTreeSet<String>, OperationError> {
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        if let Err(error) = wait_for_stage(layout, TIME_TO_REPAIR).await {
+            tracing::warn!(%error, "another program is still using the stage");
+        }
+        let now = read_head(git, layout).await?.commit();
+        match self.head.zip(now).filter(|(known, now)| known != now) {
+            Some((known, now)) => Ok(read_difference(git, layout, known, now).await?),
+            None => Ok(BTreeSet::new()),
+        }
+    }
+
+    /// Dei file che Talea aveva già tolto, o riportato al commit di prima, e che ora sono in uno più nuovo: si vedono
+    /// come lì, in stage e nella cartella. Se intanto l'utente ci ha scritto altro, resta quello.
+    async fn leave_as_registered(
+        &self,
+        turn: &ChangeTurn,
+        files: Vec<RepositoryPath>,
+    ) -> Result<(), OperationError> {
+        let (git, layout) = (turn.git(), turn.layout());
+        // Quasi sempre.
+        let Ok(files) = ChosenFiles::try_from(files) else {
+            return Ok(());
+        };
+        unstage_files(git, layout, &files).await?;
+        let staged = StagedFiles::read(git.reader(), layout, &files).await?;
+        let files = files.iter().filter(|path| staged.contains(path));
+        let before = self
+            .head
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        put_back_written(turn, files.cloned().collect(), &before).await
+    }
+
+    /// Rimette in stage ciò che c'era, tranne i file `newer`, che un commit arrivato intanto ha cambiato: la versione
+    /// di prima sembrerebbe una modifica, e toglierebbe la sua. Lo stesso per uno che non aveva modifiche.
+    async fn put_stage_back(
+        &self,
+        turn: &ChangeTurn,
+        newer: &BTreeSet<String>,
+    ) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let Some(stage) = &self.stage else {
             return Ok(());
@@ -107,12 +162,8 @@ impl LocalWork {
         let now = read_head(git.reader(), layout).await?.commit();
         match self.head {
             Some(known) if now != self.head => {
-                let mut stage = stage.changed_since(git.reader(), layout, known).await?;
-                if let Some(now) = now {
-                    let newer = read_difference(git.reader(), layout, known, now).await?;
-                    stage = stage.without(&newer);
-                }
-                stage.restore(git, layout).await?;
+                let stage = stage.changed_since(git.reader(), layout, known).await?;
+                stage.without(newer).restore(git, layout).await?;
             }
             _ => stage.restore(git, layout).await?,
         }

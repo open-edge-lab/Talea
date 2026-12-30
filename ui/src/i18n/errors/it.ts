@@ -47,7 +47,7 @@ export const errorsIt: ErrorMessages = {
   local_changes_stashed:
     'L’operazione non è riuscita, e le modifiche locali che aveva messo da parte non potevano tornare al loro posto: le trovi in Stash, intere.',
   local_changes_trashed:
-    'Nel frattempo qualcuno ha salvato dei file o creato un commit, quindi mi sono fermata. Quello che c’è adesso resta; le modifiche di prima che non potevano tornare al loro posto le trovi nel cestino.',
+    'Nel frattempo qualcuno ha salvato dei file o creato un commit, quindi mi sono fermata. Quello che c’è adesso resta; le modifiche di prima che non potevano tornare al loro posto le trovi nel cestino, o accanto ai file se il cestino non le accetta.',
   folder_not_empty: 'La cartella esiste già e non è vuota.',
   work_tree_has_changes: 'La cartella contiene modifiche che non sono in nessun commit.',
   operation_paused: 'C’è un’operazione in pausa: completala o abbandonala prima di continuare.',
