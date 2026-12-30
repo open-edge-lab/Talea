@@ -193,7 +193,8 @@ impl TestRepository {
             .expect("git must be installed");
         assert!(
             output.status.success(),
-            "git {arguments:?} failed: {}",
+            "git {arguments:?} failed ({}): {}",
+            output.status,
             String::from_utf8_lossy(&output.stderr)
         );
         String::from_utf8_lossy(&output.stdout)

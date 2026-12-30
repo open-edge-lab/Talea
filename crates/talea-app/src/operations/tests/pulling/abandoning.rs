@@ -63,9 +63,8 @@ async fn a_branch_deleted_in_the_meantime_does_not_stop_it() {
     let before = bench.test.git(&["rev-parse", "HEAD"]);
     let mine = ["shared.txt", "other.txt"].map(|name| bench.text(name));
     assert_eq!(team.pull("rebase").await["kind"], "conflicts");
-    bench
-        .test
-        .git(&["branch", "--quiet", "--delete", "--force", "middle"]);
+    // Alcune versioni non lasciano eliminare con `git branch` un branch che il rebase deve ancora spostare.
+    bench.test.git(&["update-ref", "-d", "refs/heads/middle"]);
     assert_eq!(abandon(bench).await, abandoned(false));
     assert_eq!(bench.test.git(&["rev-parse", "HEAD"]), before);
     assert_eq!(
