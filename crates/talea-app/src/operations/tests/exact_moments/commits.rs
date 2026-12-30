@@ -6,7 +6,8 @@ use talea_testkit::TestRepository;
 
 use super::{Elsewhere, Find, Moment, last};
 use crate::operations::tests::bench::{
-    Bench, done, merge_topic as merge, rebase_topic as rebase, with_two_stories,
+    Bench, conflicts, done, merge_topic as merge, rebase_topic as rebase, with_conflict,
+    with_two_stories,
 };
 use crate::operations::tests::pulling::{self, lines};
 
@@ -173,4 +174,37 @@ async fn a_branch_that_went_elsewhere_does_not_stop_an_undo() {
         };
         assert_eq!(middle, expected);
     }
+}
+
+/// Saltando un commit, il file messo in stage in quell'istante finisce in un commit che non doveva nascere. Se poi il
+/// rebase si ferma ancora e l'utente rinuncia, quel commit va raccontato come uno suo.
+#[tokio::test]
+async fn a_file_staged_while_skipping_is_not_lost_giving_up() {
+    let clashing_twice = async || {
+        let test = with_conflict();
+        test.write("shared.txt", "MAIN AGAIN\nb\nc\nd\ne\nf\ng\nh\n");
+        test.commit("Main again");
+        let bench = Bench::new(test).await;
+        bench.call("rebase.start", rebase("keep")).await;
+        bench
+    };
+    let (bench, twin) = (clashing_twice().await, clashing_twice().await);
+    let skipping = Moment {
+        operation: "paused.skip",
+        input: json!({}),
+        step: Step::Changing,
+        find: |names| last(names, "rebase"),
+    };
+    let staging = Elsewhere::of(&bench).does(|here| {
+        here.write("later.txt", "later\n");
+        here.git(&["add", "later.txt"]);
+    });
+    let outcome = skipping.with(&bench, &twin, staging).await;
+    assert_eq!(outcome, Ok(conflicts()));
+    let given_up = bench.call("paused.abort", json!({})).await;
+    assert_eq!(given_up["strayCommits"], 1, "{given_up}");
+    assert_eq!(bench.text("later.txt"), None);
+    // Annulla ci torna.
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(bench.text("later.txt").as_deref(), Some("later\n"));
 }

@@ -1,18 +1,14 @@
 //! Serie di commit da copiare, o da togliere, uno dopo l'altro. Le comincia solo il terminale, ma se si
 //! fermano si possono continuare anche da qui.
 
-use std::io::Write;
-use std::path::PathBuf;
-
 use talea_core::RepositoryLayout;
-use tempfile::NamedTempFile;
 
 use crate::error::GitError;
 use crate::head::read_head;
 use crate::paused::read;
 use crate::replay::Pick;
 use crate::runner::Git;
-use crate::steps::{OF_SERIES, read_list};
+use crate::steps::{OF_SERIES, read_list, write_whole};
 
 /// Commit di una serie non ancora conclusi, compreso quello su cui si è fermata.
 #[derive(Debug)]
@@ -92,13 +88,4 @@ impl Series {
         let reading = git.reading(repository, "rev-parse", ["--verify", "--quiet", &second]);
         reading.output().await.is_ok()
     }
-}
-
-/// Sostituisce un file tutto in una volta: chi lo legge trova il vecchio o il nuovo.
-fn write_whole(place: &PathBuf, content: &str) -> std::io::Result<()> {
-    let folder = place.parent().unwrap_or(place);
-    let mut file = NamedTempFile::new_in(folder)?;
-    file.write_all(content.as_bytes())?;
-    file.persist(place)?;
-    Ok(())
 }

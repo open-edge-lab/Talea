@@ -1,9 +1,10 @@
 //! Commit che un'operazione in pausa sta applicando, e quelli che durante la pausa ha creato l'utente.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use talea_core::{CommitId, RepositoryLayout};
+use talea_core::{ChangeKind, CommitId, FileChange, RepositoryLayout};
 
+use crate::commit::read_commit_files;
 use crate::error::GitError;
 use crate::runner::Git;
 use crate::staged_file::read_entries;
@@ -94,8 +95,12 @@ pub async fn count_own_commits(
     for name in ["rebase-merge/rewritten-list", "rebase-apply/rewritten"] {
         copies.extend(read_list(repository.git_dir(), name).await?);
     }
-    let copies = copies.lines().filter_map(|line| line.split(' ').nth(1));
-    let copies: HashSet<_> = copies.collect();
+    let copies = copies.lines().filter_map(|line| {
+        let mut commits = line.split(' ').map(CommitId::parse);
+        let (original, copy) = (commits.next()??, commits.next()??);
+        Some((copy, original))
+    });
+    let copies: HashMap<_, _> = copies.collect();
     let (both, base) = (format!("{start}...{head}"), format!("^{onto}"));
     let options = ["--right-only", "--cherry-pick", "--no-merges"];
     let arguments = options
@@ -106,14 +111,34 @@ pub async fn count_own_commits(
         .output()
         .await?;
     let output = String::from_utf8_lossy(&output);
-    let last = head.to_string();
     let mut own = 0;
-    for commit in output.lines().filter(|commit| !copies.contains(commit)) {
-        if commit != last || !is_fixup(git, repository, head).await {
-            own += 1;
-        }
+    for commit in output.lines().filter_map(CommitId::parse) {
+        let is_copy = match copies.get(&commit) {
+            Some(original) => !holds_more(git, repository, commit, *original).await?,
+            None => commit == head && is_fixup(git, repository, head).await,
+        };
+        own += u64::from(!is_copy);
     }
     Ok(own)
+}
+
+/// Vero se nella copia di un commit c'è anche altro. Se l'utente mette in stage un file proprio mentre il rebase va
+/// avanti, finisce lì, o in un commit che doveva essere saltato.
+async fn holds_more(
+    git: &Git,
+    repository: &RepositoryLayout,
+    copy: CommitId,
+    original: CommitId,
+) -> Result<bool, GitError> {
+    let copied = read_commit_files(git, repository, copy, None).await?;
+    let known = read_commit_files(git, repository, original, None).await?;
+    let known: HashSet<_> = known.iter().map(|file| file.path.as_str()).collect();
+    let is_known = |file: &FileChange| known.contains(file.path.as_str());
+    // Un file che c'era già può solo avere un altro nome nella storia nuova. Ma se non ce n'è nessuno dei suoi conta
+    // anche quello: avvisare per niente non toglie nulla.
+    let mut added = copied.iter().filter(|it| it.change == ChangeKind::Added);
+    let has_none = !copied.is_empty() && !copied.iter().any(is_known);
+    Ok(has_none || added.any(|file| !is_known(file)))
 }
 
 /// Vero se un commit lo ha creato il rebase, che ci sta ancora unendo altri (`fixup`, `squash`): nel registro

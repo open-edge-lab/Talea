@@ -10,6 +10,7 @@ use crate::own_message::register_as_written;
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
 use crate::series::Series;
+use crate::steps::{is_to_be_retried, leave_out_next};
 
 /// Che cosa fare di un'operazione in pausa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +66,14 @@ pub async fn resume(
         // al commit.
         let forgetting = git.change(repository, "merge", ["--quit"]);
         forgetting.without_stage().run().await?;
+        if let PausedOperation::Rebase {
+            commit: Some(commit),
+            ..
+        } = paused
+            && is_to_be_retried(repository, *commit).await?
+        {
+            leave_out_next(repository).await?;
+        }
     }
     if let Some(series) = &series
         && is_going_on

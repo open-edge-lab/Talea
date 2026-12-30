@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use talea_testkit::TestRepository;
 
 use super::bench::{
-    Bench, abandoned, conflicts, done, rebase_topic as rebase, with_conflict, with_topic,
+    Bench, abandoned, conflicts, done, rebase_topic as rebase, side, with_conflict, with_topic,
 };
 
 const BY_HAND: &str = "MAIN AND TOPIC\nb\n";
@@ -127,4 +127,43 @@ async fn a_correction_in_conflict_belongs_to_the_rebase() {
     assert_eq!(bench.subjects(), "Two, One, Second, First commit");
     assert_eq!(bench.text("one.txt").unwrap(), "one\n");
     assert_eq!(bench.text("new.txt"), None);
+}
+
+/// Il terminale ha fermato il rebase su `Last`, prima ancora di cominciarlo: nella cartella c'era già un file con quel
+/// nome. Poi l'utente lo toglie.
+async fn stopped_before_the_last_commit() -> (Bench, Vec<String>) {
+    let test = with_conflict();
+    test.write("last.txt", "last\n");
+    test.commit("Last");
+    let bench = Bench::new(test).await;
+    let before = bench.picture();
+    bench.terminal(&["rebase", "--quiet", "topic"]);
+    bench.call("conflict.choose", side("theirs")).await;
+    bench.test.write("last.txt", "in the way\n");
+    bench.terminal(&["rebase", "--continue"]);
+    std::fs::remove_file(bench.test.work_tree().join("last.txt")).unwrap();
+    assert_eq!(bench.status().await["paused"]["kind"], "rebase");
+    assert_eq!(bench.subjects(), "Main, Topic, Second, First commit");
+    (bench, before)
+}
+
+/// Git lo riproverebbe comunque, anche con `git rebase --skip`.
+#[tokio::test]
+async fn a_commit_that_never_started_can_be_skipped() {
+    let (bench, before) = stopped_before_the_last_commit().await;
+    assert_eq!(bench.call("paused.skip", json!({})).await, done(false));
+    assert_eq!(bench.subjects(), "Main, Topic, Second, First commit");
+    assert_eq!(bench.text("last.txt"), None);
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(bench.picture(), before);
+}
+
+/// Continuando nasce adesso, e non c'è dentro nulla di qualcun altro: si può annullare tutto.
+#[tokio::test]
+async fn a_commit_that_never_started_can_go_on() {
+    let (bench, before) = stopped_before_the_last_commit().await;
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    assert_eq!(bench.subjects(), "Last, Main, Topic, Second, First commit");
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(bench.picture(), before);
 }

@@ -1,9 +1,10 @@
 //! Passi ancora da fare di un'operazione in pausa: un rebase, o una serie di commit da copiare.
 
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 use talea_core::{CommitId, PausedOperation, RepositoryLayout};
+use tempfile::NamedTempFile;
 
 use crate::arrivals::Arrival;
 use crate::error::GitError;
@@ -60,6 +61,24 @@ pub async fn is_to_be_retried(
     // Dopo il nome del passo possono esserci delle opzioni.
     let mut named = next.skip(1).take(2);
     Ok(named.any(|word| word.len() >= SHORTEST_NAME && commit.starts_with(word)))
+}
+
+/// Toglie dall'elenco il commit che un rebase riproverebbe: lo applicherebbe anche con `git rebase --skip`.
+pub(crate) async fn leave_out_next(repository: &RepositoryLayout) -> Result<(), GitError> {
+    let list = read_list(repository.git_dir(), OF_REBASE).await?;
+    let mut list = without_first(&list.unwrap_or_default());
+    list.push('\n');
+    let place = repository.git_dir().join(OF_REBASE);
+    write_whole(&place, &list).map_err(|error| GitError::file(&place, error))
+}
+
+/// Sostituisce un file tutto in una volta: chi lo legge trova il vecchio o il nuovo.
+pub(crate) fn write_whole(place: &Path, content: &str) -> io::Result<()> {
+    let folder = place.parent().unwrap_or(place);
+    let mut file = NamedTempFile::new_in(folder)?;
+    file.write_all(content.as_bytes())?;
+    file.persist(place)?;
+    Ok(())
 }
 
 fn is_missing(error: &io::Error) -> bool {

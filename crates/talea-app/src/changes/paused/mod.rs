@@ -17,11 +17,14 @@ mod stale_files;
 mod step;
 mod suspended;
 mod unborn;
+mod unforeseen;
 mod way;
 
 use std::iter;
 
-use talea_core::{ChosenFiles, ErrorCode, OperationError, PausedOperation, WorkTreeStatus};
+use talea_core::{
+    ChosenFiles, CommitId, ErrorCode, OperationError, PausedOperation, WorkTreeStatus,
+};
 use talea_git::{
     Arrival, Reach, Rewrite, Stamps, Step, can_follow_folders, find_overwritten, read_paused,
     read_references, read_remaining, read_status, resume,
@@ -38,6 +41,7 @@ use self::retreat::Retreat;
 use self::stale_files::replace_stale_files;
 use self::suspended::{Suspended, in_the_way, without_submodules};
 use self::unborn::at_risk_without_commits;
+use self::unforeseen::Expected;
 use super::ChangeTurn;
 use super::hidden::keep_hidden;
 use super::local_work::ChangedFiles;
@@ -185,6 +189,22 @@ async fn make_way(
     Ok(None)
 }
 
+/// Commit su cui un rebase si è fermato.
+fn stopped_at(paused: &PausedOperation) -> Option<CommitId> {
+    match paused {
+        PausedOperation::Rebase { commit, .. } => *commit,
+        _ => None,
+    }
+}
+
+fn leave_out(arrivals: &mut [Arrival], commit: CommitId) {
+    for arrival in arrivals {
+        if let Arrival::Steps { commits, .. } = arrival {
+            commits.retain(|known| *known != commit);
+        }
+    }
+}
+
 /// `skipped` è di quando si sono guardati i file del commit da saltare. Manca se invece lo si conclude.
 async fn advance(
     turn: &ChangeTurn,
@@ -193,7 +213,12 @@ async fn advance(
 ) -> Result<ChangeOutcome, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let known = read_references(git.reader(), layout).await?;
-    let arrivals = read_remaining(git.reader(), layout, &suspended.paused).await;
+    let mut arrivals = read_remaining(git.reader(), layout, &suspended.paused).await;
+    if let (true, Some(commit)) = (skipped.is_some(), stopped_at(&suspended.paused)) {
+        // Un rebase può non averlo nemmeno cominciato, e allora è fra quelli che mancano.
+        leave_out(&mut arrivals, commit);
+    }
+    let expected = Expected::new(skipped.is_none(), &arrivals);
     if let Some(blocked) = make_way(turn, &suspended.status, &arrivals).await? {
         return Ok(blocked);
     }
@@ -233,8 +258,7 @@ async fn advance(
     }
     let after = read_status(git.reader(), layout).await?;
     if after.paused.is_none() {
-        let is_concluded = retreat.is_none();
-        return finish(turn, suspended, rewrite, &after, &known, is_concluded).await;
+        return finish(turn, suspended, rewrite, &after, &known, &expected).await;
     }
     let is_still_there =
         after.paused.as_ref() == Some(&suspended.paused) && after.head == suspended.status.head;
