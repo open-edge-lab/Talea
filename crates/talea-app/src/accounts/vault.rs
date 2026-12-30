@@ -71,8 +71,14 @@ impl VaultError {
 
 impl From<keyring::Error> for VaultError {
     fn from(error: keyring::Error) -> Self {
+        let is_locked = match error {
+            keyring::Error::NoStorageAccess(_) => true,
+            // Su macOS dice così anche quando l'utente non lo ha aperto, o ha risposto di no.
+            keyring::Error::PlatformFailure(_) => cfg!(target_os = "macos"),
+            _ => false,
+        };
         Self {
-            is_locked: matches!(error, keyring::Error::NoStorageAccess(_)),
+            is_locked,
             ..Self::new(&error)
         }
     }
