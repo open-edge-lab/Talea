@@ -138,3 +138,4 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-30] decisions/update | 0024: gli ultimi commit di un branch restano in un posto di Talea; un branch eliminato si tocca solo con una prova; due remoti nella stessa cartella
 ## [2026-12-30] roadmap/ingest | Revisione guidata delle pull request, chiesta dall'utente
 ## [2026-12-30] roadmap/transition | Revisione guidata: è la Fase 5, dopo i conflitti; MCP e distribuzione scalano di una
+## [2026-12-30] lessons/ingest | Continuando dopo un conflitto git toglie le righe che cominciano con #

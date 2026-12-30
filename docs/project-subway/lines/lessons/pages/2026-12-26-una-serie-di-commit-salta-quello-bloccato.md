@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, perdita-di-dati]
 status: active
-links: { related: [decisions/0016-operazioni-in-pausa-lette-dal-repository] }
+links: { related: [decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-30-git-toglie-le-righe-con-il-cancelletto] }
 ---
 
 # Continuando una serie di cherry-pick git salta il commit che si era fermato
