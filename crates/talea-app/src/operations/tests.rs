@@ -47,6 +47,7 @@ mod merges;
 mod merges_halfway;
 mod merges_interfered;
 mod merges_unusual;
+mod messages_kept;
 mod names_on_disk;
 mod network;
 mod notebooks_aside;

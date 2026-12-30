@@ -54,6 +54,7 @@ mod network_failure;
 mod new_commit;
 mod object_id;
 mod overwriting;
+mod own_message;
 mod paused;
 mod process;
 mod programs;

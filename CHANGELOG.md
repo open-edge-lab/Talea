@@ -35,6 +35,8 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
 - Remotes whose name contains a slash, such as `team/fork`, show their own branches.
 - A repository that receives in an unusual way, for example pull requests in the place of the main branch, says so
   before you trust it.
+- A commit message with lines that start with `#`, such as `#42 Fix the pump`, stays as you wrote it when a rebase or a
+  copy goes on after a conflict. Git alone takes those lines for its own comments, and drops them without a word.
 - Undo gives up a stash or a new branch only when your files are really back. With a file held open by another program,
   Git says that it went back even when it did not.
 - Undo no longer takes away a file you saved, or a commit you made from the terminal, in the very moment an operation

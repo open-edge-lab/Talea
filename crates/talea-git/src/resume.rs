@@ -6,6 +6,7 @@ use tokio_util::sync::CancellationToken;
 use crate::discard::is_stage_empty;
 use crate::error::GitError;
 use crate::merging_by_line::merging_autostash_by_line;
+use crate::own_message::register_as_written;
 use crate::rewrite::Rewrite;
 use crate::runner::ChangingGit;
 use crate::series::Series;
@@ -74,20 +75,30 @@ pub async fn resume(
     let is_merge = matches!(paused, PausedOperation::Merge { .. });
     // Di una serie, dopo il primo commit ne arrivano altri: fermarla a metà lascerebbe i file a metà.
     let is_one_commit = is_going_on && series.is_none() && (is_merge || is_picking);
+    let never = CancellationToken::new();
+    let interruption = if is_one_commit { interruption } else { &never };
+    if is_going_on
+        && let Some(answer) = register_as_written(git, repository, paused, interruption).await?
+    {
+        match answer.exit_code {
+            Some(0) if is_one_commit => return Ok(Rewrite::Done),
+            Some(0) => {}
+            Some(1) if is_picking => return Ok(answer.into_refusal()),
+            _ => return Rewrite::read(answer, "commit"),
+        }
+    }
     // Gli altri commit di un rebase vanno uniti come vuole il repository. Qui non ce ne sono più.
     let by_line = if is_merge {
         merging_autostash_by_line(git.reader(), repository).await?
     } else {
         Vec::new()
     };
-    let mut change = git
+    let change = git
         .change(repository, command, [option])
         .with_settings(&by_line)
         .leaving_nested_alone()
-        .following_folders();
-    if is_one_commit {
-        change = change.interruptible(interruption);
-    }
+        .following_folders()
+        .interruptible(interruption);
     let answer = change.answer().await?;
     if answer.is_unexplained() && is_going_on {
         // Lo dice anche il testo, ma lì può scrivere qualsiasi cosa anche un hook. Un'unione può non
