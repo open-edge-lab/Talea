@@ -43,7 +43,16 @@ Provato il 30 dicembre 2026, uguale con Git 2.37.2 e 2.56.1:
 - Se il commit che il progetto usa non è mai stato inviato, chi lo riceve legge `not our ref`.
 
 `git submodule` è uno script, lento su Windows: tre secondi per spostarne uno. Un submodule è un repository come gli
-altri: Talea può scaricarlo e spostarlo con le operazioni che ha già, e con le stesse protezioni.
+altri: Talea può scaricarlo e spostarlo con le operazioni che ha già, e con le stesse protezioni. Provato il 31
+dicembre: con la cartella git in `.git/modules/<nome>`, il file `.git` e `core.worktree` con percorsi relativi, `git` lo
+tratta come uno suo. Funziona dopo aver spostato il progetto, dopo `deinit` e `update` senza rete, e con `switch
+--recurse-submodules`.
 
 Gli indirizzi li sceglie chi prepara il progetto. Un percorso di rete su Windows basterebbe a far arrivare le
 credenziali dell'utente a un altro computer: di un submodule si accettano solo HTTPS e SSH.
+
+Un indirizzo relativo si calcola da quello del progetto, e se sale troppo `git` ne ottiene uno che porta altrove:
+`../../../../evil.example/lib.git` diventa `https:/evil.example/lib.git`. Chi esce dal server di partenza si rifiuta.
+
+Anche i nomi li sceglie chi prepara il progetto, e diventano cartelle dentro `.git/modules`. Uno dentro l'altro, come
+`lib` e `lib/hooks`, metterebbe i file di un submodule al posto degli hook dell'altro.
