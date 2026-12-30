@@ -126,7 +126,10 @@ impl Action {
     pub async fn perform(self, bench: &Bench, scene: &Scene) -> Result<Value, ErrorCode> {
         let operation = match self {
             Self::KeepMine => return choose_everywhere(bench, Author::Me).await,
-            Self::Pull => scene.relation.operation(),
+            Self::Pull => {
+                let input = scene.relation.input(&bench.test);
+                return bench.try_call(scene.relation.operation(), input).await;
+            }
             Self::GoOn => "paused.continue",
             Self::GiveUp => "paused.abort",
             Self::Skip => "paused.skip",

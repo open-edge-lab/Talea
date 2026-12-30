@@ -154,21 +154,22 @@ pub struct Trial {
     bench: Bench,
     before: Known,
     words: BTreeSet<String>,
-    operation: &'static str,
+    /// Come si riceve.
+    pull: (&'static str, Value),
     /// Vero se dove le due parti non si scontrano devono restare tutte e due, qualunque versione si scelga.
     joins_by_line: bool,
     pub problems: Vec<String>,
 }
 
 impl Trial {
-    pub fn new(bench: Bench, operation: &'static str, joins_by_line: bool) -> Self {
+    pub fn new(bench: Bench, pull: (&'static str, Value), joins_by_line: bool) -> Self {
         let before = Known::of(&bench);
         tell(&bench, "before", &());
         Self {
             words: my_words(before.lines()),
             before,
             bench,
-            operation,
+            pull,
             joins_by_line,
             problems: Vec::new(),
         }
@@ -176,11 +177,16 @@ impl Trial {
 
     /// Niente se Talea si è rifiutata.
     pub async fn pull(&self) -> Option<Value> {
-        self.try_call(self.operation).await.ok()
+        let (operation, input) = &self.pull;
+        self.try_call_with(operation, input.clone()).await.ok()
     }
 
     async fn try_call(&self, operation: &str) -> Result<Value, ErrorCode> {
-        let answer = self.bench.try_call(operation, json!({})).await;
+        self.try_call_with(operation, json!({})).await
+    }
+
+    async fn try_call_with(&self, operation: &str, input: Value) -> Result<Value, ErrorCode> {
+        let answer = self.bench.try_call(operation, input).await;
         tell(&self.bench, operation, &answer);
         answer
     }

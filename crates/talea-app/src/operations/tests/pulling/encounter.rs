@@ -1,6 +1,7 @@
 //! Il mio lavoro e quello di un collega, sullo stesso branch. Il remoto è una cartella accanto: copiando tutto si
 //! riparte da capo senza rifarlo.
 
+use serde_json::{Value, json};
 use talea_testkit::TestRepository;
 
 use super::shapes::{Change, write_base};
@@ -35,6 +36,15 @@ impl Relation {
         match self {
             Self::Behind | Self::Merged | Self::MergedClashing => "pull.merge",
             Self::Rebased | Self::Rewritten | Self::RebasedClashing => "pull.rebase",
+        }
+    }
+
+    /// Dei commit che il collega ha tolto Talea chiede, se non li ha mai visti nel remoto: qui l'utente ha già
+    /// risposto.
+    pub fn input(self, test: &TestRepository) -> Value {
+        match self {
+            Self::Rewritten => json!({ "withdrawn": test.git(&["rev-parse", "HEAD~1"]) }),
+            _ => json!({}),
         }
     }
 

@@ -19,7 +19,8 @@ impl Case for Encounter {
         // Ciò che si sa del remoto resta anche tornando indietro.
         let input = json!({ "remote": null, "isAutomatic": false });
         bench.call("remote.fetch", input).await;
-        let mut trial = Trial::new(bench, self.relation.operation(), self.joins_by_line());
+        let pull = (self.relation.operation(), self.relation.input(&bench.test));
+        let mut trial = Trial::new(bench, pull, self.joins_by_line());
         let outcome = trial.pull().await;
         let kind = outcome
             .as_ref()

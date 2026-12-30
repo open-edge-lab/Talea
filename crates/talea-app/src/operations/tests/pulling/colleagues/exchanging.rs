@@ -20,7 +20,8 @@ impl Person {
             // L'altro ha sostituito dei commit che aveva già inviato: come propone l'interfaccia, si riapplicano solo i
             // propri.
             way = "pull.rebase";
-            outcome = self.call(way, json!({})).await?;
+            let seen = json!({ "withdrawn": outcome["last"] });
+            outcome = self.call(way, seen).await?;
         }
         let kind = outcome["kind"].as_str().unwrap().to_owned();
         match kind.as_str() {
