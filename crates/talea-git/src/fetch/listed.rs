@@ -10,6 +10,7 @@ use crate::known_references::{BRANCHES, TAGS};
 use crate::network_failure::network_failure;
 use crate::object_id::ObjectId;
 use crate::runner::LONGEST_LIST_BYTES;
+use crate::work_file::folded;
 
 /// In fondo al nome di un tag vuol dire "il commit a cui porta".
 const TARGET: &str = "^{}";
@@ -26,8 +27,8 @@ pub(crate) struct Listed {
 pub(crate) struct Unreadable {
     pub branches: BTreeSet<String>,
     pub tags: BTreeSet<String>,
-    /// Dove portano i branch.
-    commits: BTreeSet<CommitId>,
+    /// I nomi dei file che git scriverebbe qui per i branch, come li vede il disco.
+    files: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +84,7 @@ impl Listed {
             self.branches.insert(name, commit);
         } else {
             self.unreadable.branches.insert(shown(name));
-            self.unreadable.commits.insert(commit);
+            self.unreadable.files.insert(folded(&as_a_file(name)));
         }
     }
 
@@ -124,9 +125,9 @@ impl Listed {
         self.tags.iter().map(|(name, tag)| (name.as_str(), *tag))
     }
 
-    /// Vero se lì si trova un branch che qui non si può indicare.
-    pub fn is_unreadable_at(&self, commit: CommitId) -> bool {
-        self.unreadable.commits.contains(&commit)
+    /// Vero se scaricando un branch con un nome che non è testo git scriverebbe proprio questo file.
+    pub fn is_invented(&self, name: &str) -> bool {
+        self.unreadable.files.contains(&folded(name))
     }
 }
 
@@ -135,13 +136,35 @@ fn readable(name: &[u8]) -> Option<String> {
     Some(name.to_string())
 }
 
+/// Come git per Windows ne fa il nome di un file: un byte che non è testo diventa una lettera, o le sue due cifre.
+/// `release/1.<0x90>` sarebbe il file di `release/1.90`.
+fn as_a_file(name: &[u8]) -> String {
+    let mut file = String::new();
+    for chunk in name.utf8_chunks() {
+        file.push_str(chunk.valid());
+        for byte in chunk.invalid() {
+            if *byte < 0xa0 {
+                let digits = [byte >> 4, byte & 0xf].map(u32::from);
+                file.extend(
+                    digits
+                        .iter()
+                        .filter_map(|digit| char::from_digit(*digit, 16)),
+                );
+            } else {
+                file.push(char::from(*byte));
+            }
+        }
+    }
+    file
+}
+
 fn shown(name: &[u8]) -> String {
     String::from_utf8_lossy(name).into_owned()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Listed;
+    use super::{Listed, as_a_file};
 
     #[test]
     fn every_name_is_read_as_it_is() {
@@ -178,7 +201,20 @@ mod tests {
             ["release/1.\u{fffd}"]
         );
         assert_eq!(unreadable.tags.iter().collect::<Vec<_>>(), ["a..b"]);
-        let strange = talea_core::CommitId::parse(&id("9")).unwrap();
-        assert!(listed.is_unreadable_at(strange));
+        assert!(listed.is_invented("release/1.90"));
+        assert!(!listed.is_invented("release/1.0"));
+    }
+
+    #[test]
+    fn a_name_that_is_not_text_becomes_a_file() {
+        let expected: [(&[u8], &str); 4] = [
+            (b"a\x90b", "a90b"),
+            (b"a\xe8", "a\u{e8}"),
+            (b"a\xe2\x82/b", "a\u{e2}82/b"),
+            ("però".as_bytes(), "però"),
+        ];
+        for (name, file) in expected {
+            assert_eq!(as_a_file(name), file);
+        }
     }
 }

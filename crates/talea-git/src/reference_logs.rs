@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use talea_core::RepositoryLayout;
 
-use crate::known_references::REMOTES;
+use crate::object_id::ObjectId;
 
 /// `name` è completo. Niente se non ne ha una.
 pub(crate) fn read_log(repository: &RepositoryLayout, name: &str) -> io::Result<Option<Vec<u8>>> {
@@ -18,30 +18,44 @@ pub(crate) fn read_log(repository: &RepositoryLayout, name: &str) -> io::Result<
     }
 }
 
-/// Vero se dove si trova adesso questo branch di un remoto ce lo ha portato chi scarica tutto senza badare ai nomi,
-/// come un editor. Falso se lo ha inviato l'utente, se dal terminale ha chiesto proprio quello, o se fra i branch del
-/// remoto tiene i suoi un altro programma, come `git svn`. Senza una storia non si sa.
-pub(crate) fn is_from_a_download(repository: &RepositoryLayout, remote: &str, name: &str) -> bool {
-    let full = format!("{REMOTES}{remote}/{name}");
-    let log = read_log(repository, &full).ok().flatten();
-    let log = String::from_utf8_lossy(log.as_deref().unwrap_or_default()).into_owned();
-    let Some(last) = log.lines().next_back() else {
-        return true;
-    };
-    let why = last.split_once('\t').map_or("", |(_, why)| why);
-    let is_download = ["fetch", "pull", "clone"]
-        .iter()
-        .any(|it| why.starts_with(it));
-    is_download && !is_asked(why, remote, name)
+/// Uno dei posti in cui si è trovato un nome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Step {
+    pub to: ObjectId,
+    /// Vero se ce lo ha portato un invio dell'utente.
+    pub is_sent: bool,
 }
 
-/// `why` è il comando che lo ha scritto, come `fetch origin topic: storing head`. In ogni lingua è in inglese.
-fn is_asked(why: &str, remote: &str, name: &str) -> bool {
-    let there = format!("refs/heads/{name}");
-    let here = format!("{REMOTES}{remote}/{name}");
-    let words = why.split([' ', ':']).filter(|word| *word != remote);
-    let mut words = words.map(|word| word.trim_start_matches('+'));
-    words.any(|word| [name, &there, &here].contains(&word))
+/// Dove si è trovato `name`, che è completo, dopo quel commit: dal più vecchio. Niente se la storia non arriva fin lì.
+pub(crate) fn read_steps_since(
+    repository: &RepositoryLayout,
+    name: &str,
+    commit: ObjectId,
+) -> Vec<Step> {
+    let log = read_log(repository, name).ok().flatten();
+    let log = String::from_utf8_lossy(log.as_deref().unwrap_or_default()).into_owned();
+    steps_since(&log, commit)
+}
+
+/// Ogni riga dice da dove, verso dove, chi, quando e perché. In ogni lingua il perché è in inglese.
+fn steps_since(log: &str, commit: ObjectId) -> Vec<Step> {
+    /// Gli altri li ricorda chi li ha visti.
+    const MOST: usize = 100;
+    let step = |line: &str| {
+        let (_, rest) = line.split_once(' ')?;
+        let (to, rest) = rest.split_once(' ')?;
+        let why = rest.split_once('\t').map(|(_, why)| why);
+        Some(Step {
+            to: ObjectId::parse(to)?,
+            is_sent: why == Some("update by push"),
+        })
+    };
+    let last = log.lines().rev().map_while(step).take(MOST);
+    let last: Vec<_> = last.collect();
+    let Some(known) = last.iter().position(|step| step.to == commit) else {
+        return Vec::new();
+    };
+    last[..known].iter().rev().copied().collect()
 }
 
 /// Va fatto prima di riscrivere il nome: poi git ci aggiunge da sé dove si trova adesso. Se intanto qualcuno lo ha già
@@ -75,32 +89,30 @@ fn place_of(repository: &RepositoryLayout, name: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::is_asked;
+    use super::{Step, steps_since};
+    use crate::object_id::ObjectId;
 
     #[test]
-    fn a_branch_that_the_user_asked_for_is_recognised() {
-        let request = "fetch origin refs/pull/12/head:refs/remotes/origin/pr/12: storing head";
-        for (why, name) in [
-            (request, "pr/12"),
-            ("fetch origin team/topic: fast-forward", "team/topic"),
-            ("pull origin team/topic: storing head", "team/topic"),
-            (
-                "fetch origin +refs/heads/a/b:refs/remotes/origin/a/b: forced-update",
-                "a/b",
-            ),
-        ] {
-            assert!(is_asked(why, "origin", name), "{why}");
-        }
-        for why in [
-            "fetch origin: storing head",
-            "fetch --all: storing head",
-            "fetch origin Team/topic: storing head",
-            "fetch origin team/topics: storing head",
-            request,
-        ] {
-            assert!(!is_asked(why, "origin", "team/topic"), "{why}");
-        }
-        // Un remoto può chiamarsi come un branch.
-        assert!(!is_asked("fetch a/b: storing head", "a/b", "a/b"));
+    fn the_steps_after_a_commit_are_read() {
+        let id = |digit: &str| ObjectId::parse(&digit.repeat(40)).unwrap();
+        let line = |from: &str, to: &str, why: &str| {
+            let who = "A B <a@b.c> 1700000000 +0100";
+            format!("{} {} {who}\t{why}\n", id(from), id(to))
+        };
+        let log = [
+            line("0", "1", "fetch origin: storing head"),
+            line("1", "2", "update by push"),
+            line("2", "3", "fetch: fast-forward"),
+        ]
+        .concat();
+        let step = |to, is_sent| Step {
+            to: id(to),
+            is_sent,
+        };
+        let both = [step("2", true), step("3", false)];
+        assert_eq!(steps_since(&log, id("1")), both);
+        assert_eq!(steps_since(&log, id("3")), []);
+        assert_eq!(steps_since(&log, id("9")), []);
+        assert_eq!(steps_since("", id("1")), []);
     }
 }

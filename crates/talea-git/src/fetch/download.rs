@@ -90,7 +90,7 @@ impl Look {
         let commit = object.as_commit();
         let mut rivals = self.learned.rivals_of(name);
         rivals.any(|rival| self.listed.commit_of(rival) == Some(commit))
-            || self.listed.is_unreadable_at(commit)
+            || self.listed.is_invented(name)
     }
 }
 

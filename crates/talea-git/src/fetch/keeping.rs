@@ -38,7 +38,7 @@ impl Download<'_> {
         let place = |commit: &ObjectId| format!("{KEPT}{today}/{commit}");
         let new = present
             .iter()
-            .filter(|commit| known.get(&place(commit)).is_none());
+            .filter(|commit| known.get(&place(commit)) != Some(**commit));
         let changes = new.map(|commit| ReferenceChange::Create {
             name: place(commit),
             to: *commit,

@@ -11,7 +11,6 @@ use crate::known_commits::{is_contained, read_present};
 use crate::known_references::{KnownReferences, REMOTES, TAGS};
 use crate::object_id::ObjectId;
 use crate::reference_changes::{ReferenceChange, Unchanged, change_references};
-use crate::reference_logs::is_from_a_download;
 use crate::remote_names::Room;
 use crate::work_file::{IS_CASE_IGNORED, folded};
 
@@ -33,7 +32,7 @@ impl Download<'_> {
             later = Some(self.read_now().await?);
         }
         let here = later.as_ref().unwrap_or(&at_first);
-        let returning = self.find_returning(look, &leaving, here).await?;
+        let returning = self.find_returning(rules, look, &leaving, here).await?;
         let freed = self.free_places(look, &leaving, here, &returning);
         // Prima di scriverli: se ci si ferma a metà si sa già come si chiamano.
         self.remember(look);
@@ -71,14 +70,13 @@ impl Download<'_> {
             before: look.before.as_ref(),
             rules,
             room: Room::for_branches(self.repository, self.remote, rules.has_long_paths),
-            is_own: &|name| !is_from_a_download(self.repository, self.remote, name),
             was_here: &|name, object| self.was_here(name, object),
         };
         let shown = || here.branches_of(self.remote);
         let displaced = knowledge.find_displaced(shown());
         let overwritten = knowledge.find_overwritten(shown(), &displaced);
         let overwritten = overwritten.into_iter();
-        let overwritten = overwritten.map(|(name, object)| (name.to_owned(), object));
+        let overwritten = overwritten.map(|(name, seen)| self.read_overwritten(name, seen));
         Leaving {
             overwritten: overwritten.collect(),
             displaced,
@@ -104,21 +102,24 @@ impl Download<'_> {
         }
     }
 
-    /// Branch che nel remoto non ci sono più, e che un altro programma aveva coperto: tornano dove li aveva visti
-    /// Talea, come se non fosse successo nulla.
+    /// Branch che nel remoto non ci sono più, e che un altro programma aveva coperto: tornano dov'erano, come se non
+    /// fosse successo nulla.
     async fn find_returning(
         &self,
+        rules: &FetchRules,
         look: &Look,
         leaving: &Leaving<'_>,
         here: &KnownReferences,
     ) -> Result<BTreeMap<String, ObjectId>, GitError> {
         let shown = here.places_of(self.remote);
-        let returning = leaving.overwritten.iter().filter(|(name, _)| {
-            let owner = look.learned.owner_at(name);
-            let is_his = owner.is_some_and(|owner| owner.name == *name);
-            is_his && look.is_gone(name) && !shown.contains_key(&folded(name))
+        let returning = leaving.overwritten.iter().filter(|branch| {
+            let owner = look.learned.owner_at(&branch.name);
+            let is_his = owner.is_some_and(|owner| owner.name == branch.name);
+            let is_free = !shown.contains_key(&folded(&branch.name));
+            !rules.prunes && is_his && look.is_gone(&branch.name) && is_free
         });
-        let mut returning: BTreeMap<_, _> = returning.cloned().collect();
+        let returning = returning.map(|branch| (branch.name.clone(), branch.last));
+        let mut returning: BTreeMap<_, _> = returning.collect();
         if !returning.is_empty() {
             let commits = returning.values().copied().collect();
             let present = read_present(self.git.reader(), self.repository, &commits).await?;
@@ -221,8 +222,7 @@ impl Download<'_> {
             let before = look.before.as_ref().and_then(|it| it.owner_at(name));
             let seen = before.and_then(|owner| owner.commit);
             let is_known = found.is_none_or(|object| seen == Some(object.as_commit()));
-            let is_own = || !is_from_a_download(self.repository, self.remote, name);
-            let is_behind = is_known || is_own() || {
+            let is_behind = is_known || {
                 // Un commit che porta a quello del remoto è suo, chiunque ce lo abbia messo.
                 let there = look.listed.commit_of(name).map(ObjectId::of_commit);
                 let ends = found.zip(there).filter(|_| look.is_important(name, rules));

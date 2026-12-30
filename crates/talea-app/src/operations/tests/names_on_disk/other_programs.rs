@@ -5,34 +5,91 @@
 
 use super::{Scene, names};
 
-/// Il team ha eliminato `release/2.0`. Quello dello sconosciuto nasce e sparisce fra due controlli di Talea, ma nel
-/// frattempo lo scarica un altro programma. Resta quello del team, dov'era, anche per git.
+/// Il team ha eliminato `release-2.0`. Quello dello sconosciuto nasce e sparisce fra due controlli di Talea, ma nel
+/// frattempo lo scarica un altro programma: il file porta il suo nome. Torna quello del team, dov'era, anche per git.
 #[tokio::test]
 async fn what_somebody_else_downloaded_is_not_the_deleted_branch() {
     for is_packed in [false, true] {
         for is_restarted in [false, true] {
             let mut scene = Scene::new().await;
-            scene.set("release/2.0", &scene.reviewed);
+            scene.set("release-2.0", &scene.reviewed);
             scene.fetch().await;
             if is_packed {
                 // Come dopo un clone.
                 scene.git(&["pack-refs", "--all"]);
             }
-            scene.remove("release/2.0");
-            scene.set("Release/2.0", &scene.strange);
+            scene.remove("release-2.0");
+            scene.set("Release-2.0", &scene.strange);
             scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-            scene.remove("Release/2.0");
+            scene.remove("Release-2.0");
             for _ in 0..2 {
                 if is_restarted {
                     scene.restart().await;
                 }
                 scene.fetch().await;
                 let case = format!("packed: {is_packed}, restarted: {is_restarted}");
-                let shown = names([("release/2.0", &scene.reviewed)]);
+                let shown = names([("release-2.0", &scene.reviewed)]);
                 assert_eq!(scene.shown().await, shown, "{case}");
-                let place = "refs/remotes/origin/release/2.0";
+                let place = "refs/remotes/origin/release-2.0";
                 assert_eq!(scene.git(&["rev-parse", place]), scene.reviewed, "{case}");
             }
+        }
+    }
+}
+
+/// Una giornata qualunque, con Talea chiusa: dei branch vanno avanti, uno nasce, e poi il team li unisce e li elimina.
+/// Li ha scaricati solo il terminale, o un editor: resta ciò che c'è, come per git.
+#[tokio::test]
+async fn a_deleted_branch_stays_where_it_got_to() {
+    let mut scene = Scene::new().await;
+    for name in ["me/feature", "topic"] {
+        scene.set(name, &scene.reviewed);
+    }
+    scene.fetch().await;
+    for name in ["me/feature", "topic", "quick/fix", "hotfix"] {
+        scene.set(name, &scene.newer);
+    }
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    for name in ["me/feature", "topic", "quick/fix", "hotfix"] {
+        scene.remove(name);
+    }
+    // Uno sconosciuto ne mette uno, con un nome che non è testo, proprio lì.
+    scene.set_raw(
+        &[b"refs/heads/x".as_slice(), &[0x90]].concat(),
+        &scene.newer,
+    );
+    let shown = names([
+        ("hotfix", &scene.newer),
+        ("me/feature", &scene.newer),
+        ("quick/fix", &scene.newer),
+        ("topic", &scene.newer),
+    ]);
+    for _ in 0..2 {
+        scene.restart().await;
+        scene.fetch().await;
+        assert_eq!(scene.shown().await, shown);
+    }
+}
+
+/// L'ultimo invio non lo aveva ancora visto Talea quando lo ha coperto un altro branch: resta anche quello.
+#[tokio::test]
+async fn whatever_was_there_before_the_twin_is_kept() {
+    for is_still_there in [true, false] {
+        let scene = Scene::new().await;
+        scene.set("topic", &scene.reviewed);
+        scene.fetch().await;
+        scene.set("topic", &scene.newer);
+        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+        scene.remove("topic");
+        scene.set("Topic", &scene.strange);
+        scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+        if !is_still_there {
+            scene.remove("Topic");
+        }
+        scene.fetch().await;
+        let kept = scene.kept();
+        for commit in [&scene.reviewed, &scene.newer] {
+            assert!(kept.contains(commit), "still there: {is_still_there}");
         }
     }
 }
@@ -42,20 +99,33 @@ async fn what_somebody_else_downloaded_is_not_the_deleted_branch() {
 #[tokio::test]
 async fn a_branch_that_was_already_gone_is_not_replaced() {
     let mut scene = Scene::new().await;
-    scene.set("release/2.0", &scene.reviewed);
+    scene.set("release-2.0", &scene.reviewed);
     scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-    scene.remove("release/2.0");
+    scene.remove("release-2.0");
     scene.fetch().await;
-    let shown = names([("release/2.0", &scene.reviewed)]);
+    let shown = names([("release-2.0", &scene.reviewed)]);
     assert_eq!(scene.shown().await, shown);
-    scene.set("Release/2.0", &scene.strange);
+    scene.set("Release-2.0", &scene.strange);
     scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-    scene.remove("Release/2.0");
+    scene.remove("Release-2.0");
     for _ in 0..2 {
         scene.restart().await;
         scene.fetch().await;
         assert_eq!(scene.shown().await, shown);
     }
+}
+
+/// Al primo scaricamento in un repository che c'era già: `fix` è qui da mesi, e `Fix` è appena nato. Nessuno dei due si
+/// vede, ma i commit che c'erano restano.
+#[tokio::test]
+async fn whatever_was_here_before_talea_is_kept() {
+    let scene = Scene::new().await;
+    scene.set("fix", &scene.reviewed);
+    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
+    scene.set("Fix", &scene.strange);
+    scene.fetch().await;
+    assert_eq!(scene.shown().await, names([]));
+    assert_eq!(scene.kept(), scene.reviewed);
 }
 
 /// Fra i branch del remoto può tenere i suoi anche un altro programma, come `git svn`: li sposta quando vuole.
@@ -73,25 +143,6 @@ async fn whatever_another_tool_keeps_there_is_left_alone() {
             scene.fetch().await;
             assert_eq!(scene.shown().await, names([("trunk/last", &commit)]));
         }
-    }
-}
-
-/// Uno sconosciuto crea un branch e lo elimina subito, ma intanto lo ha scaricato un editor. La cartella `release` è
-/// del team, e sul disco il suo si chiamerebbe come quelli del team.
-#[tokio::test]
-async fn a_branch_that_talea_never_saw_does_not_look_like_one_of_the_team() {
-    let mut scene = Scene::new().await;
-    scene.set("release/2.0", &scene.reviewed);
-    scene.fetch().await;
-    scene.set("Release/3.0", &scene.strange);
-    scene.bench().terminal(&["fetch", "--quiet", "origin"]);
-    scene.remove("Release/3.0");
-    let expected = names([("release/2.0", &scene.reviewed)]);
-    for _ in 0..2 {
-        scene.fetch().await;
-        assert_eq!(scene.shown().await, expected);
-        assert_eq!(scene.kept(), scene.strange);
-        scene.restart().await;
     }
 }
 
@@ -117,19 +168,24 @@ async fn what_the_user_sent_is_still_his() {
     }
 }
 
-/// Chi tiene fra i branch del remoto le richieste che prova le ritrova dove le ha messe.
+/// Chi tiene fra i branch del remoto le richieste che prova le ritrova dove le ha messe, una per una o tutte insieme.
 #[tokio::test]
-async fn what_the_user_asked_for_by_name_stays() {
+async fn what_the_user_asked_for_stays() {
     let scene = Scene::new().await;
     scene.fetch().await;
-    scene.set_raw(b"refs/pull/12/head", &scene.newer);
-    let rule = "refs/pull/12/head:refs/remotes/origin/pr/12";
-    scene
-        .bench()
-        .terminal(&["fetch", "--quiet", "origin", rule]);
-    for _ in 0..2 {
-        scene.fetch().await;
-        assert_eq!(scene.shown().await, names([("pr/12", &scene.newer)]));
+    for rule in [
+        "+refs/pull/12/head:refs/remotes/origin/pr/12",
+        "+refs/pull/*/head:refs/remotes/origin/pr/*",
+    ] {
+        for commit in [&scene.reviewed, &scene.newer] {
+            scene.set_raw(b"refs/pull/12/head", commit);
+            let bench = scene.bench();
+            bench.terminal(&["fetch", "--quiet", "origin", rule]);
+            for _ in 0..2 {
+                scene.fetch().await;
+                assert_eq!(scene.shown().await, names([("pr/12", commit)]));
+            }
+        }
     }
 }
 

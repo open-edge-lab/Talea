@@ -26,10 +26,19 @@ fn with_knowledge<T>(
     rules: &FetchRules,
     decide: impl FnOnce(&Knowledge<'_>) -> T,
 ) -> T {
-    let lines = there
-        .iter()
-        .map(|(name, digit)| format!("{}\trefs/heads/{name}\n", id(*digit)));
-    let listed = Listed::parse(lines.collect::<String>().as_bytes());
+    let mut output = Vec::new();
+    for (name, digit) in there {
+        output.extend(format!("{}\trefs/heads/", id(*digit)).bytes());
+        // Uno che non è testo si scrive con il segno che lo sostituisce.
+        match name.split_once('\u{fffd}') {
+            Some((start, end)) => {
+                output.extend([start.as_bytes(), &[0x90], end.as_bytes()].concat());
+            }
+            None => output.extend(name.bytes()),
+        }
+        output.push(b'\n');
+    }
+    let listed = Listed::parse(&output);
     let evidence = Evidence {
         listed: listed.names().collect(),
         here: here.iter().copied().collect(),
@@ -43,7 +52,6 @@ fn with_knowledge<T>(
         before: Some(before),
         rules,
         room: Room::default(),
-        is_own: &|name| name.ends_with("sent"),
         was_here: &|name, _| !name.ends_with("later"),
     })
 }
@@ -102,28 +110,41 @@ fn a_new_branch_is_not_the_old_one() {
     assert_eq!(found, [("Release/1", History), ("release/1", History)]);
 }
 
-/// Un branch eliminato resta dov'era, se è ancora dove lo ha visto Talea o se da allora lo ha inviato l'utente.
+/// Un branch eliminato resta dov'è, anche se da quando lo ha visto Talea è andato avanti. Se ne va solo se lì c'è di
+/// certo un altro.
 #[test]
-fn whatever_somebody_wrote_later_is_not_the_same_branch() {
+fn a_deleted_branch_stays_unless_it_is_another_one() {
     let usual = FetchRules::usual("origin");
     let mut before = Learned::default();
-    for name in ["topic", "sent"] {
+    before.note_list();
+    for name in ["release/1", "topic", "x90"] {
         before.own(name, Some(id('1').as_commit()));
     }
-    let found = |digit| {
-        let here = [("sent", digit), ("topic", digit)];
-        displaced(&[("main", '9')], &here, &before, &usual)
-    };
-    assert_eq!(found('1'), []);
-    assert_eq!(found('2'), [("topic", Commits)]);
-    // Chi riceve solo `main` ne può aggiornare un altro a mano, dal terminale.
-    let mut narrow = FetchRules::usual("origin");
-    narrow.receive_only("main");
-    let here = [("topic", '2')];
-    assert_eq!(displaced(&[("main", '9')], &here, &before, &narrow), []);
-    narrow.prunes = true;
-    assert_eq!(displaced(&[("main", '9')], &here, &before, &narrow), []);
-    // Quello che prima qui c'era, e nel remoto no, non è quello che ci è nato adesso.
+    let gone = [("main", '9')];
+    let found = |name, digit| displaced(&gone, &[(name, digit)], &before, &usual);
+    for name in ["release/1", "topic", "never/seen"] {
+        assert_eq!(found(name, '2'), [], "{name}");
+    }
+    if IS_CASE_IGNORED {
+        // Il file porta il nome di chi lo ha scritto per ultimo, la cartella quello del primo.
+        assert_eq!(found("Topic", '2'), [("Topic", Commits)]);
+        assert_eq!(found("Topic", '1'), []);
+        assert_eq!(found("Release/1", '2'), []);
+    }
+    // Uno che nel remoto ha un nome che non è testo, e che git scrive proprio lì.
+    let strange = [("main", '9'), ("x\u{fffd}", '2')];
+    assert_eq!(
+        displaced(&strange, &[("x90", '2')], &before, &usual),
+        [("x90", Commits)]
+    );
+    assert_eq!(displaced(&strange, &[("x90", '1')], &before, &usual), []);
+    assert_eq!(displaced(&strange, &[("other", '2')], &before, &usual), []);
+}
+
+/// Quello che prima qui c'era, e nel remoto no, non è quello che ci è nato adesso.
+#[test]
+fn a_new_branch_is_not_the_one_found_here() {
+    let usual = FetchRules::usual("origin");
     let mut before = Learned::default();
     before.saw("topic", None);
     let found = |digit| displaced(&[("topic", '2')], &[("topic", digit)], &before, &usual);
@@ -132,10 +153,6 @@ fn whatever_somebody_wrote_later_is_not_the_same_branch() {
     // Mai visto: può averlo portato git dal terminale, ed è quello.
     let nothing = Learned::default();
     let found = displaced(&[("topic", '2')], &[("topic", '1')], &nothing, &usual);
-    assert_eq!(found, []);
-    // Uno arrivato dopo l'elenco: se nel remoto c'è, lo si saprà la prossima volta.
-    before.own("later", Some(id('1').as_commit()));
-    let found = displaced(&[("main", '9')], &[("later", '2')], &before, &usual);
     assert_eq!(found, []);
     // Quello che l'altra volta non si era potuto togliere non si sa che cosa sia.
     let mut before = Learned::default();
@@ -146,53 +163,41 @@ fn whatever_somebody_wrote_later_is_not_the_same_branch() {
     assert_eq!(found(&[("main", '9')]), [("topic", Commits)]);
 }
 
-/// Il disco scrive una cartella come la prima volta: di uno mai visto nel remoto non si sa il nome.
+/// Chi riceve solo `main` ne può aggiornare un altro a mano. E uno arrivato dopo l'elenco, nel remoto può esserci.
 #[test]
-fn a_name_never_seen_may_be_misspelled() {
-    let usual = FetchRules::usual("origin");
-    let there = [("main", '9')];
-    let here = [
-        ("a/later", '1'),
-        ("a/new", '1'),
-        ("a/sent", '1'),
-        ("new", '1'),
-    ];
-    let mut before = Learned::default();
-    // Talea non ha ancora visto nessuno: sono tutti di prima.
-    assert_eq!(displaced(&there, &here, &before, &usual), []);
-    before.note_list();
+fn only_what_is_received_is_pruned() {
+    let mut rules = FetchRules::usual("origin");
+    rules.prunes = true;
+    let before = sure_of(&["later", "topic"]);
+    let here = [("later", '1'), ("topic", '1')];
+    let gone = [("main", '9')];
     assert_eq!(
-        displaced(&there, &here, &before, &usual),
-        [("a/new", Commits)]
+        displaced(&gone, &here, &before, &rules),
+        [("topic", Nothing)]
     );
-    before.saw("a/new", None);
-    assert_eq!(displaced(&there, &here, &before, &usual), []);
+    rules.receive_only("main");
+    assert_eq!(displaced(&gone, &here, &before, &rules), []);
 }
 
 /// Due branch che qui si confondono, e un altro programma che continua a scaricarli.
 #[test]
-fn whoever_passes_by_leaves_nothing() {
+fn whoever_was_never_of_anybody_leaves_nothing() {
     if !IS_CASE_IGNORED {
         return;
     }
     let usual = FetchRules::usual("origin");
     let there = [("Fix", '1'), ("fix", '2'), ("main.LOCK", '3')];
-    let nothing = Learned::default();
-    let found = |fix, lock| {
-        displaced(
-            &there,
-            &[("Fix", fix), ("main.LOCK", lock)],
-            &nothing,
-            &usual,
-        )
-    };
-    assert_eq!(found('1', '3'), [("Fix", Nothing), ("main.LOCK", Nothing)]);
-    assert_eq!(found('2', '3'), [("Fix", Nothing), ("main.LOCK", Nothing)]);
-    // Nel remoto non c'è più.
-    assert_eq!(found('4', '4'), [("Fix", Commits), ("main.LOCK", Commits)]);
+    let here = [("Fix", '4'), ("main.LOCK", '4')];
+    let mut before = Learned::default();
+    // Talea non ha ancora visto nessuno: possono essere qui da mesi.
+    let found = displaced(&there, &here, &before, &usual);
+    assert_eq!(found, [("Fix", Commits), ("main.LOCK", Commits)]);
+    before.note_list();
+    let found = displaced(&there, &here, &before, &usual);
+    assert_eq!(found, [("Fix", Nothing), ("main.LOCK", Nothing)]);
     // Qui era di qualcuno.
-    let before = sure_of(&["fix"]);
-    let found = displaced(&there, &[("Fix", '2')], &before, &usual);
+    before.own("fix", None);
+    let found = displaced(&there, &here[..1], &before, &usual);
     assert_eq!(found, [("Fix", Commits)]);
 }
 
@@ -217,11 +222,11 @@ fn whatever_was_overwritten_is_remembered() {
         })
     };
     let lost = [("topic".to_owned(), id('1'))];
-    // `Topic` non c'è già più, oppure c'è ancora: proprio lì, o altrove.
-    assert_eq!(found(&[("main", '9')], '2'), lost);
+    // `Topic` c'è ancora: proprio lì, o altrove.
     assert_eq!(found(&[("Topic", '2')], '2'), lost);
     assert_eq!(found(&[("Topic", '3')], '2'), lost);
-    // È ancora lui, ed è andato avanti.
+    // È ancora lui, ed è andato avanti: anche se poi è stato eliminato.
+    assert_eq!(found(&[("main", '9')], '2'), []);
     assert_eq!(found(&[("topic", '2')], '2'), []);
     assert_eq!(found(&[("topic", '3')], '2'), []);
     // È ancora lì.

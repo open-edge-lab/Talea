@@ -19,7 +19,7 @@ pub(super) struct Displaced<'a> {
 /// Che cosa ne resta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Remains {
-    /// Nulla: nel remoto non c'è e l'utente non vuole più vederlo, o c'è ancora e qui non è mai stato di nessuno.
+    /// Nulla: nel remoto non c'è e l'utente non vuole più vederlo, o qui non è mai stato di nessuno.
     Nothing,
     /// I suoi commit, in un posto di Talea: il suo va ad altri, o non si sa di chi sia.
     Commits,
@@ -35,8 +35,6 @@ pub(super) struct Knowledge<'a> {
     pub before: Option<&'a Learned>,
     pub rules: &'a FetchRules,
     pub room: Room,
-    /// Vero se qui lo ha portato l'utente, che può lavorare anche dal terminale o da un editor.
-    pub is_own: &'a dyn Fn(&str) -> bool,
     /// Vero se era già lì prima di chiedere l'elenco al remoto. Di chi è arrivato dopo, l'elenco non può dire nulla.
     pub was_here: &'a dyn Fn(&str, ObjectId) -> bool,
 }
@@ -97,23 +95,16 @@ impl Knowledge<'_> {
     /// Niente se può restare dov'è. `is_twice` vuol dire che git ne ricorda uno in un file e un altro, nello stesso
     /// posto, in un elenco.
     fn displaces(&self, name: &str, object: ObjectId, is_twice: bool) -> Option<Remains> {
-        let unwanted = || {
-            if self.is_passing_by(name, object) {
-                Remains::Nothing
-            } else {
-                Remains::Commits
-            }
-        };
         if self.room.is_forbidden(name) {
             // Per esempio `main.LOCK`: finché c'è, git crede che qualcuno stia cambiando `main`.
-            return Some(unwanted());
+            return Some(self.what_remains_of(name));
         }
         // L'altra volta non lo si era potuto togliere, e non si sa che cosa sia.
         let is_unknown = self.before.is_some_and(|before| before.is_contested(name));
         let Some(owner) = self.learned.owner_at(name) else {
             let is_unwanted = self.learned.has_rivals(name) || self.learned.is_in_the_way(name);
             // Se nessuno ne vuole il posto è appena arrivato: per esempio lo ha appena inviato l'utente.
-            return (is_unknown || is_unwanted).then(unwanted);
+            return (is_unknown || is_unwanted).then(|| self.what_remains_of(name));
         };
         let Some(commit) = self.listed.commit_of(&owner.name) else {
             return self.displaces_gone(name, object, owner);
@@ -133,51 +124,43 @@ impl Knowledge<'_> {
         (is_twice || name != owner.name).then_some(Remains::History)
     }
 
-    /// Vero se qui non è mai stato di nessuno, ce lo ha messo un altro programma, e il remoto lo ha ancora proprio lì:
-    /// togliendolo non si perde nulla.
-    fn is_passing_by(&self, name: &str, object: ObjectId) -> bool {
-        let known = self.before.and_then(|before| before.owner_at(name));
-        let is_here = self.listed.commit_of(name) == Some(object.as_commit());
-        known.is_none()
-            && (is_here
-                || self.is_of_a_rival(name, object)
-                || self.listed.is_unreadable_at(object.as_commit()))
-    }
-
-    /// Vero se lì si trova un branch che resta fuori perché si confonde con questo.
-    fn is_of_a_rival(&self, name: &str, object: ObjectId) -> bool {
-        let mut rivals = self.learned.rivals_of(name);
-        rivals.any(|rival| self.listed.commit_of(rival) == Some(object.as_commit()))
+    /// Di ciò che qui non è mai stato di nessuno non si tiene nulla: chiunque ne può creare a migliaia, e per due
+    /// branch che si confondono un editor ce ne riporta uno ogni volta. Non vale quando Talea non ha ancora visto
+    /// nessuno.
+    fn what_remains_of(&self, name: &str) -> Remains {
+        let is_nobodys = self.before.is_some_and(|before| {
+            let is_new = before.owner_at(name).is_none() && !before.is_unknown(name);
+            before.is_listed() && is_new
+        });
+        if is_nobodys && (self.room.is_forbidden(name) || self.learned.has_rivals(name)) {
+            Remains::Nothing
+        } else {
+            Remains::Commits
+        }
     }
 
     /// Come [`Self::displaces`], per uno che nel remoto non c'è più.
     fn displaces_gone(&self, name: &str, object: ObjectId, owner: &Owner) -> Option<Remains> {
-        // Se da quando lo ha visto Talea si è spostato ci ha scritto un altro programma, e può averci messo un branch
-        // che per il disco è lo stesso.
-        let seen = owner.commit.map(ObjectId::of_commit);
-        let is_another = seen.map_or(self.learned.has_rivals(name), |seen| seen != object);
-        if is_another && self.is_of_a_rival(name, object) {
+        let has_moved = owner.commit.map(ObjectId::of_commit) != Some(object);
+        if has_moved && self.is_a_twin(name, owner) {
             return Some(Remains::Commits);
         }
-        if !self.rules.wants(&owner.name) || !(self.was_here)(name, object) {
-            // Che manchi nell'elenco non dice nulla: l'utente non lo riceve sempre, e può averlo aggiornato a mano, o è
-            // arrivato dopo che lo si era letto.
-            return None;
-        }
-        if self.rules.prunes {
-            return Some(Remains::Nothing);
-        }
-        let known = self.before.and_then(|before| before.owner_at(name));
-        let is_new = self.before.is_some() && known.is_none();
-        if is_new && self.listed.is_unreadable_at(object.as_commit()) {
-            // Un nome che non è testo git lo cambia, e ne può inventare uno credibile. Non è mai chi c'era già.
-            return Some(Remains::Nothing);
-        }
-        // Uno mai visto può avere un nome che non è il suo: una cartella il disco la scrive come la prima volta. Non
-        // vale quando Talea non ha ancora visto nessuno.
-        let is_listed = self.before.is_some_and(Learned::is_listed);
-        let is_misspelled = is_new && is_listed && name.contains('/');
-        ((is_another || is_misspelled) && !(self.is_own)(name)).then_some(Remains::Commits)
+        // Che manchi nell'elenco non dice sempre qualcosa: l'utente può non riceverlo, e averlo aggiornato a mano, o è
+        // arrivato dopo che lo si era letto.
+        let is_gone = self.rules.wants(&owner.name) && (self.was_here)(name, object);
+        (self.rules.prunes && is_gone).then_some(Remains::Nothing)
+    }
+
+    /// Vero se un altro programma ci ha scritto di certo un altro branch, che per il disco è lo stesso: nel remoto ce
+    /// n'è uno, il file porta il suo nome, o ha un nome che non è testo e git ne ha inventato uno.
+    ///
+    /// Una cartella resta scritta come la prima volta: se cambia solo quella non lo si può sapere. Allora resta ciò che
+    /// c'è, come per git: di solito è lo stesso branch, andato avanti prima di essere eliminato.
+    fn is_a_twin(&self, name: &str, owner: &Owner) -> bool {
+        let file = |name: &str| name.rsplit('/').next().map(str::to_owned);
+        self.learned.has_rivals(name)
+            || file(name) != file(&owner.name)
+            || self.listed.is_invented(name)
     }
 }
 

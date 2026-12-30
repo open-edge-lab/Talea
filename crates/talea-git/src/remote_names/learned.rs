@@ -161,8 +161,12 @@ impl Learned {
     /// Vero se il posto di questo nome non è di nessuno, perché più branch se lo contendono o perché non si è potuto
     /// liberare: di ciò che ci si trova non si sa il nome.
     pub fn is_contested(&self, name: &str) -> bool {
-        let is_unknown = || self.unknown.contains(&folded(name));
-        self.owner_at(name).is_none() && (self.has_rivals(name) || is_unknown())
+        self.owner_at(name).is_none() && (self.has_rivals(name) || self.is_unknown(name))
+    }
+
+    /// Vero se lì c'era qualcosa che non si era potuto togliere, e non si sa di chi sia.
+    pub fn is_unknown(&self, name: &str) -> bool {
+        self.unknown.contains(&folded(name))
     }
 
     /// Vero se un altro, che resta fuori, vorrebbe il posto di questo nome.
