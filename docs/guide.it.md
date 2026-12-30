@@ -142,9 +142,9 @@ permette di scegliere quale branch remoto segue.
 
 Su Windows e macOS due branch che cambiano solo per le maiuscole, come `Main` e `main`, per Git sono lo stesso file.
 Talea scarica quello principale, o quello che segui. Se non può sapere quale sia il tuo non ne scarica nessuno, perché
-uno potrebbe passare per l'altro: accanto al remoto leggi quali sono. Per vederli, uno va rinominato nel remoto. Un nome
-come `topic-1a2b3c4` lo ha scritto Talea: è l'ultimo a portare a dei commit di un branch che non c'è più, e quando non
-ti serve lo elimini.
+uno potrebbe passare per l'altro: accanto al remoto leggi quali sono. Per vederli, uno va rinominato nel remoto. Se un
+branch remoto perde il suo posto, i suoi ultimi commit restano per tre mesi: dal terminale li elenca
+`git for-each-ref refs/talea/kept`.
 
 **Password e chiavi** sono quelle che Git usa già: Git Credential Manager, il portachiavi, l'agente SSH, e poi
 l'account collegato. Se mancano le chiede Talea, e le passa a Git senza scriverle in un indirizzo, nel log o in un

@@ -34,13 +34,16 @@ fermerebbe ogni pull e ogni clone.
 - **Chi arriva non prende il nome finché il posto non è libero.** Se quello di prima non si riesce a togliere, resta lui
   con il suo nome; se non si sa chi sia, lì non si vede nessuno. Con ogni nome Talea ricorda anche il commit a cui l'ha
   visto: se poi si trova altrove, ce lo ha messo un altro programma.
-- **Se era l'ultimo a portare a dei commit resta un nome che li ricorda**, come `topic-1a2b3c4`. Che ci porti anche un
-  altro branch del remoto non basta: chi lo ha creato domani lo può spostare. Contano solo i branch locali, i tag, il
-  branch principale e quelli che si seguono. Vale anche se un altro programma ci ha già scritto sopra.
-- **Ciò che passa soltanto non lascia nulla.** Se un editor scarica da sé due branch che qui si confondono, Talea toglie
-  quel nome ogni volta, e finché il remoto li ha ancora non serve ricordarli.
+- **I suoi ultimi commit restano per tre mesi in `refs/talea/kept`**, fuori dalla vista: `git` tiene la storia di un
+  nome finché c'è il nome, e lì nessun remoto può scrivere. Vale anche se un altro programma ci ha già scritto sopra.
+  Per ciò che passa soltanto non si tiene nulla: un editor che scarica da sé due branch che qui si confondono, finché il
+  remoto li ha ancora.
+- **Un branch eliminato resta dove Talea lo aveva visto.** Se un editor ci scrive sopra uno che per il disco è lo
+  stesso, e che poi sparisce, torna al suo posto.
 - **Di un branch che non c'è più, e che Talea non ha mai visto nel remoto, non si sa il nome** se sta in una cartella:
-  la può aver scritta un altro. Restano com'erano quelli che l'utente ha inviato, o chiesto per nome dal terminale.
+  la può aver scritta un altro, e non si mostra.
+- **Conta chi ha scritto un nome.** Restano com'erano quelli che l'utente ha inviato, o chiesto per nome dal terminale,
+  e quelli che ci tiene un altro programma, come `git svn`.
 - **I nomi con cui `git` lavora non li può avere nessuno**: `main.LOCK` qui è il file con cui prenota `main`, `head`
   quello che ricorda il branch principale. Nemmeno quelli che qui sarebbero troppo lunghi: non fermano gli altri. Vale
   anche per i branch locali e i tag.
@@ -68,6 +71,8 @@ Su Linux il disco distingue ogni nome: lì fa tutto `git`, con un collegamento s
 - **Il formato `reftable` di git**, in cui i nomi non sono file: risolve alla radice, ma dal 2024, e tanti programmi non
   sanno ancora leggerlo.
 - **Un nome diverso per ogni branch, sotto `refs/talea`**: il terminale e gli editor non li troverebbero più.
+- **Un nome fra gli altri, come `topic-1a2b3c4`, per gli ultimi commit di un branch**: era così. Chi può creare dei
+  branch lo poteva prevedere, bloccare o spostare, e a un team con due nomi simili riempiva l'elenco.
 
 ## Consequences
 

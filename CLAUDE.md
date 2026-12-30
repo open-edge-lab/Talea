@@ -154,6 +154,7 @@ il piano.**
 | filtro che toglie qualcosa da ciò che si registra, versione di prima finita nel cestino | `StrippingFilters`, `KeptInTrash` |
 | nomi veri dei branch di un remoto, di chi è un posto sul disco, chi resta fuori e perché | `RemoteNames`, `Owner`, `LeftOutName`, `WhyLeftOut` |
 | elenco di un remoto, regole con cui l'utente riceve, branch che qui non deve più vedersi | `Listed`, `FetchRules`, `Displaced` |
+| ultimi commit di un branch remoto che ha perso il posto, tenuti per tre mesi | `keep`, `refs/talea/kept` |
 | servizio (GitHub, GitLab), un suo server, parlare con lui | `HostingService`, `HostingSite`, `Talk` |
 | account collegato, persona, portachiavi | `ConnectedAccount`, `Person`, `Vault` |
 | progetto su un servizio, dove si trova, progetto a cui è collegato un remoto | `Project`, `ProjectPlace`, `HostedProject` |

@@ -30,8 +30,7 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
 - A remote branch or tag that Windows does not allow, such as `aux` or one with a very long name, no longer stops every
   pull and every clone. Neither can a branch called `main.LOCK`, which for Windows and macOS is the file Git uses to
   reserve `main`.
-- When a remote branch disappears and was the only way to reach some commits, a name such as `topic-1a2b3c4` keeps them
-  if something else needs its place.
+- When a remote branch is gone and something else needs its place, Talea keeps its last commits for three months.
 - A clone tells you if it could not write the main branch, instead of leaving an empty repository.
 - Remotes whose name contains a slash, such as `team/fork`, show their own branches.
 - A repository that receives in an unusual way, for example pull requests in the place of the main branch, says so
