@@ -72,7 +72,9 @@ async fn a_list_that_is_out_of_date_is_asked_again() {
     assert_eq!(scene.shown().await, names([("topic", &scene.reviewed)]));
 }
 
-/// Mentre si scarica l'utente invia un branch dal terminale, e ne elimina un altro: ne sa di più lui.
+/// Mentre si scarica l'utente invia un branch dal terminale, e ne elimina un altro: ne sa di più lui. Su Linux i nomi li
+/// scrive git, che non se ne accorge.
+#[cfg(any(windows, target_os = "macos"))]
 #[tokio::test]
 async fn what_the_user_does_meanwhile_is_newer() {
     let scene = Scene::new().await;
