@@ -70,6 +70,9 @@ pub async fn refuse_never_started(
 /// l'utente.
 pub async fn is_emptied(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool, OperationError> {
     let Suspended { paused, status, .. } = suspended;
+    if has_left(suspended) {
+        return Ok(true);
+    }
     if is_with_patches(turn.layout(), paused) {
         // Git si rifiuterebbe, tranne che per un file messo in stage proprio adesso: ne farebbe un commit.
         return Ok(status.staged.is_empty());
@@ -77,9 +80,6 @@ pub async fn is_emptied(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool
     let PausedOperation::Rebase { commit, .. } = paused else {
         return Ok(false);
     };
-    if has_left(suspended) {
-        return Ok(true);
-    }
     let is_applied = is_already_applied(turn.git().reader(), turn.layout()).await?;
     let Some(commit) = commit.filter(|_| !is_applied && status.staged.is_empty()) else {
         return Ok(false);

@@ -1,10 +1,11 @@
-//! Talea si chiude mentre abbandona un'operazione: ciò che ne resta non si deve poter concludere.
+//! Talea si chiude mentre abbandona un'operazione, o l'utente se ne va dal terminale senza abbandonarla: ciò che ne
+//! resta non si deve poter concludere.
 
 use serde_json::json;
 use talea_core::ErrorCode;
 use talea_git::faults::{Fault, Faults, Step};
 
-use super::bench::{Bench, abandoned, conflicts, side};
+use super::bench::{Bench, abandoned, conflicts, rebase_topic as rebase, side, with_conflict};
 use super::giving_up::with_more_arrivals;
 
 /// Si chiude un attimo prima di un comando: l'ultimo con quel nome fra quelli con cui si abbandona, o uno dei
@@ -66,4 +67,36 @@ async fn a_second_attempt_that_fails_does_not_make_the_merge_whole() {
     bench.terminal(&["add", "--all"]);
     let refused = bench.try_call("paused.continue", json!({})).await;
     assert_eq!(refused, Err(ErrorCode::OperationHalfAbandoned));
+}
+
+/// L'utente è tornato a mano su un altro branch, e per git il rebase è ancora in pausa. Continuando, i commit
+/// finirebbero lì, insieme a ciò che ha in stage.
+#[tokio::test]
+async fn a_rebase_left_from_the_terminal_does_not_go_on_elsewhere() {
+    for backend in ["merge", "apply"] {
+        let test = with_conflict();
+        test.write("last.txt", "last\n");
+        test.commit("Last");
+        test.git(&["config", "rebase.backend", backend]);
+        let bench = Bench::new(test).await;
+        assert_eq!(
+            bench.call("rebase.start", rebase("keep")).await,
+            conflicts()
+        );
+        bench.test.git(&["reset", "--quiet", "--hard"]);
+        bench
+            .test
+            .git(&["checkout", "--quiet", "-b", "other", "topic"]);
+        bench.test.write("work.txt", "work\n");
+        bench.test.git(&["add", "work.txt"]);
+        let branches = || {
+            let format = "--format=%(refname) %(objectname)";
+            bench.test.git(&["for-each-ref", format, "refs/heads"])
+        };
+        let before = branches();
+        let outcome = bench.call("paused.continue", json!({})).await;
+        assert_eq!(outcome, json!({ "kind": "unchanged" }), "{backend}");
+        assert_eq!(branches(), before, "{backend}");
+        assert_eq!(bench.test.git(&["status", "--porcelain"]), "A  work.txt");
+    }
 }
