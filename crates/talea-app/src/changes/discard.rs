@@ -1,5 +1,6 @@
 //! Rinuncia alle modifiche locali, in modo da poterci ripensare.
 
+mod going_back;
 mod plan;
 
 use std::collections::BTreeSet;
@@ -15,8 +16,6 @@ use self::plan::DiscardPlan;
 use super::ChangeTurn;
 use super::attempt::refuse_if_paused;
 use super::local_work::{LocalWork, Scope, choose, parse_all};
-use super::work_return::WorkReturn;
-use crate::undo::{Inverse, UndoLabel, UndoStep};
 
 /// Oltre questa dimensione i file nuovi restano solo nel cestino: copiarli rallenterebbe tutto e
 /// occuperebbe spazio fra i dati di git.
@@ -104,10 +103,10 @@ impl<'a> Discard<'a> {
     pub async fn run(&self) -> Result<(), OperationError> {
         let mut touched = BTreeSet::new();
         let done = self.advance(&mut touched).await;
-        if done.is_err() {
-            self.put_back(|path| touched.contains(path)).await;
-        }
-        done
+        let Err(stopped) = done else {
+            return Ok(());
+        };
+        Err(self.put_back(stopped, |path| touched.contains(path)).await)
     }
 
     /// `touched` sono i file che possono non essere più com'erano.
@@ -140,25 +139,6 @@ impl<'a> Discard<'a> {
             return Err(outdated("a file was saved in the meantime"));
         }
         Ok(())
-    }
-
-    /// Rimette i file scartati, fra quelli indicati. Restano com'è adesso quelli che l'utente ha scritto nel frattempo.
-    pub async fn put_back(&self, is_touched: impl Fn(&RepositoryPath) -> bool) {
-        let Some(before) = &self.before else {
-            return;
-        };
-        if let Err(error) = before.undo_clearing(self.turn, is_touched).await {
-            tracing::error!(%error, "the discarded changes could not be put back");
-        }
-    }
-
-    /// Come rimettere ciò che è stato scartato. Niente se erano solo file nuovi troppo grandi.
-    pub async fn way_back(&self) -> Result<Option<Inverse>, OperationError> {
-        let Some(before) = self.before.clone() else {
-            return Ok(None);
-        };
-        let back = WorkReturn::after_git(self.turn, before, None).await?;
-        Ok(Some(Inverse::RestoreWork(Box::new(back))))
     }
 
     async fn prepare(
@@ -234,29 +214,6 @@ impl<'a> Discard<'a> {
         }
         if let Some(known) = chosen(&self.new & &self.rewritten) {
             restore_from_stage(git, layout, &known).await?;
-        }
-        Ok(())
-    }
-
-    /// Rende annullabile lo scarto.
-    async fn finish(self) -> Result<(), OperationError> {
-        let back = match self.way_back().await {
-            Ok(back) => back,
-            Err(error) => {
-                self.put_back(|_| true).await;
-                return Err(error);
-            }
-        };
-        let label = UndoLabel::Discard {
-            files: self.files.iter().count(),
-        };
-        match back {
-            Some(back) => self.turn.journal().record(UndoStep::new(label, vec![back])),
-            None => {
-                tracing::info!(
-                    "the new files are too large to be copied: they are only in the trash"
-                );
-            }
         }
         Ok(())
     }

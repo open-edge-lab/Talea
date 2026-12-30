@@ -94,7 +94,14 @@ pub async fn commit_changes(
     });
     let own = own.and_then(Iterator::last).map(|(_, own)| own.to);
     let created = own.or(after.commit());
-    let created = created.filter(|_| after != before && is_created);
+    let mut created = created.filter(|_| after != before && is_created);
+    if let Some(now) = after.commit()
+        && created.is_some_and(|created| created != now)
+        && is_only_one(turn, now, &before, &new).await
+    {
+        // Un hook lo ha sostituito con un altro: conta quello che c'è al suo posto.
+        created = Some(now);
+    }
     let Some(commit) = created else {
         loose.put_missing_back(turn).await;
         if let Some(files) = &staged {

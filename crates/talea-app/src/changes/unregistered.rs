@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use talea_core::{ChosenFiles, Head, OperationError, RepositoryPath};
+use talea_core::{ChosenFiles, ErrorCode, Head, OperationError, RepositoryPath};
 use talea_git::{
-    Arrival, Purpose, SavedFiles, Stamps, is_work_file, known_contents, read_arriving, read_head,
+    Arrival, Purpose, SavedFiles, StagedFiles, Stamps, is_work_file, read_arriving, read_head,
+    written_from_stage,
 };
 
 use super::ChangeTurn;
@@ -68,10 +69,65 @@ pub async fn put_back_whole(
     let present = changed
         .into_iter()
         .filter(|path| is_work_file(layout, path));
-    let known = known_contents(git, layout, present.collect()).await?;
-    whole.only(&known).restore(git, layout, &seen).await?;
+    // Byte per byte. Per ciò che git ne registra anche un notebook appena rieseguito sembrerebbe suo, e i risultati
+    // nuovi sparirebbero.
+    let written = written_from_stage(git.reader(), layout, present.collect()).await?;
+    whole.only(&written).restore(git, layout, &seen).await?;
+    if let Ok(written) = ChosenFiles::try_from(written.into_iter().collect::<Vec<_>>()) {
+        // Lo stage ricorda ancora le dimensioni del file che aveva scritto git, e questo sembrerebbe modificato.
+        let staged = StagedFiles::read(git.reader(), layout, &written).await?;
+        staged.restore(git, layout).await?;
+    }
     turn.kept_in_trash().forget_those_back().await;
     Ok(())
+}
+
+/// Toglie dai file che sembrano scritti da git quelli che contengono anche altro, come i risultati di un notebook: li
+/// ha salvati l'utente.
+pub async fn leave_out_unregistered(
+    turn: &ChangeTurn,
+    written: &mut Vec<RepositoryPath>,
+) -> Result<(), OperationError> {
+    let Ok(files) = ChosenFiles::try_from(written.clone()) else {
+        return Ok(());
+    };
+    let own = find_unregistered(turn, &files).await?;
+    written.retain(|path| !own.contains(path));
+    Ok(())
+}
+
+/// Mette nel cestino la copia dei file che non sono tornati com'erano, fra quelli che si erano tolti: non è in nessun
+/// altro posto. Restituisce l'errore da dare all'utente: quello che ha fermato tutto, o dove trova quei file.
+pub async fn keep_what_is_not_back(
+    turn: &ChangeTurn,
+    work: &LocalWork,
+    was_taken: impl Fn(&RepositoryPath) -> bool,
+    stopped: OperationError,
+) -> OperationError {
+    let keeping = async {
+        let back = work.unchanged(turn).await?;
+        let files = work.files().iter();
+        let left = files.filter(|path| was_taken(path) && !back.contains(path));
+        let left: Vec<_> = left.cloned().collect();
+        let copies = write_copies(turn, &work.contents_of(&left)).await?;
+        let has_left = !copies.is_empty();
+        if has_left {
+            turn.trash().take(turn.layout().root(), copies).await?;
+        }
+        Ok::<_, OperationError>(has_left)
+    };
+    match keeping.await {
+        Ok(false) => stopped,
+        Ok(true) => {
+            let detail = format!("some local changes are in the trash: {}", stopped.detail);
+            OperationError::new(ErrorCode::LocalChangesTrashed, detail)
+        }
+        Err(error) => {
+            // Le copie già scritte restano accanto agli originali, dove l'utente le vede.
+            tracing::error!(%error, "the changes that did not come back are not in the trash");
+            stopped
+        }
+    }
 }
 
 /// Mette nel cestino ciò che uno stash non può contenere, fra i file di cui `work` ha la copia esatta. Restituisce le

@@ -40,6 +40,7 @@ pub enum ErrorCode {
     FilesInTheWay,
     HiddenChangesInTheWay,
     LocalChangesStashed,
+    LocalChangesTrashed,
     FolderNotEmpty,
     WorkTreeHasChanges,
     OperationPaused,

@@ -3,7 +3,7 @@
 use talea_core::{ChosenFiles, OperationError, RepositoryPath};
 use talea_git::{
     Clearing, Purpose, SavedFiles, Stamps, announce_again, as_staged, clear_files, is_work_file,
-    known_contents, read_head, unstage_files, written_from_any,
+    known_contents, read_difference, read_head, unstage_files, written_from_any,
 };
 
 use super::LocalWork;
@@ -97,7 +97,8 @@ impl LocalWork {
     }
 
     /// Rimette in stage ciò che c'era. Se intanto qualcuno ha creato un commit, un file che non aveva modifiche deve
-    /// restare com'è lì: la versione di prima sembrerebbe una modifica, e toglierebbe la sua.
+    /// restare com'è lì, e anche uno che quel commit ha cambiato: la versione di prima sembrerebbe una modifica, e
+    /// toglierebbe la sua.
     async fn put_stage_back(&self, turn: &ChangeTurn) -> Result<(), OperationError> {
         let (git, layout) = (turn.git(), turn.layout());
         let Some(stage) = &self.stage else {
@@ -106,7 +107,11 @@ impl LocalWork {
         let now = read_head(git.reader(), layout).await?.commit();
         match self.head {
             Some(known) if now != self.head => {
-                let stage = stage.changed_since(git.reader(), layout, known).await?;
+                let mut stage = stage.changed_since(git.reader(), layout, known).await?;
+                if let Some(now) = now {
+                    let newer = read_difference(git.reader(), layout, known, now).await?;
+                    stage = stage.without(&newer);
+                }
                 stage.restore(git, layout).await?;
             }
             _ => stage.restore(git, layout).await?,

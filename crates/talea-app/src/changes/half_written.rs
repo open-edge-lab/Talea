@@ -12,6 +12,7 @@ use talea_git::{
 
 use super::ChangeTurn;
 use super::local_work::parse_all;
+use super::unregistered::leave_out_unregistered;
 
 /// Ciò che un comando non riuscito ha lasciato in stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,7 +200,8 @@ pub async fn put_back_written(
     put_back(turn, written.into_iter().chain(missing)).await
 }
 
-/// Divide i file fra quelli che contengono ciò che registra uno dei commit indicati, e gli altri.
+/// Divide i file fra quelli che contengono ciò che registra uno dei commit indicati, e gli altri. Mancano quelli che ne
+/// contengono anche altro.
 async fn recognise(
     turn: &ChangeTurn,
     files: Vec<RepositoryPath>,
@@ -211,6 +213,7 @@ async fn recognise(
         unknown.retain(|path| !known.contains(path));
         written.extend(known);
     }
+    leave_out_unregistered(turn, &mut written).await?;
     Ok((written, unknown))
 }
 

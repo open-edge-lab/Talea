@@ -837,6 +837,7 @@ export type ErrorCode =
   | 'files_in_the_way'
   | 'hidden_changes_in_the_way'
   | 'local_changes_stashed'
+  | 'local_changes_trashed'
   | 'folder_not_empty'
   | 'work_tree_has_changes'
   | 'operation_paused'
@@ -3047,6 +3048,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'files_in_the_way') ||
     (value === 'hidden_changes_in_the_way') ||
     (value === 'local_changes_stashed') ||
+    (value === 'local_changes_trashed') ||
     (value === 'folder_not_empty') ||
     (value === 'work_tree_has_changes') ||
     (value === 'operation_paused') ||

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName};
 use talea_git::{
     Arrival, Destination, HeadMover, Rewrite, SavedStage, find_overwritten, picture_stage,
-    read_difference, read_status, reset_branch, save_stage, switch,
+    read_difference, read_head, read_status, reset_branch, save_stage, switch,
 };
 
 use super::ChangeTurn;
@@ -120,10 +120,10 @@ async fn reset_and_discard(turn: &ChangeTurn, commit: CommitId) -> Result<(), Op
     };
     if let Some(refusal) = refusal {
         if let Some(discard) = &discard {
-            let newer = read_newer(turn, &before.head, &clean.head).await;
-            discard
-                .put_back(|path| !newer.contains(path.as_str()))
-                .await;
+            // Adesso, e non prima: un commit può essere arrivato all'ultimo momento.
+            let now = read_head(git.reader(), layout).await.unwrap_or(clean.head);
+            let newer = read_newer(turn, &before.head, &now).await;
+            return Err(discard.put_back_except(refusal, &newer, |_| true).await);
         }
         return Err(refusal);
     }

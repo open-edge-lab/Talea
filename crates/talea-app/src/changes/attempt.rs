@@ -209,7 +209,13 @@ async fn put_stage_back(
         }
         Some((known, start)) => {
             restore_stage(git, layout, stage).await?;
-            carry_stage(git, layout, known, start).await
+            let Err(error) = carry_stage(git, layout, known, start).await else {
+                return Ok(());
+            };
+            // Dello stesso file ce n'è una versione in stage, e un'altra nel commit arrivato intanto. Conta tornare a
+            // quel commit, che resterebbe senza branch: ciò che era in stage nei file c'è ancora.
+            tracing::warn!(%error, "the stage is the one of a commit created in the meantime");
+            restore_stage(git, layout, SavedStage::of_commit(start)).await
         }
     }
 }

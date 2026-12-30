@@ -53,6 +53,10 @@ pub async fn go_back_through(
 async fn finish(turn: &ChangeTurn, actions: &[&Inverse]) -> WentBack {
     let mut left_name = None;
     for action in actions {
+        if matches!(action.is_overtaken(turn).await, Ok(true)) {
+            tracing::info!("a branch that had moved too has gone elsewhere: it stays there");
+            continue;
+        }
         match action.apply(turn).await {
             Err(error) if action.is_about_a_name() => left_name = left_name.or(Some(error)),
             Err(error) => {

@@ -135,6 +135,17 @@ impl Inverse {
         Ok(self.is_as_left(turn, head).await? || self.is_done(turn, Some(head)).await?)
     }
 
+    /// Vero se è un branch che si era spostato insieme a quello corrente, e che poi l'utente ha spostato di nuovo o ha
+    /// eliminato: resta dov'è.
+    pub async fn is_overtaken(&self, turn: &ChangeTurn) -> Result<bool, OperationError> {
+        let Self::SetReference { before, after } = self else {
+            return Ok(false);
+        };
+        let (git, layout) = (turn.git().reader(), turn.layout());
+        let now = NamedReference::read(git, layout, after.name.clone()).await?;
+        Ok(now != *after && now != *before)
+    }
+
     /// Vero se il repository è ancora come lo ha lasciato la modifica.
     async fn is_as_left(&self, turn: &ChangeTurn, head: &Head) -> Result<bool, OperationError> {
         let (git, layout) = (turn.git(), turn.layout());

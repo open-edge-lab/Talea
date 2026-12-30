@@ -181,6 +181,13 @@ impl StagedFiles {
         Self(known.collect())
     }
 
+    /// Senza le voci dei file indicati.
+    #[must_use]
+    pub fn without(mut self, names: &BTreeSet<String>) -> Self {
+        self.0.retain(|path, _| !names.contains(path.as_str()));
+        self
+    }
+
     /// Per i file che ci sono anche in uno stage più recente, vale quello.
     pub fn update(&mut self, newer: Self) {
         self.0.extend(newer.0);

@@ -13,7 +13,7 @@ fn with_changes(names: &[&str], is_apart: bool) -> TestRepository {
 }
 
 /// `topic` cambia questi file. Se `is_apart`, anche `main` ha un commit in più.
-fn changed(test: TestRepository, names: &[&str], is_apart: bool) -> TestRepository {
+pub(super) fn changed(test: TestRepository, names: &[&str], is_apart: bool) -> TestRepository {
     test.git(&["switch", "--quiet", "--create", "topic"]);
     for name in names {
         test.write(name, &lines(&[(2, "TOPIC")]));
@@ -54,6 +54,12 @@ async fn results_are_back_after_a_failure() {
         assert_eq!(refused, ErrorCode::FileNotWritable, "{operation}");
         assert_eq!(bench.text(NOTEBOOK), Some(whole.clone()), "{operation}");
         assert_eq!(bench.picture(), before, "{operation}");
+        // E per git non è cambiato nulla: dal terminale si riprova.
+        assert_eq!(
+            bench.test.git(&["status", "--porcelain"]),
+            "",
+            "{operation}"
+        );
         drop(holding);
         // Della copia nel cestino non parla nessun altro.
         let here = bench.test.git(&["rev-parse", "HEAD"]);

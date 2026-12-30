@@ -14,6 +14,7 @@ use super::completing::JustApplied;
 use super::making_way::{find_covered, find_unlisted, find_unregistered, make_way_for};
 use crate::changes::ChangeTurn;
 use crate::changes::local_work::{ChangedFiles, LocalWork, Scope, choose};
+use crate::changes::unregistered::keep_what_is_not_back;
 use crate::changes::work_return::changed_since;
 
 /// Com'è andato il ritorno di uno stash, e com'era la cartella prima.
@@ -87,16 +88,19 @@ pub async fn apply_on_top(
         let cleared = make_way_for(turn, status, stash, both, seen).await?;
         let mut covered = find_covered(turn, stash, &unlisted, &cleared).await?;
         covered.extend(find_unregistered(turn, status, incoming, &cleared).await?);
-        Ok((cleared, covered))
+        Ok::<_, OperationError>((cleared, covered))
     };
     let (cleared, covered) = match made.await {
         Ok(made) => made,
         Err(error) => {
             // Tornano lo stage e ciò che si era già tolto. Un file che c'è può averlo appena salvato l'utente.
-            if let Some(before) = &before
-                && let Err(problem) = before.undo_clearing(turn, |_| true).await
-            {
-                tracing::error!(%problem, "the way made for a stash could not be undone");
+            if let Some(before) = &before {
+                if let Err(problem) = before.undo_clearing(turn, |_| true).await {
+                    tracing::error!(%problem, "the way made for a stash could not be undone");
+                }
+                // Se la copia era vecchia non si è tolto nulla: ciò che l'utente ha salvato ha solo sostituito il suo.
+                let is_taken = error.code != ErrorCode::FilesChanged;
+                return Err(keep_what_is_not_back(turn, before, |_| is_taken, error).await);
             }
             return Err(error);
         }

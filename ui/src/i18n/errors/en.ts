@@ -45,6 +45,8 @@ export const errorsEn: ErrorMessages = {
     'Some files whose changes you hid from Git (skip-worktree or assume-unchanged) would be overwritten, so nothing was changed. Copy them elsewhere or show them to Git again, then try again.',
   local_changes_stashed:
     'The operation did not succeed, and the local changes it had set aside could not be put back: you will find them in Stashes, complete.',
+  local_changes_trashed:
+    'Meanwhile somebody saved some files or created a commit, so I stopped. What is there now stays; the earlier changes that could not go back to their place are in the trash.',
   folder_not_empty: 'The folder already exists and is not empty.',
   work_tree_has_changes: 'The folder contains changes that are not in any commit.',
   operation_paused: 'An operation is paused: complete it or abandon it before going on.',

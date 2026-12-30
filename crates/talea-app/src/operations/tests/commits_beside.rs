@@ -60,10 +60,19 @@ async fn a_commit_with_our_title_is_not_undone() {
     assert_eq!(bench.next_undo().await, Value::Null);
 }
 
-/// Un hook corregge il commit appena creato, titolo compreso: resta quello, e si annulla come gli altri.
+/// Un hook corregge il commit appena creato, titolo compreso, o lo sostituisce: resta quello, e si annulla come gli
+/// altri.
 #[tokio::test]
 async fn a_commit_corrected_by_a_hook_can_be_undone() {
-    for operation in ["commit.create", "commit.amend"] {
+    let amend = "git commit --quiet --amend --message 'T-1 Mine'";
+    let replace = "git reset --quiet --soft \
+        $(git commit-tree -p HEAD~1 -m 'T-1 Mine' 'HEAD^{tree}')";
+    for (operation, correct) in [
+        ("commit.create", amend),
+        ("commit.amend", amend),
+        ("commit.create", replace),
+        ("commit.amend", replace),
+    ] {
         let test = with_two_stories();
         test.write("README.md", "mine\n");
         let mut input = json!({ "message": "Mine" });
@@ -73,11 +82,15 @@ async fn a_commit_corrected_by_a_hook_can_be_undone() {
             test.git(&["add", "README.md"]);
         }
         let bench = Bench::new(test).await;
-        let correct = "git commit --quiet --amend --message 'T-1 Mine'";
         let hook = format!("[ -e ../once ] || {{ touch ../once; {correct}; }}");
         bench.user_hook("post-commit", &hook);
         let before = (bench.subjects(), bench.picture());
-        assert_eq!(bench.call(operation, input).await["kind"], "created");
+        let created = bench.call(operation, input).await;
+        assert_eq!(created["kind"], "created");
+        assert_eq!(
+            created["commit"],
+            json!(bench.test.git(&["rev-parse", "HEAD"]))
+        );
         assert!(bench.subjects().starts_with("T-1 Mine, "), "{operation}");
         bench.call("undo.last", json!({})).await;
         assert_eq!((bench.subjects(), bench.picture()), before, "{operation}");

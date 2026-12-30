@@ -57,7 +57,12 @@ pub async fn undo_last(turn: &ChangeTurn, expected: u64) -> Result<Undone, Opera
     let rewritten = parse_all(work.into_iter().flat_map(WorkReturn::files))?;
     let seen = Stamps::of(layout, &rewritten);
     // Prima si controlla tutto, poi si comincia: fermarsi a metà sarebbe peggio che non partire.
+    let changes_commit = step.actions.iter().any(|it| it.arrival().is_some());
     for action in &step.actions {
+        // Non deve impedire di annullare il resto.
+        if changes_commit && action.is_overtaken(turn).await? {
+            continue;
+        }
         if !action.is_possible(turn, &status.head).await? {
             return Err(OperationError::new(
                 ErrorCode::UndoNotPossible,

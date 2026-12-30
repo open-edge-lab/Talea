@@ -190,8 +190,18 @@ fn commit_everything(bench: &Bench, subject: &str) {
 /// Riportando indietro il branch, il commit appena creato da qualcun altro resterebbe fuori.
 #[tokio::test]
 async fn a_commit_made_just_before_a_reset_stays() {
-    for operation in ["branch.reset", "branch.reset_hard", "undo.last"] {
+    for (operation, is_staged) in [
+        ("branch.reset", false),
+        ("branch.reset", true),
+        ("branch.reset_hard", false),
+        ("branch.reset_hard", true),
+        ("undo.last", false),
+    ] {
         let test = with_two_stories();
+        if is_staged {
+            test.write("README.md", "staged\n");
+            test.git(&["add", "README.md"]);
+        }
         test.write("README.md", "in progress\n");
         let target = test.git(&["rev-parse", "HEAD~1"]);
         let bench = Bench::new(test).await;
@@ -208,8 +218,11 @@ async fn a_commit_made_just_before_a_reset_stays() {
         let refused = outcome.await.unwrap_err();
         // Con il PC molto occupato Annulla guarda dov'è il branch solo dopo il commit: si rifiuta lo stesso.
         let is_late = operation == "undo.last" && refused == ErrorCode::UndoNotPossible;
+        // Se si era già scartato qualcosa non può tornare sopra al commit.
+        let is_trashed =
+            operation == "branch.reset_hard" && refused == ErrorCode::LocalChangesTrashed;
         assert!(
-            is_late || refused == ErrorCode::FilesChanged,
+            is_late || is_trashed || refused == ErrorCode::FilesChanged,
             "{operation}: {refused:?}"
         );
         assert!(bench.subjects().starts_with("Fix, "), "{operation}");
