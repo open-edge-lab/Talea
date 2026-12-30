@@ -16,12 +16,14 @@ Priority: `critical` 🔴 / `high` 🟠 / `medium` 🟡 / `low` ⚪.
 
 - [Fase 4 — Conflitti](pages/2026-12-25-fase-4-conflitti.md) — `medium` 🟡 — editor a tre riquadri
 - [Fase 5 — Revisione guidata delle pull request](pages/2026-12-30-revisione-guidata.md) — `high` 🟠 — un LLM le divide in capitoli, l'utente le controlla
+- [Submodule](pages/2026-12-30-submodule.md) — `high` 🟠 — scaricarli, seguirli, lavorarci dentro. Il posto lo decide l'utente
+- [Ricerca di base e avanzata](pages/2026-12-30-ricerca.md) — `high` 🟠 — in tutto ciò che ha un nome, e dentro commit e file. Il posto lo decide l'utente
 - [Fase 6 — MCP](pages/2026-12-25-fase-5-mcp.md) — `medium` 🟡 — strumenti per LLM esterni con permessi
 - [Fase 7 — Distribuzione v1](pages/2026-12-25-fase-6-distribuzione-v1.md) — `medium` 🟡 — installer, avvio automatico, guida
 
 ## Proposed
 
-- [Dopo la v1](pages/2026-12-25-dopo-la-v1.md) — `low` ⚪ — terminale, rebase interattivo, submodule e LFS
+- [Dopo la v1](pages/2026-12-25-dopo-la-v1.md) — `low` ⚪ — terminale, rebase interattivo e LFS
 
 ## Done
 

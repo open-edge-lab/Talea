@@ -7,7 +7,7 @@ priority: high
 owner: Andrea
 tags: [v1]
 status: planned
-links: { related: [decisions/0006-mcp-via-stdio-con-livelli-di-accesso, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, roadmap/2026-12-25-fase-5-mcp] }
+links: { related: [decisions/0006-mcp-via-stdio-con-livelli-di-accesso, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, roadmap/2026-12-25-fase-5-mcp, roadmap/2026-12-30-ricerca] }
 ---
 
 # Fase 5 — Revisione guidata delle pull request

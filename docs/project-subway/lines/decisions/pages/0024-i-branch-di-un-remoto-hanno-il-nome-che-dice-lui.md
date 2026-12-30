@@ -4,7 +4,7 @@ date: 2026-12-30
 deciders: [Andrea]
 tags: [git, sicurezza, windows, macos]
 status: accepted
-links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, lessons/2026-12-29-due-branch-che-il-disco-confonde] }
+links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, decisions/0020-un-push-non-forza-mai-da-solo, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, lessons/2026-12-29-due-branch-che-il-disco-confonde, roadmap/2026-12-30-submodule] }
 ---
 
 # 0024 — I branch di un remoto hanno il nome che dice lui

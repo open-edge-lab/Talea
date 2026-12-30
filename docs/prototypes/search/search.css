@@ -1,0 +1,342 @@
+/* Ricerca: ciò che si trova dalla casella in alto, e la frase della ricerca avanzata. */
+
+.toolbar .search {
+  flex-basis: 480px;
+}
+
+.search input:disabled,
+.search input {
+  color: var(--text);
+}
+
+.everywhere {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 560px;
+  max-height: min(70vh, 640px);
+  padding: 6px;
+  overflow: auto;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: 0 12px 32px rgb(10 20 22 / 0.28);
+}
+
+.everywhere section + section {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.everywhere h2 {
+  display: flex;
+  gap: 7px;
+  margin: 0;
+  padding: 5px 10px 3px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.everywhere h2 .link {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 29px;
+  padding: 3px 10px;
+  text-align: left;
+  border-radius: 4px;
+}
+
+.result[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.result > .icon {
+  color: var(--muted);
+}
+
+.result .what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result .hint {
+  flex: none;
+  font-size: 12.5px;
+}
+
+@media (max-width: 1240px) {
+  .commands .pair {
+    display: inline-flex;
+  }
+}
+
+/* Pagina ---------------------------------------------------------------------------------- */
+
+.is-searching .history,
+.is-searching .difference {
+  display: none;
+}
+
+.advanced {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.advanced header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 18px 20px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.ask {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+/* Una frase, quindi del testo che va a capo: non una griglia di campi. */
+.sentence {
+  flex: 1;
+  min-width: 0;
+  font-size: 16.5px;
+  line-height: 2.25;
+}
+
+.sentence .about {
+  margin-right: 6px;
+  font-weight: 650;
+}
+
+.piece {
+  position: relative;
+  margin-right: 9px;
+  white-space: nowrap;
+}
+
+.sentence input,
+.sentence select {
+  height: 31px;
+  max-width: 100%;
+  margin-left: 6px;
+  padding: 0 9px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-bottom: 2px solid var(--trunk);
+  border-radius: 5px;
+}
+
+.sentence .about {
+  margin-left: 0;
+}
+
+.sentence input::placeholder {
+  color: var(--muted);
+}
+
+.forget {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  color: var(--muted);
+  vertical-align: middle;
+  border-radius: 4px;
+}
+
+.forget:hover {
+  color: var(--text);
+  background: var(--selected);
+}
+
+.more-conditions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 11px;
+  font-size: 13.5px;
+  line-height: 1;
+  color: var(--muted);
+  vertical-align: middle;
+  border: 1px dashed var(--muted);
+  border-radius: 5px;
+}
+
+.more-conditions:hover {
+  color: var(--text);
+}
+
+.options {
+  display: flex;
+  gap: 4px;
+  padding-top: 3px;
+}
+
+.option {
+  min-width: 32px;
+  height: 31px;
+  padding: 0 7px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.option[aria-pressed='true'] {
+  color: var(--surface);
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.below {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.short {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.advanced .told {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 20px;
+  color: var(--muted);
+}
+
+.found-place {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.found-commits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.found {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 92px 62px;
+  gap: 0 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 20px;
+  text-align: left;
+}
+
+.found:hover {
+  background: var(--hover);
+}
+
+.found[aria-current='true'] {
+  background: var(--selected);
+}
+
+.found > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.found .picture {
+  margin-right: 7px;
+  vertical-align: middle;
+}
+
+/* Perché questo commit è qui: la riga che ha cambiato. */
+.why {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 14px;
+  padding-left: 14px;
+}
+
+.why .mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.why.plus .mono:first-child {
+  color: var(--added);
+}
+
+.why.minus .mono:first-child {
+  color: var(--removed);
+}
+
+.renamed {
+  padding: 8px 20px;
+}
+
+.found-lines section {
+  padding-bottom: 12px;
+}
+
+.found-lines h2 {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: var(--surface);
+}
+
+.found-lines h2 .link {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.line {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  min-height: 24px;
+  padding: 1px 20px;
+  text-align: left;
+  white-space: pre;
+}
+
+.line:hover {
+  background: var(--hover);
+}
+
+.line .number {
+  width: 34px;
+  color: var(--muted);
+  text-align: right;
+}

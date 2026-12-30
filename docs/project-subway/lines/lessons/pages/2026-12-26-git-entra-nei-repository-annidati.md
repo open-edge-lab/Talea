@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, sicurezza]
 status: active
-links: { related: [decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0008-lettura-sicura-dei-repository-non-fidati, lessons/2026-12-26-i-programmi-cambiano-durante-il-comando] }
+links: { related: [decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, decisions/0008-lettura-sicura-dei-repository-non-fidati, lessons/2026-12-26-i-programmi-cambiano-durante-il-comando, roadmap/2026-12-30-submodule] }
 ---
 
 # Git avvia i programmi dei repository che si trovano dentro un altro

@@ -140,3 +140,5 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-30] roadmap/transition | Revisione guidata: è la Fase 5, dopo i conflitti; MCP e distribuzione scalano di una
 ## [2026-12-30] lessons/ingest | Continuando dopo un conflitto git toglie le righe che cominciano con #
 ## [2026-12-30] lessons/ingest | Un commit nato per sbaglio è meglio impedirlo che riconoscerlo
+## [2026-12-30] roadmap/ingest | Submodule: entra nella v1, chiesto dall'utente
+## [2026-12-30] roadmap/ingest | Ricerca di base e avanzata: entra nella v1, chiesta dall'utente

@@ -7,7 +7,7 @@ area: [backend, frontend]
 owner: Andrea
 tags: [git, grafo, diff, tempo-reale]
 status: experimental
-links: { implements: [roadmap/2026-12-25-fase-1-lettura], decided_by: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0009-storia-letta-una-volta-e-tenuta-in-memoria, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda], related: [features/2026-12-26-modifiche-locali-e-storia] }
+links: { implements: [roadmap/2026-12-25-fase-1-lettura], decided_by: [decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0009-storia-letta-una-volta-e-tenuta-in-memoria, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda], related: [features/2026-12-26-modifiche-locali-e-storia, roadmap/2026-12-30-ricerca] }
 ---
 
 # Storia, riferimenti e differenze di un repository

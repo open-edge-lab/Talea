@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, git]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, lessons/2026-12-26-git-entra-nei-repository-annidati, features/2026-12-27-log-dei-comandi, decisions/0018-la-rete-ha-un-turno-suo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
+links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, lessons/2026-12-26-git-entra-nei-repository-annidati, features/2026-12-27-log-dei-comandi, decisions/0018-la-rete-ha-un-turno-suo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, roadmap/2026-12-30-ricerca, roadmap/2026-12-30-submodule], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
 # 0008 — Leggere un repository non avvia mai i suoi programmi
