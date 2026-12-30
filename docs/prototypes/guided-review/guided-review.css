@@ -1,0 +1,223 @@
+/* Revisione guidata: indice a destra, un capitolo alla volta al centro. */
+
+.guide-entry {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin: 0 0 14px;
+}
+
+.guide-entry p {
+  margin: 0;
+}
+
+.added {
+  color: var(--added);
+}
+
+.removed {
+  color: var(--removed);
+}
+
+/* Scelta dell'LLM e domanda su che cosa esce ------------------------------------------------ */
+
+.llm-choices,
+.verdicts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.llm-choices legend,
+.verdicts legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.llm-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.llm-choice > span {
+  display: grid;
+}
+
+.llm-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.command {
+  padding: 7px 10px;
+  background: var(--surface);
+  border-radius: 5px;
+  user-select: all;
+}
+
+.outgoing {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.to-send {
+  display: grid;
+  gap: 10px;
+  max-height: 210px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.to-send li {
+  display: grid;
+  gap: 2px;
+}
+
+.to-send .mono {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+dialog textarea,
+.remark textarea {
+  padding: 7px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  resize: vertical;
+}
+
+/* Indice ------------------------------------------------------------------------------------ */
+
+.guide-index {
+  z-index: 7;
+  padding-bottom: 20px;
+}
+
+.news {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 0 16px 14px;
+  padding: 10px 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.news p {
+  margin: 0;
+}
+
+.guide-progress progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  background: var(--line);
+  border: 0;
+  border-radius: 2px;
+  accent-color: var(--text);
+}
+
+.guide-progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.guide-progress progress::-webkit-progress-value {
+  background: var(--text);
+  transition: inline-size 200ms ease-out;
+}
+
+.guide-progress p {
+  margin: 6px 0 10px;
+}
+
+.guide-index .chapters,
+.guide-index .criteria {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.chapter-row,
+.criterion {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+
+.chapter-row {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 0 8px;
+  padding: 7px 16px;
+}
+
+.chapter-row:hover,
+.chapter-row[aria-current='true'],
+button.criterion:hover {
+  background: var(--selected);
+}
+
+.chapter-row .place {
+  color: var(--muted);
+}
+
+.chapter-row .place.is-seen {
+  color: var(--added);
+}
+
+.chapter-row .title {
+  font-weight: 650;
+}
+
+.chapter-row .size {
+  grid-column: 2 / -1;
+}
+
+.stale {
+  color: var(--changed);
+}
+
+.criterion {
+  grid-template-columns: minmax(0, 1fr) auto 14px;
+  gap: 8px;
+  min-height: 27px;
+  padding: 0 16px;
+}
+
+.guide-index > .button {
+  margin: 8px 16px 18px;
+  padding: 0 12px;
+}
+
+.guide-index > p {
+  margin: 0;
+}
+
+.story summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.story[open] summary .icon {
+  rotate: 90deg;
+}
+
+.story p {
+  margin: 8px 0 0;
+}

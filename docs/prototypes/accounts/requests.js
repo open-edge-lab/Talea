@@ -7,7 +7,7 @@
   const find = (selector) => document.querySelector(selector);
 
   const RESULTS = { ok: ['check', 'added', 'riuscito'], failed: ['cross', 'removed', 'non riuscito'], running: ['clock', 'changed', 'in corso'], none: ['clock', 'muted', 'nessun controllo'] };
-  const OPINIONS = { approved: ['check', 'added', 'approva'], changes: ['cross', 'removed', 'chiede modifiche'], asked: ['clock', 'muted', 'non ha ancora risposto'] };
+  const OPINIONS = { approved: ['check', 'added', 'approva'], changes: ['cross', 'removed', 'chiede modifiche'], asked: ['clock', 'muted', 'non ha ancora risposto'], commented: ['check', 'muted', 'ha commentato'] };
   const mark = (name, tone, title) => {
     const node = icon(name, 'small');
     node.classList.add(tone);
@@ -71,7 +71,7 @@
       {},
       Prototype.pictureOf(author, 'small'),
       element('span', { class: 'title' }, isMine ? 'Tu' : author),
-      element('span', { class: 'hint' }, isMine ? { approved: 'hai approvato', changes: 'hai chiesto modifiche', asked: 'non hai ancora risposto' }[opinion] : title),
+      element('span', { class: 'hint' }, isMine ? { approved: 'hai approvato', changes: 'hai chiesto modifiche', asked: 'non hai ancora risposto', commented: 'hai commentato' }[opinion] : title),
       mark(glyph, tone, title),
       text !== undefined && element('blockquote', {}, text),
     );
@@ -106,7 +106,7 @@
     }
     const { name, sign, checks } = Prototype.service();
     const tip = state.refs.find((ref) => ref.kind === 'remote' && ref.name === request.branch);
-    const files = Prototype.filesOf(Prototype.work.byId().get(tip.target));
+    const files = request.files ?? Prototype.filesOf(Prototype.work.byId().get(tip.target));
     const isAsked = request.author !== ME;
     const mine = request.reviews.find(({ author }) => author === ME)?.opinion;
     panel.replaceChildren(
@@ -114,13 +114,15 @@
       element('h1', {}, request.title),
       element('p', { class: 'author-line' }, Prototype.pictureOf(request.author), element('span', {}, element('strong', {}, request.author), element('span', { class: 'distance' }, ` ${Prototype.elapsed(request.time)}`), element('br'), element('span', { class: 'mono' }, request.branch), ' verso ', element('span', { class: 'mono' }, request.into))),
       actions(request),
+      // Lo riempie il prototipo della revisione guidata.
+      ...(Prototype.guideOf?.(request) ?? []),
       ...request.body.split('\n\n').map((text) => element('p', { class: 'body' }, text)),
       heading(checks, request.checks.length),
       element('ul', { class: 'facts-list' }, ...request.checks.map(check)),
       heading('Revisioni', request.reviews.length),
       element('ul', { class: 'facts-list' }, ...request.reviews.map(review)),
       ...(isAsked ? [element('div', { class: 'request-actions' }, mine !== 'approved' && button('Approva', '', () => Prototype.approve(request, draw)), button('Chiedi modifiche…', '', () => Prototype.askChanges(request, draw)))] : []),
-      heading(files.length === 1 ? 'File modificato' : 'File modificati', files.length),
+      heading(files.length === 1 ? 'File modificato' : 'File modificati', request.size?.files ?? files.length),
       ...files.map(([mode, path, added, removed]) =>
         element('button', { type: 'button', class: 'file', onclick: () => Prototype.say('Nella versione vera si aprono le differenze, come per un commit') }, element('span', { class: `state ${{ A: 'added', M: 'changed', D: 'removed' }[mode]}` }, mode), element('span', { class: 'path' }, path), element('span', { class: 'added mono' }, `+${added}`), removed > 0 && element('span', { class: 'removed mono' }, `−${removed}`)),
       ),
@@ -166,6 +168,7 @@
   };
 
   Prototype.whenAccountChanges(draw);
+  Prototype.redrawRequests = draw;
   // Qui i colleghi non hanno inviato nulla: pull e push hanno già il loro prototipo.
   find('#scenario').value = 'none';
   find('#scenario').dispatchEvent(new Event('change'));

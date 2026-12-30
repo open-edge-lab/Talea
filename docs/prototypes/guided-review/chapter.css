@@ -1,0 +1,179 @@
+/* Un capitolo della guida, al centro della finestra. */
+
+/* La guida prende il posto del grafo, che resta com'era. */
+.center:has(> .guide:not([hidden])) > :not(.guide) {
+  display: none !important;
+}
+
+.guide header .tool {
+  padding: 0 6px;
+}
+
+.guide header .leave {
+  margin-left: auto;
+}
+
+.chapter {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 28px;
+}
+
+.chapter .intro {
+  max-width: 660px;
+  padding: 26px 24px 6px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.chapter .intro h1 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.chapter .intro p {
+  margin: 0 0 10px;
+}
+
+.chapter .intro h2 {
+  margin: 18px 0 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.chapter .intro .check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.guide-file {
+  margin-top: 18px;
+  border-block: 1px solid var(--line);
+}
+
+.guide-file h2 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0;
+  padding: 7px 24px;
+  font-size: 13.5px;
+  font-weight: 400;
+  background: var(--panel);
+}
+
+.guide-file .path {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guide .code {
+  flex: none;
+  padding: 6px 0;
+  overflow: auto hidden;
+}
+
+.others {
+  margin: 12px 24px 0;
+}
+
+.remark {
+  position: sticky;
+  left: 0;
+  display: grid;
+  gap: 8px;
+  width: min(620px, 100% - 142px);
+  margin: 8px 24px 10px 118px;
+  padding: 11px 14px 12px;
+  font: 400 13.5px/1.5 'Talea Text', system-ui, sans-serif;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  white-space: normal;
+}
+
+.remark p {
+  margin: 0;
+}
+
+.remark-top,
+.remark-answers,
+.remark.is-short {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.remark.is-short {
+  padding: 6px 12px;
+  color: var(--muted);
+}
+
+.remark .is-kept {
+  color: var(--surface);
+  background: var(--text);
+}
+
+.remark .is-kept .icon {
+  margin-right: 5px;
+}
+
+.questions {
+  display: grid;
+  gap: 12px;
+  max-width: 660px;
+  margin: 24px 24px 0;
+}
+
+.answer p {
+  margin: 0;
+}
+
+.answer .question {
+  margin-bottom: 3px;
+  font-weight: 650;
+}
+
+.ask {
+  display: flex;
+  gap: 8px;
+}
+
+.ask input {
+  flex: 1;
+  height: 34px;
+  padding: 0 11px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.proposals {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin: 0;
+}
+
+.guide-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-progress progress::-webkit-progress-value {
+    transition: none;
+  }
+}
