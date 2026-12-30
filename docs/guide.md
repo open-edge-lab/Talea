@@ -74,8 +74,9 @@ tells you, and Undo takes you back there.
 ## Receiving
 
 **Pull** downloads the new commits of the branch you follow and joins them to yours. The other branches and the tags
-arrive right after. Whether it merges or rebases comes from your Git configuration, otherwise it merges; the arrow
-beside it lets you choose, or only download. While it downloads you can keep working, or interrupt it.
+arrive right after: if the server does not answer, or asks for a password every time, Talea tells you. Whether it merges
+or rebases comes from your Git configuration, otherwise it merges; the arrow beside it lets you choose, or only
+download. While it downloads you can keep working, or interrupt it.
 
 **Changes that are not in a commit yet** need nothing first. Talea:
 

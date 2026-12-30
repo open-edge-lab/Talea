@@ -31,6 +31,8 @@ export const remotesIt: RemoteMessages = {
         ? 'Quello che nel remoto non c’è più è uscito anche dal tuo branch.'
         : 'Quelli che nel remoto non ci sono più sono usciti anche dal tuo branch.',
     upToDate: 'Hai già tutto ciò che c’è nel remoto',
+    othersMissing:
+      'Gli altri branch e i tag non sono arrivati: per averli usa “Scarica senza unire”.',
     pulledElsewhere:
       'Nel frattempo sei passato a un altro branch: ho scaricato i commit nuovi, senza unirli.',
     pullAbandoned: 'Pull annullato: branch e file sono tornati com’erano',
@@ -43,6 +45,7 @@ export const remotesIt: RemoteMessages = {
     no: 'Non ora',
     nothingYet: 'niente ancora',
     leftOut: (count) => (count === 1 ? '1 non scaricato' : `${count} non scaricati`),
+    othersLeftOut: (count) => `E altri ${count}.`,
     whyLeftOut: ({ name, isTag, why }) => {
       const subject = isTag === true ? `Il tag “${name}”` : `“${name}”`;
       switch (why.kind) {

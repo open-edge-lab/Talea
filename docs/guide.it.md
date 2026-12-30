@@ -72,9 +72,10 @@ e Annulla ti riporta lì.
 
 ## Ricevere
 
-**Pull** scarica i commit nuovi del branch che segui e li unisce al tuo. Gli altri branch e i tag arrivano subito dopo.
-Se fare un'unione o un rebase lo dice la configurazione di Git, altrimenti è un'unione; la freccia accanto permette di
-scegliere, o di scaricare soltanto. Mentre scarica puoi continuare a lavorare, o interrompere.
+**Pull** scarica i commit nuovi del branch che segui e li unisce al tuo. Gli altri branch e i tag arrivano subito dopo:
+se il server non risponde, o chiede ogni volta una password, Talea te lo dice. Se fare un'unione o un rebase lo dice la
+configurazione di Git, altrimenti è un'unione; la freccia accanto permette di scegliere, o di scaricare soltanto. Mentre
+scarica puoi continuare a lavorare, o interrompere.
 
 **Le modifiche che non hai ancora in un commit** non richiedono nulla prima. Talea:
 

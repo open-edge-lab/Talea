@@ -91,9 +91,16 @@ export type Notice =
   | { readonly kind: 'interrupted' }
   /** Scaricato senza unire nulla. */
   | { readonly kind: 'fetched' }
-  | { readonly kind: 'pulled'; readonly outcome: Extract<PullOutcome, { kind: 'done' }> }
+  | {
+      readonly kind: 'pulled';
+      readonly outcome: Extract<PullOutcome, { kind: 'done' }>;
+      /** Vero se gli altri branch del remoto non sono arrivati. */
+      readonly areOthersMissing?: boolean;
+    }
   /** Nel remoto non c'era nulla di nuovo. */
-  | { readonly kind: 'up_to_date' }
+  | { readonly kind: 'up_to_date'; readonly areOthersMissing?: boolean }
+  /** Dopo un pull gli altri branch del remoto non sono arrivati, e lo si è saputo tardi. */
+  | { readonly kind: 'others_missing' }
   /** Scaricato, ma nel frattempo l'utente è passato a un altro branch. */
   | { readonly kind: 'pulled_elsewhere' }
   | { readonly kind: 'automatic_fetch'; readonly isOn: boolean }

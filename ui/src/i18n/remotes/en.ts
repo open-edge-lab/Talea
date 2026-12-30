@@ -31,6 +31,8 @@ export const remotesEn: RemoteMessages = {
         ? 'The one that is gone from the remote has left your branch too.'
         : 'Those that are gone from the remote have left your branch too.',
     upToDate: 'You already have everything there is in the remote',
+    othersMissing:
+      'The other branches and the tags did not arrive: to get them, use “Download without merging”.',
     pulledElsewhere:
       'You moved to another branch in the meantime: the new commits were downloaded, not merged.',
     pullAbandoned: 'Pull undone: branch and files are back as they were',
@@ -43,6 +45,7 @@ export const remotesEn: RemoteMessages = {
     no: 'Not now',
     nothingYet: 'nothing yet',
     leftOut: (count) => `${count} not downloaded`,
+    othersLeftOut: (count) => `And ${count} more.`,
     whyLeftOut: ({ name, isTag, why }) => {
       const subject = isTag === true ? `The tag “${name}”` : `“${name}”`;
       switch (why.kind) {

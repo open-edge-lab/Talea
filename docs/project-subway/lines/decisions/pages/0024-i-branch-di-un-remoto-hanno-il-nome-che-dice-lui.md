@@ -32,7 +32,9 @@ fermerebbe ogni pull e ogni clone.
   unisce l'ultimo commit che si conosceva.
 - **Un tag che c'è già non si tocca mai**, e si invia indicando l'oggetto.
 - **Un pull scarica solo il branch che si segue**, con il suo nome esatto. Il resto arriva subito dopo, senza far
-  aspettare nessuno.
+  aspettare nessuno; se non ci riesce, l'utente lo legge accanto all'esito.
+- **Un branch che si riscrive al suo posto tiene la sua storia** (`git reflog`): da lì il pull capisce quali commit
+  sono stati tolti, e `git` la eliminerebbe insieme al nome.
 - **Le regole insolite si mostrano.** Una come `+refs/pull/6/head:refs/remotes/origin/main` fa passare una pull request
   per `main`: chi riceve un repository preparato da altri la legge prima di fidarsi. Se l'approva, la segue `git`.
 

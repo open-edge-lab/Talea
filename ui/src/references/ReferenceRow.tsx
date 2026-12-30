@@ -9,6 +9,8 @@ import type { PanelRow, ReferenceItem, SectionKind } from './rows';
 
 export const REFERENCE_ROW_HEIGHT = 28;
 const INDENT = 14;
+/** Più righe di così in un suggerimento non le legge nessuno. */
+const MOST_EXPLAINED = 12;
 const ICONS: Readonly<Record<SectionKind, IconName>> = {
   branches: 'branch',
   remotes: 'branch',
@@ -117,11 +119,16 @@ function RemoteRow(props: {
   const { name, url, leftOut } = row;
   const { settings } = useMessages().remotes;
   const openMenu = useMenu();
+  const others = leftOut.length - MOST_EXPLAINED;
   return (
     <button
       type="button"
       aria-expanded={row.isOpen}
-      title={[url ?? settings.gone, ...leftOut.map(settings.whyLeftOut)].join('\n')}
+      title={[
+        url ?? settings.gone,
+        ...leftOut.slice(0, MOST_EXPLAINED).map(settings.whyLeftOut),
+        ...(others > 0 ? [settings.othersLeftOut(others)] : []),
+      ].join('\n')}
       onClick={() => onToggle(row.key)}
       onContextMenu={(event) => {
         event.preventDefault();

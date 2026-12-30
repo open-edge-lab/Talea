@@ -27,6 +27,8 @@ export interface RemoteMessages {
     readonly withdrawn: (commits: number) => string;
     readonly upToDate: string;
     /** Nel frattempo l'utente è passato a un altro branch. */
+    /** Dopo un pull, che porta solo il branch che si segue. */
+    readonly othersMissing: string;
     readonly pulledElsewhere: string;
     readonly pullAbandoned: string;
     readonly automatic: (isOn: boolean) => string;
@@ -39,6 +41,7 @@ export interface RemoteMessages {
     /** Accanto a un remoto: quanti suoi branch e tag non si scaricano. */
     readonly leftOut: (count: number) => string;
     readonly whyLeftOut: (branchOrTag: LeftOutName) => string;
+    readonly othersLeftOut: (count: number) => string;
     /** Il remoto non c'è più, ma i suoi branch sì. */
     readonly gone: string;
     readonly addRemote: {

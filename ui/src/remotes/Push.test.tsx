@@ -84,6 +84,30 @@ describe('Push', () => {
     expect(inputs('push.branch')).toHaveLength(2);
   });
 
+  it('asks again for the other branches that it has stopped', async () => {
+    const outcomes: PushOutcome[] = [{ kind: 'behind', difference: theirs }, sent];
+    const user = await open();
+    const before = inputs('remote.fetch').length;
+    // L'invio passa avanti a ciò che Talea chiedeva da sé dopo il pull.
+    let stop = () => {};
+    const isStopped = new Promise<void>((resolve) => {
+      stop = resolve;
+    });
+    engine.refuse('remote.fetch', 'change_interrupted', isStopped);
+    engine.answer('push.branch', () => {
+      const outcome = outcomes.shift() ?? sent;
+      if (outcome.kind === 'done') {
+        stop();
+      }
+      return outcome;
+    });
+    await user.click(await push());
+    const question = await dialog('Nel remoto c’è un commit che non hai');
+    await user.click(question.getByRole('button', { name: 'Pull, poi Push' }));
+    await screen.findByText('Un commit inviato a origin/main');
+    await waitFor(() => expect(inputs('remote.fetch').length).toBeGreaterThan(before + 1));
+  });
+
   it('does not push what the pull left in conflict', async () => {
     engine.answer('push.branch', () => ({ kind: 'behind', difference: theirs }));
     engine.answer('pull.start', () => ({ kind: 'conflicts' }));

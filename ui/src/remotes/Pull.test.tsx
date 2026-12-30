@@ -60,12 +60,25 @@ describe('Pull', () => {
     engine.answer('pull.start', () => ({ kind: 'up_to_date' }));
     const user = await open();
     const before = sent('remote.fetch').length;
-    // Anche se il server ormai non risponde: il pull è riuscito.
-    engine.refuse('remote.fetch', 'remote_unreachable');
     await user.click(await screen.findByRole('button', { name: /^Pull/ }));
     await waitFor(() => expect(sent('remote.fetch')).toHaveLength(before + 1));
     expect(sent('remote.fetch').at(-1)?.input).toMatchObject({ isAutomatic: true });
     await screen.findByText('Hai già tutto ciò che c’è nel remoto');
+  });
+
+  it('says when everything else did not arrive', async () => {
+    engine.answer('pull.start', () => ({ ...received, received: 1, withdrawn: 0 }));
+    const user = await open();
+    // Per esempio perché il server chiede ogni volta una password.
+    engine.refuse('remote.fetch', 'access_denied');
+    await user.click(await screen.findByRole('button', { name: /^Pull/ }));
+    await screen.findByText(
+      'Un commit ricevuto da origin/main. Gli altri branch e i tag non sono arrivati: per averli usa “Scarica senza unire”.',
+    );
+    engine.answer('pull.start', () => ({ kind: 'up_to_date' }));
+    engine.answer('remote.fetch', () => 'skipped');
+    await user.click(screen.getByRole('button', { name: /^Pull/ }));
+    await screen.findByText(/^Hai già tutto ciò che c’è nel remoto\. Gli altri branch/);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

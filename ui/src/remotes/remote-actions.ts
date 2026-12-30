@@ -1,8 +1,8 @@
 import { type Changing, type ChangingParts, isError } from '../changes/changing';
 import { finish, move, showConflicts } from '../changes/moving';
-import type { PullOutcome } from '../generated/api';
-import type { Failure } from '../transport/transport';
-import { createNetwork, type NetworkButton } from './network';
+import type { FetchOutcome, PullOutcome } from '../generated/api';
+import type { Failure, Result } from '../transport/transport';
+import { createNetwork, type NetworkButton, type OverNetwork } from './network';
 import { createPushActions, type PushActions } from './push-actions';
 import { createRemoteSettings, type RemoteSettingsActions } from './remote-settings';
 
@@ -28,7 +28,19 @@ export interface RemoteActions extends RemoteSettingsActions, PushActions {
 export function createRemoteActions(parts: ChangingParts, changing: Changing): RemoteActions {
   const { transport, repository } = parts;
   const { changes, call, settle } = changing;
-  const overNetwork = createNetwork(parts, changing);
+  const connect = createNetwork(parts, changing);
+  /** Vero se dopo un pull mancano ancora gli altri branch: li ha fermati ciò che l'utente ha chiesto intanto. */
+  let areOthersWaiting = false;
+
+  const overNetwork: OverNetwork = async (button, work, options) => {
+    try {
+      return await connect(button, work, options);
+    } finally {
+      if (areOthersWaiting === true) {
+        void fetchOthers();
+      }
+    }
+  };
 
   /** Racconta un fallimento, e propone di riprovare. Niente se l'utente ha preferito lasciar perdere. */
   function explain(
@@ -61,12 +73,36 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
   }
 
   /** Non disturba: se non riesce, o se il posto è occupato, ci si riproverà. */
-  async function fetchQuietly(): Promise<void> {
+  async function fetchQuietly(): Promise<Result<FetchOutcome>> {
     const input = { repository: repository.id, remote: null, isAutomatic: true };
     const result = await transport.call('remote.fetch', input);
     if (result.ok === true && result.value === 'done') {
       // Può essere arrivato solo un branch che qui non si può scaricare: sul disco non cambia nulla.
       await parts.refresh(REFERENCES);
+    }
+    return result;
+  }
+
+  /**
+   * Per non far aspettare un pull porta solo il branch che si segue: gli altri e i tag arrivano subito dopo. Falso se
+   * li deve chiedere l'utente, per esempio perché il server vuole ogni volta una password.
+   */
+  async function fetchOthers(): Promise<boolean> {
+    areOthersWaiting = false;
+    const result = await fetchQuietly();
+    if (result.ok === true) {
+      return result.value === 'done';
+    }
+    areOthersWaiting = isError(result.failure, 'change_interrupted');
+    return areOthersWaiting;
+  }
+
+  function tellOthersAreMissing(): void {
+    const { notice } = changes.getState();
+    if (notice === null) {
+      changes.setState({ notice: { kind: 'others_missing' } });
+    } else if (notice.kind === 'pulled' || notice.kind === 'up_to_date') {
+      changes.setState({ notice: { ...notice, areOthersMissing: true } });
     }
   }
 
@@ -77,9 +113,9 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
     }
     const result = await overNetwork('receive', () => call(how, { repository: repository.id }));
     if (result?.ok === true) {
-      // Per non far aspettare è arrivato solo il branch che si segue: adesso tocca agli altri, e ai tag.
-      void fetchQuietly();
+      const others = fetchOthers();
       await tell(result.value);
+      void others.then((haveArrived) => haveArrived === false && tellOthersAreMissing());
       return result.value.kind === 'done' || result.value.kind === 'up_to_date';
     }
     // Ciò che è stato scaricato resta, anche se poi non si è potuto unire.
@@ -155,7 +191,9 @@ export function createRemoteActions(parts: ChangingParts, changing: Changing): R
     pull,
     explainAutomaticFetch: (isOn) =>
       changes.setState({ notice: { kind: 'automatic_fetch', isOn } }),
-    fetchQuietly,
+    fetchQuietly: async () => {
+      await fetchQuietly();
+    },
     interruptNetwork: async () => {
       const stopped = await transport.call('network.interrupt', { repository: repository.id });
       if (stopped.ok === false) {

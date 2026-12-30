@@ -41,7 +41,8 @@ export function NoticeBar() {
     if (notice === null || LASTING.has(notice.kind) === true) {
       return;
     }
-    const timer = setTimeout(changes.closeNotice, SHORT.has(notice.kind) ? SHORT_MS : LONG_MS);
+    const isShort = SHORT.has(notice.kind) && hasMore(notice) === false;
+    const timer = setTimeout(changes.closeNotice, isShort === true ? SHORT_MS : LONG_MS);
     return () => clearTimeout(timer);
   }, [notice, changes]);
 
@@ -103,6 +104,11 @@ function WhyNot({ notice }: { readonly notice: RefusalNotice }) {
     case 'network_failed':
       return <FailureNotice failure={notice.failure} />;
   }
+}
+
+/** Vero se dice anche qualcosa che l'utente non si aspetta. */
+function hasMore(notice: Notice): boolean {
+  return notice.kind === 'up_to_date' && notice.areOthersMissing === true;
 }
 
 /** Vero se accanto all'avviso ha senso proporre di tornare indietro. */
@@ -184,10 +190,15 @@ function textOf(
         withdrawn > 0 && remotes.notices.withdrawn(withdrawn),
         isWorkStashed === true && notices.workStashed,
         keptInTrash.length > 0 && notices.keptInTrash(keptInTrash),
+        notice.areOthersMissing === true && remotes.notices.othersMissing,
       ]);
     }
     case 'up_to_date':
-      return remotes.notices.upToDate;
+      return together(remotes.notices.upToDate, [
+        notice.areOthersMissing === true && remotes.notices.othersMissing,
+      ]);
+    case 'others_missing':
+      return remotes.notices.othersMissing;
     case 'pulled_elsewhere':
       return remotes.notices.pulledElsewhere;
     case 'automatic_fetch':
