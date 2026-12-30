@@ -1,7 +1,8 @@
-//! Il messaggio di un commit resta come lo ha scritto l'utente, anche dopo un conflitto: per git le righe che cominciano
-//! con `#` sarebbero commenti suoi.
+//! Il messaggio di un commit resta come lo ha scritto l'utente, anche dopo un conflitto: per git le righe che
+//! cominciano con `#` sarebbero commenti suoi.
 
 use serde_json::json;
+use talea_git::faults::{Fault, Faults, Step};
 use talea_testkit::TestRepository;
 
 use super::bench::{Bench, conflicts, done, rebase_topic as rebase, side, with_topic};
@@ -116,4 +117,60 @@ async fn a_hook_can_still_refuse_it() {
     bench.user_hook("commit-msg", "exit 0");
     assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
     assert_eq!(bench.subjects().split(", ").next(), Some("#42 Main"));
+}
+
+/// Il terminale si è fermato per correggere un commit (`edit`): la correzione finisce lì dentro, non in un altro.
+#[tokio::test]
+async fn a_corrected_commit_stays_one() {
+    let test = with_message("#42 Main");
+    let bench = Bench::new(test).await;
+    let before = bench.subjects();
+    let editor = "sequence.editor=sed -i -e '1s/^pick/edit/'";
+    bench.terminal(&["-c", editor, "rebase", "--interactive", "HEAD~1"]);
+    assert_eq!(bench.status().await["paused"]["kind"], "rebase");
+    bench.test.write("own.txt", "corrected\n");
+    let files = json!({ "files": ["own.txt"] });
+    bench.call("stage.files", files).await;
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    assert_eq!(bench.subjects(), before);
+    assert_eq!(bench.test.git(&["show", "HEAD:own.txt"]), "corrected");
+}
+
+/// In un'altra codifica il messaggio lo riscrive git, come ha sempre fatto: gli accenti contano più del titolo.
+#[tokio::test]
+async fn accents_survive_in_another_encoding() {
+    let test = with_message("Other");
+    test.git(&["config", "i18n.commitEncoding", "ISO-8859-1"]);
+    let file = test.parent().join("message");
+    std::fs::write(&file, b"#42 Caff\xe8\n\nLa pompa \xe8 rotta\n").unwrap();
+    let message = format!("--file={}", file.display());
+    let options = ["--amend", "--quiet", "--cleanup=verbatim", &message];
+    test.git(&[&["commit"][..], &options].concat());
+    test.git(&["switch", "--quiet", "topic"]);
+    let bench = Bench::new(test).await;
+    let copy = json!({ "commit": bench.test.git(&["rev-parse", "main"]), "localChanges": "keep" });
+    assert_eq!(bench.call("commit.cherry_pick", copy).await, conflicts());
+    bench.call("conflict.choose", side("theirs")).await;
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    let shown = "i18n.logOutputEncoding=UTF-8";
+    let copied = bench.test.git(&["-c", shown, "log", "-1", "--format=%B"]);
+    assert_eq!(copied.lines().last(), Some("La pompa è rotta"));
+}
+
+/// Il commit c'è già, e poi git non è riuscito ad andare avanti: continuando di nuovo si va avanti davvero.
+#[tokio::test]
+async fn a_commit_already_made_is_not_missing() {
+    let test = with_message("#42 Main");
+    test.write("last.txt", "last\n");
+    test.commit("Last");
+    let bench = Bench::new(test).await;
+    bench.call("rebase.start", rebase("keep")).await;
+    bench.call("conflict.choose", side("theirs")).await;
+    let faults = Faults::at(Step::Changing, 1, Fault::Fail);
+    let failed = faults.during(bench.try_call("paused.continue", json!({})));
+    assert!(failed.await.unwrap().is_err());
+    assert_eq!(faults.reached(Step::Changing)[..2], ["commit", "rebase"]);
+    assert!(bench.subjects().starts_with("#42 Main, Topic"));
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    assert!(bench.subjects().starts_with("Last, #42 Main, Topic"));
 }

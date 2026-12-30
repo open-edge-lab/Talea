@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::discard::is_stage_empty;
 use crate::error::GitError;
+use crate::head::read_head;
 use crate::runner::{Answer, ChangingGit, Git};
 use crate::settings::read_settings;
 use crate::steps::read_list;
@@ -16,6 +17,8 @@ use crate::steps::read_list;
 /// Il messaggio come lo ha preparato git, durante un rebase e durante una copia.
 const OF_REBASE: &str = "rebase-merge/message";
 const OF_COPY: &str = "MERGE_MSG";
+/// C'è se il rebase aspetta che si corregga un commit che è già nel branch (`edit`): dice quale.
+const CORRECTED: &str = "rebase-merge/amend";
 
 /// Registra il commit, se git ne rovinerebbe il messaggio. Niente se ci può pensare lui.
 pub async fn register_as_written(
@@ -36,7 +39,9 @@ pub async fn register_as_written(
         _ => return Ok(None),
     };
     let written = read_message(git.reader(), repository, commit).await?;
-    let written = written.trim_end();
+    let Some(written) = written.as_deref().map(str::trim_end) else {
+        return Ok(None);
+    };
     // Di solito finisce qui, senza chiedere altro.
     let may_be_a_mark = |line: &str| line.starts_with(|first: char| first.is_ascii_punctuation());
     if !written.lines().any(may_be_a_mark) {
@@ -59,9 +64,17 @@ pub async fn register_as_written(
         git.change(repository, "commit", ["--file=-", whole])
             .about(message)
     } else if added.is_empty() {
-        // Come fa git in un rebase: nessun hook giudica di nuovo un commit che c'era già.
         let commit = format!("--reuse-message={commit}");
-        git.change(repository, "commit", ["--no-verify", whole, &commit])
+        // Come fa git in un rebase: nessun hook giudica di nuovo un commit che c'era già.
+        let mut arguments = vec!["--no-verify", whole, &commit];
+        if let Some(corrected) = read_list(repository.git_dir(), CORRECTED).await? {
+            let head = read_head(git.reader(), repository).await?.commit();
+            if head.is_none() || head != CommitId::parse(corrected.trim()) {
+                return Ok(None);
+            }
+            arguments.push("--amend");
+        }
+        git.change(repository, "commit", arguments)
             .recorded_as("rebase (continue)".to_owned())
     } else {
         return Ok(None);
@@ -93,11 +106,12 @@ async fn read_mark(git: &Git, repository: &RepositoryLayout) -> Result<String, G
     Ok(if is_usual { "#" } else { chosen }.to_owned())
 }
 
+/// Niente se è scritto in un'altra codifica (`i18n.commitEncoding`): riscrivendolo si rovinerebbero gli accenti.
 async fn read_message(
     git: &Git,
     repository: &RepositoryLayout,
     commit: CommitId,
-) -> Result<String, GitError> {
+) -> Result<Option<String>, GitError> {
     let commit = commit.to_string();
     let arguments = [
         "--no-commit-header",
@@ -106,7 +120,7 @@ async fn read_message(
         &commit,
     ];
     let output = git.reading(repository, "rev-list", arguments);
-    Ok(String::from_utf8_lossy(&output.output().await?).into_owned())
+    Ok(String::from_utf8(output.output().await?).ok())
 }
 
 #[cfg(test)]

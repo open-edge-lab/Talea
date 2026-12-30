@@ -90,7 +90,10 @@ pub async fn resume(
         && let Some(answer) = register_as_written(git, repository, paused, interruption).await?
     {
         match answer.exit_code {
-            Some(0) if is_one_commit => return Ok(Rewrite::Done),
+            // Se era l'ultimo, git ha già dimenticato tutta la serie.
+            Some(0) if is_picking && Series::read(repository).await?.is_none() => {
+                return Ok(Rewrite::Done);
+            }
             Some(0) => {}
             Some(1) if is_picking => return Ok(answer.into_refusal()),
             _ => return Rewrite::read(answer, "commit"),

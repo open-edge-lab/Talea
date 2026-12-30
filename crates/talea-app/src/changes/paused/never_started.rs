@@ -2,9 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use talea_core::{ErrorCode, Head, OperationError, PausedOperation};
+use talea_core::{CommitId, ErrorCode, Head, OperationError, PausedOperation};
 use talea_git::{
-    foresee_changes, is_already_applied, is_half_abandoned, is_to_be_retried, read_last_movement,
+    foresee_changes, is_already_applied, is_half_abandoned, is_to_be_retried, read_commit,
+    read_last_movement,
 };
 
 use super::step::Step;
@@ -83,7 +84,25 @@ pub async fn is_emptied(turn: &ChangeTurn, suspended: &Suspended) -> Result<bool
     }
     // Può averlo concluso l'utente dal terminale, con `git commit`. Se git non se ne ricorda, si va avanti come fa lui.
     let last = read_last_movement(turn.git().reader(), turn.layout()).await?;
-    Ok(last.is_some_and(|last| last.is_step_of(paused)))
+    let is_step = last.is_some_and(|last| last.is_step_of(paused));
+    Ok(is_step && !is_registered(turn, commit, &status.head).await?)
+}
+
+/// Vero se l'ultimo commit è proprio lui: lo aveva già registrato Talea, e poi git non è andato avanti.
+async fn is_registered(
+    turn: &ChangeTurn,
+    commit: CommitId,
+    head: &Head,
+) -> Result<bool, OperationError> {
+    let Some(head) = head.commit() else {
+        return Ok(false);
+    };
+    let (git, layout) = (turn.git().reader(), turn.layout());
+    let (last, commit) = tokio::try_join!(
+        read_commit(git, layout, head),
+        read_commit(git, layout, commit)
+    )?;
+    Ok((last.author, last.subject) == (commit.author, commit.subject))
 }
 
 /// Vero se un rebase è rimasto a metà di un abbandono: si è già tornati al branch, e continuando i commit finirebbero
