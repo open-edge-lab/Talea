@@ -106,16 +106,15 @@ impl<'a> Discard<'a> {
     /// Scarta tutto. Se non riesce rimette tutto com'era.
     pub async fn run(&self) -> Result<(), OperationError> {
         if self.destination == Destination::Commit || !self.forgotten.is_empty() {
-            let (git, layout) = (self.turn.git().reader(), self.turn.layout());
             // Prima di toccare qualcosa: finché qualcuno usa lo stage non si potrebbe finire.
-            wait_until_stage_is_free(layout).await?;
-            if read_head(git, layout).await?.commit() != self.head {
-                // Forse stava creando un commit: ciò che si voleva scartare può essere finito lì.
-                return Err(outdated("another commit arrived in the meantime"));
-            }
+            wait_until_stage_is_free(self.turn.layout()).await?;
+            self.refuse_if_moved().await?;
         }
         let mut touched = BTreeSet::new();
-        let done = self.advance(&mut touched).await;
+        let mut done = self.advance(&mut touched).await;
+        if done.is_ok() && self.destination == Destination::Commit {
+            done = self.refuse_if_moved().await;
+        }
         let Err(stopped) = done else {
             return Ok(());
         };
@@ -143,6 +142,15 @@ impl<'a> Discard<'a> {
             cleared?;
         }
         self.clear_new(HasCopy::No).await
+    }
+
+    /// Chi usava lo stage forse stava creando un commit: ciò che si voleva scartare può essere finito lì.
+    async fn refuse_if_moved(&self) -> Result<(), OperationError> {
+        let head = read_head(self.turn.git().reader(), self.turn.layout()).await?;
+        if head.commit() != self.head {
+            return Err(outdated("another commit arrived in the meantime"));
+        }
+        Ok(())
     }
 
     /// Un file salvato dopo essere stato copiato non è più quello che l'utente voleva scartare.

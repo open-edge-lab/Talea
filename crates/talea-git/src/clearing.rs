@@ -37,12 +37,7 @@ pub async fn clear_files(
     seen: &Stamps,
     clearing: Clearing,
 ) -> Result<(), GitError> {
-    // Prima di togliere i file: chi sta creando un commit dal terminale può tenere occupato lo stage a lungo, e intanto
-    // un suo hook guarda la cartella.
-    wait_until_stage_is_free(repository).await?;
-    let staged = empty_stage(git, repository, files).await?;
-    // Se qualcuno lo ha preso proprio ora, ciò che si è letto può non valere più.
-    wait_for_stage(repository, Duration::ZERO).await?;
+    let staged = empty_free_stage(git, repository, files).await?;
     let (known, new): (Vec<_>, Vec<_>) = files.iter().partition(|path| staged.contains(path));
     // Di un submodule lo stage ricorda solo il commit: i suoi file non riguardano questo. Un repository al posto di un
     // file invece occupa il suo posto.
@@ -96,6 +91,25 @@ pub async fn advance_stage(
     match ChosenFiles::try_from(same.cloned().collect::<Vec<_>>()) {
         Ok(same) => unstage_files(git, repository, &same).await,
         Err(_) => Ok(()),
+    }
+}
+
+/// Come [`empty_stage`], quando nessun altro lo sta usando. Va fatto prima di togliere dei file: chi sta creando un
+/// commit dal terminale lo può tenere occupato a lungo, e intanto un suo hook guarda la cartella.
+async fn empty_free_stage(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    files: &ChosenFiles,
+) -> Result<StagedFiles, GitError> {
+    let mut others = 0..2;
+    loop {
+        wait_until_stage_is_free(repository).await?;
+        let staged = empty_stage(git, repository, files).await?;
+        match wait_for_stage(repository, Duration::ZERO).await {
+            // Qualcuno lo ha preso proprio ora: ciò che si è letto può non valere più.
+            Err(_) if others.next().is_some() => {}
+            free => return free.map(|()| staged),
+        }
     }
 }
 

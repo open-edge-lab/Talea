@@ -3,11 +3,12 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use talea_core::{ChosenFiles, ErrorCode, Head, OperationError, RepositoryPath};
 use talea_git::{
     Arrival, Purpose, SavedFiles, StagedFiles, Stamps, is_work_file, read_arriving, read_head,
-    written_from_stage,
+    wait_for_stage, written_from_stage,
 };
 
 use super::ChangeTurn;
@@ -93,7 +94,11 @@ pub async fn keep_what_is_not_back(
     stopped: OperationError,
 ) -> OperationError {
     let copying = async {
-        let back = work.unchanged(turn).await?;
+        let back = match wait_for_stage(turn.layout(), Duration::ZERO).await {
+            Ok(()) => work.unchanged(turn).await?,
+            // Chi lo sta usando può essere un altro comando di git, che questi file li deve ancora scrivere.
+            Err(_) => Vec::new(),
+        };
         let files = work.files().iter().cloned();
         let left = files.filter(|path| was_taken(path) && !back.contains(path));
         let (kept, left): (Vec<_>, Vec<_>) = left.partition(|path| in_trash.contains(path));
