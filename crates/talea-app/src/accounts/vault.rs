@@ -53,8 +53,30 @@ fn place_of(account: &KnownAccount) -> String {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("the keychain of this computer cannot be used: {0}")]
-struct VaultError(String);
+#[error("the keychain of this computer cannot be used: {reason}")]
+struct VaultError {
+    reason: String,
+    /// Vero se c'è, ma aspetta che l'utente lo apra.
+    is_locked: bool,
+}
+
+impl VaultError {
+    fn new(reason: &impl ToString) -> Self {
+        Self {
+            reason: reason.to_string(),
+            is_locked: false,
+        }
+    }
+}
+
+impl From<keyring::Error> for VaultError {
+    fn from(error: keyring::Error) -> Self {
+        Self {
+            is_locked: matches!(error, keyring::Error::NoStorageAccess(_)),
+            ..Self::new(&error)
+        }
+    }
+}
 
 impl Vault {
     /// Un portachiavi che dura quanto la prova.
@@ -101,7 +123,7 @@ impl Vault {
     fn refuse_if_read_only(&self) -> Result<(), VaultError> {
         match self {
             Self::Memory(vault) if vault.is_read_only.load(Ordering::Relaxed) => {
-                Err(VaultError("it cannot be changed".to_owned()))
+                Err(VaultError::new(&"it cannot be changed"))
             }
             _ => Ok(()),
         }
@@ -115,19 +137,20 @@ impl Vault {
         work: impl FnOnce(&Entry) -> keyring::Result<T> + Send + 'static,
     ) -> Result<Result<T, VaultError>, MutexGuard<'_, HashMap<String, SecretText>>> {
         match self {
-            Self::Memory(vault) if vault.is_locked.load(Ordering::Relaxed) => {
-                Ok(Err(VaultError("it is locked".to_owned())))
-            }
+            Self::Memory(vault) if vault.is_locked.load(Ordering::Relaxed) => Ok(Err(VaultError {
+                is_locked: true,
+                ..VaultError::new(&"it is locked")
+            })),
             Self::Memory(vault) => Err(vault.secrets()),
-            Self::Missing => Ok(Err(VaultError("there is none".to_owned()))),
+            Self::Missing => Ok(Err(VaultError::new(&"there is none"))),
             Self::System => {
                 let place = place.to_owned();
                 let worked = tokio::task::spawn_blocking(move || {
                     Entry::new(product::NAME, &place).and_then(|entry| work(&entry))
                 });
                 Ok(match worked.await {
-                    Ok(done) => done.map_err(|error| VaultError(error.to_string())),
-                    Err(error) => Err(VaultError(error.to_string())),
+                    Ok(done) => done.map_err(VaultError::from),
+                    Err(error) => Err(VaultError::new(&error)),
                 })
             }
         }
@@ -198,7 +221,7 @@ impl Permits {
         Permit { access, is_kept }
     }
 
-    /// Non riesce se il permesso resta nel portachiavi. Uno che non si può nemmeno leggere, invece, non ne contiene.
+    /// Non riesce se il permesso resta nel portachiavi, o se può restarci: uno bloccato non dice che cosa contiene.
     pub async fn remove(&self, account: &KnownAccount) -> Result<(), OperationError> {
         let place = place_of(account);
         let is_loose = self.loose().remove(&place).is_some();
@@ -207,8 +230,11 @@ impl Permits {
         };
         tracing::warn!(%error, "an account could not be removed");
         // Uno rimasto solo in memoria non aveva potuto sostituirne uno più vecchio, che può essere ancora lì.
-        let is_there = async || matches!(self.vault.read(&place).await, Ok(Some(_)));
-        if matches!(self.vault, Vault::Missing) || (is_loose && !is_there().await) {
+        let may_be_there = async || match self.vault.read(&place).await {
+            Ok(found) => found.is_some(),
+            Err(error) => error.is_locked,
+        };
+        if matches!(self.vault, Vault::Missing) || (is_loose && !may_be_there().await) {
             return Ok(());
         }
         Err(OperationError::new(

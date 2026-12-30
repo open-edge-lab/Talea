@@ -89,6 +89,9 @@ async fn a_locked_keychain_never_mixes_two_people() {
     assert_eq!(account.state, AccountState::UntilClosed);
     let person = talea.call(&place, &ReadViewer).await.unwrap();
     assert_eq!(person.login, "bruno");
+    // Finché è bloccato non si sa se ne contiene anche uno più vecchio di Bruno.
+    let refused = talea.disconnect(place.clone()).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::KeychainUnavailable);
     // Riaprendo Talea il portachiavi risponde: contiene ancora il permesso di Giulia, e ora l'account è di Bruno.
     vault.set_locked(false);
     let next = computer.talea();
