@@ -1,9 +1,13 @@
 //! Comandi in rete, contro un server che sa anche comportarsi male.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use talea_core::{ErrorCode, OperationError, RepositoryLayout, Transfer, TransferPhase};
-use talea_git::{ChangingGit, GitError, Network, Questions, fetch, read_references, read_remotes};
+use talea_git::{
+    ChangingGit, GitError, Network, Questions, check_kept_apart, fetch, read_references,
+    read_remotes,
+};
 use talea_testkit::{GitServer, Mischief, TestRepository};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -47,7 +51,25 @@ impl Team {
     }
 
     async fn fetch(&self) -> Result<(), GitError> {
-        fetch(&self.git, &self.layout, "origin", &quiet_network()).await
+        let (progress, _) = watch::channel(None);
+        let network = self.network(&CancellationToken::new(), progress).await;
+        fetch(&self.git, &self.layout, "origin", &network).await
+    }
+
+    /// Come fa l'app, che prima di collegarsi guarda quali branch ci sono già: altrimenti sembrerebbero scritti intanto
+    /// da qualcun altro. Nessuno risponde alle domande.
+    async fn network(
+        &self,
+        interruption: &CancellationToken,
+        progress: watch::Sender<Option<Transfer>>,
+    ) -> Network {
+        let questions = Questions::Unanswered {
+            ssh: None,
+            assistant: None,
+        };
+        let known = check_kept_apart(self.git.reader(), &self.layout).await;
+        let network = Network::new(interruption.clone(), progress, questions);
+        network.knowing(known.unwrap(), Arc::default())
     }
 
     /// Ciò che si sa del branch remoto.
@@ -71,19 +93,6 @@ impl Team {
         }
         locks
     }
-}
-
-/// Nessuno risponde.
-fn nobody() -> Questions {
-    Questions::Unanswered {
-        ssh: None,
-        assistant: None,
-    }
-}
-
-fn quiet_network() -> Network {
-    let (progress, _) = watch::channel(None);
-    Network::new(CancellationToken::new(), progress, nobody())
 }
 
 #[tokio::test]
@@ -184,7 +193,7 @@ async fn a_slow_fetch_is_followed_and_can_be_stopped() {
     });
     let interruption = CancellationToken::new();
     let (progress, mut seen) = watch::channel(None);
-    let network = Network::new(interruption.clone(), progress, nobody());
+    let network = team.network(&interruption, progress).await;
     let fetching = fetch(&team.git, &team.layout, "origin", &network);
     let stopping = async {
         let is_moving = |transfer: &Option<Transfer>| {
@@ -213,7 +222,7 @@ async fn a_server_that_never_answers_can_be_left() {
     team.server.misbehave(Mischief::Hangs);
     let interruption = CancellationToken::new();
     let (progress, _) = watch::channel(None);
-    let network = Network::new(interruption.clone(), progress, nobody());
+    let network = team.network(&interruption, progress).await;
     let stopping = async {
         while !team
             .server
