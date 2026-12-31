@@ -177,7 +177,8 @@ one to open the conflict editor, with the two versions side by side and the resu
 - You can write in the result, anywhere. `Ctrl Z` takes back a choice, or what you have just typed.
 
 When every clash is decided, save: the file is marked as resolved and the next one opens. If one side deleted the file,
-you choose whether to keep it. Files that are not text, are very large or are kept elsewhere by Git LFS are chosen whole.
+you choose whether to keep it. Files that are not text, are very large or are kept elsewhere by Git LFS are chosen
+whole.
 
 | Key | What it does |
 |---|---|
@@ -196,8 +197,9 @@ Without opening a file you can also:
   elsewhere in the same file stays. Press it again to change your mind;
 - open it in your own editor, save it and choose "Mark as resolved".
 
-In the end you complete the operation, or you abandon it and the branch goes back to how it was before starting: what you wrote in the conflicting files is in
-Stashes, and your other local changes stay. This also works for a merge you started in the terminal.
+In the end you complete the operation, or you abandon it and the branch goes back to how it was before starting: what
+you wrote in the conflicting files is in Stashes, and your other local changes stay. This also works for a merge you
+started in the terminal.
 
 If during a rebase you keep only what arrived, nothing is left of your commit. Talea tells you, and you decide
 whether to skip it. When you skip a commit, too, what you wrote on its conflicts is in Stashes.
