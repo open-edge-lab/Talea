@@ -192,7 +192,7 @@ impl Git {
         let started = Instant::now();
         #[cfg(feature = "faults")]
         crate::faults::before_command(crate::faults::Step::Reading, command)
-            .map_err(GitError::Start)?;
+            .map_err(|error| crate::faults::failure_of(command, error))?;
         let running = self.log.start(Starting {
             folder: directory,
             command,

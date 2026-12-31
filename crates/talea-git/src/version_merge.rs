@@ -1,6 +1,6 @@
 //! Unione di due versioni di un file, senza passare dalla cartella né dallo stage.
 
-use std::path::PathBuf;
+use std::time::Duration;
 
 use talea_core::{ConflictSide, RepositoryLayout};
 
@@ -96,6 +96,11 @@ pub enum Lines {
     OfReopening,
 }
 
+/// Il modo che usa git unendo due commit, `histogram`, può metterci minuti se in un file lunghissimo cambia una riga sì
+/// e una no. Dopo questo tempo si passa a quello di sempre: divide il file un po' peggio, ma finisce.
+pub const QUICK_ENOUGH: Duration =
+    Duration::from_secs(if cfg!(feature = "faults") { 20 } else { 5 });
+
 /// Prima versione a cui, unendo un file, si può dire come cercarle.
 const FIRST_WITH_ALGORITHM: GitVersion = GitVersion::new(2, 44, 0);
 
@@ -163,14 +168,28 @@ pub async fn merge_contents(
         ConflictSide::Theirs => "--theirs",
     });
     let is_known = Lines::every(git).contains(&lines) && lines == Lines::OfMerge;
-    let algorithm = is_known.then_some("--diff-algorithm=histogram");
-    let options = ["--stdout", "--quiet"].into_iter();
-    let options = options.chain(favored).chain(algorithm);
-    let names = OF_CONFLICT.iter().flat_map(|name| ["-L", *name]);
-    let arguments = options.chain(names).map(Into::into);
-    let arguments = arguments.chain(places.map(PathBuf::into_os_string));
-    let reading = git.reading(repository, "merge-file", arguments);
-    let (code, content) = reading.answer().await?;
+    let merge = async |algorithm: Option<&'static str>, limit: Option<Duration>| {
+        let options = ["--stdout", "--quiet"].into_iter();
+        let options = options.chain(favored).chain(algorithm);
+        let names = OF_CONFLICT.iter().flat_map(|name| ["-L", *name]);
+        let places = places.iter().map(|place| place.clone().into_os_string());
+        let arguments = options.chain(names).map(Into::into).chain(places);
+        let reading = git.reading(repository, "merge-file", arguments);
+        let reading = match limit {
+            Some(limit) => reading.within(limit),
+            None => reading,
+        };
+        reading.answer().await
+    };
+    let answer = if is_known {
+        match merge(Some("--diff-algorithm=histogram"), Some(QUICK_ENOUGH)).await {
+            Err(GitError::TimedOut { .. }) => merge(None, None).await,
+            answer => answer,
+        }
+    } else {
+        merge(None, None).await
+    };
+    let (code, content) = answer?;
     Ok(match code {
         Some(count @ 0..=MOST_CONFLICTS) => Some(MergedFile {
             content,

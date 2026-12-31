@@ -4,6 +4,7 @@ mod interfered;
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
+use talea_git::faults::{Fault, Faults, Step};
 use talea_testkit::TestRepository;
 
 use super::bench::{
@@ -204,6 +205,41 @@ async fn a_deleted_file_is_not_composed() {
         bench.refused("conflict.write", input).await,
         ErrorCode::FilesChanged
     );
+}
+
+/// Se due versioni sono diverse in migliaia di punti, il modo in cui git le confronta unendo due commit può metterci
+/// minuti. Dopo un po' se ne usa un altro.
+#[tokio::test]
+async fn a_slow_comparison_does_not_stop_anybody() {
+    let slow = |command: &'static str, reached: Vec<&str>| {
+        let position = reached.iter().position(|name| *name == command);
+        Faults::at(Step::Reading, position.unwrap(), Fault::TakeTooLong)
+    };
+    let bench = merging(with_conflict()).await;
+    let count = Faults::default();
+    let seen = count.during(read(&bench)).await.unwrap();
+    let faults = slow("diff", count.reached(Step::Reading));
+    assert_eq!(faults.during(read(&bench)).await.unwrap(), seen);
+    assert!(faults.has_happened());
+
+    let count = Faults::default();
+    let choosing = async || bench.call("conflict.choose", side("theirs")).await;
+    count.during(choosing()).await.unwrap();
+    let chosen = bench.text(NAME);
+    bench.call("undo.last", json!({})).await;
+    // Alle versioni di git meno recenti non si può dire come confrontarle: usano già l'altro.
+    let log = bench.call("commands.read", json!({ "after": 0 })).await;
+    let is_told = |command: &Value| {
+        let arguments = command["arguments"].to_string();
+        arguments.starts_with("[\"merge-file\"") && arguments.contains("histogram")
+    };
+    if !log["commands"].as_array().unwrap().iter().any(is_told) {
+        return;
+    }
+    let faults = slow("merge-file", count.reached(Step::Reading));
+    faults.during(choosing()).await.unwrap();
+    assert!(faults.has_happened());
+    assert_eq!(bench.text(NAME), chosen);
 }
 
 /// Un permesso cambiato da una parte sola vale, come quando git unisce da sé.

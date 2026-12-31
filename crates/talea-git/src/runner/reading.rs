@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::path::Path;
+use std::time::Duration;
 
 use talea_core::{CommitId, RepositoryLayout};
 
@@ -82,6 +83,12 @@ impl Reading<'_> {
     /// Rinuncia se la risposta supera `largest_bytes`.
     pub(crate) fn up_to(mut self, largest_bytes: u64) -> Self {
         self.invocation.limits.stdout_bytes = largest_bytes;
+        self
+    }
+
+    /// Rinuncia se non risponde entro `limit`.
+    pub(crate) fn within(mut self, limit: Duration) -> Self {
+        self.invocation.limits.time = limit;
         self
     }
 

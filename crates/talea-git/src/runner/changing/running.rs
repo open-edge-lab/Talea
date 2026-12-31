@@ -63,7 +63,7 @@ impl<'a> Change<'a> {
         let is_beside_others = network.is_some() && self.awaited.is_none();
         #[cfg(feature = "faults")]
         let is_answer_lost = crate::faults::before_command(crate::faults::Step::Changing, command)
-            .map_err(GitError::Start)?;
+            .map_err(|error| crate::faults::failure_of(command, error))?;
         let running = git.log.start(Starting {
             folder: repository.root(),
             command,

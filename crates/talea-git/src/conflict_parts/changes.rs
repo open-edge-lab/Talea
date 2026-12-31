@@ -7,6 +7,7 @@ use talea_core::RepositoryLayout;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::runner::Git;
+use crate::version_merge::QUICK_ENOUGH;
 
 const COMMAND: &str = "diff";
 
@@ -15,7 +16,6 @@ const OPTIONS: &[&str] = &[
     "--unified=0",
     // Se no due cambiamenti vicini sembrerebbero uno solo, con in mezzo delle righe uguali.
     "--inter-hunk-context=0",
-    "--diff-algorithm=histogram",
     "--no-indent-heuristic",
     // Che cosa sia un testo lo decide già chi chiama.
     "--text",
@@ -48,11 +48,18 @@ pub async fn read_changes(
     if before.object == after.object {
         return Ok(Vec::new());
     }
-    let objects = [before.object, after.object].map(|object| object.to_string());
-    let arguments = OPTIONS.iter().map(|option| (*option).to_owned());
-    let arguments = arguments.chain(objects).chain(["--".to_owned()]);
-    let reading = git.reading(repository, COMMAND, arguments);
-    let output = reading.of_real_objects().output().await?;
+    let compare = |algorithm: &str| {
+        let objects = [before.object, after.object].map(|object| object.to_string());
+        let arguments = OPTIONS.iter().map(|option| (*option).to_owned());
+        let arguments = arguments.chain([format!("--diff-algorithm={algorithm}")]);
+        let arguments = arguments.chain(objects).chain(["--".to_owned()]);
+        git.reading(repository, COMMAND, arguments)
+            .of_real_objects()
+    };
+    let output = match compare("histogram").within(QUICK_ENOUGH).output().await {
+        Err(GitError::TimedOut { .. }) => compare("myers").output().await?,
+        output => output?,
+    };
     parse(&output, before.lines, after.lines).ok_or_else(|| GitError::InvalidOutput {
         command: COMMAND,
         reason: "the changes do not match the files".to_owned(),

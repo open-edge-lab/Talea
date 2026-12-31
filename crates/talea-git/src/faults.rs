@@ -7,6 +7,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
+use std::time::Duration;
+
+use crate::error::GitError;
 
 #[cfg(not(debug_assertions))]
 compile_error!("the faults are only for the tests");
@@ -32,6 +35,8 @@ pub enum Fault {
     Close,
     /// Il comando non parte, o il file non si può scrivere.
     Fail,
+    /// Il comando ci mette troppo, e si rinuncia ad aspettarlo.
+    TakeTooLong,
     /// Il comando finisce, ma Talea non lo viene a sapere.
     LoseAnswer,
     /// Un attimo prima succede altro.
@@ -126,11 +131,24 @@ pub(crate) fn before_command(step: Step, name: &'static str) -> io::Result<bool>
         None => Ok(false),
         Some(Fault::Close) => resume_unwind(Box::new(Closed)),
         Some(Fault::Fail) => Err(io::ErrorKind::StorageFull.into()),
+        Some(Fault::TakeTooLong) => Err(io::ErrorKind::TimedOut.into()),
         Some(Fault::LoseAnswer) => Ok(true),
         Some(Fault::Meanwhile(action)) => {
             action();
             Ok(false)
         }
+    }
+}
+
+/// Come racconta un guasto chi doveva avviare un comando.
+pub(crate) fn failure_of(command: &str, error: io::Error) -> GitError {
+    if error.kind() == io::ErrorKind::TimedOut {
+        GitError::TimedOut {
+            command: command.to_owned(),
+            limit: Duration::ZERO,
+        }
+    } else {
+        GitError::Start(error)
     }
 }
 
