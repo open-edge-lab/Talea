@@ -43,3 +43,6 @@ prendere ciò che si scontra, chi scrive il file, e con che cosa si modifica il 
   gruppo di righe con `content-visibility` ha un livello suo: senza dare un livello anche al campo, lo copre.
 - Oltre 1.500 righe si disegnano solo quelle vicine a ciò che si vede, e la ricerca del browser non trova le altre.
 - Un ritorno a capo senza `\n` il campo lo cambierebbe: quelle righe si prendono da una versione, ma non si modificano.
+- Limiti che restano. Un editor che tiene aperto il file, e ci scrive qualche istante dopo la fine di una scelta,
+  scrive in quello di prima. E dove il disco non distingue le maiuscole due nomi come `Readme.txt` e `README.txt` sono
+  un file solo: eliminandone uno dalla cartella sparisce anche l'altro, come con `git`, ma lo stage lo ha ancora.
