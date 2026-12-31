@@ -84,8 +84,9 @@ scarica puoi continuare a lavorare, o interrompere.
 3. rimette le tue modifiche al loro posto, in stage e fuori.
 
 Se tu e un collega avete cambiato le stesse righe, una striscia in alto elenca i file: tieni le tue
-modifiche, quelle arrivate, o uniscile nel tuo editor. Le tue restano anche in uno stash finché non premi
-"Fatto". "Annulla il pull" riporta tutto a prima, e così `Ctrl Z` dopo un pull riuscito.
+modifiche, quelle arrivate, o uniscile riga per riga. Le tue restano anche in uno stash finché non premi
+"Fatto". "Annulla il pull" riporta tutto a prima, e così `Ctrl Z` dopo un pull riuscito: ciò che avevi scritto
+per unirle lo ritrovi in Stash.
 
 - Se arriva un file che hai fra gli ignorati, come `.env`, il pull non parte e ti dice quale spostare.
 - Se qualcuno ha riscritto il branch remoto, Talea lo dice prima di unire: altrimenti tornerebbero i commit

@@ -85,8 +85,9 @@ download. While it downloads you can keep working, or interrupt it.
 3. puts your changes back in their place, staged or not.
 
 If you and a colleague changed the same lines, a bar on top lists the files: keep your changes, keep what
-arrived, or combine them in your editor. Yours also stay in a stash until you press "Done". "Undo the pull"
-takes everything back, and so does `Ctrl Z` after a pull that went well.
+arrived, or combine them line by line. Yours also stay in a stash until you press "Done". "Undo the pull"
+takes everything back, and so does `Ctrl Z` after a pull that went well: what you wrote to combine them is in
+Stashes.
 
 - If a file arrives that you have among the ignored ones, such as `.env`, the pull does not start and tells
   you which one to move.
