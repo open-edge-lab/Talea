@@ -106,13 +106,20 @@ async fn change_conflict(
     let changed = change.apply(turn.git(), turn.layout(), copy.stamps());
     match Box::pin(changed).await {
         Ok(changed) => Ok(changed),
-        Err(Halfway { error, left: None }) => Err(error.into()),
         Err(Halfway {
             error,
-            left: Some(left),
+            was_shown,
+            left,
         }) => {
-            take_file_back(turn, state, &left, copy).await;
-            Err(keep_if_lost(turn, copy, error.into()).await)
+            if let Some(left) = &left {
+                take_file_back(turn, state, left, copy).await;
+            }
+            let stopped = error.into();
+            if was_shown {
+                Err(keep_if_lost(turn, copy, stopped).await)
+            } else {
+                Err(stopped)
+            }
         }
     }
 }

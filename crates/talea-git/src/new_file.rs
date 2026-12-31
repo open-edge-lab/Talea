@@ -83,9 +83,9 @@ impl NewFile {
         .await
     }
 
-    /// Prende il posto di un file, se è ancora quello visto. Se no non cambia nulla.
+    /// Prende il posto di un file, se è ancora quello visto. Se no non cambia nulla. Si può rifare.
     pub(crate) fn put<'a>(
-        self,
+        &self,
         repository: &'a RepositoryLayout,
         path: &'a RepositoryPath,
         seen: &'a Stamps,
@@ -115,7 +115,7 @@ impl NewFile {
             }
             Self::Link(target) => {
                 make_room(&place, is_folder)?;
-                exchange.make(|| link(&target, &place).map(|()| read_stamp(&place)))?
+                exchange.make(|| link(target, &place).map(|()| read_stamp(&place)))?
             }
             Self::Regular(file) => {
                 make_room(&place, is_folder)?;
@@ -160,7 +160,23 @@ impl Exchange<'_> {
                 return None;
             }
         }
-        Some(Stamps::one(self.path.clone(), self.written))
+        Some(self.stamps())
+    }
+
+    /// Rimette subito il file di prima. Se intanto qualcuno ha scritto in quello nuovo resta lui, e questo dice quando
+    /// lo aveva scritto Talea.
+    pub(crate) fn take_back(mut self) -> Result<(), Stamps> {
+        let place = self.repository.root().join(self.path.as_str());
+        if replacing::remove(&place, self.written).is_err() {
+            return Err(self.stamps());
+        }
+        remove_empty_folders(self.repository.root(), &place);
+        self.before.put_back();
+        Ok(())
+    }
+
+    fn stamps(&self) -> Stamps {
+        Stamps::one(self.path.clone(), self.written)
     }
 
     /// Toglie dal suo posto il file di prima, e chiama subito `put`, che ci mette l'altro e dice quando è stato scritto.
@@ -198,9 +214,8 @@ impl Exchange<'_> {
 }
 
 /// Copia un file pronto in quello che ne prenderà il posto.
-fn fill(mut near: NamedTempFile<File>, ready: NamedTempFile<File>) -> io::Result<TempPath> {
-    let ready = ready.into_temp_path();
-    let mut content = File::open(&ready)?;
+fn fill(mut near: NamedTempFile<File>, ready: &NamedTempFile<File>) -> io::Result<TempPath> {
+    let mut content = File::open(ready.path())?;
     io::copy(&mut content, &mut near)?;
     let permissions = content.metadata()?.permissions();
     near.as_file().set_permissions(permissions)?;

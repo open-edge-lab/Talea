@@ -1,7 +1,5 @@
 //! A che punto è un file in conflitto, e l'operazione che ce lo ha messo.
 
-use std::time::Instant;
-
 use talea_core::{Head, PausedOperation, RepositoryLayout, RepositoryPath};
 
 use crate::conflicts::has_conflicts;
@@ -9,7 +7,7 @@ use crate::discard::copy_stage;
 use crate::error::GitError;
 use crate::head::read_head;
 use crate::paused::read_paused;
-use crate::runner::{ChangingGit, Git, PATIENCE, Reach, Reservation, change_entries};
+use crate::runner::{ChangingGit, Git, Reach, Reservation, change_entries};
 use crate::stage::stage_file_in;
 use crate::staged_file::{StagedFile, refresh_if_possible};
 
@@ -90,7 +88,8 @@ impl ConflictState {
     /// nessun altro lo può cambiare, e un commit che comincia proprio adesso non registra il file a metà strada. Se non
     /// è tutto come in questo momento non cambia nulla, e `put` non parte.
     ///
-    /// Se fallisce lo stage è come prima, ma `put` può essere già partito.
+    /// Se fallisce lo stage è come prima, ma `put` può essere già partito. Con [`GitError::Busy`] lo stage è di qualcun
+    /// altro, che finché non finisce vede il file: va tolto subito.
     pub(crate) async fn change(
         &self,
         git: &ChangingGit,
@@ -101,32 +100,23 @@ impl ConflictState {
         // Il file che arriva può essere un hook, o dire a git quali avviare: l'utente non lo ha ancora visto.
         git.beware_of_files([self.path().as_str()], Reach::OneCommand)?;
         let id_length = self.id_length(wanted);
-        let (mut put, mut is_asked) = (Some(put), false);
-        let give_up = Instant::now() + PATIENCE;
-        loop {
-            let decide = async |reservation: Reservation| {
-                let now = Box::pin(Self::read(git.reader(), repository, self.path())).await?;
-                if now != *self {
-                    let path = self.path();
-                    let reason = format!("the conflict of {path} has changed in the meantime");
-                    return Err(GitError::Outdated { reason });
-                }
-                if put.is_some() {
-                    reservation.confirm()?;
-                }
-                if let Some(put) = put.take() {
-                    put()?;
-                }
-                is_asked = true;
-                // Anche se non cambia nulla: se lo stage è di qualcun altro, git lo dice solo quando deve scriverlo.
-                Ok(wanted.request(id_length))
-            };
-            let changed = change_entries(git, repository, id_length, decide).await;
-            // Lo ha preso qualcun altro mentre il comando partiva.
-            if matches!(changed, Err(GitError::Busy { .. })) && Instant::now() < give_up {
-                continue;
+        let mut is_asked = false;
+        let decide = async |reservation: Reservation| {
+            let now = Box::pin(Self::read(git.reader(), repository, self.path())).await?;
+            if now != *self {
+                let path = self.path();
+                let reason = format!("the conflict of {path} has changed in the meantime");
+                return Err(GitError::Outdated { reason });
             }
-            if let Err(error) = changed {
+            reservation.confirm()?;
+            put()?;
+            is_asked = true;
+            // Anche se non cambia nulla: se lo stage è di qualcun altro, git lo dice solo quando deve scriverlo.
+            Ok(wanted.request(id_length))
+        };
+        match change_entries(git, repository, id_length, decide).await {
+            Err(busy @ GitError::Busy { .. }) => return Err(busy),
+            Err(error) => {
                 // Un comando può riuscire senza che si venga a sapere: com'è andata lo dice lo stage.
                 let is_done = is_asked && *wanted != self.staged && {
                     let now = Self::read(git.reader(), repository, self.path()).await;
@@ -136,9 +126,10 @@ impl ConflictState {
                     return Err(error);
                 }
             }
-            refresh_if_possible(git, repository).await;
-            return Ok(());
+            Ok(()) => {}
         }
+        refresh_if_possible(git, repository).await;
+        Ok(())
     }
 
     /// Le voci con cui git registrerebbe il file com'è adesso nella cartella. Lo stage non cambia.

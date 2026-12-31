@@ -1,5 +1,7 @@
 //! Scelte su un file in conflitto: ciò che serve si prepara prima, poi file e stage cambiano insieme.
 
+use std::time::Instant;
+
 use talea_core::{ConflictSide, RepositoryLayout, Resolution};
 
 use crate::chosen_versions::ChosenVersions;
@@ -10,7 +12,7 @@ use crate::hashing::store_content;
 use crate::new_file::{Exchange, NewFile};
 use crate::registered::Registered;
 use crate::replacing::saved_meanwhile;
-use crate::runner::{ChangingGit, Git};
+use crate::runner::{ChangingGit, Git, PATIENCE};
 use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS};
 use crate::stamps::Stamps;
 use crate::version_merge::{Lines, is_file, merge_file};
@@ -48,6 +50,9 @@ pub struct ChangedConflict {
 #[derive(Debug)]
 pub struct Halfway {
     pub error: GitError,
+    /// Vero se il file nuovo è stato nella cartella, anche solo per un istante. Un altro programma può averlo visto, e
+    /// riscritto quando era già tornato quello di prima.
+    pub was_shown: bool,
     /// Il file nuovo, se è già al suo posto.
     pub left: Option<Box<LeftFile>>,
 }
@@ -160,22 +165,38 @@ impl ConflictChange {
             choice,
         } = self;
         let path = state.path();
-        let mut exchange = None;
-        let put = || {
-            match file {
-                InFolder::Replaced(file) => exchange = Some(file.put(repository, path, seen)?),
-                InFolder::Seen if !seen.is_current(repository, path) => {
-                    return Err(saved_meanwhile(&repository.root().join(path.as_str())));
+        let give_up = Instant::now() + PATIENCE;
+        let mut was_shown = false;
+        let (changed, written) = loop {
+            let mut exchange = None;
+            let put = || {
+                match &file {
+                    InFolder::Replaced(file) => exchange = Some(file.put(repository, path, seen)?),
+                    InFolder::Seen if !seen.is_current(repository, path) => {
+                        return Err(saved_meanwhile(&repository.root().join(path.as_str())));
+                    }
+                    InFolder::Seen | InFolder::Any => {}
                 }
-                InFolder::Seen | InFolder::Any => {}
+                Ok(())
+            };
+            let changed = state.change(git, repository, &wanted, put).await;
+            was_shown |= exchange.is_some();
+            if !matches!(changed, Err(GitError::Busy { .. })) {
+                break (changed, exchange.and_then(Exchange::settle));
             }
-            Ok(())
+            // Può essere un commit, che registrerebbe il file nuovo: prima torna quello di prima, poi si riprova.
+            let left = exchange.and_then(|exchange| exchange.take_back().err());
+            if left.is_some() || Instant::now() > give_up {
+                break (changed, left);
+            }
         };
-        let changed = state.change(git, repository, &wanted, put).await;
-        let written = exchange.and_then(Exchange::settle);
         if let Err(error) = changed {
             let left = written.map(|written| Box::new(LeftFile { written, wanted }));
-            return Err(Halfway { error, left });
+            return Err(Halfway {
+                error,
+                was_shown,
+                left,
+            });
         }
         if let Some((conflict, resolution)) = choice {
             let result = wanted.version(SETTLED).map(|entry| entry.object);

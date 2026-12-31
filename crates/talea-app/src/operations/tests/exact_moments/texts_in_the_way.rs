@@ -18,10 +18,11 @@ use super::pending_choices::{BY_HAND, NAME, ready};
 use crate::operations::tests::bench::Bench;
 use crate::operations::tests::pulling::choosing::{choice, clash};
 
-/// Lo stage è di un altro programma, ma è ancora vuoto come sarebbe il nostro: Talea scrive il file nuovo, e quello lo
-/// registra in un commit. Il testo scritto a mano non può più tornare: finisce nel cestino, e l'utente lo sa.
+/// Lo stage è di un altro programma, ma è ancora vuoto come sarebbe il nostro: per un istante quello vede il file nuovo,
+/// lo registra in un commit, e a volte ci scrive. Il testo scritto a mano torna subito al suo posto. Se non ci riesce
+/// finisce nel cestino, e l'utente lo sa.
 #[tokio::test]
-async fn a_text_that_cannot_go_back_is_in_the_trash() {
+async fn a_text_written_by_hand_always_has_a_place() {
     for operation in ["conflict.choose", "conflict.write"] {
         for is_rewritten in [false, true] {
             let (bench, input) = ready(operation).await;
@@ -34,14 +35,17 @@ async fn a_text_that_cannot_go_back_is_in_the_trash() {
             };
             let beginning = Fault::Meanwhile(Box::new(move || commit.begin()));
             let outcome = changing.at(0, &bench, beginning).await;
-            let context = format!("{operation}, rewritten: {is_rewritten}, {outcome:?}");
-            assert_eq!(outcome, Err(ErrorCode::LocalChangesTrashed), "{context}");
-            let committed = bench.test.git(&["show", "HEAD:README.md"]) + "\n";
-            assert_ne!(committed, BY_HAND, "{context}");
-            assert_eq!(bench.text(NAME), Some(committed), "{context}");
             let trashed = bench.test.parent().join("trash/README.replaced.md");
-            let trashed = std::fs::read_to_string(trashed).unwrap();
-            assert_eq!(trashed, BY_HAND, "{context}");
+            let context = format!("{operation}, rewritten: {is_rewritten}, {outcome:?}");
+            if is_rewritten {
+                assert_eq!(outcome, Err(ErrorCode::LocalChangesTrashed), "{context}");
+                assert_eq!(bench.text(NAME).as_deref(), Some("tidy\n"), "{context}");
+                assert_eq!(std::fs::read_to_string(trashed).unwrap(), BY_HAND);
+            } else {
+                assert_eq!(outcome, Err(ErrorCode::FilesChanged), "{context}");
+                assert_eq!(bench.text(NAME).as_deref(), Some(BY_HAND), "{context}");
+                assert!(!trashed.exists(), "{context}");
+            }
         }
     }
 }
