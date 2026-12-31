@@ -3,10 +3,11 @@
 
 use serde_json::json;
 
+use super::author::Author;
 use super::encounter::{Encounter, Relation};
 use super::many::{Case, try_out, try_out_everything};
 use super::shapes::{Change, MINE, THEIRS};
-use super::trial::{Author, Trial};
+use super::trial::Trial;
 use crate::operations::tests::bench::Bench;
 
 impl Case for Encounter {

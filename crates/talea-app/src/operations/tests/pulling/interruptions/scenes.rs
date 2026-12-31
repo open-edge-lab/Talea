@@ -5,9 +5,9 @@ use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
 use crate::operations::tests::bench::Bench;
+use crate::operations::tests::pulling::author::{Author, choose_everywhere};
 use crate::operations::tests::pulling::encounter::{Encounter, Relation};
 use crate::operations::tests::pulling::shapes::{Change, MY_WORK, OTHER_LINES, SAME_LINES};
-use crate::operations::tests::pulling::trial::{Author, choose_everywhere};
 
 /// Ciò che fa l'utente.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

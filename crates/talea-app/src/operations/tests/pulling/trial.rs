@@ -7,61 +7,10 @@ use std::process::Command;
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 
-use super::chance::joined_by_hand;
+use super::author::{Author, choose_everywhere};
+use super::composed_files::ComposedFiles;
 use super::shapes::{APART, THEIR_WORD};
 use crate::operations::tests::bench::Bench;
-use crate::operations::tests::composed::compose;
-
-/// Di chi è la versione che si tiene, quando non possono stare insieme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Author {
-    Me,
-    Colleague,
-    /// Le righe di tutti e due, una parte dopo l'altra: come nell'editor. Se un file non si unisce, la mia.
-    Both,
-}
-
-impl Author {
-    /// Come si chiama per git la sua parte: riapplicando qualcosa sopra ai commit del collega, le due si scambiano.
-    fn sides(self, paused: &Value) -> &'static [&'static str] {
-        let is_mine_ours = paused["kind"] == "merge";
-        match self {
-            Self::Me if is_mine_ours => &["ours"],
-            Self::Me => &["theirs"],
-            Self::Colleague if is_mine_ours => &["theirs"],
-            Self::Colleague => &["ours"],
-            Self::Both if is_mine_ours => &["ours", "theirs"],
-            Self::Both => &["theirs", "ours"],
-        }
-    }
-}
-
-/// In ogni file in conflitto tiene la versione della stessa persona, o di tutte e due.
-pub async fn choose_everywhere(bench: &Bench, author: Author) -> Result<Value, ErrorCode> {
-    let status = bench.status().await;
-    let sides = author.sides(&status["paused"]);
-    for file in status["conflicted"].as_array().unwrap() {
-        let path = &file["path"];
-        if author == Author::Both {
-            let read = bench.try_call("conflict.read", json!({ "path": path }));
-            let read = read.await?;
-            // Lo dice anche l'editor, e chi ci ha scritto non ci salva sopra. Se Talea non lo dicesse, qui sparirebbe.
-            let name = path.as_str().unwrap();
-            if read["isWrittenByHand"] == true && joined_by_hand(bench, name).await? {
-                continue;
-            }
-            if read["kind"] == "text" {
-                let text = compose(&read, sides);
-                let input = json!({ "path": path, "text": text, "version": read["version"] });
-                bench.try_call("conflict.write", input).await?;
-                continue;
-            }
-        }
-        let input = json!({ "path": path, "side": sides[0] });
-        bench.try_call("conflict.choose", input).await?;
-    }
-    Ok(Value::Null)
-}
 
 /// Parole che ho scritto io, ovunque si trovino in ciò che vede l'utente.
 pub fn my_words<'a>(picture: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
@@ -177,6 +126,8 @@ pub struct Trial {
     bench: Bench,
     before: Known,
     words: BTreeSet<String>,
+    /// File in cui si sono composte le righe di tutti e due.
+    composed: BTreeSet<String>,
     /// Come si riceve.
     pull: (&'static str, Value),
     /// Vero se dove le due parti non si scontrano devono restare tutte e due, qualunque versione si scelga.
@@ -191,6 +142,7 @@ impl Trial {
         Self {
             words: my_words(before.lines()),
             before,
+            composed: BTreeSet::new(),
             bench,
             pull,
             joins_by_line,
@@ -242,8 +194,11 @@ impl Trial {
             }
             let chosen = choose_everywhere(&self.bench, author).await;
             let gone_on = match chosen {
-                Ok(_) => {
-                    tell(&self.bench, &format!("{author:?} chosen"), &chosen);
+                Ok(composed) => {
+                    tell(&self.bench, &format!("{author:?} chosen"), &composed);
+                    let names = composed.as_array().unwrap().iter();
+                    self.composed
+                        .extend(names.map(|name| name.as_str().unwrap().to_owned()));
                     match self.try_call("paused.continue").await {
                         // Tenendo solo ciò che è arrivato, del mio commit non resta nulla.
                         Ok(answer) if answer["kind"] == "unchanged" => {
@@ -285,10 +240,13 @@ impl Trial {
                 "{chosen:?}: my changes TAKE AWAY the work of the colleague: {status:?}"
             ));
         }
-        if let Err(code) = self.try_call("undo.last").await {
-            self.problems
-                .push(format!("{chosen:?}: cannot be undone: {code:?}"));
-        }
+        let composed = ComposedFiles::now(&self.bench, &std::mem::take(&mut self.composed));
+        let found = match self.try_call("undo.last").await {
+            Ok(undone) => composed.look_for(&self.bench, &undone),
+            Err(code) => vec![format!("cannot be undone: {code:?}")],
+        };
+        let found = found.iter().map(|problem| format!("{chosen:?}: {problem}"));
+        self.problems.extend(found);
         self.compare(&format!("{chosen:?}, then undone"));
     }
 }

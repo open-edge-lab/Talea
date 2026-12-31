@@ -1,10 +1,12 @@
 //! Ricevere i commit dei colleghi, con o senza lavoro in corso.
 
 mod abandoning;
+mod author;
 mod chance;
 pub mod choosing;
 mod colleagues;
 mod combinations;
+mod composed_files;
 mod details;
 mod encounter;
 mod finishing;
