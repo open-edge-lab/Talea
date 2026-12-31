@@ -9,32 +9,49 @@ use talea_core::ErrorCode;
 
 use super::shapes::{APART, THEIR_WORD};
 use crate::operations::tests::bench::Bench;
+use crate::operations::tests::composed::compose;
 
 /// Di chi è la versione che si tiene, quando non possono stare insieme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Author {
     Me,
     Colleague,
+    /// Le righe di tutti e due, una parte dopo l'altra: come nell'editor. Se un file non si unisce, la mia.
+    Both,
 }
 
 impl Author {
     /// Come si chiama per git la sua parte: riapplicando qualcosa sopra ai commit del collega, le due si scambiano.
-    fn side(self, paused: &Value) -> &'static str {
+    fn sides(self, paused: &Value) -> &'static [&'static str] {
         let is_mine_ours = paused["kind"] == "merge";
-        if (self == Self::Me) == is_mine_ours {
-            "ours"
-        } else {
-            "theirs"
+        match self {
+            Self::Me if is_mine_ours => &["ours"],
+            Self::Me => &["theirs"],
+            Self::Colleague if is_mine_ours => &["theirs"],
+            Self::Colleague => &["ours"],
+            Self::Both if is_mine_ours => &["ours", "theirs"],
+            Self::Both => &["theirs", "ours"],
         }
     }
 }
 
-/// In ogni file in conflitto tiene la versione della stessa persona.
+/// In ogni file in conflitto tiene la versione della stessa persona, o di tutte e due.
 pub async fn choose_everywhere(bench: &Bench, author: Author) -> Result<Value, ErrorCode> {
     let status = bench.status().await;
-    let side = author.side(&status["paused"]);
+    let sides = author.sides(&status["paused"]);
     for file in status["conflicted"].as_array().unwrap() {
-        let input = json!({ "path": file["path"], "side": side });
+        let path = &file["path"];
+        if author == Author::Both {
+            let read = bench.try_call("conflict.read", json!({ "path": path }));
+            let read = read.await?;
+            if read["kind"] == "text" {
+                let text = compose(&read, sides);
+                let input = json!({ "path": path, "text": text, "version": read["version"] });
+                bench.try_call("conflict.write", input).await?;
+                continue;
+            }
+        }
+        let input = json!({ "path": path, "side": sides[0] });
         bench.try_call("conflict.choose", input).await?;
     }
     Ok(Value::Null)
@@ -252,6 +269,7 @@ impl Trial {
         }
         let theirs = match chosen {
             None => Some(THEIR_WORD.to_owned()),
+            Some(Author::Both) if self.joins_by_line => Some(THEIR_WORD.to_owned()),
             Some(Author::Me) if self.joins_by_line => Some(format!("{THEIR_WORD}{APART}")),
             Some(_) => None,
         };

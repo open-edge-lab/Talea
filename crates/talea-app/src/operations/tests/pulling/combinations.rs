@@ -29,7 +29,7 @@ impl Case for Encounter {
             Some("done" | "up_to_date") => trial.look(None).await,
             Some("conflicts" | "paused") => {
                 trial.abandon().await;
-                for author in [Author::Me, Author::Colleague] {
+                for author in [Author::Me, Author::Colleague, Author::Both] {
                     if trial.pull().await.is_some() {
                         trial.choose(author).await;
                     }

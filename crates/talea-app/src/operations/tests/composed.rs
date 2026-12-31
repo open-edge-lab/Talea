@@ -16,7 +16,7 @@ const NAME: &str = "shared.txt";
 const BOTH: &str = "MAIN\nTOPIC\nb\nc\nd\ne\nf\ng\nh\n";
 
 /// Il file come lo compone l'interfaccia: dove le due versioni si scontrano, le righe di queste parti in quest'ordine.
-fn compose(read: &Value, sides: &[&str]) -> String {
+pub fn compose(read: &Value, sides: &[&str]) -> String {
     assert_eq!(read["kind"], "text", "{read}");
     let mut text = String::new();
     for part in read["parts"].as_array().unwrap() {

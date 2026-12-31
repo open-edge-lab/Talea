@@ -15,6 +15,8 @@ pub enum Action {
     Pull,
     /// In ogni file in conflitto tiene la sua versione.
     KeepMine,
+    /// Tiene le righe di tutte e due, come nell'editor.
+    KeepBoth,
     GoOn,
     GiveUp,
     /// Rinuncia al proprio commit su cui il rebase si è fermato.
@@ -120,12 +122,55 @@ pub const SCENES: &[Scene] = &[
         before: &[Action::Pull, Action::KeepMine, Action::GoOn],
         action: Action::Undo,
     },
+    Scene {
+        name: "composing in a merge",
+        theirs: OTHER_LINES,
+        relation: Relation::MergedClashing,
+        before: &[Action::Pull],
+        action: Action::KeepBoth,
+    },
+    Scene {
+        name: "composing among my changes",
+        theirs: SAME_LINES,
+        relation: Relation::Behind,
+        before: &[Action::Pull],
+        action: Action::KeepBoth,
+    },
+    Scene {
+        name: "going on with a composed rebase",
+        theirs: OTHER_LINES,
+        relation: Relation::RebasedClashing,
+        before: &[Action::Pull, Action::KeepBoth],
+        action: Action::GoOn,
+    },
+    Scene {
+        name: "having composed among my changes",
+        theirs: SAME_LINES,
+        relation: Relation::Behind,
+        before: &[Action::Pull, Action::KeepBoth],
+        action: Action::GoOn,
+    },
+    Scene {
+        name: "giving up a composed merge",
+        theirs: OTHER_LINES,
+        relation: Relation::MergedClashing,
+        before: &[Action::Pull, Action::KeepBoth],
+        action: Action::GiveUp,
+    },
+    Scene {
+        name: "undoing a composition",
+        theirs: SAME_LINES,
+        relation: Relation::Behind,
+        before: &[Action::Pull, Action::KeepBoth],
+        action: Action::Undo,
+    },
 ];
 
 impl Action {
     pub async fn perform(self, bench: &Bench, scene: &Scene) -> Result<Value, ErrorCode> {
         let operation = match self {
             Self::KeepMine => return choose_everywhere(bench, Author::Me).await,
+            Self::KeepBoth => return choose_everywhere(bench, Author::Both).await,
             Self::Pull => {
                 let input = scene.relation.input(&bench.test);
                 return bench.try_call(scene.relation.operation(), input).await;
