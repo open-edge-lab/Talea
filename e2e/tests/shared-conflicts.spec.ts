@@ -280,3 +280,63 @@ test('joins local changes and received ones after a pull', async ({ openInterfac
     await removeFolder(folder);
   }
 });
+
+test('a click where the lines begin to disappear takes the line clicked', async ({
+  openInterface,
+}) => {
+  const lines = (who: string) =>
+    Object.fromEntries([3, 9, 15, 21].map((line) => [line, `${who} ${line}`]));
+  diverge(lines('TOPIC'), lines('MAIN'));
+  const page = await openInterface(repository);
+  await openRepository(page, repository.path);
+  await mergeTopic(page);
+  await openConflict(page, 'plan.txt');
+  const pane = editorOf(page).locator('[data-pane="versions"]');
+  const line = pane.getByRole('button', { name: /TOPIC 21$/ });
+  // Della riga si vede appena il bordo di sopra, in fondo al riquadro.
+  await line.evaluate((element) => {
+    const viewport = element.closest<HTMLElement>('[data-pane]');
+    const below =
+      element.getBoundingClientRect().top - (viewport?.getBoundingClientRect().bottom ?? 0);
+    viewport?.scrollBy(0, below + 8);
+  });
+  const { x, y } = (await line.boundingBox()) ?? { x: 0, y: 0 };
+  await page.mouse.move(x + 90, y + 4);
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await expect(line).toHaveAttribute('aria-pressed', 'true');
+  await expect(result(page, 4)).toHaveValue('TOPIC 21');
+});
+
+test('a file converted by one side keeps one kind of line ending', async ({ openInterface }) => {
+  const plan = join(repository.path, 'plan.txt');
+  const write = (lines: readonly string[], ending: string) =>
+    writeFileSync(plan, lines.map((line) => line + ending).join(''));
+  write(['first', 'second', 'third'], '\r\n');
+  repository.commit('First plan');
+  repository.git(['switch', '--quiet', '--create', 'topic']);
+  write(['first', 'second', 'third'], '\n');
+  repository.commit('Convert');
+  repository.git(['switch', '--quiet', 'main']);
+  write(['first', 'changed', 'third'], '\r\n');
+  repository.commit('Main work');
+  const page = await openInterface(repository);
+  await openRepository(page, repository.path);
+  await mergeTopic(page);
+  await openConflict(page, 'plan.txt');
+  await expect(editorOf(page).getByText('a capo CRLF')).toBeVisible();
+  await expect(editorOf(page).getByText('a capo LF')).toBeVisible();
+  await take(page, 'topic').click();
+  // Una riga nuova va a capo come le vicine, e non come di solito nel nostro file.
+  await result(page, 1).press('Control+End');
+  await result(page, 1).pressSequentially('\nfourth');
+  await editorOf(page)
+    .getByRole('button', { name: /changed$/ })
+    .click();
+  await expect(editorOf(page).getByText('Il risultato va a capo in due modi.')).toBeVisible();
+  await editorOf(page).getByRole('button', { name: 'Tutto LF' }).click();
+  await save(page).click();
+  await expect(editorOf(page)).toBeHidden();
+  expect(readFileSync(plan, 'utf8')).toBe('first\nsecond\nthird\nfourth\nchanged\n');
+});

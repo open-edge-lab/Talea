@@ -212,6 +212,30 @@ describe('What is written in a conflict', () => {
     await waitFor(() => expect(countOf(engine, 'paused.continue')).toBe(1));
   });
 
+  it('is not missing while it is being saved', async () => {
+    engine.answer('conflict.read', () => shortContent);
+    const conflicted = conflictStatus.conflicted.slice(0, 1);
+    engine.answer('repo.status', () => ({ ...conflictStatus, conflicted }));
+    const user = await openFirstConflict(engine);
+    await whenComposing();
+    await user.click(takeAll('topic'));
+    let end = () => {};
+    engine.answer('conflict.write', () => {
+      return new Promise((done) => {
+        end = () => done(null);
+      });
+    });
+    await user.click(saveButton());
+    // Il file risulta risolto prima che arrivi la risposta.
+    engine.answer('repo.status', () => ({ ...savedStatus, conflicted: [] }));
+    await refresh(engine);
+    await user.click(screen.getByRole('button', { name: 'Completa l’unione' }));
+    expect(countOf(engine, 'paused.continue')).toBe(0);
+    end();
+    await waitFor(() => expect(countOf(engine, 'paused.continue')).toBe(1));
+    expect(screen.queryByText('Andare avanti senza ciò che non hai salvato?')).toBeNull();
+  });
+
   it('is not asked about when the file was resolved in another way, or has other versions', async () => {
     const [first] = conflictStatus.conflicted;
     engine.answer('repo.status', () => ({

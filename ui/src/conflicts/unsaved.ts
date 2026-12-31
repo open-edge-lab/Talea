@@ -16,6 +16,8 @@ export function createUnsavedCheck(
   }
 
   return async () => {
+    // Appena salvato l'ultimo file si può già andare avanti: la risposta può arrivare dopo.
+    await drafts.whenTracked();
     const { status } = state.getState();
     const resolved = status?.kind === 'ready' ? status.value.resolved : [];
     const files: string[] = [];

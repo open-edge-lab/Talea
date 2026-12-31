@@ -41,8 +41,12 @@ export interface DraftsStore {
     source: ConflictSource,
     parts: readonly ConflictPart[],
   ) => readonly ConflictPart[];
-  /** Il file è stato risolto in un altro modo: ciò che c'era nella bozza non serve più. */
-  readonly settle: (path: string) => void;
+  /** Il file è stato risolto: con questa bozza, o scegliendo altro al posto di quella di adesso. */
+  readonly settle: (path: string, draft?: Draft) => void;
+  /** Un lavoro che può risolvere un file. Finché non ha finito non si sa se manca qualcosa. */
+  readonly track: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Aspetta i lavori di {@link track}. */
+  readonly whenTracked: () => Promise<void>;
   /** File in cui si è deciso o scritto qualcosa che non è ancora stato salvato, e con quali versioni. */
   readonly unsaved: () => readonly UnsavedDraft[];
 }
@@ -60,8 +64,6 @@ export interface DraftActions {
   /** Bozza a cui si è tornati, o `null` se non c'era nulla prima. */
   readonly undo: () => Draft | null;
   readonly redo: () => Draft | null;
-  /** Questa bozza è stata salvata. Quella di adesso può essere già un'altra. */
-  readonly settle: (draft: Draft) => void;
 }
 
 /** Passi che si possono annullare: ognuno può contenere un pezzo di file intero. */
@@ -73,6 +75,7 @@ const PAUSE_MS = 1000;
 
 export function createDraftsStore(): DraftsStore {
   const state = createStore<Histories>(() => new Map());
+  const tracked = new Set<Promise<unknown>>();
   return {
     state,
     open: (path, source, parts) => {
@@ -84,12 +87,24 @@ export function createDraftsStore(): DraftsStore {
       }
       return history.parts;
     },
-    settle: (path) => {
+    settle: (path, draft) => {
       const known = state.getState().get(path) ?? [];
       const last = known.at(-1);
       if (last !== undefined) {
-        put(state, path, [...known.slice(0, -1), { ...last, settled: last.now }]);
+        put(state, path, [...known.slice(0, -1), { ...last, settled: draft ?? last.now }]);
       }
+    },
+    track: async (work) => {
+      const running = work();
+      tracked.add(running);
+      try {
+        return await running;
+      } finally {
+        tracked.delete(running);
+      }
+    },
+    whenTracked: async () => {
+      await Promise.allSettled(tracked);
     },
     unsaved: () =>
       [...state.getState()].flatMap(([path, known]) => {
@@ -167,9 +182,6 @@ export function createDraftActions(
         const [next, ...rest] = future;
         return next === undefined ? null : { past: [...past, now], now: next, future: rest };
       }),
-    settle: (draft) => {
-      update(({ writing }) => ({ writing, settled: draft }));
-    },
   };
 }
 

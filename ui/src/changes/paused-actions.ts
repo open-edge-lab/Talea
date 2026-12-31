@@ -1,3 +1,4 @@
+import type { Draft } from '../conflicts/draft';
 import { createUnsavedCheck } from '../conflicts/unsaved';
 import type {
   CommitId,
@@ -9,6 +10,7 @@ import type {
   UndoLabel,
 } from '../generated/api';
 import { nameOfCommit } from '../paused/sides';
+import type { Result } from '../transport/transport';
 import type { WorkspaceParts } from '../workspace/workspace-state';
 import { type Changing, isError } from './changing';
 import { finish } from './moving';
@@ -33,8 +35,11 @@ export interface PausedActions {
    * è riuscito.
    */
   readonly chooseVersion: (path: string, side: ConflictSide) => Promise<boolean>;
-  /** Risolve un file con il testo composto dall'utente. Falso se non è riuscito: il motivo è già in un avviso. */
-  readonly composeConflict: (composed: ComposedConflict) => Promise<boolean>;
+  /**
+   * Risolve un file con il testo composto dall'utente, che viene da una bozza. Falso se non è riuscito: il motivo è già
+   * in un avviso.
+   */
+  readonly composeConflict: (composed: ComposedConflict, draft: Draft) => Promise<boolean>;
   /** Rimette in conflitto un file già risolto. */
   readonly reopenConflict: (path: string) => Promise<void>;
   /** Segna come risolto un file modificato a mano. */
@@ -92,13 +97,21 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
     }
   }
 
-  /** Cambia un file in conflitto. Il risultato si vede nell'elenco: un avviso sarebbe di troppo. */
-  async function change(name: 'conflict.resolve' | 'conflict.reopen', path: string): Promise<void> {
-    const result = await call(name, { repository, path });
-    if (result?.ok === true && name === 'conflict.resolve') {
-      drafts.settle(path);
-    }
+  /** Ciò che risolve un file prende il posto della sua bozza, o la salva. Il risultato si vede nell'elenco. */
+  async function resolve(
+    path: string,
+    work: () => Promise<Result<unknown> | null>,
+    draft?: Draft,
+  ): Promise<boolean> {
+    const result = await drafts.track(async () => {
+      const answer = await work();
+      if (answer?.ok === true) {
+        drafts.settle(path, draft);
+      }
+      return answer;
+    });
     await settle(result, FILES);
+    return result?.ok === true;
   }
 
   async function edit(path: string): Promise<void> {
@@ -136,21 +149,16 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
         await abandon(paused);
       }
     },
-    chooseVersion: async (path, side) => {
-      const result = await call('conflict.choose', { repository, path, side });
-      if (result?.ok === true) {
-        drafts.settle(path);
-      }
-      await settle(result, FILES);
-      return result?.ok === true;
+    chooseVersion: (path, side) =>
+      resolve(path, () => call('conflict.choose', { repository, path, side })),
+    composeConflict: (composed, draft) =>
+      resolve(composed.path, () => call('conflict.write', { repository, ...composed }), draft),
+    reopenConflict: async (path) => {
+      await settle(await call('conflict.reopen', { repository, path }), FILES);
     },
-    composeConflict: async (composed) => {
-      const result = await call('conflict.write', { repository, ...composed });
-      await settle(result, FILES);
-      return result?.ok === true;
+    resolveConflict: async (path) => {
+      await resolve(path, () => call('conflict.resolve', { repository, path }));
     },
-    reopenConflict: (path) => change('conflict.reopen', path),
-    resolveConflict: (path) => change('conflict.resolve', path),
     editConflict: edit,
     leaveBehind: async (stash) => {
       await settle(await call('waiting.forget', { repository, stash }), NOTHING);

@@ -73,7 +73,7 @@ describe('drafts', () => {
     const sent = actions.read();
     // Mentre si salva si può continuare a scrivere.
     actions.change(typed('mine and more'));
-    actions.settle(sent);
+    drafts.settle('a.ts', sent);
     expect(drafts.unsaved()).toEqual(unsaved);
     actions.undo();
     expect(drafts.unsaved()).toEqual([]);
@@ -83,5 +83,23 @@ describe('drafts', () => {
     expect(drafts.unsaved()).toEqual([]);
     actions.change(() => EMPTY_DRAFT);
     expect(drafts.unsaved()).toEqual([]);
+  });
+
+  it('wait for who is saving before telling what is missing', async () => {
+    actions.change(typed('mine'));
+    let end = () => {};
+    const saving = drafts.track(async () => {
+      await new Promise<void>((done) => {
+        end = done;
+      });
+      drafts.settle('a.ts');
+      return 'saved';
+    });
+    const failing = drafts.track(() => Promise.reject(new Error('refused')));
+    const waited = drafts.whenTracked().then(() => drafts.unsaved());
+    end();
+    expect(await waited).toEqual([]);
+    expect(await saving).toBe('saved');
+    await expect(failing).rejects.toThrow('refused');
   });
 });

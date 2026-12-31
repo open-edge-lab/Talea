@@ -70,19 +70,12 @@ export function Composer(props: {
     }
     setIsSaving(true);
     const text = compose(parts, draft, lineEnding);
-    const isResolved = await changes.composeConflict({
-      path,
-      text: text === '' ? '' : mark + text,
-      version,
-    });
+    const composed = { path, text: text === '' ? '' : mark + text, version };
+    const isResolved = await changes.composeConflict(composed, draft);
     setIsSaving(false);
     setAwaited(store.state.getState().refreshes);
-    if (isResolved === false) {
-      return;
-    }
-    drafting.settle(draft);
     // Chi intanto ha scritto altro resta qui: passando oltre non si accorgerebbe che manca.
-    if (drafting.read() === draft) {
+    if (isResolved === true && drafting.read() === draft) {
       onResolved();
     }
   };
