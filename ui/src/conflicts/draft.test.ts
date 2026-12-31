@@ -5,11 +5,9 @@ import {
   compose,
   type Draft,
   EMPTY_DRAFT,
-  editableText,
+  hasSameLines,
   isNoneTaken,
   isWholeTaken,
-  linesIn,
-  resultOf,
   takeEverywhere,
   toggleLine,
   toggleNone,
@@ -27,6 +25,8 @@ const parts: readonly ConflictPart[] = [
 ];
 
 const composed = (draft: Draft) => compose(parts, draft, 'lf');
+const typed = (draft: Draft, index: number, text: string) =>
+  write(draft, index, parts[index] as ConflictPart, text, 'lf');
 
 describe('draft of a conflict', () => {
   it('starts with what is already settled', () => {
@@ -46,11 +46,22 @@ describe('draft of a conflict', () => {
   });
 
   it('takes single lines, always in the order of the file', () => {
-    const second = toggleLine(EMPTY_DRAFT, 1, { side: 'ours', line: 1 });
-    const both = toggleLine(second, 1, { side: 'ours', line: 0 });
+    const second = toggleLine(EMPTY_DRAFT, 1, clash, { side: 'ours', line: 1 });
+    const both = toggleLine(second, 1, clash, { side: 'ours', line: 0 });
     expect(composed(both)).toBe('a\no1\no2\nnew\n');
     expect(isWholeTaken(clash, second.get(1), 'ours')).toBe(false);
-    expect(composed(toggleLine(both, 1, { side: 'ours', line: 1 }))).toBe('a\no1\nnew\n');
+    expect(composed(toggleLine(both, 1, clash, { side: 'ours', line: 1 }))).toBe('a\no1\nnew\n');
+  });
+
+  it('keeps the order of the sides while single lines come and go', () => {
+    const one = toggleLine(EMPTY_DRAFT, 1, clash, { side: 'ours', line: 1 });
+    const two = toggleSide(one, 1, clash, 'theirs');
+    const all = toggleSide(two, 1, clash, 'ours');
+    expect(composed(all)).toBe('a\no1\no2\nt1\nnew\n');
+    expect(composed(toggleLine(all, 1, clash, { side: 'ours', line: 0 }))).toBe('a\no2\nt1\nnew\n');
+    // Lasciando l'ultima lo scontro è di nuovo da decidere.
+    const none = toggleSide(toggleSide(all, 1, clash, 'ours'), 1, clash, 'theirs');
+    expect(undecidedIn(parts, none)).toEqual([1, 3]);
   });
 
   it('can agree with who removed the lines', () => {
@@ -70,52 +81,44 @@ describe('draft of a conflict', () => {
     expect(composed(none)).toBe('a\nnew\n');
     expect(undecidedIn(parts, none)).toEqual([3]);
     expect(undecidedIn(parts, toggleNone(none, 1))).toEqual([1, 3]);
-    expect(composed(toggleLine(none, 1, { side: 'theirs', line: 0 }))).toBe('a\nt1\nnew\n');
+    expect(composed(toggleLine(none, 1, clash, { side: 'theirs', line: 0 }))).toBe('a\nt1\nnew\n');
   });
 
   it('takes a side everywhere, and leaves what was written elsewhere', () => {
-    const written = write(EMPTY_DRAFT, 0, ['A']);
+    const written = typed(EMPTY_DRAFT, 0, 'A');
     expect(composed(takeEverywhere(parts, written, 'theirs'))).toBe('A\nt1\nnew\nt2\n');
-    expect(composed(takeEverywhere(parts, EMPTY_DRAFT, 'ours'))).toBe('a\no1\no2\nnew\n');
-    expect(undecidedIn(parts, takeEverywhere(parts, EMPTY_DRAFT, 'ours'))).toEqual([]);
+    const ours = takeEverywhere(parts, EMPTY_DRAFT, 'ours');
+    expect(composed(ours)).toBe('a\no1\no2\nnew\n');
+    expect(undecidedIn(parts, ours)).toEqual([]);
+    // Ripeterlo non cambia nulla: non sarebbe un passo da annullare.
+    expect(takeEverywhere(parts, ours, 'ours')).toBe(ours);
+    // Solo quella, anche dove si erano prese tutte e due.
+    const both = toggleSide(ours, 1, clash, 'theirs');
+    expect(composed(takeEverywhere(parts, both, 'ours'))).toBe('a\no1\no2\nnew\n');
   });
 
   it('keeps what the user writes, empty lines included', () => {
-    expect(composed(write(EMPTY_DRAFT, 1, ['x', '', 'y']))).toBe('a\nx\n\ny\nnew\n');
-    expect(composed(write(EMPTY_DRAFT, 1, []))).toBe('a\nnew\n');
-    expect(undecidedIn(parts, write(EMPTY_DRAFT, 1, []))).toEqual([3]);
-    expect(composed(write(EMPTY_DRAFT, 1, ['']))).toBe('a\n\nnew\n');
+    expect(composed(typed(EMPTY_DRAFT, 1, 'x\n\ny'))).toBe('a\nx\n\ny\nnew\n');
+    const none = typed(typed(EMPTY_DRAFT, 1, 'x'), 1, '');
+    expect(composed(none)).toBe('a\nnew\n');
+    expect(undecidedIn(parts, none)).toEqual([3]);
   });
 
-  it('reads the lines of a text, and tells an empty line from none', () => {
-    expect(linesIn('', 3)).toEqual([]);
-    expect(linesIn('\n', 0)).toEqual(['']);
-    expect(linesIn('\n', 1)).toEqual(['', '']);
-    expect(linesIn('a\n', 1)).toEqual(['a', '']);
-  });
-});
-
-describe('line endings', () => {
-  const windows: Clash = { kind: 'clash', ours: ['o\r\n', 'unix\n'], theirs: ['t'], base: null };
-
-  it('stay as they were, and new lines get the usual one', () => {
-    const draft = write(EMPTY_DRAFT, 0, ['o', 'new', 'unix']);
-    expect(compose([windows], draft, 'crlf')).toBe('o\r\nnew\r\nunix\n');
+  it('adds lines to what was written, and takes back only those', () => {
+    const corrected = typed(toggleSide(EMPTY_DRAFT, 1, clash, 'ours'), 1, 'o1\no2 better');
+    expect(isWholeTaken(clash, corrected.get(1), 'ours')).toBe(false);
+    const more = toggleSide(corrected, 1, clash, 'theirs');
+    expect(composed(more)).toBe('a\no1\no2 better\nt1\nnew\n');
+    expect(composed(toggleSide(more, 1, clash, 'theirs'))).toBe('a\no1\no2 better\nnew\n');
+    expect(composed(toggleSide(more, 1, clash, 'ours'))).toBe('a\no1\no2\no2 better\nt1\nnew\n');
   });
 
-  it('are added where a last line is no longer the last', () => {
-    const draft = toggleSide(toggleSide(EMPTY_DRAFT, 0, windows, 'theirs'), 0, windows, 'ours');
-    expect(compose([windows], draft, 'crlf')).toBe('t\r\no\r\nunix\n');
-  });
-
-  it('are not added to a file that did not end with one', () => {
-    const open: Clash = { kind: 'clash', ours: ['a\n', 'b'], theirs: ['c'], base: null };
-    expect(compose([open], write(EMPTY_DRAFT, 0, ['a', 'mine']), 'lf')).toBe('a\nmine');
-    expect(compose([open], write(EMPTY_DRAFT, 0, ['a', 'b']), 'lf')).toBe('a\nb');
-  });
-
-  it('are not shown while editing', () => {
-    const lines = resultOf(windows, toggleSide(EMPTY_DRAFT, 0, windows, 'ours').get(0), 'crlf');
-    expect(editableText(lines)).toBe('o\nunix');
+  it('tells when the lines taken are the same, whatever was written', () => {
+    const ours = toggleSide(EMPTY_DRAFT, 1, clash, 'ours').get(1);
+    const longer = typed(new Map([[1, ours ?? []]]), 1, 'o1\nmine\no2').get(1);
+    expect(hasSameLines(ours, longer)).toBe(true);
+    expect(hasSameLines(ours, typed(EMPTY_DRAFT, 1, 'o1').get(1))).toBe(false);
+    expect(hasSameLines(ours, undefined)).toBe(false);
+    expect(hasSameLines(undefined, undefined)).toBe(true);
   });
 });

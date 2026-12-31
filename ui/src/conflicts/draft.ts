@@ -1,50 +1,16 @@
 import type { ConflictPart, ConflictSide, LineEnding } from '../generated/api';
+import { type ResultLine, type TakenLine, versionsOf, withoutEnding } from './lines';
+import { NEWLINES, rewrite } from './writing';
 
-/** Riga di una delle due versioni, contando da zero nel suo pezzo di file. */
-export interface TakenLine {
-  readonly side: ConflictSide;
-  readonly line: number;
-}
-
-/** Che cosa si è deciso per un pezzo di file. */
-export type Decision =
-  /** Righe prese da uno scontro, nell'ordine in cui si sono scelte le parti. */
-  | { readonly kind: 'taken'; readonly lines: readonly TakenLine[] }
-  /** Non ne resta nessuna: ha ragione chi le ha tolte, o l'utente non vuole né le une né le altre. */
-  | { readonly kind: 'removed'; readonly by: ConflictSide | 'you' }
-  /** Righe scritte a mano, senza il loro fine riga. */
-  | { readonly kind: 'written'; readonly lines: readonly string[] };
+/** Righe che restano di un pezzo di file, nel loro ordine. Nessuna, se lì si tolgono. */
+export type Decision = readonly ResultLine[];
 
 /** Decisioni prese su un file, per pezzo. Senza, uno scontro è aperto e il resto è già a posto. */
 export type Draft = ReadonlyMap<number, Decision>;
 
 export const EMPTY_DRAFT: Draft = new Map();
 
-/** Riga del risultato. */
-export interface ResultLine {
-  /** Con il suo fine riga. */
-  readonly text: string;
-  /** Di chi è, se le due versioni non sono d'accordo. */
-  readonly from: ConflictSide | 'you' | null;
-  /** Dove si trova la stessa riga, per darle gli stessi colori. */
-  readonly source: TakenLine | null;
-}
-
 export type Clash = Extract<ConflictPart, { kind: 'clash' }>;
-
-/** Righe di un pezzo, come le vede ognuna delle due parti. */
-export function versionsOf(part: ConflictPart): Readonly<Record<ConflictSide, readonly string[]>> {
-  switch (part.kind) {
-    case 'same':
-      return { ours: part.lines, theirs: part.lines };
-    case 'joined':
-      return part.from === 'ours'
-        ? { ours: part.lines, theirs: part.other }
-        : { ours: part.other, theirs: part.lines };
-    case 'clash':
-      return { ours: part.ours, theirs: part.theirs };
-  }
-}
 
 /** Posizioni dei pezzi in cui le due versioni si scontrano. */
 export function clashesOf(parts: readonly ConflictPart[]): readonly number[] {
@@ -53,7 +19,23 @@ export function clashesOf(parts: readonly ConflictPart[]): readonly number[] {
 
 /** Righe di una parte che si sono prese. */
 export function takenFrom(decision: Decision | undefined, side: ConflictSide): ReadonlySet<number> {
-  return new Set(takenIn(decision).flatMap((taken) => (taken.side === side ? [taken.line] : [])));
+  return new Set(
+    decision?.flatMap(({ from, source }) =>
+      from === side && source !== null ? [source.line] : [],
+    ),
+  );
+}
+
+/** Vero se due decisioni tengono le stesse righe delle due parti, qualunque cosa si sia scritto. */
+export function hasSameLines(one: Decision | undefined, other: Decision | undefined): boolean {
+  if (one === other || one === undefined || other === undefined) {
+    return one === other;
+  }
+  return isNoneTaken(one) === isNoneTaken(other) && takenLines(one) === takenLines(other);
+}
+
+function takenLines(decision: Decision): string {
+  return (['ours', 'theirs'] as const).map((side) => [...takenFrom(decision, side)]).join(' ');
 }
 
 /** Vero se di uno scontro si è presa tutta una parte. Se è vuota, vuol dire togliere quelle righe. */
@@ -63,73 +45,75 @@ export function isWholeTaken(
   side: ConflictSide,
 ): boolean {
   return part[side].length === 0
-    ? decision?.kind === 'removed' && decision.by === side
+    ? isNoneTaken(decision)
     : takenFrom(decision, side).size === part[side].length;
 }
 
 /** Prende o lascia una parte intera di uno scontro. Prendendole entrambe conta l'ordine. */
 export function toggleSide(draft: Draft, index: number, part: Clash, side: ConflictSide): Draft {
   const decision = draft.get(index);
+  const isTaken = isWholeTaken(part, decision, side);
   if (part[side].length === 0) {
-    const isChosen = isWholeTaken(part, decision, side);
-    return decide(draft, index, isChosen === true ? null : { kind: 'removed', by: side });
+    return decide(draft, index, isTaken === true ? null : []);
   }
-  const others = takenIn(decision).filter((taken) => taken.side !== side);
-  const all = part[side].map((_, line) => ({ side, line }));
-  return take(
+  const lines = decision ?? [];
+  if (isTaken === true) {
+    return keep(
+      draft,
+      index,
+      lines.filter(({ from }) => from !== side),
+    );
+  }
+  const taken = takenFrom(decision, side);
+  const missing = linesFrom(part, side).filter(({ source }) => taken.has(source.line) === false);
+  return keep(draft, index, insert(lines, missing));
+}
+
+/** Prende o lascia una riga sola. Ciò che si è scritto a mano resta. */
+export function toggleLine(draft: Draft, index: number, part: Clash, taken: TakenLine): Draft {
+  const { side, line } = taken;
+  const lines = draft.get(index) ?? [];
+  const others = lines.filter(({ from, source }) => from !== side || source?.line !== line);
+  return keep(
     draft,
     index,
-    isWholeTaken(part, decision, side) === true ? others : [...others, ...all],
+    others.length < lines.length
+      ? others
+      : insert(lines, linesFrom(part, side).slice(line, line + 1)),
   );
 }
 
 export function isNoneTaken(decision: Decision | undefined): boolean {
-  return decision?.kind === 'removed' && decision.by === 'you';
+  return decision?.length === 0;
 }
 
 /** Non tiene né le righe di una parte né quelle dell'altra, o ci ripensa. */
 export function toggleNone(draft: Draft, index: number): Draft {
-  const isNone = isNoneTaken(draft.get(index));
-  return decide(draft, index, isNone === true ? null : { kind: 'removed', by: 'you' });
+  return decide(draft, index, isNoneTaken(draft.get(index)) === true ? null : []);
 }
 
-export function toggleLine(draft: Draft, index: number, line: TakenLine): Draft {
-  const decision = draft.get(index);
-  const isLine = (taken: TakenLine) => taken.side === line.side && taken.line === line.line;
-  const lines = takenIn(decision);
-  return take(
-    draft,
-    index,
-    lines.some(isLine) === true
-      ? lines.filter((taken) => isLine(taken) === false)
-      : [...lines, line],
-  );
-}
-
-/** Prende la stessa parte in ogni scontro. Ciò che si è scritto altrove resta. */
+/** Prende la stessa parte in ogni scontro, e solo quella. Ciò che si è scritto altrove resta. */
 export function takeEverywhere(parts: readonly ConflictPart[], draft: Draft, side: ConflictSide) {
   return parts.reduce<Draft>((all, part, index) => {
-    if (part.kind !== 'clash' || isWholeTaken(part, all.get(index), side) === true) {
+    if (part.kind !== 'clash') {
       return all;
     }
-    return toggleSide(decide(all, index, null), index, part, side);
+    const known = all.get(index);
+    const isOnlyThat =
+      isWholeTaken(part, known, side) === true && known?.length === part[side].length;
+    return isOnlyThat === true ? all : decide(all, index, linesFrom(part, side));
   }, draft);
 }
 
-export function write(draft: Draft, index: number, lines: readonly string[]): Draft {
-  return decide(draft, index, { kind: 'written', lines });
-}
-
-/**
- * Righe di un testo appena modificato, che prima ne aveva `before`.
- *
- * Senza testo non ne resta nessuna. In un pezzo vuoto un a capo ne vuol dire una vuota: due non le ha chieste nessuno.
- */
-export function linesIn(text: string, before: number): readonly string[] {
-  if (text === '') {
-    return [];
-  }
-  return before === 0 && text === '\n' ? [''] : text.split('\n');
+/** Cambia il testo di un pezzo. */
+export function write(
+  draft: Draft,
+  index: number,
+  part: ConflictPart,
+  text: string,
+  ending: LineEnding,
+): Draft {
+  return decide(draft, index, rewrite(part, resultOf(part, draft.get(index)), text, ending));
 }
 
 /** Scontri su cui non si è ancora deciso nulla. */
@@ -138,29 +122,10 @@ export function undecidedIn(parts: readonly ConflictPart[], draft: Draft): reado
 }
 
 /** Ciò che resta di un pezzo di file. */
-export function resultOf(
-  part: ConflictPart,
-  decision: Decision | undefined,
-  ending: LineEnding,
-): readonly ResultLine[] {
-  switch (decision?.kind) {
-    case 'removed':
-      return [];
-    case 'written':
-      return writtenLines(part, decision.lines, ending);
-    case 'taken':
-      return inOrder(decision.lines).map((source) => ({
-        text: versionsOf(part)[source.side][source.line] ?? '',
-        from: source.side,
-        source,
-      }));
-    case undefined:
-      return settledLines(part);
+export function resultOf(part: ConflictPart, decision: Decision | undefined): Decision {
+  if (decision !== undefined) {
+    return decision;
   }
-}
-
-/** Ciò che è già a posto senza decidere nulla. */
-function settledLines(part: ConflictPart): readonly ResultLine[] {
   if (part.kind === 'clash') {
     return [];
   }
@@ -169,61 +134,16 @@ function settledLines(part: ConflictPart): readonly ResultLine[] {
   return part.lines.map((text, line) => ({ text, from, source: { side, line } }));
 }
 
-type KnownLines = ReadonlyMap<string, { readonly text: string; readonly source: TakenLine }>;
-
-/** Si cercano a ogni tasto premuto, e un pezzo può avere migliaia di righe. */
-const KNOWN_LINES = new WeakMap<ConflictPart, KnownLines>();
-
-/** Righe delle due versioni di un pezzo, senza il loro fine riga. Se sono uguali vale la nostra. */
-function knownLines(part: ConflictPart): KnownLines {
-  const versions = versionsOf(part);
-  const known =
-    KNOWN_LINES.get(part) ??
-    new Map(
-      (['theirs', 'ours'] as const).flatMap((side) =>
-        versions[side].map(
-          (text, line) => [withoutEnding(text), { text, source: { side, line } }] as const,
-        ),
-      ),
-    );
-  KNOWN_LINES.set(part, known);
-  return known;
-}
-
-/** Una riga che c'era già resta com'è, fine riga e colori compresi. */
-function writtenLines(
-  part: ConflictPart,
-  lines: readonly string[],
-  ending: LineEnding,
-): readonly ResultLine[] {
-  const known = knownLines(part);
-  return lines.map((line) => {
-    const same = known.get(line);
-    return {
-      text: same !== undefined && same.text !== line ? same.text : line + NEWLINES[ending],
-      from: 'you',
-      source: same?.source ?? null,
-    };
-  });
-}
-
 /** Quante righe restano di un pezzo, senza calcolarle. */
 export function countIn(part: ConflictPart, decision: Decision | undefined): number {
-  switch (decision?.kind) {
-    case 'removed':
-      return 0;
-    case 'written':
-    case 'taken':
-      return decision.lines.length;
-    case undefined:
-      return part.kind === 'clash' ? 0 : part.lines.length;
-  }
+  return decision?.length ?? (part.kind === 'clash' ? 0 : part.lines.length);
 }
 
 /** Tutto ciò che si è scritto a mano. */
 export function writtenIn(draft: Draft): string {
   return [...draft.values()]
-    .flatMap((decision) => (decision.kind === 'written' ? decision.lines : []))
+    .flat()
+    .flatMap(({ from, text }) => (from === 'you' ? [withoutEnding(text)] : []))
     .join('\n');
 }
 
@@ -233,50 +153,50 @@ export function differenceBetween(one: Draft, other: Draft): number | null {
   return indexes.find((index) => one.get(index) !== other.get(index)) ?? null;
 }
 
-/** Testo di un pezzo del risultato, come si modifica. */
-export function editableText(lines: readonly ResultLine[]): string {
-  return lines.map(({ text }) => withoutEnding(text)).join('\n');
-}
-
 /** Il file intero, con i suoi fine riga. */
 export function compose(parts: readonly ConflictPart[], draft: Draft, ending: LineEnding): string {
-  const lines = parts.flatMap((part, index) => resultOf(part, draft.get(index), ending));
+  const lines = parts.flatMap((part, index) => resultOf(part, draft.get(index)));
   return lines
-    .map(({ text, from }, index) => {
-      if (index < lines.length - 1) {
-        // Chi prende l'ultima riga di una versione, che può non andare a capo, e poi altre.
-        return text.endsWith('\n') === true ? text : text + NEWLINES[ending];
-      }
-      // Se il file non finiva con un a capo, chi ne scrive la fine non lo aggiunge senza accorgersene.
-      return from === 'you' && endsWithNewline(parts) === false ? withoutEnding(text) : text;
-    })
+    .map(({ text }, index) =>
+      // Chi prende l'ultima riga di una versione, che può non andare a capo, e poi altre.
+      index < lines.length - 1 && /[\r\n]$/.test(text) === false ? text + NEWLINES[ending] : text,
+    )
     .join('');
 }
 
-const NEWLINES: Readonly<Record<LineEnding, string>> = { lf: '\n', crlf: '\r\n' };
+/** Riga presa da una parte. */
+type LineOfSide = ResultLine & { readonly source: TakenLine };
 
-export function withoutEnding(line: string): string {
-  return line.replace(/\r?\n$/, '');
+function linesFrom(part: Clash, side: ConflictSide): readonly LineOfSide[] {
+  return versionsOf(part)[side].map((text, line) => ({
+    text,
+    from: side,
+    source: { side, line },
+  }));
 }
 
-function endsWithNewline(parts: readonly ConflictPart[]): boolean {
-  const last = parts.findLast((part) => versionsOf(part).ours.length > 0);
-  return last === undefined || versionsOf(last).ours.at(-1)?.endsWith('\n') === true;
+/**
+ * Aggiunge delle righe di una parte fra quelle già scelte, nell'ordine che hanno nel file. Se di quella parte non ce
+ * n'erano vanno in fondo: di due parti viene prima quella scelta per prima.
+ */
+function insert(lines: Decision, added: readonly LineOfSide[]): Decision {
+  const side = added[0]?.from;
+  const numberOf = ({ from, source }: ResultLine) =>
+    from === side && source !== null ? source.line : null;
+  const last = lines.findLastIndex((line) => numberOf(line) !== null);
+  const end = last === -1 ? lines.length : last + 1;
+  const waiting = [...added];
+  const merged = lines.slice(0, end).flatMap((line) => {
+    const number = numberOf(line);
+    const next = number === null ? 0 : waiting.findIndex(({ source }) => source.line > number);
+    return [...waiting.splice(0, next === -1 ? waiting.length : next), line];
+  });
+  return [...merged, ...waiting, ...lines.slice(end)];
 }
 
-function takenIn(decision: Decision | undefined): readonly TakenLine[] {
-  return decision?.kind === 'taken' ? decision.lines : [];
-}
-
-/** Prima tutte le righe della parte scelta per prima. Dentro ognuna, nell'ordine del file. */
-function inOrder(lines: readonly TakenLine[]): readonly TakenLine[] {
-  const [first] = lines;
-  const rank = ({ side }: TakenLine) => (side === first?.side ? 0 : 1);
-  return [...lines].sort((one, other) => rank(one) - rank(other) || one.line - other.line);
-}
-
-function take(draft: Draft, index: number, lines: readonly TakenLine[]): Draft {
-  return decide(draft, index, lines.length === 0 ? null : { kind: 'taken', lines });
+/** Come {@link decide}, ma lasciando l'ultima riga lo scontro torna aperto. */
+function keep(draft: Draft, index: number, lines: Decision): Draft {
+  return decide(draft, index, lines.length === 0 ? null : lines);
 }
 
 function decide(draft: Draft, index: number, decision: Decision | null): Draft {

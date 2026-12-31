@@ -11,7 +11,6 @@ import {
   type Draft,
   differenceBetween,
   EMPTY_DRAFT,
-  editableText,
   resultOf,
   takeEverywhere,
   undecidedIn,
@@ -20,6 +19,7 @@ import {
 import { useDraft } from './drafts';
 import { EditorHeader } from './EditorHeader';
 import { unwritableIn } from './encoding';
+import { editableText } from './lines';
 import { Panes } from './Panes';
 import { SideHead } from './SideHead';
 import { useEditorKeys } from './use-editor-keys';
@@ -71,7 +71,7 @@ export function Composer(props: {
     }
     show(index);
     if (places.result.current?.contains(document.activeElement) === true) {
-      const textIn = (one: Draft) => editableText(resultOf(part, one.get(index), lineEnding));
+      const textIn = (one: Draft) => editableText(resultOf(part, one.get(index)));
       putCaret(index, changeEnd(textIn(draft), textIn(next)));
     }
   };

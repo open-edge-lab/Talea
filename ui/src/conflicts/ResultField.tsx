@@ -6,7 +6,7 @@ import type { Token } from '../diff/pieces';
 import { useMessages } from '../i18n/language';
 import { Chunks } from './CodeLines';
 import { type Caret, caretIn, placeCaret, revealCaret } from './caret';
-import { editableText, type ResultLine, withoutEnding } from './draft';
+import { editableText, type ResultLine, withoutEnding } from './lines';
 import type { Section } from './sections';
 
 /**

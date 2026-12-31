@@ -5,17 +5,9 @@ import { useTextColors } from '../diff/use-colors';
 import type { ConflictContent } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { PaneContext } from './CodeLines';
-import {
-  countIn,
-  type Draft,
-  linesIn,
-  toggleLine,
-  toggleNone,
-  toggleSide,
-  versionsOf,
-  write,
-} from './draft';
+import { countIn, type Draft, toggleLine, toggleNone, toggleSide, write } from './draft';
 import type { DraftActions } from './drafts';
+import { versionsOf } from './lines';
 import { ResultPart } from './ResultPart';
 import { type Fold, foldOf, type Section, sectionsOf } from './sections';
 import type { Places } from './use-places';
@@ -84,8 +76,8 @@ function VersionsPane(props: Shown) {
         drafting.change((known) => toggleSide(known, index, part, side));
         show(index);
       },
-      toggleLine: (index, side, line) => {
-        drafting.change((known) => toggleLine(known, index, { side, line }));
+      toggleLine: (index, part, line) => {
+        drafting.change((known) => toggleLine(known, index, part, line));
         show(index);
       },
       toggleNone: (index) => {
@@ -111,15 +103,13 @@ function VersionsPane(props: Shown) {
         }}
       >
         {sections.map((section, index) => {
-          const decision = draft.get(index);
           return (
             <VersionsPart
               // biome-ignore lint/suspicious/noArrayIndexKey: i pezzi di un file non cambiano posto
               key={index}
               section={section}
               index={index}
-              // Ciò che si scrive riguarda solo il risultato: a ogni tasto qui non cambia nulla.
-              decision={decision?.kind === 'written' ? undefined : decision}
+              decision={draft.get(index)}
               fold={expanded.has(index) === true ? null : (folds[index] ?? null)}
               isCurrent={index === current}
               colors={colors}
@@ -141,13 +131,14 @@ function ResultPane(props: Shown) {
     (index: number, text: string, at: number) => {
       const part = parts[index];
       if (part !== undefined) {
-        drafting.change(
-          (known) => write(known, index, linesIn(text, countIn(part, known.get(index)))),
-          { part: index, at, lines: text.split('\n').length },
-        );
+        drafting.change((known) => write(known, index, part, text, lineEnding), {
+          part: index,
+          at,
+          lines: text.split('\n').length,
+        });
       }
     },
-    [parts, drafting],
+    [parts, lineEnding, drafting],
   );
   let next = 0;
   return (
@@ -168,7 +159,6 @@ function ResultPane(props: Shown) {
                 section={section}
                 index={index}
                 decision={decision}
-                lineEnding={lineEnding}
                 start={start}
                 fold={isWhole === true ? null : (folds[index] ?? null)}
                 clash={clash === -1 ? null : clash + 1}

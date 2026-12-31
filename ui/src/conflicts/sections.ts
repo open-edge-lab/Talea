@@ -1,6 +1,6 @@
 import { createWordComparison, type Range } from '../diff/words';
 import type { ConflictPart, ConflictSide } from '../generated/api';
-import { versionsOf, withoutEnding } from './draft';
+import { versionsOf, withoutEnding } from './lines';
 
 /** Righe uguali che si vedono prima e dopo ogni differenza. */
 const CONTEXT = 3;

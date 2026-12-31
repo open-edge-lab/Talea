@@ -1,6 +1,5 @@
 import { memo, useMemo } from 'react';
 import type { LineColors, SideColors } from '../diff/colors';
-import type { LineEnding } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { CodeLines } from './CodeLines';
 import type { Caret } from './caret';
@@ -14,7 +13,6 @@ export const ResultPart = memo(function ResultPart(props: {
   readonly section: Section;
   readonly index: number;
   readonly decision: Decision | undefined;
-  readonly lineEnding: LineEnding;
   /** Quante righe del risultato vengono prima. */
   readonly start: number;
   readonly fold: Fold | null;
@@ -30,11 +28,11 @@ export const ResultPart = memo(function ResultPart(props: {
   /** Ci si è messi a scriverci. */
   readonly onEnter: (index: number) => void;
 }) {
-  const { section, index, decision, lineEnding, start, fold, clash, isCurrent, colors } = props;
+  const { section, index, decision, start, fold, clash, isCurrent, colors } = props;
   const { caret, onWrite, onExpand, onLeave, onEnter } = props;
   const { part } = section;
   const { conflictEditor: messages } = useMessages();
-  const lines = useMemo(() => resultOf(part, decision, lineEnding), [part, decision, lineEnding]);
+  const lines = useMemo(() => resultOf(part, decision), [part, decision]);
   const isOpen = part.kind === 'clash' && decision === undefined;
   const context = (from: number, to: number) => (
     <Context
@@ -52,7 +50,6 @@ export const ResultPart = memo(function ResultPart(props: {
       data-part={index}
       data-kind={part.kind}
       data-open={isOpen}
-      data-written={decision?.kind === 'written'}
       data-current={isCurrent}
     >
       {fold === null || part.kind !== 'same' ? (

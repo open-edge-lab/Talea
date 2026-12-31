@@ -7,11 +7,12 @@ import { Chunks, CodeLines, NumberedText } from './CodeLines';
 import {
   type Clash,
   type Decision,
+  hasSameLines,
   isNoneTaken,
   isWholeTaken,
   takenFrom,
-  versionsOf,
 } from './draft';
+import { type TakenLine, versionsOf } from './lines';
 import type { Fold, Section } from './sections';
 
 export const SIDES = ['ours', 'theirs'] as const;
@@ -19,13 +20,12 @@ export const SIDES = ['ours', 'theirs'] as const;
 /** Che cosa si può fare su uno scontro. */
 export interface ClashActions {
   readonly toggleSide: (index: number, part: Clash, side: ConflictSide) => void;
-  readonly toggleLine: (index: number, side: ConflictSide, line: number) => void;
+  readonly toggleLine: (index: number, part: Clash, line: TakenLine) => void;
   /** Non tiene né le une né le altre. */
   readonly toggleNone: (index: number) => void;
 }
 
-/** Un pezzo delle due versioni, una accanto all'altra. */
-export const VersionsPart = memo(function VersionsPart(props: {
+interface VersionsPartProps {
   readonly section: Section;
   readonly index: number;
   readonly decision: Decision | undefined;
@@ -34,7 +34,10 @@ export const VersionsPart = memo(function VersionsPart(props: {
   readonly colors: SideColors;
   readonly actions: ClashActions;
   readonly onExpand: (index: number) => void;
-}) {
+}
+
+/** Un pezzo delle due versioni, una accanto all'altra. */
+export const VersionsPart = memo(function VersionsPart(props: VersionsPartProps) {
   const { section, index, decision, fold, isCurrent, colors, actions, onExpand } = props;
   const { part } = section;
   return (
@@ -68,7 +71,14 @@ export const VersionsPart = memo(function VersionsPart(props: {
       )}
     </div>
   );
-});
+}, isSamePart);
+
+/** Qui conta solo quali righe si sono prese: a ogni tasto premuto nel risultato non cambia nulla. */
+function isSamePart(one: VersionsPartProps, other: VersionsPartProps): boolean {
+  const { decision, ...rest } = one;
+  const names = Object.keys(rest) as (keyof typeof rest)[];
+  return names.every((name) => one[name] === other[name]) && hasSameLines(decision, other.decision);
+}
 
 /** Righe su cui non c'è nulla da decidere: tutte, o solo un tratto. */
 function PlainLines(props: {
@@ -147,7 +157,7 @@ function ClashSide(props: {
               data-line={line}
               aria-pressed={isPressed}
               title={isPressed === true ? messages.leaveLine : messages.takeLine}
-              onClick={() => actions.toggleLine(index, side, line)}
+              onClick={() => actions.toggleLine(index, part, { side, line })}
             >
               <NumberedText
                 text={text}

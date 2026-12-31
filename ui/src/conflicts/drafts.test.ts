@@ -6,7 +6,8 @@ import { createDraftActions, createDraftsStore, type DraftActions } from './draf
 const parts: readonly ConflictPart[] = [
   { kind: 'clash', ours: ['o\n'], theirs: ['t\n'], base: null },
 ];
-const typed = (text: string) => (draft: Draft) => write(draft, 0, text.split('\n'));
+const typed = (text: string) => (draft: Draft) =>
+  write(draft, 0, parts[0] as ConflictPart, text, 'lf');
 
 let store = createDraftsStore();
 let actions: DraftActions;

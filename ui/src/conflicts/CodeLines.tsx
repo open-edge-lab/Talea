@@ -4,7 +4,7 @@ import { type LineColors, tokensOf } from '../diff/colors';
 import type { Token } from '../diff/pieces';
 import { useIsNear } from '../diff/use-is-near';
 import type { Range } from '../diff/words';
-import { withoutEnding } from './draft';
+import { withoutEnding } from './lines';
 
 /** Righe disegnate insieme: il browser salta il lavoro per i gruppi fuori dallo schermo. */
 const CHUNK_LINES = 100;
