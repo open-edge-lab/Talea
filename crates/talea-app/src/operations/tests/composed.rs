@@ -197,7 +197,12 @@ async fn a_deleted_file_is_not_composed() {
     test.git(&["rm", "--quiet", NAME]);
     test.git(&["commit", "--quiet", "--message", "Drop"]);
     let bench = merging(test).await;
-    let whole = json!({ "kind": "whole", "reason": "removed", "isWrittenByHand": false });
+    let whole = json!({
+        "kind": "whole",
+        "reason": "removed",
+        "conflict": "deleted_by_us",
+        "isWrittenByHand": false,
+    });
     let seen = read(&bench).await;
     assert_eq!(seen, whole);
     let input = json!({ "path": NAME, "text": "a\n", "version": "" });
