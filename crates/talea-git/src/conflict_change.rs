@@ -3,12 +3,13 @@
 use talea_core::{ConflictSide, RepositoryLayout, Resolution};
 
 use crate::chosen_versions::ChosenVersions;
-use crate::conflict_state::{ConflictState, Staging};
+use crate::conflict_state::ConflictState;
 use crate::conflicts::{has_conflict_markers, settle};
 use crate::error::GitError;
 use crate::hashing::store_content;
 use crate::new_file::NewFile;
 use crate::registered::Registered;
+use crate::replacing::saved_meanwhile;
 use crate::runner::{ChangingGit, Git};
 use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS};
 use crate::stamps::Stamps;
@@ -18,11 +19,21 @@ use crate::version_merge::{Lines, is_file, merge_file};
 #[derive(Debug)]
 pub struct ConflictChange {
     state: ConflictState,
-    staging: Staging,
-    /// Manca se il file resta com'è.
-    file: Option<NewFile>,
+    /// Che cosa conterrà lo stage.
+    wanted: StagedFile,
+    file: InFolder,
     /// Le versioni fra cui si è scelto, e come. Manca se il conflitto torna aperto.
     choice: Option<(StagedFile, Resolution)>,
+}
+
+/// Che cosa succede al file nella cartella.
+#[derive(Debug)]
+enum InFolder {
+    Replaced(NewFile),
+    /// Resta, ma dev'essere ancora quello che si è guardato.
+    Seen,
+    /// Resta, qualunque cosa contenga.
+    Any,
 }
 
 /// Com'è rimasto un file in conflitto dopo un cambiamento.
@@ -79,8 +90,8 @@ impl ConflictChange {
         let file = NewFile::of(git, repository, state.path(), registered.as_ref()).await?;
         Ok(Self {
             state,
-            staging: Staging::Entries(settled),
-            file: Some(file),
+            wanted: settled,
+            file: InFolder::Replaced(file),
             choice: Some((conflict, resolution)),
         })
     }
@@ -98,10 +109,12 @@ impl ConflictChange {
             let file = state.path().to_string();
             return Err(GitError::MarkersLeft { file });
         }
+        // Prima di prenotare lo stage: con un file grande, o un filtro lento, resterebbe occupato a lungo.
+        let wanted = state.as_in_folder(git, repository).await?;
         Ok(Self {
             state,
-            staging: Staging::AsItIs,
-            file: None,
+            wanted,
+            file: InFolder::Seen,
             choice: Some((conflict, Resolution::Edited)),
         })
     }
@@ -117,8 +130,8 @@ impl ConflictChange {
         let file = NewFile::of(git, repository, state.path(), shown.as_ref()).await?;
         Ok(Self {
             state,
-            staging: Staging::Entries(conflict),
-            file: Some(file),
+            wanted: conflict,
+            file: InFolder::Replaced(file),
             choice: None,
         })
     }
@@ -127,8 +140,8 @@ impl ConflictChange {
     pub fn going_back(state: ConflictState, staged: StagedFile, file: Option<NewFile>) -> Self {
         Self {
             state,
-            staging: Staging::Entries(staged),
-            file,
+            wanted: staged,
+            file: file.map_or(InFolder::Any, InFolder::Replaced),
             choice: None,
         }
     }
@@ -142,39 +155,34 @@ impl ConflictChange {
     ) -> Result<ChangedConflict, Halfway> {
         let Self {
             state,
-            staging,
+            wanted,
             file,
             choice,
         } = self;
         let path = state.path();
         let mut written = None;
         let put = || {
-            if let Some(file) = file {
-                written = Some(file.put(repository, path, seen)?);
+            match file {
+                InFolder::Replaced(file) => written = Some(file.put(repository, path, seen)?),
+                InFolder::Seen if !seen.is_current(repository, path) => {
+                    return Err(saved_meanwhile(&repository.root().join(path.as_str())));
+                }
+                InFolder::Seen | InFolder::Any => {}
             }
             Ok(())
         };
-        let changed = state.change(git, repository, &staging, put).await;
-        let staged = match changed {
-            Ok(staged) => staged,
-            Err(error) => {
-                let left = match (written, staging) {
-                    (Some(written), Staging::Entries(wanted)) => {
-                        Some(Box::new(LeftFile { written, wanted }))
-                    }
-                    _ => None,
-                };
-                return Err(Halfway { error, left });
-            }
-        };
+        if let Err(error) = state.change(git, repository, &wanted, put).await {
+            let left = written.map(|written| Box::new(LeftFile { written, wanted }));
+            return Err(Halfway { error, left });
+        }
         if let Some((conflict, resolution)) = choice {
-            let result = staged.version(SETTLED).map(|entry| entry.object);
+            let result = wanted.version(SETTLED).map(|entry| entry.object);
             let known = ChosenVersions::read(repository);
             let entries = conflict.entries();
             known.remember(repository, path.as_str(), entries, (resolution, result));
         }
         Ok(ChangedConflict {
-            state: state.with(staged),
+            state: state.with(wanted),
             written,
         })
     }

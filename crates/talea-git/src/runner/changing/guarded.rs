@@ -20,7 +20,7 @@ use crate::runner::locks::index_lock;
 use crate::runner::protections::unpredictable_name;
 
 /// Cambia delle voci dello stage come dice `decide`, che si chiede quando nessun altro le può più cambiare: ciò che
-/// legge vale fino alla fine. Se fallisce, o se risponde che non c'è nulla da fare, lo stage resta com'è.
+/// legge vale fino alla fine. Se fallisce lo stage resta com'è.
 ///
 /// La richiesta ha la forma di `git update-index -z --index-info`. Se lo stage è di qualcun altro la risposta è
 /// [`GitError::Busy`], ma `decide` può essere già stato chiesto: vedi [`Reservation`]. `id_length` è la lunghezza di un
@@ -29,7 +29,7 @@ pub(crate) async fn change_entries(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     id_length: usize,
-    decide: impl AsyncFnOnce(Reservation) -> Result<Option<Vec<u8>>, GitError>,
+    decide: impl AsyncFnOnce(Reservation) -> Result<Vec<u8>, GitError>,
 ) -> Result<(), GitError> {
     let change = git.change(repository, "update-index", ["-z", "--index-info"]);
     let lock = index_lock(repository);
@@ -105,7 +105,7 @@ impl Change<'_> {
         let (files, end) = unfinished(&self.input);
         let decide = async {
             check.await?;
-            Ok(Some(end))
+            Ok(end)
         };
         self.deciding(files, decide).await
     }
@@ -114,7 +114,7 @@ impl Change<'_> {
     async fn deciding(
         mut self,
         preamble: Vec<u8>,
-        decide: impl Future<Output = Result<Option<Vec<u8>>, GitError>>,
+        decide: impl Future<Output = Result<Vec<u8>, GitError>>,
     ) -> Result<(), GitError> {
         let (command, lock) = (self.command, index_lock(self.repository));
         let (received, is_received) = oneshot::channel();
@@ -138,19 +138,19 @@ impl Change<'_> {
                 decide.await
             } => decided,
         };
-        let outcome = match decided {
-            Ok(Some(rest)) => {
+        match decided {
+            Ok(rest) => {
                 // Se intanto è finito, lo dice la sua risposta.
                 let _ = answer.send(rest);
-                return judge(running.await?, command, lock);
+                judge(running.await?, command, lock)
             }
-            Ok(None) => Ok(()),
-            Err(error) => Err(error),
-        };
-        // Per git il testo finisce qui. Senza dirglielo aspetterebbe per sempre, con lo stage prenotato.
-        drop(answer);
-        let _ = running.await;
-        outcome
+            Err(error) => {
+                // Per git il testo finisce qui. Senza dirglielo aspetterebbe per sempre, con lo stage prenotato.
+                drop(answer);
+                let _ = running.await;
+                Err(error)
+            }
+        }
     }
 }
 

@@ -22,15 +22,6 @@ pub struct ConflictState {
     head: Head,
 }
 
-/// Che cosa si vuole nello stage.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Staging {
-    /// Proprio queste voci.
-    Entries(StagedFile),
-    /// Il file com'è nella cartella.
-    AsItIs,
-}
-
 impl ConflictState {
     pub async fn read(
         git: &Git,
@@ -95,22 +86,22 @@ impl ConflictState {
         Err(GitError::Outdated { reason })
     }
 
-    /// Cambia insieme lo stage e, con `put`, il file. Prima `git` si prenota lo stage: da lì in poi nessun altro lo può
-    /// cambiare, e un commit che comincia proprio adesso non registra il file a metà strada. Se non è tutto come in
-    /// questo momento non cambia nulla, e `put` non parte.
+    /// Cambia insieme lo stage, che conterrà `wanted`, e con `put` il file. Prima `git` si prenota lo stage: da lì in poi
+    /// nessun altro lo può cambiare, e un commit che comincia proprio adesso non registra il file a metà strada. Se non
+    /// è tutto come in questo momento non cambia nulla, e `put` non parte.
     ///
-    /// Restituisce ciò che lo stage contiene alla fine. Se fallisce è come prima, ma `put` può essere già partito.
+    /// Se fallisce lo stage è come prima, ma `put` può essere già partito.
     pub(crate) async fn change(
         &self,
         git: &ChangingGit,
         repository: &RepositoryLayout,
-        staging: &Staging,
+        wanted: &StagedFile,
         put: impl FnOnce() -> Result<(), GitError>,
-    ) -> Result<StagedFile, GitError> {
+    ) -> Result<(), GitError> {
         // Il file che arriva può essere un hook, o dire a git quali avviare: l'utente non lo ha ancora visto.
         git.beware_of_files([self.path().as_str()], Reach::OneCommand)?;
-        let id_length = self.id_length(staging);
-        let (mut put, mut wanted) = (Some(put), None);
+        let id_length = self.id_length(wanted);
+        let (mut put, mut is_asked) = (Some(put), false);
         let give_up = Instant::now() + PATIENCE;
         loop {
             let decide = async |reservation: Reservation| {
@@ -126,45 +117,38 @@ impl ConflictState {
                 if let Some(put) = put.take() {
                     put()?;
                 }
-                let entries = match staging {
-                    Staging::Entries(entries) => entries.clone(),
-                    Staging::AsItIs => Box::pin(self.as_in_folder(git, repository)).await?,
-                };
-                let request = (entries != self.staged).then(|| entries.request(id_length));
-                wanted = Some(entries);
-                Ok(request)
+                is_asked = true;
+                // Anche se non cambia nulla: se lo stage è di qualcun altro, git lo dice solo quando deve scriverlo.
+                Ok(wanted.request(id_length))
             };
             let changed = change_entries(git, repository, id_length, decide).await;
             // Lo ha preso qualcun altro mentre il comando partiva.
             if matches!(changed, Err(GitError::Busy { .. })) && Instant::now() < give_up {
                 continue;
             }
-            let Some(wanted) = wanted else {
-                let reason = format!("{} was not changed", self.path());
-                return Err(changed.err().unwrap_or(GitError::Outdated { reason }));
-            };
             if let Err(error) = changed {
                 // Un comando può riuscire senza che si venga a sapere: com'è andata lo dice lo stage.
-                let now = Self::read(git.reader(), repository, self.path()).await;
-                let is_done =
-                    wanted != self.staged && now.is_ok_and(|now| now == self.with(wanted.clone()));
+                let is_done = is_asked && *wanted != self.staged && {
+                    let now = Self::read(git.reader(), repository, self.path()).await;
+                    now.is_ok_and(|now| now == self.with(wanted.clone()))
+                };
                 if !is_done {
                     return Err(error);
                 }
             }
             refresh_if_possible(git, repository).await;
-            return Ok(wanted);
+            return Ok(());
         }
     }
 
-    /// Le voci con cui git registrerebbe il file com'è adesso nella cartella.
-    async fn as_in_folder(
+    /// Le voci con cui git registrerebbe il file com'è adesso nella cartella. Lo stage non cambia.
+    pub(crate) async fn as_in_folder(
         &self,
         git: &ChangingGit,
         repository: &RepositoryLayout,
     ) -> Result<StagedFile, GitError> {
-        // Lo stage vero è prenotato. Le voci si riscrivono: così git rilegge sempre il file, ma sa ancora che era
-        // eseguibile e come finiscono le sue righe.
+        // Le voci si riscrivono: così git rilegge sempre il file, ma sa ancora che era eseguibile e come finiscono le sue
+        // righe.
         let stage = copy_stage(repository)?;
         self.staged.restore_in(git, repository, &stage).await?;
         stage_file_in(git, repository, self.path(), &stage).await?;
@@ -172,13 +156,9 @@ impl ConflictState {
     }
 
     /// Dipende da come il repository identifica i suoi oggetti.
-    fn id_length(&self, staging: &Staging) -> usize {
+    fn id_length(&self, wanted: &StagedFile) -> usize {
         const USUAL: usize = 40;
-        let wanted = match staging {
-            Staging::Entries(wanted) => wanted.entries(),
-            Staging::AsItIs => &[],
-        };
-        let known = self.staged.entries().iter().chain(wanted);
+        let known = self.staged.entries().iter().chain(wanted.entries());
         let mut known = known.map(|entry| entry.object.to_string());
         let head = self.head.commit().map(|commit| commit.to_string());
         let known = head.or_else(|| known.next());
