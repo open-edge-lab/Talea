@@ -75,8 +75,9 @@ il piano.**
   cercano mai sul disco: chi legge un commit usa `Reading::of_commit`.
 - Ciò che Talea fa senza che nessuno lo chieda, come rimettere a posto dei file alla riapertura, dipende solo da ciò che ha
   scritto lei fra i suoi dati (`talea_git::Journal`), mai da un file o da un nome cercato nel repository: lì lo prepara
-  chiunque, anche in un clone. `.git` non è mai un file del progetto (`RepositoryPath::is_in_git_folder`). Le prove stanno
-  in `operations/tests/trust/planted.rs`.
+  chiunque, anche in un clone. `.git` non è mai un file del progetto (`RepositoryPath::is_in_git_folder`), e un repository
+  in cui uno ci può finire non si apre (`talea-git/src/discover.rs`). Le prove stanno in
+  `operations/tests/trust/planted.rs`.
 - Leggere un repository non deve mai avviare programmi scelti da lui (decisione 0008): un nuovo
   comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`. Filtri, hook e
   firme partono solo dopo `repo.trust`: in lettura con `Git::running_filters`, nelle modifiche con

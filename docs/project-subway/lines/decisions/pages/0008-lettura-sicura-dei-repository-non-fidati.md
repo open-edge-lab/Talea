@@ -51,7 +51,12 @@ La prima versione lo teneva accanto ai file, e bastava aprire un repository per 
   scrive.
 - I dati di git non sono mai file del progetto: `RepositoryPath::is_in_git_folder` li riconosce in ogni forma in cui li
   riconosce il disco (`.GIT`, `git~1`, `.git::$INDEX_ALLOCATION`), e `WorkFile::find` si rifiuta di arrivarci.
-- Un repository si apre solo se la sua cartella di lavoro riporta a lui con un `.git`, che con un clone non può arrivare.
+- Un repository si apre solo se la sua cartella di lavoro riporta a lui con un `.git`, che con un clone non può arrivare, e
+  se nessun file del progetto può finire fra i suoi dati. Ci finirebbe se stanno lì in mezzo con un altro nome
+  (`gitdir: data`), o se Windows ha dato a `.git` un nome breve che git non conosce, come `GIT~2`: passando a un branch
+  preparato, git ci scriverebbe un hook e lo avvierebbe nello stesso comando.
+- Un collegamento al posto di un file che git scrive, come `MERGE_MSG` o `logs/HEAD`, può portare a un file dell'utente, e
+  il messaggio di un commit finirebbe lì. Si mostra nella domanda sulla fiducia, fra le impostazioni.
 
 ### Repository fidati (Fase 1)
 

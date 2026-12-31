@@ -39,6 +39,14 @@ provata.
   risponde `Obstructed`: vale per ogni scrittura.
 - Un repository la cui cartella di lavoro non riporta a lui, perché non ha un `.git`, non si apre.
 
+La revisione della correzione ha trovato altre due strade per lo stesso posto, questa volta passando da `git switch`: i
+dati di git tenuti fra i file del progetto con un altro nome, e il nome breve di Windows quando `GIT~1` è già di un altro
+file. Quei repository non si aprono, e un collegamento al posto di un file che git scrive si mostra prima di ogni
+modifica.
+
+E la correzione aveva un difetto suo. Un registro solo per tutti i repository si pulisce per tutti: lavorando in uno, dopo
+due settimane, spariva il testo che un altro aspettava ancora. Per età si toglie solo ciò che non serve più a nessuno.
+
 ## How it was found
 
 Lo ha trovato la terza revisione dei conflitti, cercando come ingannare la correzione di un altro difetto. Era su `main`

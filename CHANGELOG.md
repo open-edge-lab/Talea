@@ -14,6 +14,8 @@ Every version of Talea, newest first.
   a Git hook, as soon as you opened it or switched to one of its branches. No published version was affected. If you
   built Talea from `main` between 28 and 31 December 2026, update it, and look at `.git/hooks` in the repositories of
   others that you opened with it.
+- Security: an archive that already contains the data of Git could keep them where a branch can write, and start a program
+  when you switched to it. Talea does not open such a repository, and shows the links that lead out of those data.
 - Choosing a version while the terminal goes on with the same rebase, or commits everything, no longer gets in its way.
   The file is always in the folder, and a conflict that is over never takes the place of the next one.
 - Undo reopens a file you had marked as resolved even if you have edited it since, and leaves your text alone.
