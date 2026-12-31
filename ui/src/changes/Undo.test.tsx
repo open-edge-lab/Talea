@@ -1,11 +1,9 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PausedOperation } from '../generated/api';
-import { LanguageProvider } from '../i18n/language';
 import { DONE, startEngine, type TestEngine } from '../test-engine';
 import { cleanStatus, commitId } from '../test-samples';
-import { Workspace } from '../workspace/Workspace';
+import { openRepository } from '../test-screen';
 
 const merge: PausedOperation = { kind: 'merge', from: 'topic', commit: commitId('c') };
 
@@ -14,18 +12,7 @@ beforeEach(() => {
   engine = startEngine();
 });
 
-async function open() {
-  render(
-    <LanguageProvider language="it">
-      <Workspace transport={engine.transport} shell="browser" />
-    </LanguageProvider>,
-  );
-  const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
-  await user.click(screen.getByRole('button', { name: 'Apri' }));
-  await screen.findByTestId('head');
-  return user;
-}
+const open = () => openRepository(engine);
 
 /** Due commit da annullare, uno dopo l'altro. */
 function twoCommits() {

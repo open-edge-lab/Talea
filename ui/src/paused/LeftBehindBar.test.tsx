@@ -1,27 +1,15 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LanguageProvider } from '../i18n/language';
 import { DONE, startEngine, type TestEngine } from '../test-engine';
 import { commitId } from '../test-samples';
-import { Workspace } from '../workspace/Workspace';
+import { openRepository } from '../test-screen';
 
 let engine: TestEngine;
 beforeEach(() => {
   engine = startEngine();
 });
 
-async function open() {
-  render(
-    <LanguageProvider language="it">
-      <Workspace transport={engine.transport} shell="browser" />
-    </LanguageProvider>,
-  );
-  const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
-  await user.click(screen.getByRole('button', { name: 'Apri' }));
-  return user;
-}
+const open = () => openRepository(engine);
 
 const sent = (name: string) => engine.calls.findLast((call) => call.name === name)?.input;
 const button = (name: string) => screen.findByRole('button', { name });

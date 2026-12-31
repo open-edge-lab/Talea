@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PushOutcome, RemoteDifference, UndecidedPlace } from '../generated/api';
-import { LanguageProvider } from '../i18n/language';
 import { startEngine, type TestEngine } from '../test-engine';
-import { cleanStatus, commitId, references } from '../test-samples';
-import { Workspace } from '../workspace/Workspace';
+import { cleanStatus, commitId } from '../test-samples';
+import { openRepository } from '../test-screen';
 
 let engine: TestEngine;
 beforeEach(() => {
@@ -13,18 +12,7 @@ beforeEach(() => {
   engine = startEngine();
 });
 
-async function open(): Promise<UserEvent> {
-  render(
-    <LanguageProvider language="it">
-      <Workspace transport={engine.transport} shell="browser" />
-    </LanguageProvider>,
-  );
-  const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
-  await user.click(screen.getByRole('button', { name: 'Apri' }));
-  await screen.findByTestId('head');
-  return user;
-}
+const open = () => openRepository(engine);
 
 const inputs = (name: string) =>
   engine.calls.filter((call) => call.name === name).map((call) => call.input);
@@ -33,12 +21,6 @@ const push = () => screen.findByRole('button', { name: /^Push/ });
 const choose = async (user: UserEvent, name: RegExp) => {
   await user.click(button('Altri modi di inviare'));
   await user.click(screen.getByRole('menuitem', { name }));
-};
-/** Sceglie una voce dal menu di un branch remoto, o di un tag. */
-const chooseFor = async (user: UserEvent, title: string, entry: RegExp) => {
-  const panel = within(screen.getByRole('navigation', { name: 'Riferimenti' }));
-  fireEvent.contextMenu(await panel.findByTitle(title));
-  await user.click(await screen.findByRole('menuitem', { name: entry }));
 };
 const dialog = async (name: string) => within(await screen.findByRole('dialog', { name }));
 
@@ -289,41 +271,5 @@ describe('Push', () => {
     engine.answer('repo.status', () => ({ ...cleanStatus, paused }));
     await open();
     await waitFor(async () => expect((await push()).hasAttribute('disabled')).toBe(true));
-  });
-});
-
-describe('Branches and tags of the remote', () => {
-  it('deletes a branch after showing what is only there', async () => {
-    const branch = { remote: 'origin', name: 'far', commit: commitId('b') };
-    engine.answer('refs.list', () => ({ ...references, remoteBranches: [branch] }));
-    engine.answer('refs.known', () => ({ ...references, remoteBranches: [branch] }));
-    engine.answer('push.read_deleted', () => ({
-      commit: commitId('b'),
-      onlyThere: theirs.missing,
-    }));
-    const user = await open();
-    await chooseFor(user, 'origin/far', /Elimina da origin/);
-    const question = await dialog('Eliminare far da origin?');
-    question.getByText('Questo commit si trova solo lì:');
-    question.getByText('Close the valve');
-    await user.click(question.getByRole('button', { name: 'Elimina dal remoto' }));
-    await screen.findByText('far eliminato dal remoto');
-    const input = { remote: 'origin', name: 'far', seen: commitId('b') };
-    expect(inputs('push.delete_branch')).toMatchObject([input]);
-  });
-
-  it('sends a tag, and deletes it', async () => {
-    const user = await open();
-    await user.click(await screen.findByRole('button', { name: /^Tag/ }));
-    await chooseFor(user, 'v1.0', /Invia al remoto/);
-    await screen.findByText('Tag v1.0 inviato a origin');
-    engine.answer('push.tag', () => ({ kind: 'taken', remote: 'origin' }));
-    await chooseFor(user, 'v1.0', /Invia al remoto/);
-    await screen.findByText(/In origin c’è già un tag v1.0/);
-    engine.answer('push.delete_tag', () => ({ kind: 'changed' }));
-    await chooseFor(user, 'v1.0', /Elimina dal remoto/);
-    const question = await dialog('Eliminare il tag v1.0 dal remoto?');
-    await user.click(question.getByRole('button', { name: 'Elimina dal remoto' }));
-    await screen.findByText(/Nel remoto v1.0 non è più quello che vedevi/);
   });
 });

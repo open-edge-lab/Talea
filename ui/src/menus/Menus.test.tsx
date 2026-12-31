@@ -1,11 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { References } from '../generated/api';
-import { LanguageProvider } from '../i18n/language';
 import { DONE, startEngine, type TestEngine } from '../test-engine';
 import { cleanStatus, commitId } from '../test-samples';
-import { Workspace } from '../workspace/Workspace';
+import { openRepository } from '../test-screen';
 
 const references: References = {
   head: { kind: 'branch', name: 'main', commit: commitId('a') },
@@ -17,7 +15,7 @@ const references: References = {
   tags: [{ name: 'v1', commit: commitId('b') }],
   stashes: [{ commit: commitId('d'), base: commitId('a'), message: 'On main: mine', createdAt: 0 }],
   workTrees: [
-    { path: '/work/talea', branch: 'main', commit: commitId('a'), isCurrent: true },
+    { path: '/work/app', branch: 'main', commit: commitId('a'), isCurrent: true },
     { path: '/work/other', branch: 'topic', commit: commitId('b'), isCurrent: false },
   ],
 };
@@ -29,18 +27,7 @@ beforeEach(() => {
   engine.answer('refs.list', () => references);
 });
 
-async function open() {
-  render(
-    <LanguageProvider language="it">
-      <Workspace transport={engine.transport} shell="browser" />
-    </LanguageProvider>,
-  );
-  const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
-  await user.click(screen.getByRole('button', { name: 'Apri' }));
-  await screen.findByTestId('head');
-  return user;
-}
+const open = () => openRepository(engine);
 
 const panel = () => within(screen.getByRole('navigation', { name: 'Riferimenti' }));
 
@@ -192,13 +179,13 @@ describe('Menus', () => {
       name: 'Apri topic in un’altra cartella',
     });
     const folder = within(question).getByLabelText<HTMLInputElement>('Cartella da creare');
-    expect(folder.value).toBe('/work/talea-topic');
+    expect(folder.value).toBe('/work/app-topic');
     await user.click(within(question).getByRole('button', { name: 'Crea e apri' }));
     expect(sent('worktree.add')).toMatchObject({
-      folder: '/work/talea-topic',
+      folder: '/work/app-topic',
       branch: { kind: 'local', name: 'topic' },
     });
-    await waitFor(() => expect(sent('repo.open')).toEqual({ path: '/work/talea-topic' }));
+    await waitFor(() => expect(sent('repo.open')).toEqual({ path: '/work/app-topic' }));
   });
 
   it('can be used with the keyboard', async () => {

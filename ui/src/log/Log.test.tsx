@@ -1,10 +1,8 @@
-import { act, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LoggedCommand } from '../generated/api';
-import { LanguageProvider } from '../i18n/language';
 import { startEngine, type TestEngine } from '../test-engine';
-import { Workspace } from '../workspace/Workspace';
+import { openRepository } from '../test-screen';
 
 const status: LoggedCommand = {
   id: 1,
@@ -66,14 +64,7 @@ function questions({ calls }: TestEngine): readonly unknown[] {
 }
 
 async function openLog(engine: TestEngine) {
-  render(
-    <LanguageProvider language="it">
-      <Workspace transport={engine.transport} shell="browser" />
-    </LanguageProvider>,
-  );
-  const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
-  await user.click(screen.getByRole('button', { name: 'Apri' }));
+  const user = await openRepository(engine);
   await user.click(await screen.findByRole('button', { name: 'Log' }));
   const log = await screen.findByRole('region', { name: 'Comandi Git eseguiti' });
   return { user, log };

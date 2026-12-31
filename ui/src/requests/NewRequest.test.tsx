@@ -1,7 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { startEngine, type TestEngine } from '../test-engine';
-import { changeRequest, foundRequests, hostedProject, requestSummary } from '../test-requests';
+import {
+  changeRequest,
+  foundRequests,
+  hostedProject,
+  requestSummary,
+  requestsSection,
+} from '../test-requests';
 import { cleanStatus, commitId, references } from '../test-samples';
 import { detailsPanel, openRepository } from '../test-screen';
 
@@ -13,7 +19,6 @@ beforeEach(() => {
 
 const inputs = (name: string) =>
   engine.calls.filter((call) => call.name === name).map((call) => call.input);
-const section = async () => within(await screen.findByRole('region', { name: 'Pull request' }));
 
 describe('A new request', () => {
   const onTopic = () => {
@@ -38,7 +43,9 @@ describe('A new request', () => {
       commits: 1,
     }));
     const user = await openRepository(engine);
-    await user.click((await section()).getByRole('button', { name: 'Crea una pull request' }));
+    await user.click(
+      (await requestsSection()).getByRole('button', { name: 'Crea una pull request' }),
+    );
     const form = within(await screen.findByRole('dialog', { name: 'Nuova pull request' }));
     const title = form.getByLabelText('Titolo');
     expect(title).toHaveProperty('value', 'Second commit');
@@ -83,7 +90,9 @@ describe('A new request', () => {
     engine.answer('change_request.list', () => foundRequests([]));
     engine.refuse('change_request.create', 'service_refused');
     const user = await openRepository(engine);
-    await user.click((await section()).getByRole('button', { name: 'Crea una pull request' }));
+    await user.click(
+      (await requestsSection()).getByRole('button', { name: 'Crea una pull request' }),
+    );
     const dialog = () => screen.findByRole('dialog', { name: 'Nuova pull request' });
     const form = within(await dialog());
     await user.type(form.getByLabelText('Descrizione'), 'Because.');
@@ -103,7 +112,7 @@ describe('A new request', () => {
     engine.answer('push.branch', () => ({ kind: 'done', to, commits: 1, tags: 0 }));
     engine.answer('change_request.list', () => foundRequests(requests));
     const user = await openRepository(engine);
-    await section();
+    await requestsSection();
     await user.click(screen.getByRole('button', { name: /^Push/ }));
     const text = await screen.findByText('Un commit inviato a origin/topic');
     const buttons = within(text).queryAllByRole('button');
@@ -113,7 +122,9 @@ describe('A new request', () => {
   it('explains why there is nothing to propose', async () => {
     engine.answer('change_request.list', () => foundRequests([]));
     const user = await openRepository(engine);
-    await user.click((await section()).getByRole('button', { name: 'Crea una pull request' }));
+    await user.click(
+      (await requestsSection()).getByRole('button', { name: 'Crea una pull request' }),
+    );
     expect(await screen.findByText(/^Sei su main: passa al branch/)).toBeDefined();
   });
 });

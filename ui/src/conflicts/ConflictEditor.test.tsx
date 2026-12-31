@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ConflictContent, WorkTreeStatus } from '../generated/api';
-import { LanguageProvider } from '../i18n/language';
 import { startEngine, type TestEngine } from '../test-engine';
 import { cleanStatus, commitId } from '../test-samples';
-import { Workspace } from '../workspace/Workspace';
+import { openRepository } from '../test-screen';
 
 type TextContent = Extract<ConflictContent, { kind: 'text' }>;
 
@@ -42,18 +41,7 @@ beforeEach(() => {
   );
 });
 
-async function start() {
-  render(
-    <LanguageProvider language="it">
-      <Workspace transport={engine.transport} shell="browser" />
-    </LanguageProvider>,
-  );
-  const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Cartella del repository'), '/work/talea');
-  await user.click(screen.getByRole('button', { name: 'Apri' }));
-  await screen.findByTestId('head');
-  return user;
-}
+const start = () => openRepository(engine);
 
 /** Apre un file dall'elenco dei conflitti. */
 async function openFile(user: UserEvent, name = 'src/a.ts') {
