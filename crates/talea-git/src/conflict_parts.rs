@@ -66,7 +66,9 @@ pub async fn read_conflict_content(
     Ok(ConflictContent::Text {
         is_written_by_hand: is_written_by_hand || is_staged_by_hand(repository, &state, &conflict),
         encoding: versions.encoding,
-        line_ending: usual_ending(&file.ours),
+        line_ending: usual_ending(&file.ours)
+            .or_else(|| usual_ending(&file.theirs))
+            .unwrap_or(LineEnding::Lf),
         version: written.version_with(&state, &conflict),
         source: source_of(&conflict),
         parts: pieces.iter().map(|piece| file.describe(piece)).collect(),
@@ -223,12 +225,13 @@ impl<'a> Described<'a> {
     }
 }
 
-/// Quello di più della metà delle righe.
-fn usual_ending(lines: &[&[u8]]) -> LineEnding {
-    let windows = lines.iter().filter(|line| line.ends_with(b"\r\n")).count();
-    if windows * 2 > lines.len() {
-        LineEnding::CrLf
-    } else {
-        LineEnding::Lf
+/// Quello di più della metà delle righe che vanno a capo. Manca se non lo fa nessuna.
+fn usual_ending(lines: &[&[u8]]) -> Option<LineEnding> {
+    let ended = lines.iter().filter(|line| line.ends_with(b"\n"));
+    let windows = ended.clone().filter(|line| line.ends_with(b"\r\n"));
+    match (ended.count(), windows.count()) {
+        (0, _) => None,
+        (all, windows) if windows * 2 > all => Some(LineEnding::CrLf),
+        _ => Some(LineEnding::Lf),
     }
 }

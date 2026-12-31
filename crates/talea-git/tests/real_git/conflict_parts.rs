@@ -169,7 +169,7 @@ async fn line_endings_and_old_encodings_are_kept() {
     else {
         panic!("{read:?} is not text");
     };
-    assert_eq!(line_ending, LineEnding::Lf, "one line of two is not enough");
+    assert_eq!(line_ending, LineEnding::CrLf, "the last line has no ending");
     let expected = [same("a\r\n"), clash("ours", "b\r\nend\r\n", Some("b\r\n"))];
     assert_eq!(parts, expected);
 
@@ -188,6 +188,26 @@ async fn line_endings_and_old_encodings_are_kept() {
     assert_eq!(encoding, TextEncoding::Windows1252);
     let expected = clash("perché no\n", "perché sì\n", Some("perché\n"));
     assert_eq!(parts, [expected]);
+}
+
+#[tokio::test]
+async fn new_lines_end_like_most_of_the_others() {
+    let cases = [
+        ("a\r\nb\n", "c\n", LineEnding::Lf),
+        ("a\r\nb\r\nc\n", "c\n", LineEnding::CrLf),
+        // Dove nessuna delle nostre va a capo contano le loro.
+        ("a", "c\r\n", LineEnding::CrLf),
+        ("a", "c", LineEnding::Lf),
+    ];
+    for (ours, theirs, expected) in cases {
+        let versions = [Some("x\n"), Some(ours), Some(theirs)];
+        let read = Clash::of(versions.map(|version| version.map(str::as_bytes)));
+        let read = read.await.read().await.unwrap();
+        let ConflictContent::Text { line_ending, .. } = read else {
+            panic!("{read:?} is not text");
+        };
+        assert_eq!(line_ending, expected, "{ours:?}, {theirs:?}");
+    }
 }
 
 #[tokio::test]
