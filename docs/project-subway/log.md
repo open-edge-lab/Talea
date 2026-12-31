@@ -153,3 +153,4 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-31] roadmap/ingest | Chiavi SSH, chieste dall'utente: subito dopo i conflitti
 ## [2026-12-31] lessons/ingest | Un registro tenuto nel repository lo può scrivere chiunque
 ## [2026-12-31] decisions/update | 0008: ciò che Talea fa da sola dipende solo da ciò che ha scritto lei, fra i suoi dati
+## [2026-12-31] decisions/update | 0007: anche la cartella del progetto si chiama talea

@@ -28,4 +28,4 @@ branch o un clone. Nome, porta e cartelle stanno in un solo file, `talea-core/sr
 
 - `talea` è libero su crates.io e npm. Un controllo dei marchi registrati resta da fare prima di
   pubblicare.
-- La cartella del progetto resta `open-git`.
+- La cartella del progetto si è chiamata `open-git` fino al 31 dicembre 2026, poi `talea`.
