@@ -48,9 +48,9 @@ il piano.**
 - Annullando, ciò che elimina qualcosa o sposta un nome (`Inverse::is_final`) si fa solo dopo aver visto che i file sono
   tornati: `git` può rispondere 0 anche se non li ha sostituiti.
 - Fra un controllo e il comando che cambia lo stage dal terminale ci sta un rebase intero. Un file in conflitto cambia
-  insieme allo stage, con `ConflictChange`; chi deve controllare e poi cambiare delle voci usa `change_entries`, che
-  chiede quando lo stage è già prenotato (`talea-git/src/runner/changing/guarded.rs`). Mai `git add --all` con un elenco
-  che può non arrivare: prenderebbe tutto.
+  insieme allo stage, con `ConflictChange`; chi deve controllare e poi cambiare delle voci usa `change_entries`, e per
+  `git add` c'è `Change::run_if`: chiedono quando lo stage è già prenotato (`talea-git/src/runner/changing/guarded.rs`).
+  Mai `git add --all` con un elenco che può non arrivare: prenderebbe tutto.
 - Uno stash non contiene ciò che toglie un filtro, come i risultati di un notebook: chi toglie dei file dalla cartella
   passa da `changes/unregistered.rs`, che li mette nel cestino. Le prove agiscono in un momento preciso con
   `talea-git/src/faults.rs`, come in `operations/tests/exact_moments.rs`.

@@ -38,9 +38,16 @@ Se dal terminale parte invece `git commit --all`, nel commit il file risulta eli
 - Vedere che `index.lock` esiste non basta: può essere di un altro programma, che finisce proprio allora. Perciò a `git`
   si mandano subito delle voci innocue, più di quante ne stiano in una pipe. Quando sono arrivate tutte sta leggendo,
   quindi ha già tentato di prenotare: se non c'è riuscito non cambierà nulla in ogni caso.
+- Lo stage così è al sicuro, il file nella cartella no: se la prenotazione è di un `git commit --all`, un suo hook lo
+  registra. Perciò un attimo prima di sostituirlo si guarda di nuovo che sia ancora la stessa, e vuota: quella di
+  `update-index` lo resta fino alla fine.
+- `git add` è più sincero: se lo stage è occupato muore subito. Riceve i file scelti, e poi un nome che non esiste, più
+  lungo di una pipe (`x/./././…`). Solo quando lo sta leggendo si controlla, e con `../<primo file>` il nome diventa
+  quello di un file vero. Se Talea rinuncia, o viene chiusa, il nome resta inventato e `git` non mette in stage nulla.
 - Il file nuovo si prepara prima (`talea-git/src/new_file.rs`), così prende il posto dell'altro in un istante.
 - Se qualcosa non riesce si torna indietro per la stessa strada, quindi solo se nessun altro è andato avanti
-  (`talea-app/src/changes/conflict_return.rs`). Vale anche per Annulla.
+  (`talea-app/src/changes/conflict_return.rs`). Vale anche per Annulla. Se il testo di prima non può più tornare va nel
+  cestino, e l'errore lo dice: può averlo scritto l'utente.
 
 ## What the tests found
 
@@ -52,3 +59,7 @@ storto, e sono venuti fuori tre errori nella correzione stessa:
 - con `git add --all` un elenco vuoto vuol dire tutto: chiudendo l'ingresso finiva in stage l'intera cartella;
 - segnando un file come risolto i segni si cercavano prima di leggere lo stato, e nel mezzo poteva cominciare un altro
   conflitto: sarebbero finiti nel commit.
+
+Fermarsi a ogni passo non basta, perché i passi li decide chi scrive la prova: mentre un comando parte non ce ne sono.
+Le altre due sorprese, il file registrato da un hook e il conflitto messo in stage appena arrivato, le ha trovate il
+motore vero contro `git` vero, centinaia di volte in momenti a caso.
