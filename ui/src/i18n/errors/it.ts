@@ -62,6 +62,8 @@ export const errorsIt: ErrorMessages = {
   conflicts_left: 'Restano dei file in conflitto: scegli prima una versione per ognuno.',
   conflict_markers_left:
     'Nel file ci sono ancora i segni con cui Git mostra le due versioni (<<<<<<< e >>>>>>>). Toglili e riprova.',
+  character_not_allowed:
+    'Questo file non è in UTF-8, e uno dei caratteri che hai scritto nella sua codifica non esiste. Sostituiscilo e riprova.',
   merge_not_started:
     'Questa unione non contiene nulla dell’altro branch: concludendola ne scarteresti le modifiche. Abbandonala e riprova o, se è proprio ciò che vuoi, concludila dal terminale.',
   operation_half_abandoned:

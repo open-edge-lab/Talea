@@ -73,6 +73,7 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::NothingPaused
         | ErrorCode::ConflictsLeft
         | ErrorCode::ConflictMarkersLeft
+        | ErrorCode::CharacterNotAllowed
         | ErrorCode::MergeNotStarted
         | ErrorCode::OperationHalfAbandoned
         | ErrorCode::CannotFastForward

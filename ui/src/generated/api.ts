@@ -605,6 +605,10 @@ export interface ConflictChooseInput {
   readonly side: ConflictSide;
 }
 
+export type ConflictContent =
+  | { readonly encoding: TextEncoding; readonly isWrittenByHand: boolean; readonly kind: 'text'; readonly lineEnding: LineEnding; readonly parts: ReadonlyArray<ConflictPart>; readonly version: ConflictVersion }
+  | { readonly kind: 'whole'; readonly reason: WholeReason };
+
 /**
  * Che cosa hanno fatto al file le due parti: "nostra" è quella corrente, "loro" quella in arrivo.
  */
@@ -626,6 +630,19 @@ export interface ConflictOpenEditorInput {
   readonly repository: RepositoryId;
 }
 
+/**
+ * Un pezzo di file.
+ */
+export type ConflictPart =
+  | { readonly kind: 'same'; readonly lines: ReadonlyArray<string> }
+  | { readonly from: ConflictSide; readonly kind: 'joined'; readonly lines: ReadonlyArray<string>; readonly other: ReadonlyArray<string> }
+  | { readonly base: ReadonlyArray<string> | null; readonly kind: 'clash'; readonly ours: ReadonlyArray<string>; readonly theirs: ReadonlyArray<string> };
+
+export interface ConflictReadInput {
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+}
+
 export interface ConflictReopenInput {
   readonly path: RepositoryPath;
   readonly repository: RepositoryId;
@@ -642,6 +659,24 @@ export interface ConflictResolveInput {
 export type ConflictSide =
   | 'ours'
   | 'theirs';
+
+/**
+ * Riconosce le versioni e il file che l'utente aveva davanti.
+ */
+export type ConflictVersion = string;
+
+export interface ConflictWriteInput {
+  readonly path: RepositoryPath;
+  readonly repository: RepositoryId;
+  /**
+   * Il file intero, con i suoi fine riga.
+   */
+  readonly text: string;
+  /**
+   * Quella letta con `conflict.read`: se da allora è cambiato qualcosa non si scrive nulla.
+   */
+  readonly version: ConflictVersion;
+}
 
 /**
  * File con un conflitto ancora da risolvere.
@@ -845,6 +880,7 @@ export type ErrorCode =
   | 'nothing_paused'
   | 'conflicts_left'
   | 'conflict_markers_left'
+  | 'character_not_allowed'
   | 'merge_not_started'
   | 'operation_half_abandoned'
   | 'cannot_fast_forward'
@@ -1223,6 +1259,10 @@ export interface LineCount {
   readonly lines: ChangedLines | null;
   readonly path: string;
 }
+
+export type LineEnding =
+  | 'lf'
+  | 'crlf';
 
 /**
  * Cartella di lavoro dello stesso repository.
@@ -2301,6 +2341,10 @@ export type TagPushOutcome =
   | { readonly kind: 'rejected'; readonly output: string }
   | { readonly kind: 'refused'; readonly output: string };
 
+export type TextEncoding =
+  | 'utf-8'
+  | 'windows-1252';
+
 /**
  * A che punto è.
  */
@@ -2482,6 +2526,16 @@ export interface WaitingStashes {
 }
 
 /**
+ * Perché di un file in conflitto si può scegliere solo una versione intera.
+ */
+export type WholeReason =
+  | 'binary' | 'too_large'
+  | 'removed'
+  | 'not_a_file'
+  | 'pointer'
+  | 'kept_whole';
+
+/**
  * Per git un branch è un file con il suo nome.
  */
 export type WhyLeftOut =
@@ -2581,8 +2635,10 @@ export interface Operations {
   readonly 'commit.show': { readonly input: CommitShowInput; readonly output: CommitDetails };
   readonly 'conflict.choose': { readonly input: ConflictChooseInput; readonly output: null };
   readonly 'conflict.open_editor': { readonly input: ConflictOpenEditorInput; readonly output: null };
+  readonly 'conflict.read': { readonly input: ConflictReadInput; readonly output: ConflictContent };
   readonly 'conflict.reopen': { readonly input: ConflictReopenInput; readonly output: null };
   readonly 'conflict.resolve': { readonly input: ConflictResolveInput; readonly output: null };
+  readonly 'conflict.write': { readonly input: ConflictWriteInput; readonly output: null };
   readonly 'diff.commit': { readonly input: DiffCommitInput; readonly output: FileDifference };
   readonly 'diff.conflicted': { readonly input: DiffConflictedInput; readonly output: FileDifference };
   readonly 'diff.staged': { readonly input: DiffStagedInput; readonly output: FileDifference };
@@ -2691,6 +2747,7 @@ export type ChangingOperation =
   | 'conflict.open_editor'
   | 'conflict.reopen'
   | 'conflict.resolve'
+  | 'conflict.write'
   | 'discard.all'
   | 'discard.files'
   | 'discard.lines'
@@ -2985,6 +3042,19 @@ export function isCommitSummary(value: unknown): value is CommitSummary {
     typeof value.subject === 'string';
 }
 
+export function isConflictContent(value: unknown): value is ConflictContent {
+  return ((isRecord(value) &&
+    isTextEncoding(value.encoding) &&
+    typeof value.isWrittenByHand === 'boolean' &&
+    value.kind === 'text' &&
+    isLineEnding(value.lineEnding) &&
+    Array.isArray(value.parts) && value.parts.every((item: unknown) => isConflictPart(item)) &&
+    isConflictVersion(value.version)) ||
+    (isRecord(value) &&
+    value.kind === 'whole' &&
+    isWholeReason(value.reason)));
+}
+
 export function isConflictKind(value: unknown): value is ConflictKind {
   return ((value === 'both_modified') ||
     (value === 'both_added') ||
@@ -2993,6 +3063,32 @@ export function isConflictKind(value: unknown): value is ConflictKind {
     (value === 'added_by_them') ||
     (value === 'deleted_by_us') ||
     (value === 'deleted_by_them'));
+}
+
+export function isConflictPart(value: unknown): value is ConflictPart {
+  return ((isRecord(value) &&
+    value.kind === 'same' &&
+    Array.isArray(value.lines) && value.lines.every((item: unknown) => typeof item === 'string')) ||
+    (isRecord(value) &&
+    isConflictSide(value.from) &&
+    value.kind === 'joined' &&
+    Array.isArray(value.lines) && value.lines.every((item: unknown) => typeof item === 'string') &&
+    Array.isArray(value.other) && value.other.every((item: unknown) => typeof item === 'string')) ||
+    (isRecord(value) &&
+    ((Array.isArray(value.base) && value.base.every((item: unknown) => typeof item === 'string')) ||
+    (value.base === null)) &&
+    value.kind === 'clash' &&
+    Array.isArray(value.ours) && value.ours.every((item: unknown) => typeof item === 'string') &&
+    Array.isArray(value.theirs) && value.theirs.every((item: unknown) => typeof item === 'string')));
+}
+
+export function isConflictSide(value: unknown): value is ConflictSide {
+  return ((value === 'ours') ||
+    (value === 'theirs'));
+}
+
+export function isConflictVersion(value: unknown): value is ConflictVersion {
+  return typeof value === 'string';
 }
 
 export function isConflictedFile(value: unknown): value is ConflictedFile {
@@ -3088,6 +3184,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'nothing_paused') ||
     (value === 'conflicts_left') ||
     (value === 'conflict_markers_left') ||
+    (value === 'character_not_allowed') ||
     (value === 'merge_not_started') ||
     (value === 'operation_half_abandoned') ||
     (value === 'cannot_fast_forward') ||
@@ -3306,6 +3403,11 @@ export function isLineCount(value: unknown): value is LineCount {
     ((isChangedLines(value.lines)) ||
     (value.lines === null)) &&
     typeof value.path === 'string';
+}
+
+export function isLineEnding(value: unknown): value is LineEnding {
+  return ((value === 'lf') ||
+    (value === 'crlf'));
 }
 
 export function isLinkedWorkTree(value: unknown): value is LinkedWorkTree {
@@ -3865,6 +3967,11 @@ export function isTagPushOutcome(value: unknown): value is TagPushOutcome {
     typeof value.output === 'string'));
 }
 
+export function isTextEncoding(value: unknown): value is TextEncoding {
+  return ((((value === 'utf-8'))) ||
+    (value === 'windows-1252'));
+}
+
 export function isTransfer(value: unknown): value is Transfer {
   return isRecord(value) &&
     ((typeof value.bytes === 'number') ||
@@ -4018,6 +4125,15 @@ export function isWaitingStashes(value: unknown): value is WaitingStashes {
     (value.returning === null));
 }
 
+export function isWholeReason(value: unknown): value is WholeReason {
+  return ((((value === 'binary') ||
+    (value === 'too_large'))) ||
+    (value === 'removed') ||
+    (value === 'not_a_file') ||
+    (value === 'pointer') ||
+    (value === 'kept_whole'));
+}
+
 export function isWhyLeftOut(value: unknown): value is WhyLeftOut {
   return ((isRecord(value) &&
     value.kind === 'not_allowed') ||
@@ -4094,8 +4210,10 @@ export const outputGuards: {
   'commit.show': isCommitDetails,
   'conflict.choose': (value): value is null => value === null,
   'conflict.open_editor': (value): value is null => value === null,
+  'conflict.read': isConflictContent,
   'conflict.reopen': (value): value is null => value === null,
   'conflict.resolve': (value): value is null => value === null,
+  'conflict.write': (value): value is null => value === null,
   'diff.commit': isFileDifference,
   'diff.conflicted': isFileDifference,
   'diff.staged': isFileDifference,

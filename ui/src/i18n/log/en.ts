@@ -54,6 +54,7 @@ export const logEn: LogMessages = {
     'conflict.open_editor': 'Opening the editor',
     'conflict.reopen': 'Conflict reopened',
     'conflict.resolve': 'Conflict resolved',
+    'conflict.write': 'Conflict resolved line by line',
     'discard.all': 'Everything discarded',
     'discard.files': 'Files discarded',
     'discard.lines': 'Lines discarded',

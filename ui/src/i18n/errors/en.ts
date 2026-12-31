@@ -60,6 +60,8 @@ export const errorsEn: ErrorMessages = {
   conflicts_left: 'Some files are still in conflict: choose a version for each of them first.',
   conflict_markers_left:
     'The file still contains the marks Git uses to show both versions (<<<<<<< and >>>>>>>). Remove them and try again.',
+  character_not_allowed:
+    'This file is not in UTF-8, and one of the characters you wrote does not exist in its encoding. Replace it and try again.',
   merge_not_started:
     'This merge contains nothing from the other branch: completing it would discard its changes. Abandon it and try again or, if that is what you want, complete it in the terminal.',
   operation_half_abandoned:

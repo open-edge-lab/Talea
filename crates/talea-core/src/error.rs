@@ -48,6 +48,7 @@ pub enum ErrorCode {
     NothingPaused,
     ConflictsLeft,
     ConflictMarkersLeft,
+    CharacterNotAllowed,
     MergeNotStarted,
     OperationHalfAbandoned,
     CannotFastForward,

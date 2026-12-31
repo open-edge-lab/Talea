@@ -10,6 +10,8 @@ mod clearing;
 mod clone;
 mod commit;
 mod comparison;
+mod conflict_parts;
+mod conflict_writing;
 mod conflicts;
 mod credentials;
 mod difference;
@@ -71,6 +73,7 @@ mod remote_names;
 mod remotes;
 mod replacing;
 mod replay;
+mod resolved_conflicts;
 mod resume;
 mod returning;
 mod rewrite;
@@ -112,8 +115,10 @@ pub use clone::{
 };
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use comparison::read_difference;
+pub use conflict_parts::read_conflict_content;
+pub use conflict_writing::{ComposedText, write_composed};
 pub use conflicts::{
-    choose_side, has_conflict_markers, has_conflicts, mark_resolved, read_resolved, reopen_conflict,
+    choose_side, has_conflict_markers, has_conflicts, mark_resolved, reopen_conflict,
 };
 pub use credentials::{
     AccountPlace, KeptAccount, Keychains, Verdict as AccountVerdict, read_silent_ssh,
@@ -186,6 +191,7 @@ pub use remotes::{
     read_remotes, remove_remote, rename_remote, track_remote_branch,
 };
 pub use replay::{Pick, Replaying, pick, rebase};
+pub use resolved_conflicts::read_resolved;
 pub use resume::{Step, forget_leftovers, forget_paused, resume};
 pub use returning::{ReturningStash, forget_returning, read_returning, write_returning};
 pub use rewrite::Rewrite;

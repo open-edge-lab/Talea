@@ -91,7 +91,7 @@ pub enum Resolution {
 }
 
 /// Una delle due parti di un conflitto: "nostra" è quella corrente, "loro" quella in arrivo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConflictSide {
     Ours,

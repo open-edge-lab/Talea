@@ -7,7 +7,7 @@ use crate::error::GitError;
 use crate::known_contents::KnownContents;
 use crate::runner::{ChangingGit, Git};
 use crate::staged_file::{BASE, OURS, StagedFile, THEIRS};
-use crate::version_merge::{Lines, MergedFile, merge_file};
+use crate::version_merge::{Lines, MergedFile, merge_contents, merge_file};
 use crate::work_file::is_work_file;
 
 /// Segni con cui git separa le versioni, seguiti da un nome.
@@ -55,13 +55,37 @@ async fn is_as_shown(
     let content = std::fs::read(&file).map_err(|error| GitError::file(&file, error))?;
     for lines in Lines::every(git) {
         let merged = merge_file(git, repository, versions, None, *lines).await?;
-        let is_same =
-            |merged: MergedFile| without_names(&merged.content) == without_names(&content);
-        if merged.is_some_and(is_same) {
+        if merged.is_some_and(|merged| is_same_but_names(&merged, &content)) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// Vero se git scrive proprio questo per mostrare insieme le versioni di un file: la nostra, quella di partenza e la
+/// loro.
+pub(crate) async fn is_shown_by_git(
+    git: &Git,
+    repository: &RepositoryLayout,
+    versions: [&[u8]; 3],
+    content: &[u8],
+) -> Result<bool, GitError> {
+    let [marker, ..] = NAMED_MARKERS;
+    let mut lines = content.split(|byte| *byte == b'\n');
+    if !lines.any(|line| line.starts_with(marker)) {
+        return Ok(false);
+    }
+    for lines in Lines::every(git) {
+        let merged = merge_contents(git, repository, versions, None, *lines).await?;
+        if merged.is_some_and(|merged| is_same_but_names(&merged, content)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn is_same_but_names(merged: &MergedFile, content: &[u8]) -> bool {
+    without_names(&merged.content) == without_names(content)
 }
 
 /// Le righe, senza i nomi accanto ai segni e senza la differenza fra i modi di andare a capo.

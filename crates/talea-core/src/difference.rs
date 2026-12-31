@@ -68,7 +68,7 @@ impl FileDifference {
 }
 
 /// Stessa regola di git: è binario ciò che contiene uno zero all'inizio.
-fn is_binary(content: &[u8]) -> bool {
+pub fn is_binary(content: &[u8]) -> bool {
     const CHECKED_BYTES: usize = 8000;
     content.iter().take(CHECKED_BYTES).any(|byte| *byte == 0)
 }

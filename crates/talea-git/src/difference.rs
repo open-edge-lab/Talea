@@ -16,7 +16,7 @@ use crate::error::GitError;
 use crate::runner::Git;
 
 /// Oltre questa dimensione una differenza non si legge più: si mostra solo che è troppo grande.
-const LARGEST_BYTES: u64 = 4 * 1024 * 1024;
+pub(crate) const LARGEST_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Il file intero, non solo le righe vicine a quelle cambiate: costa quasi lo stesso, e
 /// l'interfaccia può espandere le parti uguali senza chiedere altro.

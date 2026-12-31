@@ -55,8 +55,10 @@ fn visit_repositories(visitor: &mut impl OperationVisitor) {
     visitor.visit::<super::CommitShowInput>();
     visitor.visit::<super::ConflictChooseInput>();
     visitor.visit::<super::ConflictOpenEditorInput>();
+    visitor.visit::<super::ConflictReadInput>();
     visitor.visit::<super::ConflictReopenInput>();
     visitor.visit::<super::ConflictResolveInput>();
+    visitor.visit::<super::ConflictWriteInput>();
     visitor.visit::<super::DiffCommitInput>();
     visitor.visit::<super::DiffConflictedInput>();
     visitor.visit::<super::DiffStagedInput>();

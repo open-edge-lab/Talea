@@ -4,9 +4,9 @@ mod parser;
 
 use talea_core::{RepositoryLayout, WorkTreeStatus};
 
-use crate::conflicts::read_resolved;
 use crate::error::GitError;
 use crate::paused::read_paused;
+use crate::resolved_conflicts::read_resolved;
 use crate::runner::Git;
 
 const COMMAND: &str = "status";

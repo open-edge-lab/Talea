@@ -5,7 +5,6 @@ use std::io::{BufRead, BufReader, ErrorKind};
 
 use talea_core::{
     ChosenFiles, ConflictSide, PausedOperation, RepositoryLayout, RepositoryPath, Resolution,
-    ResolvedConflict,
 };
 
 use crate::chosen_versions::ChosenVersions;
@@ -40,27 +39,38 @@ pub async fn choose_side(
 ) -> Result<(), GitError> {
     let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
     let settled = settle(git.reader(), repository, &conflict, side).await?;
-    // Prima il file: se un altro programma lo tiene aperto, il conflitto resta com'è.
-    let mut moved = move_away(repository, path, seen)?;
-    let written = async {
-        settled.restore(git, repository).await?;
-        if settled.is_missing() {
-            moved.remove_empty_folders(repository.root());
-            return Ok(());
-        }
-        write_missing(git, repository, &ChosenFiles::from(path.clone())).await
-    };
-    let written = written.await;
-    if written.is_err() {
-        moved.put_back();
-        return written;
-    }
+    put_in_place(git, repository, &settled, seen).await?;
     let resolution = match side {
         ConflictSide::Ours => Resolution::Ours,
         ConflictSide::Theirs => Resolution::Theirs,
     };
     remember(repository, &conflict, resolution, &settled);
     Ok(())
+}
+
+/// Mette nella cartella e nello stage un file risolto. `seen` è come per [`choose_side`].
+pub(crate) async fn put_in_place(
+    git: &ChangingGit,
+    repository: &RepositoryLayout,
+    settled: &StagedFile,
+    seen: &Stamps,
+) -> Result<(), GitError> {
+    // Prima il file: se un altro programma lo tiene aperto, il conflitto resta com'è.
+    let mut moved = move_away(repository, settled.path(), seen)?;
+    let written = async {
+        settled.restore(git, repository).await?;
+        if settled.is_missing() {
+            moved.remove_empty_folders(repository.root());
+            return Ok(());
+        }
+        let files = ChosenFiles::from(settled.path().clone());
+        write_missing(git, repository, &files).await
+    };
+    let written = written.await;
+    if written.is_err() {
+        moved.put_back();
+    }
+    written
 }
 
 /// Il file risolto a favore di una parte.
@@ -88,7 +98,7 @@ async fn settle(
     Ok(merged.map_or(whole, |merged| conflict.settled_with(&merged)))
 }
 
-async fn is_merged_by_line(
+pub(crate) async fn is_merged_by_line(
     git: &Git,
     repository: &RepositoryLayout,
     path: &RepositoryPath,
@@ -112,7 +122,7 @@ async fn is_merged_by_line(
     }
 }
 
-fn remember(
+pub(crate) fn remember(
     repository: &RepositoryLayout,
     conflict: &StagedFile,
     resolution: Resolution,
@@ -234,50 +244,6 @@ pub fn has_conflict_markers(
 pub async fn has_conflicts(git: &Git, repository: &RepositoryLayout) -> Result<bool, GitError> {
     let open = read_entries(git, repository, "--unmerged", &[]).await?;
     Ok(!open.is_empty())
-}
-
-/// Conflitti già risolti dell'operazione in corso, e come.
-pub async fn read_resolved(
-    git: &Git,
-    repository: &RepositoryLayout,
-) -> Result<Vec<ResolvedConflict>, GitError> {
-    let conflicts = read_entries(git, repository, "--resolve-undo", &[]).await?;
-    if conflicts.is_empty() {
-        return Ok(Vec::new());
-    }
-    let names: Vec<_> = conflicts.keys().map(String::as_str).collect();
-    let mut staged = read_entries(git, repository, "--stage", &names).await?;
-    let known = ChosenVersions::read(repository);
-    let resolved = conflicts.into_iter().filter_map(|(path, conflict)| {
-        let entries = staged.remove(&path).unwrap_or_default();
-        let is_open = entries.iter().any(|entry| entry.version != SETTLED);
-        (!is_open).then(|| {
-            let result = entries.first();
-            let known = known.resolution_of(&path, &conflict, result);
-            let resolution = known.unwrap_or_else(|| resolution(&conflict, result));
-            ResolvedConflict { resolution, path }
-        })
-    });
-    Ok(resolved.collect())
-}
-
-fn resolution(conflict: &[Entry], chosen: Option<&Entry>) -> Resolution {
-    let is_version = |version: u8| {
-        let known = conflict.iter().find(|entry| entry.version == version);
-        match (known, chosen) {
-            (Some(known), Some(chosen)) => {
-                known.object == chosen.object && known.mode == chosen.mode
-            }
-            (known, chosen) => known.is_none() && chosen.is_none(),
-        }
-    };
-    if is_version(OURS) {
-        Resolution::Ours
-    } else if is_version(THEIRS) {
-        Resolution::Theirs
-    } else {
-        Resolution::Edited
-    }
 }
 
 /// Segna come risolto un conflitto, con ciò che il file contiene adesso.

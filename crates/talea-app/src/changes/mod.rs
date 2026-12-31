@@ -44,7 +44,8 @@ pub use self::branches::{
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
 pub use self::conflicts::{
-    choose_version, refuse_open_conflicts, reopen_for_editing, reopen_if_chosen, resolve_as_edited,
+    choose_version, refuse_open_conflicts, reopen_for_editing, reopen_if_chosen,
+    resolve_as_composed, resolve_as_edited,
 };
 pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;

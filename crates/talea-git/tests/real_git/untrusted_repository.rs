@@ -3,6 +3,7 @@
 
 mod before_changes;
 mod changes;
+mod conflicts;
 mod downloads;
 mod filters;
 #[cfg(windows)]

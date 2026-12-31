@@ -54,6 +54,7 @@ export const logIt: LogMessages = {
     'conflict.open_editor': 'Apertura nell’editor',
     'conflict.reopen': 'Conflitto riaperto',
     'conflict.resolve': 'Conflitto risolto',
+    'conflict.write': 'Conflitto risolto riga per riga',
     'discard.all': 'Tutto scartato',
     'discard.files': 'File scartati',
     'discard.lines': 'Righe scartate',

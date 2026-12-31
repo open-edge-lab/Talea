@@ -4,8 +4,9 @@ use talea_core::{
     ChosenFiles, ConflictSide, ErrorCode, OperationError, RepositoryPath, Resolution,
 };
 use talea_git::{
-    GitError, StagedFile, Stamps, choose_side, forget_chosen_versions, has_conflict_markers,
-    mark_resolved, read_resolved, read_status, reopen_conflict,
+    ComposedText, GitError, StagedFile, Stamps, choose_side, forget_chosen_versions,
+    has_conflict_markers, mark_resolved, read_resolved, read_status, reopen_conflict,
+    write_composed,
 };
 
 use super::ChangeTurn;
@@ -27,6 +28,20 @@ pub async fn choose_version(
     change_conflict(turn, path, label, work).await?;
     remember_choice(turn, path).await;
     Ok(())
+}
+
+/// Risolve un conflitto con il testo che l'utente ha composto guardando le due versioni.
+pub async fn resolve_as_composed(
+    turn: &ChangeTurn,
+    path: &RepositoryPath,
+    composed: ComposedText<'_>,
+) -> Result<(), OperationError> {
+    let (git, layout) = (turn.git(), turn.layout());
+    let work = async |seen: &Stamps| write_composed(git, layout, path, composed, seen).await;
+    let label = UndoLabel::ConflictResolved {
+        path: path.to_string(),
+    };
+    change_conflict(turn, path, label, work).await
 }
 
 /// Segna come risolto un file modificato a mano, con ciò che contiene adesso.

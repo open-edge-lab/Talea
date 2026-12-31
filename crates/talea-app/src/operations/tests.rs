@@ -22,6 +22,7 @@ mod closed;
 mod command_log;
 mod commits;
 mod commits_beside;
+mod composed;
 mod contents;
 mod continuing;
 mod crashes;

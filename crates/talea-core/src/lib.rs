@@ -6,7 +6,8 @@ pub mod authoring;
 pub mod commit_details;
 pub mod commit_id;
 pub mod commit_summary;
-pub mod difference;
+pub mod conflict_content;
+mod difference;
 pub mod error;
 pub mod first_files;
 pub mod history;
@@ -36,7 +37,10 @@ pub use authoring::{
 pub use commit_details::{ChangedLines, CommitDetails, LineCount, Signature};
 pub use commit_id::CommitId;
 pub use commit_summary::{CommitSummary, MissingCommits};
-pub use difference::{DifferencePart, FileDifference, PartKind};
+pub use conflict_content::{
+    ConflictContent, ConflictPart, ConflictVersion, LineEnding, TextEncoding, WholeReason,
+};
+pub use difference::{DifferencePart, FileDifference, PartKind, is_binary};
 pub use error::{AppError, ErrorCode, OperationError, RequestId};
 pub use first_files::FirstFiles;
 pub use hosting::{

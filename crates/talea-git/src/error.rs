@@ -57,6 +57,9 @@ pub enum GitError {
     BranchNotWritten { name: String },
     #[error("some files are still in conflict")]
     ConflictsLeft,
+    /// La codifica del file non ha tutti i caratteri del nuovo testo.
+    #[error("{path} is not in UTF-8, and cannot hold every character of the new text")]
+    CharacterNotAllowed { path: String },
     /// È quello di un'altra cartella di lavoro.
     #[error("the branch {name} is checked out in a work tree")]
     BranchInUse { name: String },
@@ -153,6 +156,7 @@ impl GitError {
             Self::File { .. } | Self::BranchNotWritten { .. } => ErrorCode::FileNotWritable,
             Self::IdentityUnknown => ErrorCode::IdentityUnknown,
             Self::ConflictsLeft => ErrorCode::ConflictsLeft,
+            Self::CharacterNotAllowed { .. } => ErrorCode::CharacterNotAllowed,
             Self::NameTaken { .. } => ErrorCode::NameTaken,
             Self::NameNotAllowed { .. } => ErrorCode::NameNotAllowed,
             Self::BranchesConfused { .. } => ErrorCode::BranchesConfused,

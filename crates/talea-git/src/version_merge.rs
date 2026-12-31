@@ -1,6 +1,6 @@
 //! Unione di due versioni di un file, senza passare dalla cartella né dallo stage.
 
-use std::path::Path;
+use std::path::PathBuf;
 
 use talea_core::{ConflictSide, RepositoryLayout};
 
@@ -74,7 +74,7 @@ pub async fn merge_favoring(
 }
 
 /// Collegamenti e submodule non hanno righe.
-fn is_file(version: &Registered) -> bool {
+pub fn is_file(version: &Registered) -> bool {
     version.mode.starts_with("100")
 }
 
@@ -118,28 +118,35 @@ pub async fn merge_file(
     favored: Option<ConflictSide>,
     lines: Lines,
 ) -> Result<Option<MergedFile>, GitError> {
+    let read = async |object: Option<ObjectId>| match object {
+        Some(object) => {
+            let arguments = ["blob".to_owned(), object.to_string()];
+            let reading = git.reading(repository, "cat-file", arguments);
+            reading.of_real_objects().output().await
+        }
+        None => Ok(Vec::new()),
+    };
+    let [ours, base, theirs] = versions;
+    let (ours, base, theirs) = tokio::try_join!(read(ours), read(base), read(theirs))?;
+    merge_contents(git, repository, [&ours, &base, &theirs], favored, lines).await
+}
+
+/// Come [`merge_file`], se i contenuti sono già stati letti.
+pub async fn merge_contents(
+    git: &Git,
+    repository: &RepositoryLayout,
+    contents: [&[u8]; 3],
+    favored: Option<ConflictSide>,
+    lines: Lines,
+) -> Result<Option<MergedFile>, GitError> {
     /// Oltre questo numero non sono conflitti.
     const MOST_CONFLICTS: i32 = 127;
     let folder =
         tempfile::tempdir().map_err(|error| GitError::file(&std::env::temp_dir(), error))?;
     let places = ["ours", "base", "theirs"].map(|name| folder.path().join(name));
-    let write = async |place: &Path, object: Option<ObjectId>| {
-        let content = match object {
-            Some(object) => {
-                let arguments = ["blob".to_owned(), object.to_string()];
-                let reading = git.reading(repository, "cat-file", arguments);
-                reading.of_real_objects().output().await?
-            }
-            None => Vec::new(),
-        };
-        std::fs::write(place, content).map_err(|error| GitError::file(place, error))
-    };
-    let [ours, base, theirs] = &places;
-    tokio::try_join!(
-        write(ours, versions[0]),
-        write(base, versions[1]),
-        write(theirs, versions[2]),
-    )?;
+    for (place, content) in places.iter().zip(contents) {
+        std::fs::write(place, content).map_err(|error| GitError::file(place, error))?;
+    }
     let favored = favored.map(|side| match side {
         ConflictSide::Ours => "--ours",
         ConflictSide::Theirs => "--theirs",
@@ -150,7 +157,7 @@ pub async fn merge_file(
     let options = options.chain(favored).chain(algorithm);
     let arguments = options
         .map(Into::into)
-        .chain(places.map(std::path::PathBuf::into_os_string));
+        .chain(places.map(PathBuf::into_os_string));
     let reading = git.reading(repository, "merge-file", arguments);
     let (code, content) = reading.answer().await?;
     Ok(match code {

@@ -6,6 +6,7 @@
 mod authorship;
 mod clearing;
 mod commits;
+mod conflict_parts;
 mod differences;
 mod discovery;
 mod foreseen_merge;
