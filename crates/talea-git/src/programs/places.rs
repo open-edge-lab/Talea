@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use talea_core::RepositoryLayout;
 
 use crate::settings::without_steps_back;
-use crate::work_file::is_link;
+use crate::work_file::{is_link, is_short};
 
 /// Collegamenti, uno dopo l'altro, oltre i quali si rinuncia: come Linux.
 const MOST_LINKS: usize = 40;
@@ -137,14 +137,6 @@ fn plain(name: &str) -> String {
     let letters = name.trim_end_matches(['.', ' ']).chars().filter(is_visible);
     let letters = letters.flat_map(char::to_uppercase);
     letters.flat_map(char::to_lowercase).collect()
-}
-
-/// `GITHOO~1` è il nome che Windows dà a `.githooks` per i programmi più vecchi.
-fn is_short(name: &str) -> bool {
-    let (base, extension) = name.split_once('.').unwrap_or((name, ""));
-    let number = base.rsplit_once('~').map_or("", |(_, number)| number);
-    let is_number = !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
-    is_number && base.chars().count() <= 8 && extension.chars().count() <= 3
 }
 
 #[cfg(test)]

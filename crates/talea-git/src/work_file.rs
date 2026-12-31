@@ -22,8 +22,8 @@ pub enum WorkFile {
     /// Cartella, per esempio un submodule o un altro repository. Su Windows anche una giunzione, altrove ciò che non è
     /// un file: aprendo una pipe si aspetterebbe per sempre.
     Folder,
-    /// Una delle cartelle che lo contengono è in realtà un file o un collegamento, o quella con i dati di git: ciò che
-    /// si troverebbe seguendola non è un file del progetto.
+    /// Una delle cartelle che lo contengono è in realtà un file o un collegamento, o quella con i dati di git, oppure lì
+    /// c'è qualcosa che si chiama in un altro modo: ciò che si troverebbe non è quel file del progetto.
     Obstructed,
 }
 
@@ -38,6 +38,9 @@ impl WorkFile {
         while let Some(part) = parts.next() {
             folder.push(part);
             let found = folder.symlink_metadata();
+            if found.is_ok() && is_another_name(&folder, part) {
+                return Self::Obstructed;
+            }
             if parts.peek().is_none() {
                 return found.map_or(Self::Missing, |found| Self::describe(&folder, &found));
             }
@@ -65,6 +68,24 @@ impl WorkFile {
             is_executable: is_executable(found),
         }
     }
+}
+
+/// Vero se ciò che si trova in `place` non si chiama `name`: per i programmi più vecchi Windows dà un secondo nome a ogni
+/// file, e con `GIT~2` si può arrivare in `.git`.
+pub fn is_another_name(place: &Path, name: &str) -> bool {
+    let is_listed_in = |folder: &Path| {
+        let mut entries = folder.read_dir().into_iter().flatten().flatten();
+        entries.any(|entry| folded(&entry.file_name().to_string_lossy()) == folded(name))
+    };
+    is_short(name) && !place.parent().is_some_and(is_listed_in)
+}
+
+/// Vero per un nome come quelli brevi di Windows, che chiama `GITHOO~1` una cartella `.githooks`.
+pub fn is_short(name: &str) -> bool {
+    let (base, extension) = name.split_once('.').unwrap_or((name, ""));
+    let number = base.rsplit_once('~').map_or("", |(_, number)| number);
+    let is_number = !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
+    is_number && base.chars().count() <= 8 && extension.chars().count() <= 3
 }
 
 /// Vero se nel percorso non c'è nulla.
@@ -223,35 +244,4 @@ fn is_executable(_: &std::fs::Metadata) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use talea_core::RepositoryPath;
-
-    use super::WorkFile;
-
-    #[test]
-    fn a_file_is_not_looked_for_behind_another_one() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path();
-        std::fs::create_dir(root.join("folder")).unwrap();
-        std::fs::write(root.join("folder/file"), "").unwrap();
-        let find = |path: &str| WorkFile::find(root, &RepositoryPath::parse(path).unwrap());
-        let is_executable = false;
-        assert_eq!(find("folder/file"), WorkFile::File { is_executable });
-        assert_eq!(find("folder"), WorkFile::Folder);
-        assert_eq!(find("folder/other"), WorkFile::Missing);
-        assert_eq!(find("missing/other"), WorkFile::Missing);
-        assert_eq!(find("folder/file/inside"), WorkFile::Obstructed);
-    }
-
-    /// Chi la aprisse aspetterebbe che qualcun altro ci scriva.
-    #[cfg(unix)]
-    #[test]
-    fn a_pipe_is_not_a_file() {
-        let folder = tempfile::tempdir().unwrap();
-        let pipe = folder.path().join("pipe");
-        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
-        assert!(made.unwrap().success());
-        let path = RepositoryPath::parse("pipe").unwrap();
-        assert_eq!(WorkFile::find(folder.path(), &path), WorkFile::Folder);
-    }
-}
+mod tests;

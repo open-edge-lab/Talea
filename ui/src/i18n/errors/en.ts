@@ -15,6 +15,8 @@ export const errorsEn: ErrorMessages = {
   repository_without_work_tree: 'This repository has no working folder.',
   work_tree_elsewhere:
     'This repository says that its files are in another folder (core.worktree). Talea does not open it, because it could change files that have nothing to do with it.',
+  git_folder_exposed:
+    'In this repository the data of Git can also be reached with a name other than “.git”, which a file of the project can have. Switching branch would be enough to start a program nobody has seen, so Talea does not open it. If you received it from somebody, clone it again.',
   remote_branches_elsewhere:
     'In this repository something among the remote branches leads to other references, so connecting would change your own branches too. Nothing was done. If you received it from somebody, clone it again.',
   remotes_overlap:

@@ -2,7 +2,8 @@
 //! scritto chiunque, e nessuno ha ancora detto di fidarsi.
 
 use serde_json::json;
-use talea_testkit::TestRepository;
+use talea_core::ErrorCode;
+use talea_testkit::{TestRepository, link_folder};
 
 use crate::operations::tests::bench::Bench;
 
@@ -42,6 +43,27 @@ async fn opening_a_repository_does_not_move_its_files_elsewhere() {
         bench.text(".talea-moved-planted/1").as_deref(),
         Some("planted")
     );
+}
+
+/// Git scrive il messaggio di un commit seguendo i collegamenti: al suo posto ci può essere un file dell'utente. Chi apre
+/// un archivio lo vede prima di modificare qualcosa.
+#[tokio::test]
+async fn links_among_the_git_data_are_told_before_a_change() {
+    let test = TestRepository::with_commit();
+    let outside = test.parent().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    link_folder(&outside, &test.work_tree().join(".git/sequencer"));
+    test.write("new.txt", "mine\n");
+    let bench = Bench::new(test).await;
+    let input = json!({ "files": ["new.txt"] });
+    let refused = bench.try_call("stage.files", input.clone()).await;
+    assert_eq!(refused.unwrap_err(), ErrorCode::ProgramsNotTrusted);
+    let found = bench.call("repo.programs", json!({ "paths": [] })).await;
+    let programs = &found["programs"];
+    assert_eq!(programs[0]["origin"], ".git/sequencer");
+    assert_eq!(programs[0]["kind"], "setting");
+    bench.trust().await;
+    bench.call("stage.files", input).await;
 }
 
 /// Un'interfaccia non ha motivo di indicare un file di git: scrivendoci si avvierebbe un hook, o si cambierebbe ciò che

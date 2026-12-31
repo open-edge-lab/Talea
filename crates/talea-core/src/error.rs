@@ -23,6 +23,7 @@ pub enum ErrorCode {
     RepositoryOutsideAllowedRoots,
     RepositoryWithoutWorkTree,
     WorkTreeElsewhere,
+    GitFolderExposed,
     RepositoryNotWatchable,
     RepositoryBusy,
     FilesChanged,

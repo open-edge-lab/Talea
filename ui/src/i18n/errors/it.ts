@@ -15,6 +15,8 @@ export const errorsIt: ErrorMessages = {
   repository_without_work_tree: 'Questo repository non ha una cartella di lavoro.',
   work_tree_elsewhere:
     'Questo repository dichiara che i suoi file sono in un’altra cartella (core.worktree). Talea non lo apre, perché potrebbe modificare file che non c’entrano.',
+  git_folder_exposed:
+    'In questo repository i dati di Git si raggiungono anche con un nome diverso da «.git», che un file del progetto può avere. Basterebbe cambiare branch per far partire un programma che nessuno ha visto: Talea non lo apre. Se lo hai ricevuto da qualcuno, clonalo di nuovo.',
   remote_branches_elsewhere:
     'In questo repository qualcosa fra i branch remoti porta ad altri riferimenti, e collegandosi cambierebbero anche i tuoi branch. Non ho fatto nulla. Se lo hai ricevuto da qualcuno, clonalo di nuovo.',
   remotes_overlap:

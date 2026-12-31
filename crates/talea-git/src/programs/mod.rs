@@ -1,7 +1,8 @@
-//! Tutto ciò che git può avviare lavorando su un repository: hook, filtri, firme, e le impostazioni che
-//! possono far partire altro.
+//! Tutto ciò che git può avviare lavorando su un repository: hook, filtri, firme, e le impostazioni e i collegamenti
+//! che possono far partire altro.
 
 mod hooks;
+mod links;
 mod paused;
 mod places;
 mod sources;
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 use talea_core::{Program, ProgramKind, RepositoryLayout};
 
 use self::hooks::read_hooks;
+use self::links::read_links;
 use self::paused::read_paused_programs;
 use self::places::SourcePlace;
 pub(crate) use self::sources::{Affected, Picture, ProgramSources};
@@ -74,6 +76,7 @@ pub async fn read_programs(
         .map(from_setting)
         .chain(hooks.list)
         .chain(paused)
+        .chain(read_links(repository))
         .chain(inherited.into_values().map(from_setting));
     let is_off =
         |program: &Program| program.command.is_empty() && is_off_when_empty(&program.origin);
