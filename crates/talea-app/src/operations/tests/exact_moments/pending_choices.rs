@@ -11,7 +11,7 @@ use talea_git::faults::{Fault, Step};
 use talea_testkit::TestRepository;
 
 use super::Moment;
-use super::pending_commits::{PendingCommit, TOO_LATE};
+use super::commit_under_way::{PendingCommit, TOO_LATE};
 use crate::operations::tests::bench::Bench;
 use crate::operations::tests::composed::compose;
 
@@ -85,6 +85,41 @@ async fn a_hook_never_misses_a_file_in_conflict() {
         let committed = bench.test.git(&["show", "HEAD:README.md"]);
         assert_eq!(committed, content.trim_end(), "{operation}");
         assert_eq!(bench.text(NAME).unwrap(), content, "{operation}");
+    }
+}
+
+/// Il commit comincia un attimo prima che Talea avvii il suo comando, e alla fine registra ciò che vede nella cartella: è
+/// il file di prima, che Talea non ha toccato.
+#[tokio::test]
+async fn a_commit_that_begins_right_then_finds_the_file_of_before() {
+    for operation in CHOICES {
+        let (bench, input) = ready(operation).await;
+        let before = bench.text(NAME).unwrap();
+        let commit = PendingCommit::prepare(&bench, "pre-commit", &["--all"]);
+        let waiting = bench.test.parent().join("waiting");
+        let (sender, begun) = std::sync::mpsc::channel();
+        let beginning = Fault::Meanwhile(Box::new(move || {
+            let commit = commit.begin();
+            while !waiting.exists() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            sender.send(commit.end_after(|| true, TOO_LATE)).unwrap();
+        }));
+        let changing = Moment {
+            operation,
+            input,
+            step: Step::Changing,
+            find: |_| None,
+        };
+        let outcome = changing.at(0, &bench, beginning).await;
+        begun.recv().unwrap().join().unwrap();
+        let context = format!("{operation}: {outcome:?}");
+        assert!(outcome.is_err(), "{context}");
+        assert!(!bench.test.parent().join("missing").exists(), "{context}");
+        let committed = bench.test.git(&["show", "HEAD:README.md"]);
+        assert_eq!(committed, before.trim_end(), "{context}");
+        assert_eq!(bench.text(NAME).unwrap(), before, "{context}");
+        assert_eq!(bench.test.git(&["status", "--porcelain"]), "", "{context}");
     }
 }
 

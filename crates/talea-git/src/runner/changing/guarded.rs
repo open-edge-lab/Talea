@@ -32,8 +32,10 @@ pub(crate) async fn change_entries(
     let change = git.change(repository, "update-index", ["-z", "--index-info"]);
     let lock = index_lock(repository);
     let decide = async {
-        // Git legge solo dopo aver provato a prenotarlo. Se non c'è riuscito, non cambierà nulla in ogni caso.
-        if lock.symlink_metadata().is_err() {
+        // Git legge solo dopo aver provato a prenotarlo. Se non c'è riuscito non cambierà nulla in ogni caso, ma è meglio
+        // accorgersene prima: la sua prenotazione resta vuota fino alla fine, quella di un commit fermo in un hook no.
+        let found = lock.symlink_metadata();
+        if !found.is_ok_and(|found| found.len() == 0) {
             let lock = lock.clone();
             return Err(GitError::Busy { lock });
         }

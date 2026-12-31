@@ -1,6 +1,7 @@
 //! Qualcuno salva un file, crea un commit o cambia branch proprio fra due passi di Talea. Ognuno di questi momenti dura
 //! qualche millesimo: qui si sceglie quale.
 
+mod commit_under_way;
 mod commits;
 mod concluded_elsewhere;
 mod pending_choices;
