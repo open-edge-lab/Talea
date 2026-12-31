@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use talea_core::RepositoryLayout;
 use tokio_util::sync::CancellationToken;
 
-pub(crate) use self::guarded::change_entries;
+pub(crate) use self::guarded::{Reservation, change_entries};
 
 use super::invocation::{ConfigOverride, Variable};
 use super::locks::index_lock;
@@ -65,7 +65,7 @@ pub(crate) struct Change<'a> {
     variables: Vec<Variable>,
     settings: Vec<ConfigOverride>,
     input: Vec<u8>,
-    /// Vedi [`Change::run_if`].
+    /// Vedi [`change_entries`] e [`Change::run_if`].
     gate: Option<Gate>,
     interruption: CancellationToken,
     runs_hooks: bool,

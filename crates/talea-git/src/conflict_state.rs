@@ -9,7 +9,7 @@ use crate::discard::copy_stage;
 use crate::error::GitError;
 use crate::head::read_head;
 use crate::paused::read_paused;
-use crate::runner::{ChangingGit, Git, PATIENCE, Reach, change_entries};
+use crate::runner::{ChangingGit, Git, PATIENCE, Reach, Reservation, change_entries};
 use crate::stage::stage_file_in;
 use crate::staged_file::{StagedFile, refresh_if_possible};
 
@@ -113,12 +113,15 @@ impl ConflictState {
         let (mut put, mut wanted) = (Some(put), None);
         let give_up = Instant::now() + PATIENCE;
         loop {
-            let decide = async {
+            let decide = async |reservation: Reservation| {
                 let now = Box::pin(Self::read(git.reader(), repository, self.path())).await?;
                 if now != *self {
                     let path = self.path();
                     let reason = format!("the conflict of {path} has changed in the meantime");
                     return Err(GitError::Outdated { reason });
+                }
+                if put.is_some() {
+                    reservation.confirm()?;
                 }
                 if let Some(put) = put.take() {
                     put()?;

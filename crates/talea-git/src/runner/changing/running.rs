@@ -57,6 +57,10 @@ impl<'a> Change<'a> {
         let started_at = SystemTime::now();
         let runs_hooks = self.runs_hooks && git.runs_hooks();
         let overrides = self.overrides(runs_hooks).await?;
+        // Intanto può averla presa qualcun altro.
+        if let Some(lock) = &self.awaited {
+            wait_until_free(lock, PATIENCE).await?;
+        }
         let interruption = self.interruption.clone();
         let in_log = self.in_log;
         // Mentre si parla con un altro computer l'utente può cominciare un commit: la sua prenotazione non si tocca.

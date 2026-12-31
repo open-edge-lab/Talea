@@ -1,12 +1,13 @@
 //! Che cosa entra nel prossimo commit.
 
 use std::path::Path;
+use std::time::Instant;
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
 use crate::conflicts::refuse_open_conflicts;
 use crate::error::GitError;
-use crate::runner::{Change, ChangingGit};
+use crate::runner::{Change, ChangingGit, PATIENCE};
 use crate::work_file::is_repository;
 
 /// Mette in stage i file così come sono adesso, anche se sono nuovi o eliminati.
@@ -27,7 +28,7 @@ pub async fn stage_files(
 }
 
 /// Come [`stage_files`], ma si rifiuta se uno mostra ancora tutte e due le versioni di un conflitto: git lo darebbe per
-/// risolto, e finirebbe così nel commit. Si guarda quando il comando è già partito.
+/// risolto, e finirebbe così nel commit. Si guarda quando nessun altro può più cambiare lo stage.
 pub async fn stage_resolved_files(
     git: &ChangingGit,
     repository: &RepositoryLayout,
@@ -40,9 +41,17 @@ pub async fn stage_resolved_files(
     if files.is_empty() {
         return Ok(());
     }
-    let check = refuse_open_conflicts(git.reader(), repository, &files);
-    let staged = add(git, repository, files.iter().copied()).run_if(check);
-    staged.await.map_err(outdated_if_missing)
+    let give_up = Instant::now() + PATIENCE;
+    loop {
+        let check = refuse_open_conflicts(git.reader(), repository, &files);
+        let staged = add(git, repository, files.iter().copied()).run_if(check);
+        let staged = staged.await;
+        // Lo ha preso qualcun altro mentre il comando partiva.
+        if matches!(staged, Err(GitError::Busy { .. })) && Instant::now() < give_up {
+            continue;
+        }
+        return staged.map_err(outdated_if_missing);
+    }
 }
 
 /// I repository che si trovano in questo, e gli altri file.

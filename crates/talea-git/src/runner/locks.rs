@@ -91,22 +91,6 @@ pub async fn wait_until_free(lock: &Path, patience: Duration) -> Result<(), GitE
     Ok(())
 }
 
-/// Aspetta che un comando appena partito si prenoti una modifica. Di solito bastano pochi millesimi, ma il PC può
-/// essere occupato.
-pub async fn wait_until_taken(lock: &Path) -> Result<(), GitError> {
-    const LONGEST: Duration = Duration::from_secs(30);
-    const NEXT_LOOK: Duration = Duration::from_millis(3);
-    let give_up = Instant::now() + LONGEST;
-    while lock.symlink_metadata().is_err() {
-        if Instant::now() > give_up {
-            let lock = lock.to_owned();
-            return Err(GitError::Busy { lock });
-        }
-        tokio::time::sleep(NEXT_LOOK).await;
-    }
-    Ok(())
-}
-
 /// Vero se l'ha lasciata un'unione che ha rinunciato, e Talea si è chiusa prima di toglierla.
 fn is_given_up(lock: &Path, found: &Metadata) -> bool {
     let is_short = found.is_file() && found.len() < 100;

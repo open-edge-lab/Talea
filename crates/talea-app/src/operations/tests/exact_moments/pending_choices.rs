@@ -41,6 +41,11 @@ const CHOICES: [&str; 5] = [
     "undo.last",
 ];
 
+/// Anche `stage.files`, che di un file in conflitto non guarda quali versioni ha: lo prende com'è.
+fn every_way() -> impl Iterator<Item = &'static str> {
+    CHOICES.into_iter().chain(["stage.files"])
+}
+
 /// Il repository com'è un attimo prima della scelta, e ciò che l'operazione riceve.
 async fn ready(operation: &str) -> (Bench, Value) {
     let bench = Bench::new(merging()).await;
@@ -58,6 +63,7 @@ async fn ready(operation: &str) -> (Bench, Value) {
             json!({ "path": NAME, "text": text, "version": seen["version"] })
         }
         "undo.last" => json!({}),
+        "stage.files" => json!({ "files": [NAME] }),
         _ => file,
     };
     (bench, input)
@@ -66,7 +72,7 @@ async fn ready(operation: &str) -> (Bench, Value) {
 /// L'hook registra ciò che vede nella cartella: se il file mancasse un attimo, il commit lo eliminerebbe per tutti.
 #[tokio::test]
 async fn a_hook_never_misses_a_file_in_conflict() {
-    for operation in CHOICES {
+    for operation in every_way() {
         let (bench, input) = ready(operation).await;
         let content = bench.text(NAME).unwrap();
         let commit = PendingCommit::start(&bench, "pre-commit", &["--all"]).await;
@@ -93,7 +99,7 @@ async fn a_hook_never_misses_a_file_in_conflict() {
 /// il file di prima, che Talea non ha toccato.
 #[tokio::test]
 async fn a_commit_that_begins_right_then_finds_the_file_of_before() {
-    for operation in CHOICES {
+    for operation in every_way() {
         let (bench, input) = ready(operation).await;
         let before = bench.text(NAME).unwrap();
         let commit = PendingCommit::prepare(&bench, "pre-commit", &["--all"]);
@@ -127,7 +133,7 @@ async fn a_commit_that_begins_right_then_finds_the_file_of_before() {
 /// Lo stage viene occupato dopo che Talea ha guardato, e non si libera più.
 #[tokio::test]
 async fn nothing_changes_if_the_stage_is_taken_right_then() {
-    for operation in CHOICES {
+    for operation in every_way() {
         let (bench, input) = ready(operation).await;
         let before = bench.picture();
         let lock = bench.test.work_tree().join(".git/index.lock");
