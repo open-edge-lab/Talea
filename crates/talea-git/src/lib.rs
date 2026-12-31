@@ -81,6 +81,7 @@ mod runner;
 mod saved_files;
 mod series;
 mod settings;
+mod shown_versions;
 mod stage;
 mod staged_file;
 mod stamps;

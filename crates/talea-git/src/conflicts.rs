@@ -14,6 +14,7 @@ use crate::merging_by_line::{OF_CONFLICT, has_merge_driver, merging_by_line};
 use crate::moved_files::MovedFiles;
 use crate::paused::read_paused;
 use crate::runner::{ChangingGit, ConfigOverride, Git, Reach};
+use crate::shown_versions::marker_length;
 use crate::stage::stage_files;
 use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
 use crate::stamps::Stamps;
@@ -222,9 +223,9 @@ pub fn has_conflict_markers(
     let failure = |error| GitError::file(&file, error);
     let mut reader = BufReader::new(File::open(&file).map_err(failure)?);
     // Nell'ordine in cui compaiono.
-    let mut expected = [b"<<<<<<<", b"=======", b">>>>>>>"].into_iter().peekable();
+    let mut expected = b"<=>".iter().peekable();
     let mut line = Vec::new();
-    while let Some(marker) = expected.peek() {
+    while let Some(sign) = expected.peek() {
         line.clear();
         match reader.read_until(b'\n', &mut line) {
             Ok(0) => return Ok(false),
@@ -232,8 +233,7 @@ pub fn has_conflict_markers(
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
             Err(error) => return Err(failure(error)),
         }
-        let rest = line.strip_prefix(marker.as_slice());
-        if rest.is_some_and(|rest| rest.first().is_none_or(u8::is_ascii_whitespace)) {
+        if marker_length(line.trim_ascii_end(), **sign).is_some() {
             expected.next();
         }
     }

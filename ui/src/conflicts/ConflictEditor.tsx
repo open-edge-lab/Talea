@@ -47,7 +47,7 @@ export function ConflictEditor(props: { readonly path: string }) {
           {content.kind === 'ready' && content.value.kind === 'whole' && status !== null && (
             <WholeChoice
               path={path}
-              reason={content.value.reason}
+              content={content.value}
               status={status}
               onResolved={onResolved}
             />

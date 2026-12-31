@@ -6,6 +6,7 @@ use talea_core::{ConflictSide, RepositoryLayout};
 
 use crate::error::GitError;
 use crate::hashing::store_content;
+use crate::merging_by_line::OF_CONFLICT;
 use crate::object_id::ObjectId;
 use crate::registered::Registered;
 use crate::runner::Git;
@@ -118,6 +119,17 @@ pub async fn merge_file(
     favored: Option<ConflictSide>,
     lines: Lines,
 ) -> Result<Option<MergedFile>, GitError> {
+    let contents = read_versions(git, repository, versions).await?;
+    let contents = contents.each_ref().map(Vec::as_slice);
+    merge_contents(git, repository, contents, favored, lines).await
+}
+
+/// I contenuti di più versioni di un file. Quella che manca è vuota.
+pub async fn read_versions(
+    git: &Git,
+    repository: &RepositoryLayout,
+    [ours, base, theirs]: [Option<ObjectId>; 3],
+) -> Result<[Vec<u8>; 3], GitError> {
     let read = async |object: Option<ObjectId>| match object {
         Some(object) => {
             let arguments = ["blob".to_owned(), object.to_string()];
@@ -126,9 +138,8 @@ pub async fn merge_file(
         }
         None => Ok(Vec::new()),
     };
-    let [ours, base, theirs] = versions;
-    let (ours, base, theirs) = tokio::try_join!(read(ours), read(base), read(theirs))?;
-    merge_contents(git, repository, [&ours, &base, &theirs], favored, lines).await
+    let contents = tokio::try_join!(read(ours), read(base), read(theirs))?;
+    Ok(contents.into())
 }
 
 /// Come [`merge_file`], se i contenuti sono già stati letti.
@@ -155,9 +166,9 @@ pub async fn merge_contents(
     let algorithm = is_known.then_some("--diff-algorithm=histogram");
     let options = ["--stdout", "--quiet"].into_iter();
     let options = options.chain(favored).chain(algorithm);
-    let arguments = options
-        .map(Into::into)
-        .chain(places.map(PathBuf::into_os_string));
+    let names = OF_CONFLICT.iter().flat_map(|name| ["-L", *name]);
+    let arguments = options.chain(names).map(Into::into);
+    let arguments = arguments.chain(places.map(PathBuf::into_os_string));
     let reading = git.reading(repository, "merge-file", arguments);
     let (code, content) = reading.answer().await?;
     Ok(match code {

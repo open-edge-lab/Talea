@@ -607,7 +607,7 @@ export interface ConflictChooseInput {
 
 export type ConflictContent =
   | { readonly encoding: TextEncoding; readonly isWrittenByHand: boolean; readonly kind: 'text'; readonly lineEnding: LineEnding; readonly parts: ReadonlyArray<ConflictPart>; readonly version: ConflictVersion }
-  | { readonly kind: 'whole'; readonly reason: WholeReason };
+  | { readonly isWrittenByHand: boolean; readonly kind: 'whole'; readonly reason: WholeReason };
 
 /**
  * Che cosa hanno fatto al file le due parti: "nostra" è quella corrente, "loro" quella in arrivo.
@@ -3051,6 +3051,7 @@ export function isConflictContent(value: unknown): value is ConflictContent {
     Array.isArray(value.parts) && value.parts.every((item: unknown) => isConflictPart(item)) &&
     isConflictVersion(value.version)) ||
     (isRecord(value) &&
+    typeof value.isWrittenByHand === 'boolean' &&
     value.kind === 'whole' &&
     isWholeReason(value.reason)));
 }

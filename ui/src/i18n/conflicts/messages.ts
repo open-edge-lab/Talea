@@ -59,6 +59,7 @@ export interface ConflictMessages {
   readonly removedByBoth: string;
   readonly onlyIn: (name: string) => string;
   readonly chooseAgain: (how: string) => string;
+  readonly wholeWrittenByHand: string;
   readonly keepFile: string;
   /** Per un file che si trova da una parte sola. */
   readonly keepIt: string;

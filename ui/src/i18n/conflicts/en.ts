@@ -69,6 +69,8 @@ export const conflictsEn: ConflictMessages = {
   removedByBoth: 'Both sides removed this file, or renamed it in two different ways.',
   onlyIn: (name) => `This file is only in ${name}.`,
   chooseAgain: (how) => `Already resolved: ${how}. You can still change your mind.`,
+  wholeWrittenByHand:
+    'The file already holds something written by hand. Choosing a version replaces it, and Undo brings it back.',
   keepFile: 'Keep the changed file',
   keepIt: 'Keep it',
   deleteFile: 'Delete it',

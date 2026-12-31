@@ -43,11 +43,12 @@ async fn reading_a_conflict_starts_no_program() {
     assert!(matches!(read, Ok(ConflictContent::Text { .. })), "{read:?}");
     trap.assert_not_run("reading a conflict");
     test.write(".gitattributes", "* diff=trap filter=trap merge=trap\n");
-    let whole = ConflictContent::Whole {
-        reason: WholeReason::KeptWhole,
-    };
     let read = read_conflict_content(&git, &layout, &path).await;
-    assert_eq!(read.unwrap(), whole);
+    let reason = match &read {
+        Ok(ConflictContent::Whole { reason, .. }) => Some(*reason),
+        _ => None,
+    };
+    assert_eq!(reason, Some(WholeReason::KeptWhole), "{read:?}");
     trap.assert_not_run("asking how a file is merged");
     test.git(&["diff", "HEAD~1", "HEAD"]);
     assert!(trap.marker.exists(), "the trap itself does not work");

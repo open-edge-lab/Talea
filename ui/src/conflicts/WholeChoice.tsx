@@ -1,4 +1,4 @@
-import type { ConflictKind, ConflictSide, WholeReason, WorkTreeStatus } from '../generated/api';
+import type { ConflictContent, ConflictKind, ConflictSide, WorkTreeStatus } from '../generated/api';
 import type { ConflictMessages } from '../i18n/conflicts/messages';
 import { useMessages } from '../i18n/language';
 import { type ConflictWords, useConflictWords } from '../paused/use-sides';
@@ -8,11 +8,12 @@ import { SIDES } from './Versions';
 /** Un file che non si può unire riga per riga: se ne sceglie una versione, o che non ci sia. */
 export function WholeChoice(props: {
   readonly path: string;
-  readonly reason: WholeReason;
+  readonly content: Extract<ConflictContent, { kind: 'whole' }>;
   readonly status: WorkTreeStatus;
   readonly onResolved: () => void;
 }) {
-  const { path, reason, status, onResolved } = props;
+  const { path, content, status, onResolved } = props;
+  const { reason, isWrittenByHand } = content;
   const { conflictEditor: messages } = useMessages();
   const words = useConflictWords(status);
   const changes = useChanges();
@@ -25,6 +26,7 @@ export function WholeChoice(props: {
       <p>
         {resolution === null ? explanation : messages.chooseAgain(words.resolution(resolution))}
       </p>
+      {isWrittenByHand && resolution !== 'edited' && <p>{messages.wholeWrittenByHand}</p>}
       <div className="flex flex-wrap justify-center gap-2">
         {answersTo(conflict).map(({ side, does }) => (
           <button

@@ -1,6 +1,7 @@
 //! Un file in conflitto diviso in parti: chi ha cambiato che cosa, e che cosa si trova nella cartella.
 
 mod random_versions;
+mod written_by_hand;
 
 use talea_core::{
     ConflictContent, ConflictPart, ConflictSide, LineEnding, RepositoryPath, TextEncoding,
@@ -56,11 +57,20 @@ impl Clash {
 
     /// Vero se avverte che nel file c'è qualcosa di scritto a mano.
     async fn is_written_by_hand(&self) -> bool {
+        let (ConflictContent::Text {
+            is_written_by_hand, ..
+        }
+        | ConflictContent::Whole {
+            is_written_by_hand, ..
+        }) = self.read().await.unwrap();
+        is_written_by_hand
+    }
+
+    /// Perché se ne può scegliere solo una versione intera, se è così.
+    async fn whole_reason(&self) -> Option<WholeReason> {
         match self.read().await.unwrap() {
-            ConflictContent::Text {
-                is_written_by_hand, ..
-            } => is_written_by_hand,
-            whole @ ConflictContent::Whole { .. } => panic!("{whole:?} is not text"),
+            ConflictContent::Text { .. } => None,
+            ConflictContent::Whole { reason, .. } => Some(reason),
         }
     }
 }
@@ -191,16 +201,17 @@ async fn some_files_are_chosen_whole() {
     ];
     for (versions, reason) in cases {
         let clash = Clash::of(versions).await;
-        let whole = ConflictContent::Whole { reason };
-        assert_eq!(clash.read().await.unwrap(), whole);
+        assert_eq!(clash.whole_reason().await, Some(reason));
     }
     let clash = Clash::of([small, Some(b"b\n"), Some(b"c\n")]).await;
     let test = &clash.workshop.test;
     test.write(".gitattributes", "*.txt -merge\n");
-    let kept_whole = ConflictContent::Whole {
-        reason: WholeReason::KeptWhole,
-    };
-    assert_eq!(clash.read().await.unwrap(), kept_whole);
+    assert_eq!(clash.whole_reason().await, Some(WholeReason::KeptWhole));
+    // Anche scegliendo tutto il file si sostituisce ciò che ci ha scritto l'utente.
+    for (content, is_mine) in [("b\n", false), ("mine\n", true), ("c\n", false)] {
+        test.write(NAME, content);
+        assert_eq!(clash.is_written_by_hand().await, is_mine, "{content:?}");
+    }
 }
 
 /// La pagina ne disegnerebbe migliaia, e nessuno li sceglierebbe uno per uno.
@@ -214,11 +225,8 @@ async fn a_file_in_too_many_pieces_is_chosen_whole() {
     for (clashes, is_whole) in [(1_900, false), (2_100, true)] {
         let [base, ours, theirs] = ["base", "ours", "theirs"].map(|who| version(who, clashes));
         let file = Clash::of([Some(&base), Some(&ours), Some(&theirs)]).await;
-        let content = file.read().await.unwrap();
-        let expected = ConflictContent::Whole {
-            reason: WholeReason::TooLarge,
-        };
-        assert_eq!(content == expected, is_whole, "{clashes}");
+        let expected = is_whole.then_some(WholeReason::TooLarge);
+        assert_eq!(file.whole_reason().await, expected, "{clashes}");
     }
 }
 
@@ -228,47 +236,4 @@ async fn a_file_that_is_not_in_conflict_has_no_parts() {
     let path = RepositoryPath::parse("README.md").unwrap();
     let read = read_conflict_content(workshop.git.reader(), &workshop.layout, &path).await;
     assert!(matches!(read, Err(GitError::Outdated { .. })), "{read:?}");
-}
-
-/// Ciò che ha scritto l'utente si riconosce da ciò che ci ha messo git, comunque sia arrivato il conflitto.
-#[tokio::test]
-async fn what_the_user_wrote_is_told_apart() {
-    let test = TestRepository::with_commit();
-    test.git(&["config", "core.autocrlf", "true"]);
-    test.git(&["config", "core.safecrlf", "false"]);
-    let content = |middle: &str, end: &str| format!("1\n2\n{middle}\n4\n5\n6\n{end}\n");
-    test.write(NAME, &content("3", "7"));
-    test.commit("Base");
-    test.git(&["switch", "--quiet", "--create", "topic"]);
-    test.write(NAME, &content("topic", "7"));
-    test.commit("Topic");
-    test.git(&["switch", "--quiet", "main"]);
-    test.write(NAME, &content("main", "main 7"));
-    test.commit("Main");
-    for style in ["merge", "diff3"] {
-        test.git(&["config", "merge.conflictStyle", style]);
-        test.git(&["reset", "--quiet", "--hard"]);
-        test.git_expecting_failure(&["merge", "topic"]);
-        let clash = Clash {
-            workshop: Workshop::new(test.duplicate()).await,
-        };
-        let test = &clash.workshop.test;
-        assert!(
-            !clash.is_written_by_hand().await,
-            "{style}, as git wrote it"
-        );
-        let shown = test.read(NAME).unwrap();
-        std::fs::write(
-            test.work_tree().join(NAME),
-            [&shown[..], b"mine\n"].concat(),
-        )
-        .unwrap();
-        assert!(clash.is_written_by_hand().await, "{style}, with my line");
-        for known in [content("main", "main 7"), content("topic", "main 7")] {
-            test.write(NAME, &known);
-            assert!(!clash.is_written_by_hand().await, "{style}, {known}");
-        }
-        std::fs::remove_file(test.work_tree().join(NAME)).unwrap();
-        assert!(!clash.is_written_by_hand().await, "{style}, no file");
-    }
 }

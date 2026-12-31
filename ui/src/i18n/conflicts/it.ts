@@ -71,6 +71,8 @@ export const conflictsIt: ConflictMessages = {
   removedByBoth: 'Le due parti hanno tolto questo file, o lo hanno rinominato in due modi diversi.',
   onlyIn: (name) => `Questo file c’è solo in ${name}.`,
   chooseAgain: (how) => `Già risolto: ${how}. Puoi ancora cambiare idea.`,
+  wholeWrittenByHand:
+    'Nel file c’è già qualcosa scritto a mano. Scegliendo una versione lo sostituisci, e Annulla lo rimette.',
   keepFile: 'Tieni il file con le modifiche',
   keepIt: 'Tienilo',
   deleteFile: 'Eliminalo',

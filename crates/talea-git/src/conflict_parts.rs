@@ -23,9 +23,13 @@ use self::joining::{Changes, Piece, Texts, join};
 pub(crate) use self::versions::Versions;
 use self::versions::{Content, lines_of};
 pub(crate) use self::written::Written;
+use crate::chosen_versions::ChosenVersions;
 use crate::error::GitError;
+use crate::hand_written::is_as_shown;
+use crate::hashing::{Purpose, hash_as_registered};
 use crate::runner::Git;
 use crate::staged_file::StagedFile;
+use crate::work_file::WorkFile;
 
 /// Con più pezzi di così nessuno sceglierebbe uno per uno, e la pagina che li mostra tutti si bloccherebbe.
 const MOST_PIECES: usize = 4_000;
@@ -39,7 +43,7 @@ pub async fn read_conflict_content(
     let conflict = StagedFile::read_conflict(git, repository, path).await?;
     let versions = match Versions::read(git, repository, &conflict).await? {
         Ok(versions) => versions,
-        Err(reason) => return Ok(ConflictContent::Whole { reason }),
+        Err(reason) => return whole(git, repository, &conflict, reason).await,
     };
     let written = Written::read(repository, path)?;
     let (pieces, is_shown) = tokio::try_join!(
@@ -47,8 +51,7 @@ pub async fn read_conflict_content(
         written.shows_both(git, repository, &versions),
     )?;
     if pieces.len() > MOST_PIECES {
-        let reason = WholeReason::TooLarge;
-        return Ok(ConflictContent::Whole { reason });
+        return whole(git, repository, &conflict, WholeReason::TooLarge).await;
     }
     let file = Described::of(&versions);
     let sides = [ConflictSide::Ours, ConflictSide::Theirs];
@@ -63,6 +66,37 @@ pub async fn read_conflict_content(
         line_ending: usual_ending(&file.ours),
         version: written.version_with(&conflict),
         parts: pieces.iter().map(|piece| file.describe(piece)).collect(),
+    })
+}
+
+/// Un file di cui si può scegliere solo una versione intera.
+async fn whole(
+    git: &Git,
+    repository: &RepositoryLayout,
+    conflict: &StagedFile,
+    reason: WholeReason,
+) -> Result<ConflictContent, GitError> {
+    let path = conflict.path();
+    // Senza i suoi filtri un file di Git LFS non si riconosce: meglio non dire nulla che dare un allarme falso.
+    let is_comparable = reason != WholeReason::Pointer
+        && matches!(
+            WorkFile::find(repository.root(), path),
+            WorkFile::File { .. }
+        );
+    let is_written_by_hand = is_comparable && {
+        let names = [path.to_string()];
+        let written = hash_as_registered(git, repository, &names, Purpose::Recognise).await?;
+        let versions = conflict.entries().iter().map(|entry| entry.object);
+        // Scegliendone una resta ciò che l'altra ha cambiato altrove: non è nessuna delle due.
+        let known = ChosenVersions::read(repository);
+        !versions
+            .chain(known.chosen())
+            .any(|object| written.contains(&object))
+            && !is_as_shown(git, repository, path).await?
+    };
+    Ok(ConflictContent::Whole {
+        reason,
+        is_written_by_hand,
     })
 }
 

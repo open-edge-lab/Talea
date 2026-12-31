@@ -38,7 +38,7 @@ beforeEach(() => {
   engine = startEngine();
   engine.answer('repo.status', () => status);
   engine.answer('conflict.read', ({ path }) =>
-    path === 'src/a.ts' ? content : { kind: 'whole', reason: 'removed' },
+    path === 'src/a.ts' ? content : { kind: 'whole', reason: 'removed', isWrittenByHand: false },
   );
 });
 
@@ -287,9 +287,14 @@ describe('Conflict editor', () => {
   });
 
   it('asks for a whole version where lines cannot be joined', async () => {
-    engine.answer('conflict.read', () => ({ kind: 'whole', reason: 'binary' }));
+    engine.answer('conflict.read', () => ({
+      kind: 'whole',
+      reason: 'binary',
+      isWrittenByHand: true,
+    }));
     const user = await open();
     await editor().findByText(/Non è un file di testo/);
+    editor().getByText(/c’è già qualcosa scritto a mano/);
     await user.click(editor().getByRole('button', { name: 'Tieni la versione di topic' }));
     expect(sent('conflict.choose')).toMatchObject({ path: 'src/a.ts', side: 'theirs' });
   });

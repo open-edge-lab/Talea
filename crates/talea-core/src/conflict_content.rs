@@ -24,7 +24,11 @@ pub enum ConflictContent {
         version: ConflictVersion,
     },
     /// Non si sceglie riga per riga, ma una versione intera.
-    Whole { reason: WholeReason },
+    Whole {
+        reason: WholeReason,
+        /// Come sopra: scegliendo verrebbe sostituito.
+        is_written_by_hand: bool,
+    },
 }
 
 /// Un pezzo di file.

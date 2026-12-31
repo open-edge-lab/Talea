@@ -16,15 +16,17 @@ export function WrittenNotice(props: {
   const words = useConflictWords(status);
   const actions = useActions();
   const resolution = status.resolved.find((file) => file.path === path)?.resolution ?? null;
-  if (resolution === null && isWrittenByHand === false) {
+  // Anche un file già risolto può essere stato corretto dopo.
+  const isEditedNow = isWrittenByHand && resolution !== 'edited';
+  if (resolution === null && !isEditedNow) {
     return null;
   }
   const file = changedFiles(status).find((changed) => changed.path === path);
   return (
     <p role="note" className="compose-notice">
-      <Icon name={resolution === null ? 'warning' : 'check'} />
+      <Icon name={isEditedNow ? 'warning' : 'check'} />
       <span>
-        {resolution === null
+        {isEditedNow || resolution === null
           ? messages.writtenByHand
           : resolution === 'edited'
             ? messages.resolvedByHand
