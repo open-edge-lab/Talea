@@ -122,12 +122,20 @@ pub fn has_conflict_markers(
     Ok(true)
 }
 
+/// Leggere più file di così richiede più tempo che chiedere a git quali sono in conflitto: di solito nessuno.
+const FEW_FILES: usize = 50;
+
 /// Fallisce se uno di questi file è in conflitto, e mostra ancora tutte e due le versioni.
 pub(crate) async fn refuse_open_conflicts(
     git: &Git,
     repository: &RepositoryLayout,
     files: &[&RepositoryPath],
 ) -> Result<(), GitError> {
+    let mut files = files.to_vec();
+    if files.len() > FEW_FILES {
+        let open = read_entries(git, repository, "--unmerged", &[]).await?;
+        files.retain(|path| open.contains_key(path.as_str()));
+    }
     let is_marked = |path: &&&RepositoryPath| has_conflict_markers(repository, path);
     let marked = files.iter().filter(|path| is_marked(path).unwrap_or(false));
     let marked: Vec<_> = marked.map(|path| path.as_str()).collect();

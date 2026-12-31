@@ -103,8 +103,12 @@ impl Change<'_> {
         check: impl Future<Output = Result<(), GitError>>,
     ) -> Result<(), GitError> {
         let (files, end) = unfinished(&self.input);
+        let lock = index_lock(self.repository);
         let decide = async {
+            // `git add` si prenota lo stage prima di leggere i nomi. Se un giorno non fosse più così, qui si noterebbe.
+            let reservation = Reservation::find(lock)?;
             check.await?;
+            reservation.confirm()?;
             Ok(end)
         };
         self.deciding(files, decide).await
