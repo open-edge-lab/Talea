@@ -1,5 +1,10 @@
 //! Scelte a caso che si possono ripetere, e come si risolve un conflitto senza perdere nulla.
 
+use serde_json::json;
+use talea_core::ErrorCode;
+
+use crate::operations::tests::bench::Bench;
+
 /// Numeri a caso, ma sempre gli stessi partendo dallo stesso seme.
 pub struct Dice(pub u64);
 
@@ -26,6 +31,18 @@ impl Dice {
 /// Un conflitto risolto tenendo le righe di tutti e due.
 pub fn both_versions(text: &str) -> String {
     versions(text, |_| true)
+}
+
+/// Se nel frattempo l'utente ha scritto in un file in conflitto, lo unisce lì a mano: scegliendo o componendo sparirebbe
+/// ciò che ha scritto. Falso se non ci ha scritto nulla.
+pub async fn joined_by_hand(bench: &Bench, name: &str) -> Result<bool, ErrorCode> {
+    let text = bench.text(name).unwrap_or_default();
+    if !text.contains("MINE-MEANWHILE") {
+        return Ok(false);
+    }
+    bench.test.write(name, &both_versions(&text));
+    let resolved = bench.try_call("conflict.resolve", json!({ "path": name }));
+    resolved.await.map(|_| true)
 }
 
 /// Un conflitto risolto tenendo una versione sola dove si scontrano, e tutto il resto.

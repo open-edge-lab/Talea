@@ -7,6 +7,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 
+use super::chance::joined_by_hand;
 use super::shapes::{APART, THEIR_WORD};
 use crate::operations::tests::bench::Bench;
 use crate::operations::tests::composed::compose;
@@ -44,6 +45,11 @@ pub async fn choose_everywhere(bench: &Bench, author: Author) -> Result<Value, E
         if author == Author::Both {
             let read = bench.try_call("conflict.read", json!({ "path": path }));
             let read = read.await?;
+            // Lo dice anche l'editor, e chi ci ha scritto non ci salva sopra. Se Talea non lo dicesse, qui sparirebbe.
+            let name = path.as_str().unwrap();
+            if read["isWrittenByHand"] == true && joined_by_hand(bench, name).await? {
+                continue;
+            }
             if read["kind"] == "text" {
                 let text = compose(&read, sides);
                 let input = json!({ "path": path, "text": text, "version": read["version"] });

@@ -15,7 +15,7 @@ use tokio::runtime::Runtime;
 
 use self::once_lost::ONCE_LOST;
 use self::scenes::{Action, SCENES, Scene};
-use super::chance::both_versions;
+use super::chance::joined_by_hand;
 use super::many::{Case, try_out, try_out_everything};
 use super::shapes::SAME_LINES;
 use super::state::State;
@@ -206,17 +206,12 @@ impl Interruption {
     }
 }
 
-/// Chi ha scritto in un file in conflitto non sceglie una delle due versioni: sparirebbe ciò che ha scritto.
+/// Chi ha scritto in un file in conflitto non sceglie una delle due versioni.
 async fn join_by_hand(bench: &Bench) {
     let status = bench.status().await;
     for file in status["conflicted"].as_array().unwrap() {
-        let name = file["path"].as_str().unwrap();
-        let text = bench.text(name).unwrap_or_default();
-        if text.contains("MINE-MEANWHILE") {
-            bench.test.write(name, &both_versions(&text));
-            let resolved = json!({ "path": name });
-            bench.call("conflict.resolve", resolved).await;
-        }
+        let joined = joined_by_hand(bench, file["path"].as_str().unwrap());
+        joined.await.unwrap();
     }
 }
 
