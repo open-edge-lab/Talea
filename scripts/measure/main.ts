@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { measureChanges } from './changes.ts';
+import { measureConflicts } from './conflicts.ts';
 import { median, megabytes, report } from './report.ts';
 import { measureService } from './service.ts';
 import { measureLiveCommits, measureOpenings, measureWindow } from './window.ts';
@@ -34,6 +35,7 @@ if (process.platform === 'win32') {
   await measureOpenings(repository);
   await measureLiveCommits(repository);
   await measureChanges();
+  await measureConflicts();
 }
 
 /**

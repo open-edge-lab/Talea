@@ -1,9 +1,10 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { detailsOf, openRepository } from '../../e2e/support/interface.ts';
 import { TestRepository } from '../../e2e/support/repository.ts';
 import { TestWindow } from '../../e2e/support/window.ts';
 import { middle, milliseconds, report } from './report.ts';
+import { timeOf } from './time-of.ts';
 
 const FILES = 5_000;
 const FOLDERS = 100;
@@ -72,43 +73,6 @@ async function measureAll(page: Page): Promise<Measures> {
     await wait(2 * PAUSE_MS);
   }
   return { stage: stage ?? [], commit: commit ?? [], undo: undo ?? [], merge: merge ?? [] };
-}
-
-/** Ciò che ci si aspetta di vedere: un elemento, se serve con un testo. */
-interface Expected {
-  readonly selector: string;
-  readonly text: string;
-}
-
-/**
- * Millisecondi dal clic a quando una cosa compare, o sparisce. Si misurano nella pagina, un fotogramma
- * alla volta: farlo da fuori li falserebbe.
- */
-async function timeOf(
-  button: Locator,
-  expected: Expected,
-  change: 'appears' | 'disappears' = 'appears',
-): Promise<number> {
-  return button.evaluate(
-    (element, { selector, text, isWanted }) =>
-      new Promise<number>((done) => {
-        const isThere = () =>
-          [...document.querySelectorAll(selector)].some((found) =>
-            (found.textContent ?? '').includes(text),
-          );
-        const started = performance.now();
-        const look = () => {
-          if (isThere() === isWanted) {
-            done(performance.now() - started);
-          } else {
-            requestAnimationFrame(look);
-          }
-        };
-        (element as HTMLElement).click();
-        requestAnimationFrame(look);
-      }),
-    { ...expected, isWanted: change === 'appears' },
-  );
 }
 
 /** Quanto ci mette git da solo a fare la stessa unione. */
