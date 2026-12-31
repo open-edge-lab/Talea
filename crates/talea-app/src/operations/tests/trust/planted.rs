@@ -3,9 +3,10 @@
 
 use serde_json::json;
 use talea_core::ErrorCode;
-use talea_testkit::{TestRepository, link_folder};
+use talea_testkit::{TestRepository, link_folder, write_script};
 
-use crate::operations::tests::bench::Bench;
+use super::super::bench::{Bench, with_topic};
+use super::{Trap, switch_to_topic};
 
 const HOOK: &str = ".git/hooks/pre-commit";
 
@@ -64,6 +65,48 @@ async fn links_among_the_git_data_are_told_before_a_change() {
     assert_eq!(programs[0]["kind"], "setting");
     bench.trust().await;
     bench.call("stage.files", input).await;
+}
+
+/// Fra i file di un archivio può esserci già un collegamento ai dati di git, e su Windows git segue le giunzioni: un branch
+/// con una cartella che si chiama così ci metterebbe un hook, che partirebbe subito.
+#[tokio::test]
+async fn a_branch_does_not_reach_the_git_data_through_a_link() {
+    let test = with_topic();
+    let trap = Trap::new(&test);
+    let root = test.work_tree().to_owned();
+    test.git(&["switch", "--quiet", "topic"]);
+    let planted = [
+        "post-checkout",
+        "post-merge",
+        "post-rewrite",
+        "reference-transaction",
+    ];
+    for hook in planted {
+        write_script(&root.join("data/hooks").join(hook), &trap.command("exit 0"));
+    }
+    test.commit("Hooks in a folder");
+    let topic = test.git(&["rev-parse", "topic"]);
+    test.git(&["switch", "--quiet", "main"]);
+    test.write(".git/info/exclude", "data\n");
+    link_folder(&root.join(".git"), &root.join("data"));
+    let bench = Bench::new(test).await;
+    let onto = json!({ "kind": "local", "name": "topic" });
+    for (operation, input) in [
+        ("branch.switch", switch_to_topic("put_aside")),
+        (
+            "merge.start",
+            json!({ "branch": onto, "localChanges": "put_aside" }),
+        ),
+        ("branch.reset_hard", json!({ "commit": topic })),
+    ] {
+        let refused = bench.try_call(operation, input).await;
+        assert!(refused.is_err(), "{operation}: {refused:?}");
+        trap.assert_quiet(operation);
+        for hook in planted {
+            assert!(!root.join(".git/hooks").join(hook).exists(), "{operation}");
+        }
+    }
+    assert_eq!(bench.test.git(&["branch", "--show-current"]), "main");
 }
 
 /// Un'interfaccia non ha motivo di indicare un file di git: scrivendoci si avvierebbe un hook, o si cambierebbe ciò che
