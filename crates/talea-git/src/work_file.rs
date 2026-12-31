@@ -17,7 +17,8 @@ pub enum WorkFile {
     Link {
         target: PathBuf,
     },
-    /// Cartella, per esempio un submodule o un altro repository. Su Windows anche una giunzione.
+    /// Cartella, per esempio un submodule o un altro repository. Su Windows anche una giunzione, altrove ciò che non è
+    /// un file: aprendo una pipe si aspetterebbe per sempre.
     Folder,
     /// Una delle cartelle che lo contengono è in realtà un file o un collegamento: ciò che si
     /// troverebbe seguendola non appartiene al repository.
@@ -51,7 +52,7 @@ impl WorkFile {
                 Err(_) => Self::Missing,
             };
         }
-        if found.is_dir() {
+        if !found.is_file() {
             return Self::Folder;
         }
         Self::File {
@@ -218,5 +219,17 @@ mod tests {
         assert_eq!(find("folder/other"), WorkFile::Missing);
         assert_eq!(find("missing/other"), WorkFile::Missing);
         assert_eq!(find("folder/file/inside"), WorkFile::Obstructed);
+    }
+
+    /// Chi la aprisse aspetterebbe che qualcun altro ci scriva.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_not_a_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let pipe = folder.path().join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success());
+        let path = RepositoryPath::parse("pipe").unwrap();
+        assert_eq!(WorkFile::find(folder.path(), &path), WorkFile::Folder);
     }
 }

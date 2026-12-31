@@ -8,7 +8,7 @@ use std::sync::Arc;
 use super::invocation::{Programs, Variable};
 use crate::locate::GitInstallation;
 
-/// Variabili che legano git a un repository preciso.
+/// Variabili che legano git a un repository preciso, o ne cambiano le risposte.
 ///
 /// Sono presenti quando Talea parte da un hook o da un alias di git: ereditarle farebbe lavorare
 /// ogni comando sul repository sbagliato.
@@ -19,6 +19,8 @@ pub const REPOSITORY_VARIABLES: &[&str] = &[
     "GIT_CONFIG",
     "GIT_CONFIG_COUNT",
     "GIT_CONFIG_PARAMETERS",
+    // Prevale sulle opzioni di un confronto, che Talea poi non saprebbe leggere.
+    "GIT_DIFF_OPTS",
     "GIT_DIR",
     "GIT_GRAFT_FILE",
     "GIT_IMPLICIT_WORK_TREE",
@@ -129,6 +131,6 @@ impl super::Git {
 }
 
 /// Nome diverso a ogni avvio, che chi prepara un repository non può conoscere.
-fn unpredictable_name() -> String {
+pub fn unpredictable_name() -> String {
     format!("{:016x}", RandomState::new().build_hasher().finish())
 }
