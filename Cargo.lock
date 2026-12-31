@@ -4471,7 +4471,7 @@ dependencies = [
 
 [[package]]
 name = "talea-app"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "data-encoding",
  "directories",
@@ -4501,7 +4501,7 @@ dependencies = [
 
 [[package]]
 name = "talea-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "open",
@@ -4519,7 +4519,7 @@ dependencies = [
 
 [[package]]
 name = "talea-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "proptest",
  "schemars 1.2.3",
@@ -4531,7 +4531,7 @@ dependencies = [
 
 [[package]]
 name = "talea-desktop"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde_json",
  "talea-app",
@@ -4546,7 +4546,7 @@ dependencies = [
 
 [[package]]
 name = "talea-git"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-util",
  "getrandom 0.4.4",
@@ -4564,7 +4564,7 @@ dependencies = [
 
 [[package]]
 name = "talea-hosting"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "http-body-util",
  "hyper",
@@ -4587,7 +4587,7 @@ dependencies = [
 
 [[package]]
 name = "talea-server"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -4615,7 +4615,7 @@ dependencies = [
 
 [[package]]
 name = "talea-testkit"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "flate2",
  "serde_json",
@@ -4625,7 +4625,7 @@ dependencies = [
 
 [[package]]
 name = "talea-typescript"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "schemars 1.2.3",
  "serde_json",
