@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync } from 'node:child_process';
+import { type ChildProcess, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,10 +15,11 @@ export async function stopWithChildren(program: ChildProcess): Promise<void> {
   }
   const exited = new Promise((done) => program.once('exit', done));
   if (process.platform === 'win32') {
-    execFileSync('taskkill', ['/PID', String(program.pid), '/T', '/F'], { stdio: 'ignore' });
-  } else {
-    program.kill();
+    // Se un processo figlio finisce da sé proprio adesso risponde con un errore: gli altri li ha fermati.
+    spawnSync('taskkill', ['/PID', String(program.pid), '/T', '/F'], { stdio: 'ignore' });
   }
+  // Se è già fermo non fa nulla.
+  program.kill();
   await exited;
 }
 
