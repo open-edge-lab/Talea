@@ -30,11 +30,30 @@ pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
         .make_in(folder, |path| File::create_new(path))
 }
 
+/// Come [`create_beside`], ma dice che nome avrà prima di crearlo.
+pub fn create_named(
+    folder: &Path,
+    mut announce: impl FnMut(&str) -> io::Result<()>,
+) -> io::Result<NamedTempFile<File>> {
+    let mut builder = Builder::new();
+    builder.prefix(PREFIX).make_in(folder, |path| {
+        let name = path.file_name().unwrap_or_default();
+        announce(&name.to_string_lossy())?;
+        File::create_new(path)
+    })
+}
+
+/// Vero se un file ha il nome di quelli da completare.
+pub fn is_unfinished(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    name.starts_with(PREFIX)
+}
+
 /// Toglie i file da completare rimasti da un'altra volta, perché Talea è stata chiusa di colpo. Solo da una cartella in
 /// cui nessun altro userebbe quei nomi, come quella dei dati di git.
 pub fn remove_forgotten(folder: &Path) {
     for entry in folder.read_dir().into_iter().flatten().flatten() {
-        let is_ours = entry.file_name().to_string_lossy().starts_with(PREFIX);
+        let is_ours = is_unfinished(&entry.file_name().to_string_lossy());
         let found = entry.metadata().ok().filter(std::fs::Metadata::is_file);
         let written = found.and_then(|found| found.modified().ok());
         let age = written.and_then(|written| written.elapsed().ok());

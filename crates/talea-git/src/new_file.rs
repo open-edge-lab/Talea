@@ -97,27 +97,33 @@ impl NewFile {
             return Err(GitError::Obstructed { file });
         }
         let is_folder = found == WorkFile::Folder;
-        let exchange = |put: &dyn Fn() -> io::Result<Stamp>| exchange(repository, path, seen, put);
+        let mut exchange = Exchange {
+            repository,
+            path,
+            seen,
+            before: MovedFiles::recorded(),
+        };
         let written = match self {
             Self::Missing if is_folder => None,
-            Self::Missing => exchange(&|| Ok(None))?,
+            Self::Missing => exchange.make(|| Ok(None))?,
             Self::Folder if is_folder => read_stamp(&place),
             Self::Folder => {
                 make_folder_for(&place)?;
-                exchange(&|| std::fs::create_dir(&place).map(|()| read_stamp(&place)))?
+                exchange.make(|| std::fs::create_dir(&place).map(|()| read_stamp(&place)))?
             }
             Self::Link(target) => {
                 make_room(&place, is_folder)?;
-                exchange(&|| link(&target, &place).map(|()| read_stamp(&place)))?
+                exchange.make(|| link(&target, &place).map(|()| read_stamp(&place)))?
             }
             Self::Regular(file) => {
                 make_room(&place, is_folder)?;
                 // Fra i dati di git avrebbe i permessi di quella cartella, e può essere un altro disco.
-                let new =
-                    copy_beside(file, &place).map_err(|error| GitError::file(&place, error))?;
+                let near = exchange.before.create_beside(repository, path);
+                let near = near.and_then(|near| fill(near, file));
+                let near = near.map_err(|error| GitError::file(&place, error))?;
                 // Prima di dargli il posto: da lì in poi ci può scrivere l'utente.
-                let written = read_stamp(&new);
-                exchange(&|| give_place(&new, &place).map(|()| written))?
+                let written = read_stamp(&near);
+                exchange.make(|| give_place(&near, &place).map(|()| written))?
             }
         };
         if written.is_none() {
@@ -127,42 +133,53 @@ impl NewFile {
     }
 }
 
-/// Toglie dal suo posto il file di prima, e chiama subito `put`, che ci mette l'altro e dice quando è stato scritto. Se
-/// Talea si chiude nel mezzo quello di prima torna: può contenere ciò che l'utente ha scritto, e che non è in nessun
-/// commit.
-fn exchange(
-    repository: &RepositoryLayout,
-    path: &RepositoryPath,
-    seen: &Stamps,
-    put: &dyn Fn() -> io::Result<Stamp>,
-) -> Result<Stamp, GitError> {
-    let place = repository.root().join(path.as_str());
-    let mut moved = MovedFiles::recorded();
-    moved.take(repository, [path])?;
-    if !moved.are_as_seen(seen) {
-        moved.put_back();
-        return Err(saved_meanwhile(&place));
-    }
-    match pause().and_then(|()| put()) {
-        // Chi lo teneva già aperto ha potuto scriverci anche dopo: vale quello.
-        Ok(written) if !moved.are_as_seen(seen) => {
-            let freed = replacing::remove(&place, written);
-            moved.put_back();
-            freed.and(Err(saved_meanwhile(&place)))
+/// Un file che lascia il posto a un altro.
+struct Exchange<'a> {
+    repository: &'a RepositoryLayout,
+    path: &'a RepositoryPath,
+    /// Quando era stato scritto quello di prima.
+    seen: &'a Stamps,
+    before: MovedFiles,
+}
+
+impl Exchange<'_> {
+    /// Toglie dal suo posto il file di prima, e chiama subito `put`, che ci mette l'altro e dice quando è stato scritto.
+    /// Se Talea si chiude nel mezzo quello di prima torna: può contenere ciò che l'utente ha scritto, e che non è in
+    /// nessun commit.
+    fn make(&mut self, put: impl FnOnce() -> io::Result<Stamp>) -> Result<Stamp, GitError> {
+        let Self {
+            repository,
+            path,
+            seen,
+            before,
+        } = self;
+        let place = repository.root().join(path.as_str());
+        before.take(repository, [*path])?;
+        if !before.are_as_seen(seen) {
+            before.put_back();
+            return Err(saved_meanwhile(&place));
         }
-        Ok(written) => Ok(written),
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => Err(saved_meanwhile(&place)),
-        Err(error) => {
-            moved.put_back();
-            Err(GitError::file(&place, error))
+        match pause().and_then(|()| put()) {
+            // Chi lo teneva già aperto ha potuto scriverci anche dopo: vale quello.
+            Ok(written) if !before.are_as_seen(seen) => {
+                let freed = replacing::remove(&place, written);
+                before.put_back();
+                freed.and(Err(saved_meanwhile(&place)))
+            }
+            Ok(written) => Ok(written),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => Err(saved_meanwhile(&place)),
+            Err(error) => {
+                before.put_back();
+                Err(GitError::file(&place, error))
+            }
         }
     }
 }
 
-fn copy_beside(file: NamedTempFile<File>, place: &Path) -> io::Result<TempPath> {
-    let file = file.into_temp_path();
-    let mut content = File::open(&file)?;
-    let mut near = create_beside(place.parent().unwrap_or(place))?;
+/// Copia un file pronto in quello che ne prenderà il posto.
+fn fill(mut near: NamedTempFile<File>, ready: NamedTempFile<File>) -> io::Result<TempPath> {
+    let ready = ready.into_temp_path();
+    let mut content = File::open(&ready)?;
     io::copy(&mut content, &mut near)?;
     let permissions = content.metadata()?.permissions();
     near.as_file().set_permissions(permissions)?;

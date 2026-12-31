@@ -7,10 +7,14 @@ use std::path::Path;
 use talea_core::{RepositoryLayout, RepositoryPath};
 
 use super::{our_folders, put_back_one};
-use crate::work_file::is_missing;
+use crate::replacing::is_unfinished;
+use crate::work_file::{is_missing, is_work_file};
 
 /// Accanto ai file spostati, che si chiamano con un numero.
 const NAME: &str = "places";
+
+/// Al posto del numero, per un file nuovo che sta accanto a quelli dell'utente.
+const NEW: &str = "new";
 
 /// Finché esiste è prenotato: chi lo trova libero sa che chi lo scriveva non c'è più.
 #[derive(Debug)]
@@ -28,12 +32,21 @@ impl Record {
 
     /// Da chiamare prima di spostare un file: `now` è il numero che prenderà.
     pub fn add(&mut self, now: usize, path: &RepositoryPath) -> io::Result<()> {
-        self.0.write_all(format!("{now}\0{path}\0").as_bytes())
+        self.write(&now.to_string(), path.as_str())
+    }
+
+    /// Da chiamare prima di creare un file nuovo, che per un attimo sta accanto a quelli dell'utente.
+    pub fn announce(&mut self, path: &str) -> io::Result<()> {
+        self.write(NEW, path.trim_start_matches('/'))
+    }
+
+    fn write(&mut self, what: &str, path: &str) -> io::Result<()> {
+        self.0.write_all(format!("{what}\0{path}\0").as_bytes())
     }
 }
 
-/// Rimette al loro posto i file che Talea stava sostituendo quando è stata chiusa. Dove intanto c'è altro, resta
-/// quello.
+/// Rimette al loro posto i file che Talea stava sostituendo quando è stata chiusa, e toglie quelli che non aveva finito
+/// di scrivere. Dove intanto c'è altro, resta quello.
 ///
 /// Non tocca quelli di un'altra Talea che sta ancora lavorando. Fra loro può esserci un hook: va chiamata prima di
 /// guardare quali programmi possono partire.
@@ -78,7 +91,17 @@ fn return_from(repository: &RepositoryLayout, folder: &Path) -> io::Result<usize
     while let (Some(now), Some(path)) = (fields.next(), fields.next()) {
         // Può averlo scritto chi ha preparato il repository: da qui non si esce, né leggendo né scrivendo. Fra i dati
         // di git invece, dove si trova questo registro, poteva già mettere ciò che voleva.
-        let (Ok(now), Some(path)) = (now.parse::<usize>(), RepositoryPath::parse(path)) else {
+        let Some(path) = RepositoryPath::parse(path) else {
+            continue;
+        };
+        if now == NEW {
+            if is_unfinished(path.as_str()) && is_work_file(repository, &path) {
+                let removed = std::fs::remove_file(repository.root().join(path.as_str()));
+                outcome = outcome.and(removed);
+            }
+            continue;
+        }
+        let Ok(now) = now.parse::<usize>() else {
             continue;
         };
         let now = folder.join(now.to_string());
@@ -173,6 +196,38 @@ mod tests {
         assert!(!a.exists());
     }
 
+    /// `git add` lo prenderebbe per un file nuovo dell'utente.
+    #[test]
+    fn a_file_that_was_not_finished_goes_away() {
+        let folder = tempfile::tempdir().unwrap();
+        let layout = repository(folder.path());
+        std::fs::create_dir(folder.path().join("deep")).unwrap();
+        for name in ["a.txt", "deep/b.txt"] {
+            let path = RepositoryPath::parse(name).unwrap();
+            let interrupted = {
+                let layout = layout.clone();
+                std::thread::spawn(move || {
+                    let mut moved = MovedFiles::recorded();
+                    let near = moved.create_beside(&layout, &path).unwrap();
+                    let near = near.into_temp_path().keep().unwrap();
+                    assert!(near.exists());
+                    // Resta la cartella, con il suo registro.
+                    let place = layout.root().join(path.as_str());
+                    std::fs::write(&place, "mine").unwrap();
+                    moved.take(&layout, [&path]).unwrap();
+                    std::panic::resume_unwind(Box::new("closed"));
+                })
+            };
+            interrupted.join().unwrap_err();
+            let place = folder.path().join(name);
+            return_when_free(&layout, &place);
+            let beside = std::fs::read_dir(place.parent().unwrap()).unwrap();
+            let beside = beside.map(|entry| entry.unwrap().file_name());
+            let ours = beside.filter(|name| name.to_string_lossy().starts_with(".talea-"));
+            assert_eq!(ours.count(), 0, "{name}");
+        }
+    }
+
     /// Un repository scaricato può contenere una cartella con lo stesso nome, preparata da qualcun altro.
     #[test]
     fn a_forged_record_does_not_lead_elsewhere() {
@@ -192,13 +247,18 @@ mod tests {
             ("../../../secret", "secret"),
             ("2", "folder"),
             ("1", "fine.txt"),
+            // Si toglie solo ciò che ha il nome dei file non finiti.
+            ("new", "../secret"),
+            ("new", "mine.txt"),
         ];
+        std::fs::write(root.join("mine.txt"), "mine").unwrap();
         let records = records.map(|(now, path)| format!("{now}\0{path}\0"));
         std::fs::write(forged.join(NAME), records.concat() + "1\0cut").unwrap();
         return_moved_files(&layout);
         let mut names: Vec<_> = std::fs::read_dir(&root).unwrap().collect();
         names.retain(|entry| entry.as_ref().unwrap().file_name() != ".git");
-        assert_eq!(names.len(), 1, "{names:?}");
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(root.join("mine.txt").exists());
         assert_eq!(
             std::fs::read_to_string(root.join("fine.txt")).unwrap(),
             "one"

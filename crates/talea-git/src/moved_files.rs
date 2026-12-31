@@ -8,16 +8,18 @@ mod record;
 #[cfg(test)]
 mod tests;
 
+use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use talea_core::{RepositoryLayout, RepositoryPath};
-use tempfile::{Builder, TempDir};
+use tempfile::{Builder, NamedTempFile, TempDir};
 
 use self::record::Record;
 pub use self::record::return_moved_files;
 use crate::error::GitError;
+use crate::replacing;
 use crate::stamps::{Stamps, read_stamp};
 use crate::work_file::{self, is_work_file};
 
@@ -100,14 +102,7 @@ impl MovedFiles {
             .into_iter()
             .enumerate()
         {
-            if index == self.folders.len() {
-                remove_old_ones(candidate);
-                let folder = Builder::new().prefix(PREFIX).tempdir_in(candidate)?;
-                let record = self.is_recorded.then(|| Record::create(folder.path()));
-                let record = record.transpose()?;
-                self.folders.push(Folder { folder, record });
-            }
-            let Folder { folder, record } = &mut self.folders[index];
+            let Folder { folder, record } = self.folder(index, candidate)?;
             if let Some(record) = record {
                 record.add(number, path)?;
             }
@@ -118,6 +113,34 @@ impl MovedFiles {
             }
         }
         moved
+    }
+
+    /// La cartella con questo numero. Se manca nasce adesso, in `place`.
+    fn folder(&mut self, index: usize, place: &Path) -> io::Result<&mut Folder> {
+        if index == self.folders.len() {
+            remove_old_ones(place);
+            let folder = Builder::new().prefix(PREFIX).tempdir_in(place)?;
+            let record = self.is_recorded.then(|| Record::create(folder.path()));
+            let record = record.transpose()?;
+            self.folders.push(Folder { folder, record });
+        }
+        Ok(&mut self.folders[index])
+    }
+
+    /// Crea accanto a un file quello che prenderà il suo posto. Finché non lo prende sembra un file nuovo dell'utente:
+    /// se Talea si chiude prima, lo toglie [`return_moved_files`].
+    pub fn create_beside(
+        &mut self,
+        repository: &RepositoryLayout,
+        path: &RepositoryPath,
+    ) -> io::Result<NamedTempFile<File>> {
+        let Folder { record, .. } = self.folder(0, repository.git_dir())?;
+        let (folder, _) = path.as_str().rsplit_once('/').unwrap_or_default();
+        let place = repository.root().join(folder);
+        replacing::create_named(&place, |name| match record {
+            Some(record) => record.announce(&format!("{folder}/{name}")),
+            None => Ok(()),
+        })
     }
 
     /// Vero se nessuno è stato salvato da allora.
