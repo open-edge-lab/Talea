@@ -74,8 +74,22 @@ impl TryFrom<String> for RepositoryPath {
 ///
 /// Per git un elenco vuoto vuol dire "tutti": non deve poterci arrivare per sbaglio.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(try_from = "Vec<RepositoryPath>", into = "Vec<RepositoryPath>")]
+#[serde(try_from = "OfferedFiles", into = "Vec<RepositoryPath>")]
 pub struct ChosenFiles(Vec<RepositoryPath>);
+
+/// Come arrivano da un'interfaccia.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(transparent)]
+struct OfferedFiles(Vec<RepositoryPath>);
+
+/// Nessuna modifica riguarda i dati di git. A volte git risponderebbe di averla fatta.
+#[derive(Debug, Error)]
+enum InvalidChoice {
+    #[error(transparent)]
+    Empty(#[from] NoFileChosen),
+    #[error("{0} is among the data of git")]
+    OfGit(RepositoryPath),
+}
 
 #[derive(Debug, Error)]
 #[error("no file was chosen")]
@@ -99,6 +113,17 @@ impl TryFrom<Vec<RepositoryPath>> for ChosenFiles {
             Err(NoFileChosen)
         } else {
             Ok(Self(files))
+        }
+    }
+}
+
+impl TryFrom<OfferedFiles> for ChosenFiles {
+    type Error = InvalidChoice;
+
+    fn try_from(OfferedFiles(files): OfferedFiles) -> Result<Self, InvalidChoice> {
+        match files.iter().find(|file| file.is_in_git_folder()) {
+            Some(file) => Err(InvalidChoice::OfGit(file.clone())),
+            None => Ok(Self::try_from(files)?),
         }
     }
 }
@@ -198,6 +223,7 @@ mod tests {
     fn an_empty_choice_is_refused() {
         assert!(serde_json::from_str::<ChosenFiles>("[]").is_err());
         assert!(serde_json::from_str::<ChosenFiles>(r#"["a", "../b"]"#).is_err());
+        assert!(serde_json::from_str::<ChosenFiles>(r#"["a", ".git/config"]"#).is_err());
         let chosen: ChosenFiles = serde_json::from_str(r#"["a", "b"]"#).unwrap();
         assert_eq!(chosen.names().collect::<Vec<_>>(), ["a", "b"]);
     }
