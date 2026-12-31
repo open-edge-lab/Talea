@@ -26,8 +26,14 @@ pub async fn rebase(
     onto: CommitId,
     replaying: Replaying,
 ) -> Result<Rewrite, GitError> {
-    // Le modifiche locali le mette da parte Talea: così valgono anche per i file nuovi.
-    let mut arguments = vec!["--no-autostash".to_owned()];
+    let fixed = [
+        // Le modifiche locali le mette da parte Talea: così valgono anche per i file nuovi.
+        "--no-autostash",
+        // Anche se la configurazione vorrebbe le patch (`rebase.backend=apply`): con quelle git, saltando un commit,
+        // toglie anche ciò che l'utente sta mettendo in stage, e dei conflitti si sa meno.
+        "--merge",
+    ];
+    let mut arguments: Vec<_> = fixed.map(str::to_owned).into();
     if replaying.keeps_merges {
         arguments.push("--rebase-merges".to_owned());
     }

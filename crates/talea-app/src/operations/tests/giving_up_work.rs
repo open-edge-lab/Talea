@@ -1,6 +1,6 @@
 //! Abbandonare un'operazione dopo aver lavorato sui suoi stessi file: ciò che è dell'utente si ritrova.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use talea_testkit::TestRepository;
 
 use super::abandoning::every_operation;
@@ -60,7 +60,7 @@ async fn staged_work_stays(index: usize, setting: Option<(&str, &str)>) {
         let (operation, input) = every_operation(&test)[index].clone();
         let bench = Bench::new(test).await;
         let before = bench.picture();
-        bench.call(operation, input).await;
+        start(&bench, operation, input, setting).await;
         if is_changed {
             add_an_hour(&bench);
         }
@@ -74,6 +74,16 @@ async fn staged_work_stays(index: usize, setting: Option<(&str, &str)>) {
     }
 }
 
+/// Con le patch un rebase comincia solo dal terminale: quelli di Talea usano sempre l'altro metodo.
+async fn start(bench: &Bench, operation: &str, input: Value, setting: Option<(&str, &str)>) {
+    if setting == Some(WITH_PATCHES) {
+        bench.terminal(&["rebase", "topic"]);
+    } else {
+        bench.call(operation, input).await;
+    }
+}
+
+const WITH_PATCHES: (&str, &str) = ("rebase.backend", "apply");
 const HOUR: &str = "an hour of work";
 
 /// L'utente aggiunge una riga a un file che l'operazione ha portato, e lo mette in stage.
@@ -99,7 +109,7 @@ async fn staged_work_in_a_file_of_a_merge_stays() {
 #[tokio::test]
 async fn staged_work_in_a_file_of_a_rebase_stays() {
     staged_work_stays(1, None).await;
-    staged_work_stays(1, Some(("rebase.backend", "apply"))).await;
+    staged_work_stays(1, Some(WITH_PATCHES)).await;
 }
 
 #[tokio::test]
@@ -196,19 +206,16 @@ async fn work_on_a_file_renamed_by_one_side_is_kept() {
 /// Con certe strategie git elenca fra i conflitti risolti anche i file che ha unito da sé.
 #[tokio::test]
 async fn unstaged_work_in_a_file_joined_by_git_stays() {
-    for (index, key, value) in [
-        (1, "rebase.backend", "apply"),
-        (2, "pull.twohead", "recursive"),
-    ] {
+    for (index, setting) in [(1, WITH_PATCHES), (2, ("pull.twohead", "recursive"))] {
         let test = with_more_arrivals();
-        test.git(&["config", key, value]);
+        test.git(&["config", setting.0, setting.1]);
         let (operation, input) = every_operation(&test)[index].clone();
         let bench = Bench::new(test).await;
-        bench.call(operation, input).await;
+        start(&bench, operation, input, Some(setting)).await;
         let library = bench.text("library.txt").unwrap();
         let library = library.replace("4\n", &format!("{HOUR}\n"));
         bench.test.write("library.txt", &library);
         bench.call("paused.abort", json!({})).await;
-        assert!(has_the_hour(&bench), "{operation}, {key}={value}");
+        assert!(has_the_hour(&bench), "{operation}, {setting:?}");
     }
 }

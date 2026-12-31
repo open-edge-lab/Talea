@@ -5,7 +5,7 @@ use serde_json::json;
 use talea_core::ErrorCode;
 use talea_git::faults::{Fault, Faults, Step};
 
-use super::bench::{Bench, abandoned, conflicts, rebase_topic as rebase, side, with_conflict};
+use super::bench::{Bench, abandoned, conflicts, side, with_conflict};
 use super::giving_up::with_more_arrivals;
 
 /// Si chiude un attimo prima di un comando: l'ultimo con quel nome fra quelli con cui si abbandona, o uno dei
@@ -79,10 +79,8 @@ async fn a_rebase_left_from_the_terminal_does_not_go_on_elsewhere() {
         test.commit("Last");
         test.git(&["config", "rebase.backend", backend]);
         let bench = Bench::new(test).await;
-        assert_eq!(
-            bench.call("rebase.start", rebase("keep")).await,
-            conflicts()
-        );
+        bench.terminal(&["rebase", "topic"]);
+        assert_eq!(bench.status().await["paused"]["kind"], "rebase");
         bench.test.git(&["reset", "--quiet", "--hard"]);
         bench
             .test

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
-use super::bench::{Bench, done, with_two_stories};
+use super::bench::{Bench, conflicts, done, side, with_conflict, with_two_stories};
 
 fn onto(branch: &str, local_changes: &str) -> Value {
     json!({ "onto": { "kind": "local", "name": branch }, "localChanges": local_changes })
@@ -39,6 +39,22 @@ async fn a_branch_starts_from_another_one() {
         .there_and_back("rebase.start", onto("topic", "put_aside"))
         .await;
     assert_eq!(outcome, done(false));
+}
+
+/// Chi ha chiesto a git di fare i rebase con le patch non perde le protezioni che valgono solo per l'altro metodo.
+#[tokio::test]
+async fn a_rebase_uses_the_same_method_whatever_the_configuration() {
+    let test = with_conflict();
+    test.git(&["config", "rebase.backend", "apply"]);
+    let bench = Bench::new(test).await;
+    let outcome = bench.call("rebase.start", onto("topic", "keep")).await;
+    assert_eq!(outcome, conflicts());
+    let folder = bench.test.work_tree().join(".git");
+    let found = ["rebase-merge", "rebase-apply"].map(|name| folder.join(name).exists());
+    assert_eq!(found, [true, false]);
+    bench.call("conflict.choose", side("theirs")).await;
+    assert_eq!(bench.call("paused.continue", json!({})).await, done(false));
+    assert_eq!(bench.subjects(), "Main, Topic, Second, First commit");
 }
 
 /// Chi lavora con branch uno sopra l'altro può chiedere a git di spostarli insieme: `middle` segue `main`.
