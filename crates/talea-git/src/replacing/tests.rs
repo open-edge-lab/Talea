@@ -40,6 +40,34 @@ impl Place {
     }
 }
 
+/// Un file dell'utente non è un file provvisorio.
+#[test]
+fn a_file_that_comes_back_keeps_its_attributes() {
+    let (place, _) = Place::holding("saved in the meantime");
+    let mut permissions = place.file.metadata().unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&place.file, permissions).unwrap();
+    place.replace(None, "after").unwrap_err();
+    assert_eq!(place.only(), "saved in the meantime");
+    assert!(place.file.metadata().unwrap().permissions().readonly());
+}
+
+#[test]
+fn a_link_to_a_folder_goes_away_like_a_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let (link, target) = (folder.path().join("link"), folder.path().join("target"));
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("a.txt"), "mine").unwrap();
+    talea_testkit::link_folder(&target, &link);
+    remove(&link, read_stamp(&link)).unwrap();
+    let left: Vec<_> = std::fs::read_dir(folder.path()).unwrap().collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(
+        std::fs::read_to_string(target.join("a.txt")).unwrap(),
+        "mine"
+    );
+}
+
 #[test]
 fn a_known_file_gives_its_place() {
     let (place, seen) = Place::holding("before");

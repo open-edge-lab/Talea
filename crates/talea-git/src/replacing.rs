@@ -9,7 +9,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tempfile::{Builder, NamedTempFile, TempPath};
+use tempfile::{Builder, NamedTempFile};
 
 use crate::error::GitError;
 use crate::stamps::{Stamp, read_stamp};
@@ -144,7 +144,11 @@ pub fn saved_meanwhile(file: &Path) -> GitError {
 }
 
 /// File spostato dal suo posto. Sparisce insieme a questo valore: chi l'ha preso lo conosceva già.
-struct Aside(TempPath);
+struct Aside {
+    now: PathBuf,
+    /// Vero se torna, o se resta qui perché non può tornare.
+    is_kept: bool,
+}
 
 impl Aside {
     /// Niente se al suo posto non c'è nulla.
@@ -154,18 +158,22 @@ impl Aside {
         }
         let folder = place.parent().unwrap_or(place);
         let mut builder = Builder::new();
-        // Nella stessa cartella: altrove potrebbe essere un altro disco.
-        let builder = builder.prefix(PREFIX);
+        // Nella stessa cartella: altrove potrebbe essere un altro disco. Un file dell'utente non è provvisorio: su Windows
+        // chi lo tratta così gli toglie gli attributi, e un collegamento a una cartella non lo sa eliminare.
+        let builder = builder.prefix(PREFIX).disable_cleanup(true);
         let moved = builder.make_in(folder, |path| std::fs::rename(place, path));
         match moved {
-            Ok(moved) => Ok(Some(Self(moved.into_temp_path()))),
+            Ok(moved) => Ok(Some(Self {
+                now: moved.path().to_owned(),
+                is_kept: false,
+            })),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
         }
     }
 
     fn stamp(&self) -> Stamp {
-        read_stamp(&self.0)
+        read_stamp(&self.now)
     }
 
     /// Torna al suo posto, se intanto non ne è comparso un altro.
@@ -182,14 +190,22 @@ impl Aside {
         self.leave_to(|now| std::fs::rename(now, place));
     }
 
-    fn leave_to(self, back: impl FnOnce(&Path) -> io::Result<()>) {
-        let now: PathBuf = match self.0.keep() {
-            Ok(now) => now,
-            Err(error) => error.path.to_path_buf(),
-        };
-        if let Err(error) = back(&now) {
+    fn leave_to(mut self, back: impl FnOnce(&Path) -> io::Result<()>) {
+        self.is_kept = true;
+        if let Err(error) = back(&self.now) {
             // Meglio lasciarlo lì che eliminarlo.
-            tracing::error!(%error, now = %now.display(), "a file of the user did not go back to its place");
+            tracing::error!(%error, now = %self.now.display(), "a file of the user did not go back to its place");
+        }
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        if self.is_kept {
+            return;
+        }
+        if let Err(error) = work_file::remove_one(&self.now) {
+            tracing::warn!(%error, now = %self.now.display(), "a replaced file is still beside the new one");
         }
     }
 }
