@@ -54,11 +54,16 @@ impl Versions {
         if !known().all(is_file) {
             return Ok(Err(WholeReason::NotAFile));
         }
-        if !is_merged_by_line(git, repository, conflict.path()).await? {
+        let objects: Vec<_> = known().map(|version| version.object).collect();
+        // Quasi sempre servono tutti e due: insieme arrivano nel tempo di uno.
+        let (is_merged, contents) = tokio::join!(
+            is_merged_by_line(git, repository, conflict.path()),
+            read_contents(git, repository, &objects),
+        );
+        if !is_merged? {
             return Ok(Err(WholeReason::KeptWhole));
         }
-        let objects: Vec<_> = known().map(|version| version.object).collect();
-        let mut contents = match read_contents(git, repository, &objects).await {
+        let mut contents = match contents {
             Err(GitError::OutputTooLarge { .. }) => return Ok(Err(WholeReason::TooLarge)),
             contents => contents?,
         };
