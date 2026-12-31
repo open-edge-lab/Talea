@@ -172,6 +172,7 @@ risolvere. Con un clic su uno si apre l'editor dei conflitti: le due versioni af
 - Dove si scontrano, prendi le righe di una parte, di tutte e due o di nessuna: viene prima quella che prendi per prima.
   Un clic su una riga prende solo quella. "Com'era prima" mostra quelle righe prima che le due parti le cambiassero.
 - Nel risultato puoi scrivere, ovunque. `Ctrl Z` toglie una scelta, o ciò che hai appena scritto.
+- Se due versioni sembrano uguali, accanto c'è scritto perché si scontrano: come vanno a capo, o come finisce il file.
 
 Quando ogni scontro è deciso, salva: il file è segnato come risolto e si apre il prossimo. Se una parte ha eliminato il
 file, scegli se tenerlo. Di ciò che non è testo, è enorme o sta altrove grazie a Git LFS si sceglie una versione intera.
@@ -184,8 +185,9 @@ file, scegli se tenerlo. Di ciò che non è testo, è enorme o sta altrove grazi
 | `Ctrl Invio` | salva |
 | `Esc` | torna al grafo |
 
-Ciò che hai scelto resta finché Talea è aperta, anche se vai a guardare altro. Se avevi già corretto il file a mano,
-l'editor te lo dice: salvando sostituisci il tuo testo, e Annulla lo rimette.
+Ciò che hai scelto resta finché Talea è aperta, anche se vai a guardare altro o apri un altro repository. Finché non lo
+salvi, l'elenco dice "Bozza non salvata", e Talea te lo ricorda prima di concludere l'operazione o di chiudersi. Se avevi
+già corretto il file a mano, l'editor te lo dice: salvando sostituisci il tuo testo, e Annulla lo rimette.
 
 Senza aprire un file puoi anche:
 

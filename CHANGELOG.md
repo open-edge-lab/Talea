@@ -8,7 +8,12 @@ Every version of Talea, newest first.
   or Italian, and the theme.
 - Conflicts have an editor. The two versions are side by side and the result is below: take one side, both or single
   lines, or write in it. It works for merges, rebases, copied commits, stashes and pulls, also from the keyboard alone.
-  Line endings and encoding stay as they were, and what you had already corrected by hand comes back with Undo.
+  Line endings and encoding stay as they were, and what you had already corrected by hand comes back with Undo. A draft
+  you have not saved stays while Talea is open, and Talea reminds you of it before going on or closing.
+- Security: a repository prepared on purpose could make Talea put one of its files anywhere in your copy, for example as
+  a Git hook, as soon as you opened it or switched to one of its branches. No published version was affected. If you
+  built Talea from `main` between 28 and 31 December 2026, update it, and look at `.git/hooks` in the repositories of
+  others that you opened with it.
 - Choosing a version while the terminal goes on with the same rebase, or commits everything, no longer gets in its way.
   The file is always in the folder, and a conflict that is over never takes the place of the next one.
 - Undo reopens a file you had marked as resolved even if you have edited it since, and leaves your text alone.

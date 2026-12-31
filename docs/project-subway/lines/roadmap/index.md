@@ -15,6 +15,7 @@ Priority: `critical` 🔴 / `high` 🟠 / `medium` 🟡 / `low` ⚪.
 
 ## Planned
 
+- [Chiavi SSH](pages/2026-12-31-chiavi-ssh.md) — `high` 🟠 — vederle, crearne una nuova, copiare la chiave pubblica; subito dopo la fase 4
 - [Fase 5 — Submodule](pages/2026-12-30-submodule.md) — `high` 🟠 — scaricarli, seguirli, lavorarci dentro
 - [Fase 6 — Ricerca di base e avanzata](pages/2026-12-30-ricerca.md) — `high` 🟠 — in tutto ciò che ha un nome, e dentro commit e file
 - [Fase 7 — Revisione guidata delle pull request](pages/2026-12-30-revisione-guidata.md) — `high` 🟠 — un LLM le divide in capitoli, l'utente le controlla

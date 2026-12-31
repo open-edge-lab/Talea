@@ -4,7 +4,7 @@ date: 2026-12-31
 deciders: [Andrea]
 tags: [ui, conflitti]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-4-conflitti, decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-31-fra-un-controllo-e-il-comando-ci-sta-un-rebase], enables: [features/2026-12-31-editor-dei-conflitti] }
+links: { related: [roadmap/2026-12-25-fase-4-conflitti, decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-31-fra-un-controllo-e-il-comando-ci-sta-un-rebase, lessons/2026-12-31-un-registro-nel-repository-lo-scrive-chiunque], enables: [features/2026-12-31-editor-dei-conflitti] }
 ---
 
 # 0026 — Un conflitto si compone dalle versioni nello stage, e il risultato si scrive in un campo di testo

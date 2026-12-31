@@ -4,7 +4,7 @@ date: 2026-12-29
 deciders: [Andrea]
 tags: [github, gitlab, credenziali, sicurezza]
 status: accepted
-links: { related: [decisions/0004-servizio-solo-locale-in-https, decisions/0006-mcp-via-stdio-con-livelli-di-accesso, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, lessons/2026-12-29-git-non-tiene-un-account-in-una-cartella], enables: [features/2026-12-29-account-e-pull-request] }
+links: { related: [decisions/0004-servizio-solo-locale-in-https, decisions/0006-mcp-via-stdio-con-livelli-di-accesso, decisions/0018-la-rete-ha-un-turno-suo, roadmap/2026-12-25-fase-3-remoti, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, lessons/2026-12-29-git-non-tiene-un-account-in-una-cartella, roadmap/2026-12-31-chiavi-ssh], enables: [features/2026-12-29-account-e-pull-request] }
 ---
 
 # 0022 — Un codice da confermare sul sito, e i token solo nel portachiavi

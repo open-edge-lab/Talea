@@ -150,3 +150,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-31] features/ingest | Editor dei conflitti
 ## [2026-12-31] lessons/ingest | Fra un controllo e il comando che segue ci sta un rebase intero
 ## [2026-12-31] decisions/update | 0026: file e stage di un conflitto cambiano insieme, mentre lo stage è prenotato
+## [2026-12-31] roadmap/ingest | Chiavi SSH, chieste dall'utente: subito dopo i conflitti
+## [2026-12-31] lessons/ingest | Un registro tenuto nel repository lo può scrivere chiunque
+## [2026-12-31] decisions/update | 0008: ciò che Talea fa da sola dipende solo da ciò che ha scritto lei, fra i suoi dati

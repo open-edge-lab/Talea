@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [sicurezza, git]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, lessons/2026-12-26-git-entra-nei-repository-annidati, features/2026-12-27-log-dei-comandi, decisions/0018-la-rete-ha-un-turno-suo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, roadmap/2026-12-30-ricerca, roadmap/2026-12-30-submodule], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
+links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-5-mcp, decisions/0002-git-installato-come-motore, decisions/0010-differenze-senza-editor, decisions/0011-tempo-reale-solo-mentre-si-guarda, decisions/0014-modifiche-come-dal-terminale-dopo-la-fiducia, lessons/2026-12-26-git-entra-nei-repository-annidati, features/2026-12-27-log-dei-comandi, decisions/0018-la-rete-ha-un-turno-suo, decisions/0021-un-clone-a-passi-propri, lessons/2026-12-28-le-parole-di-un-server-non-sono-un-argomento, decisions/0023-una-richiesta-vale-per-cio-che-si-e-visto, roadmap/2026-12-30-ricerca, roadmap/2026-12-30-submodule, lessons/2026-12-31-un-registro-nel-repository-lo-scrive-chiunque], enables: [features/2026-12-25-stato-del-repository-su-desktop-e-browser, features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
 # 0008 — Leggere un repository non avvia mai i suoi programmi
@@ -40,6 +40,18 @@ In lettura Talea:
 - non apre un repository che con `core.worktree` dichiara i propri file altrove. Una modifica scriverebbe
   nella cartella di qualcun altro: bastava un archivio per cambiare i file di avvio dell'utente. Vale solo se
   da quella cartella si torna allo stesso repository, come in un submodule.
+
+### Ciò che Talea fa da sola
+
+Aprendo un repository Talea rimette al loro posto i file che stava sostituendo quando è stata chiusa. Quali siano lo dice
+un registro fra i suoi dati (`Journal`), mai nel repository: lì lo può scrivere chi lo ha preparato, anche in un clone.
+La prima versione lo teneva accanto ai file, e bastava aprire un repository per ritrovarsi un hook.
+
+- Vale per tutto ciò che si fa senza che l'utente lo chieda: dipende solo da ciò che ha scritto Talea, dove nessun altro
+  scrive.
+- I dati di git non sono mai file del progetto: `RepositoryPath::is_in_git_folder` li riconosce in ogni forma in cui li
+  riconosce il disco (`.GIT`, `git~1`, `.git::$INDEX_ALLOCATION`), e `WorkFile::find` si rifiuta di arrivarci.
+- Un repository si apre solo se la sua cartella di lavoro riporta a lui con un `.git`, che con un clone non può arrivare.
 
 ### Repository fidati (Fase 1)
 

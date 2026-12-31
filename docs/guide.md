@@ -175,6 +175,7 @@ one to open the conflict editor, with the two versions side by side and the resu
 - Where they clash, take the lines of one side, of both or of neither: the side you take first comes first. Clicking a
   line takes only that one. "As it was before" shows those lines before the two sides changed them.
 - You can write in the result, anywhere. `Ctrl Z` takes back a choice, or what you have just typed.
+- If two versions look the same, a note says why they clash: how their lines end, or how the file ends.
 
 When every clash is decided, save: the file is marked as resolved and the next one opens. If one side deleted the file,
 you choose whether to keep it. Files that are not text, are very large or are kept elsewhere by Git LFS are chosen
@@ -188,8 +189,9 @@ whole.
 | `Ctrl Enter` | saves |
 | `Esc` | goes back to the graph |
 
-What you chose stays while Talea is open, even if you go and look at something else. If you had already corrected the
-file by hand, the editor tells you: saving replaces your text, and Undo brings it back.
+What you chose stays while Talea is open, even if you go and look at something else or open another repository. Until you
+save it the list says "Unsaved draft", and Talea reminds you before completing the operation or closing. If you had
+already corrected the file by hand, the editor tells you: saving replaces your text, and Undo brings it back.
 
 Without opening a file you can also:
 

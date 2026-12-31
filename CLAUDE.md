@@ -73,6 +73,10 @@ il piano.**
   prima dei valori che arrivano dall'utente, mai una shell.
 - Un percorso che arriva da un'interfaccia è un `RepositoryPath`. I nomi dentro un commit non si
   cercano mai sul disco: chi legge un commit usa `Reading::of_commit`.
+- Ciò che Talea fa senza che nessuno lo chieda, come rimettere a posto dei file alla riapertura, dipende solo da ciò che ha
+  scritto lei fra i suoi dati (`talea_git::Journal`), mai da un file o da un nome cercato nel repository: lì lo prepara
+  chiunque, anche in un clone. `.git` non è mai un file del progetto (`RepositoryPath::is_in_git_folder`). Le prove stanno
+  in `operations/tests/trust/planted.rs`.
 - Leggere un repository non deve mai avviare programmi scelti da lui (decisione 0008): un nuovo
   comando di lettura va provato in `talea-git/tests/real_git/untrusted_repository.rs`. Filtri, hook e
   firme partono solo dopo `repo.trust`: in lettura con `Git::running_filters`, nelle modifiche con
@@ -135,7 +139,7 @@ il piano.**
 | modifiche rimaste indietro, che nessuno ha rimesso a posto | `LeftBehind` |
 | commit rimasti senza branch, che nella storia non si vedono più | `strayCommits` |
 | copia esatta di file e stage, ritorno a quella copia | `LocalWork`, `WorkReturn` |
-| quando è stato scritto un file; file spostati prima di sostituirli | `Stamps`; `MovedFiles` |
+| quando è stato scritto un file; file spostati prima di sostituirli, registro per farli tornare | `Stamps`; `MovedFiles`, `Journal` |
 | unione calcolata prima di cominciarla | `ForeseenMerge`, `Foresight` |
 | annulla, passo per tornare indietro, nome di ciò che si annulla | `undo`, `Inverse`, `UndoLabel` |
 | operazione in pausa: unione, rebase, copia, commit contrario, patch | `PausedOperation`: `merge`, `rebase`, `cherry_pick`, `revert`, `apply_patches` |
