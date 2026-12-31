@@ -62,6 +62,7 @@ impl Bench {
                 program_folders: vec![programs],
                 ..EditorEnvironment::default()
             },
+            journal: talea_git::Journal::in_folder(&test.parent().join("moving")),
             ..parts
         });
         let input = json!({ "path": test.work_tree() });

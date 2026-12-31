@@ -1,11 +1,12 @@
 //! Riconoscimento del repository a cui appartiene una cartella.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use talea_core::RepositoryLayout;
 
 use crate::error::GitError;
 use crate::runner::Git;
+use crate::work_file::is_another_name;
 
 const COMMAND: &str = "rev-parse";
 
@@ -28,13 +29,18 @@ async fn discover_work_tree(git: &Git, directory: &Path) -> Result<RepositoryLay
         return Err(unexpected(&output));
     };
     let (work_tree, git_dir) = (native_path(work_tree), native_path(git_dir));
+    let common_dir = native_path(common_dir);
     if !is_inside(directory, &work_tree) || !leads_to(&work_tree, &git_dir) {
         return Err(GitError::WorkTreeElsewhere { work_tree });
+    }
+    let is_safe = |folder: &Path| is_out_of_reach(&work_tree, folder);
+    if !is_safe(&git_dir) || !is_safe(&common_dir) || has_unknown_short_name(&work_tree) {
+        return Err(GitError::ExposedGitFolder { git_dir });
     }
     Ok(RepositoryLayout::WorkTree {
         work_tree,
         git_dir,
-        common_dir: native_path(common_dir),
+        common_dir,
     })
 }
 
@@ -47,13 +53,14 @@ fn is_inside(directory: &Path, work_tree: &Path) -> bool {
     }
 }
 
-/// Falso se nella cartella di lavoro c'è un altro repository: chi modifica lascia che git cerchi da sé, e
-/// lavorerebbe su quello, con hook e filtri che nessuno ha visto. Se non c'è nulla va bene: a git si indicano
-/// allora le cartelle trovate.
-fn leads_to(work_tree: &Path, git_dir: &Path) -> bool {
+/// Falso se dalla cartella di lavoro non si torna a questo repository. Se ce n'è un altro, chi modifica lascia che git
+/// cerchi da sé e lavorerebbe su quello, con hook e filtri che nessuno ha visto. Se non ce n'è nessuno, quella cartella
+/// non sa di essere di qualcuno: un clone può contenere fra i suoi file un repository che ne indica una più in alto, fino
+/// a quella personale dell'utente. Un file chiamato `.git` invece non può arrivare con un clone.
+pub(crate) fn leads_to(work_tree: &Path, git_dir: &Path) -> bool {
     let link = work_tree.join(".git");
     let Ok(found) = std::fs::metadata(&link) else {
-        return link.symlink_metadata().is_err();
+        return false;
     };
     let target = if found.is_dir() {
         link
@@ -69,6 +76,36 @@ fn leads_to(work_tree: &Path, git_dir: &Path) -> bool {
         (Ok(target), Ok(git_dir)) => target == git_dir,
         _ => false,
     }
+}
+
+/// Falso se i dati di git stanno fra i file del progetto con un altro nome. Un commit può contenere una cartella che si
+/// chiama così: passando a quel commit `git` ci scriverebbe un hook, e lo avvierebbe subito. In una che si chiama `.git`
+/// non scrive mai.
+fn is_out_of_reach(work_tree: &Path, git_dir: &Path) -> bool {
+    let (Ok(work_tree), Ok(git_dir)) = (work_tree.canonicalize(), git_dir.canonicalize()) else {
+        return false;
+    };
+    let is_protected = |inside: &Path| {
+        let mut names = inside.components().map(Component::as_os_str);
+        names.any(|name| name.eq_ignore_ascii_case(".git"))
+    };
+    git_dir.strip_prefix(work_tree).map_or(true, is_protected)
+}
+
+/// Per i programmi più vecchi Windows dà a ogni file un secondo nome. Quello di `.git` di solito è `GIT~1`, e lì git non
+/// scrive mai. Ma se lo aveva già preso un altro file, per esempio `..git`, `.git` ne ha uno che git non conosce, e un
+/// commit può contenere una cartella che si chiama così.
+fn has_unknown_short_name(work_tree: &Path) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let real = |name: &str| work_tree.join(name).canonicalize().ok();
+    let git_dir = real(".git");
+    let is_its_own =
+        |name: &&str| real(name) == git_dir && is_another_name(&work_tree.join(name), name);
+    let usual = "GIT~1";
+    let is_taken = work_tree.join(usual).symlink_metadata().is_ok() && !is_its_own(&usual);
+    is_taken || ["GIT~2", "GIT~3", "GIT~4"].iter().any(is_its_own)
 }
 
 /// Anche la cartella `.git` di un repository normale è senza cartella di lavoro, ma non è un

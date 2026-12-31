@@ -41,7 +41,7 @@ pub async fn choose_side(
     let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
     let settled = settle(git.reader(), repository, &conflict, side).await?;
     // Prima il file: se un altro programma lo tiene aperto, il conflitto resta com'è.
-    let mut moved = move_away(repository, path, seen)?;
+    let mut moved = move_away(git, repository, path, seen)?;
     let written = async {
         settled.restore(git, repository).await?;
         if settled.is_missing() {
@@ -126,11 +126,12 @@ fn remember(
 
 /// Toglie dal suo posto il file che si sta per riscrivere.
 fn move_away(
+    git: &ChangingGit,
     repository: &RepositoryLayout,
     path: &RepositoryPath,
     seen: &Stamps,
 ) -> Result<MovedFiles, GitError> {
-    let mut moved = MovedFiles::recorded();
+    let mut moved = MovedFiles::recorded(git.reader().journal());
     moved.take(repository, [path])?;
     if moved.are_as_seen(seen) {
         return Ok(moved);
@@ -179,7 +180,7 @@ pub async fn reopen_conflict(
     seen: &Stamps,
 ) -> Result<(), GitError> {
     let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
-    let mut moved = move_away(repository, path, seen)?;
+    let mut moved = move_away(git, repository, path, seen)?;
     let written = async {
         conflict.restore(git, repository).await?;
         match (conflict.version(OURS), conflict.version(THEIRS)) {

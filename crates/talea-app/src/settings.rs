@@ -83,6 +83,14 @@ impl Settings {
         Self(Arc::new(Storage::Memory(Mutex::default())))
     }
 
+    /// Dove si trovano. Niente se durano quanto il processo.
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        match self.0.as_ref() {
+            Storage::Folder(folder) => Some(folder),
+            Storage::Memory(_) => None,
+        }
+    }
+
     /// Repository aperti di recente, dall'ultimo.
     pub(crate) async fn recent(&self) -> Result<Vec<RecentRepository>, OperationError> {
         self.read(|stored| stored.recent.clone()).await

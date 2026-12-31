@@ -528,6 +528,7 @@ export type ErrorCode =
   | 'repository_outside_allowed_roots'
   | 'repository_without_work_tree'
   | 'work_tree_elsewhere'
+  | 'git_folder_exposed'
   | 'repository_not_watchable'
   | 'repository_busy'
   | 'files_changed'
@@ -2298,6 +2299,7 @@ export function isErrorCode(value: unknown): value is ErrorCode {
     (value === 'repository_outside_allowed_roots') ||
     (value === 'repository_without_work_tree') ||
     (value === 'work_tree_elsewhere') ||
+    (value === 'git_folder_exposed') ||
     (value === 'repository_not_watchable') ||
     (value === 'repository_busy') ||
     (value === 'files_changed') ||

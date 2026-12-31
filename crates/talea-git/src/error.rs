@@ -102,6 +102,8 @@ pub enum GitError {
     WithoutWorkTree { directory: PathBuf },
     #[error("the configuration says that the files are in {}, which is not part of the repository", work_tree.display())]
     WorkTreeElsewhere { work_tree: PathBuf },
+    #[error("a file of the project could end up among the data of git, in {}", git_dir.display())]
+    ExposedGitFolder { git_dir: PathBuf },
 }
 
 impl GitError {
@@ -159,6 +161,7 @@ impl GitError {
             Self::NotTrusted { .. } => ErrorCode::RepositoryNotTrusted,
             Self::WithoutWorkTree { .. } => ErrorCode::RepositoryWithoutWorkTree,
             Self::WorkTreeElsewhere { .. } => ErrorCode::WorkTreeElsewhere,
+            Self::ExposedGitFolder { .. } => ErrorCode::GitFolderExposed,
         }
     }
 }

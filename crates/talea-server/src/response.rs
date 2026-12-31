@@ -86,7 +86,8 @@ fn status_of(code: ErrorCode) -> StatusCode {
         | ErrorCode::RepositoryNotWatchable
         | ErrorCode::RepositoryWithoutWorkTree
         | ErrorCode::RemoteBranchesElsewhere
-        | ErrorCode::WorkTreeElsewhere => StatusCode::CONFLICT,
+        | ErrorCode::WorkTreeElsewhere
+        | ErrorCode::GitFolderExposed => StatusCode::CONFLICT,
         // Un accesso negato non è 401 né 403: lo nega un altro server, e quello a Talea vale ancora.
         ErrorCode::AccessDenied
         | ErrorCode::GitCommandFailed

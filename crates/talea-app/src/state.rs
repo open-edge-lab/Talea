@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
 use talea_git::{
-    ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs, return_moved_files,
+    ChangingGit, Git, GitInstallation, Journal, SearchEnvironment, read_programs,
+    return_moved_files,
 };
 use tokio::sync::OnceCell;
 
@@ -18,6 +19,9 @@ use crate::network::{KnownAccounts, NetworkSlot, NetworkTask, NetworkTurn};
 use crate::open_repositories::{OpenRepositories, OpenRepository};
 use crate::settings::{Approvals, Settings};
 
+/// Sta fra le preferenze, e non nel repository: lì lo può preparare chiunque.
+const MOVING: &str = "moving";
+
 /// Ciò che un'interfaccia sceglie quando avvia il motore.
 #[derive(Debug)]
 pub struct AppParts {
@@ -25,6 +29,8 @@ pub struct AppParts {
     pub folder_access: FolderAccess,
     pub settings: Settings,
     pub trash: TrashCan,
+    /// Dove si segnano i file che si stanno sostituendo, per rimetterli a posto se Talea si chiude a metà.
+    pub journal: Journal,
     pub editors: EditorEnvironment,
     /// Programma con cui git fa le sue domande. Se manca non gli risponde nessuno.
     pub askpass: Option<PathBuf>,
@@ -33,11 +39,16 @@ pub struct AppParts {
 impl AppParts {
     /// Con il git e il cestino di questo PC.
     pub fn of_this_computer(folder_access: FolderAccess, settings: Settings) -> Self {
+        let journal = settings.folder().map(|folder| folder.join(MOVING));
         Self {
             search: SearchEnvironment::from_process(),
             folder_access,
             settings,
             trash: TrashCan::System,
+            journal: journal
+                .as_deref()
+                .map(Journal::in_folder)
+                .unwrap_or_default(),
             editors: EditorEnvironment::of_this_computer(),
             askpass: None,
         }
@@ -61,6 +72,7 @@ pub struct AppState {
     folder_access: FolderAccess,
     settings: Settings,
     trash: TrashCan,
+    journal: Journal,
     editors: EditorEnvironment,
     askpass: Option<PathBuf>,
     accounts: Arc<KnownAccounts>,
@@ -74,6 +86,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            journal,
             editors,
             askpass,
         } = parts;
@@ -84,6 +97,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            journal,
             editors,
             askpass,
             accounts: Arc::default(),
@@ -97,9 +111,16 @@ impl AppState {
     pub(crate) async fn git(&self) -> Result<&Git, OperationError> {
         let git = self
             .git
-            .get_or_try_init(async || GitInstallation::find(&self.search).await.map(Git::new))
+            .get_or_try_init(async || {
+                let found = GitInstallation::find(&self.search).await?;
+                Ok::<_, OperationError>(Git::new(found).keeping_journal(self.journal.clone()))
+            })
             .await?;
         Ok(git)
+    }
+
+    pub(crate) fn journal(&self) -> &Journal {
+        &self.journal
     }
 
     /// Git per confrontare i file di lavoro: avvia i filtri del repository solo se l'utente se ne
@@ -132,7 +153,7 @@ impl AppState {
         // Prima il turno, poi il controllo: chi viene prima può portare il repository su un branch con altri
         // programmi.
         let turn = repository.queue().change_turn().await;
-        return_moved_files(repository.layout());
+        return_moved_files(repository.layout(), &self.journal);
         let (git, approvals) = self.approved_git(&repository).await?;
         Ok(ChangeTurn::new(
             repository,
