@@ -1,7 +1,9 @@
+use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
-use super::{Aside, create_beside, give_place, remove, replace};
+use super::{Aside, create_beside, give_place, remove, remove_forgotten, replace};
 use crate::error::GitError;
 use crate::stamps::{Stamp, read_stamp};
 
@@ -130,4 +132,24 @@ fn a_folder_is_not_mistaken_for_a_file() {
     assert!(place.replace(None, "after").is_err());
     let inside: &Path = &place.file.join("inside");
     assert_eq!(std::fs::read_to_string(inside).unwrap(), "mine");
+}
+
+/// Uno di ieri l'altro non serve più a nessuno, uno di adesso lo sta scrivendo un'altra finestra.
+#[test]
+fn only_what_was_forgotten_is_removed() {
+    let folder = tempfile::tempdir().unwrap();
+    let place = |name: &str| folder.path().join(name);
+    for name in [".talea-old", ".talea-new", "old"] {
+        std::fs::write(place(name), "").unwrap();
+    }
+    std::fs::create_dir(place(".talea-moved-old")).unwrap();
+    for name in [".talea-old", "old"] {
+        let file = File::options().write(true).open(place(name)).unwrap();
+        let long_ago = SystemTime::now() - Duration::from_hours(48);
+        file.set_modified(long_ago).unwrap();
+    }
+    remove_forgotten(folder.path());
+    let is_there = [".talea-old", ".talea-new", "old", ".talea-moved-old"];
+    let is_there = is_there.map(|name| place(name).exists());
+    assert_eq!(is_there, [false, true, true, true]);
 }

@@ -7,6 +7,7 @@
 use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use tempfile::{Builder, NamedTempFile, TempPath};
 
@@ -17,6 +18,9 @@ use crate::work_file;
 /// File che per un attimo stanno accanto a quelli dell'utente.
 const PREFIX: &str = ".talea-";
 
+/// Nessuno ci mette tanto, neppure scaricando un file enorme.
+const TIME_TO_COMPLETE: Duration = Duration::from_hours(24);
+
 /// File da completare, prima di dargli il posto di un altro. Nasce come uno qualsiasi: su Unix con i permessi che
 /// l'utente ha scelto per i file nuovi, su Windows senza gli attributi di quelli temporanei.
 pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
@@ -24,6 +28,21 @@ pub fn create_beside(folder: &Path) -> io::Result<NamedTempFile<File>> {
     builder
         .prefix(PREFIX)
         .make_in(folder, |path| File::create_new(path))
+}
+
+/// Toglie i file da completare rimasti da un'altra volta, perché Talea è stata chiusa di colpo. Solo da una cartella in
+/// cui nessun altro userebbe quei nomi, come quella dei dati di git.
+pub fn remove_forgotten(folder: &Path) {
+    for entry in folder.read_dir().into_iter().flatten().flatten() {
+        let is_ours = entry.file_name().to_string_lossy().starts_with(PREFIX);
+        let found = entry.metadata().ok().filter(std::fs::Metadata::is_file);
+        let written = found.and_then(|found| found.modified().ok());
+        let age = written.and_then(|written| written.elapsed().ok());
+        if is_ours && age.is_some_and(|age| age > TIME_TO_COMPLETE) {
+            // Se non ci riesce ci riproverà.
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Come [`create_beside`], ma su Unix lo può leggere solo l'utente, fin da subito.

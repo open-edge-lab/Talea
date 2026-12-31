@@ -11,7 +11,7 @@ use crate::error::GitError;
 use crate::moved_files::MovedFiles;
 use crate::object_id::ObjectId;
 use crate::registered::Registered;
-use crate::replacing::{self, create_beside, give_place, pause, saved_meanwhile};
+use crate::replacing::{self, create_beside, give_place, pause, remove_forgotten, saved_meanwhile};
 use crate::runner::{ChangingGit, Git, Reading};
 use crate::staged_file::SUBMODULE;
 use crate::stamps::{Stamp, Stamps, read_stamp};
@@ -181,6 +181,7 @@ async fn write(
     is_executable: bool,
 ) -> Result<NewFile, GitError> {
     let folder = repository.git_dir();
+    remove_forgotten(folder);
     let mut file = create_beside(folder).map_err(|error| GitError::file(folder, error))?;
     let mut written = Ok(());
     let reading = reading.of_real_objects().of_any_size();
