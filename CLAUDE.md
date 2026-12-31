@@ -1,6 +1,6 @@
 # Talea — regole di progetto
 
-Client Git con grafo ad albero e flusso di lavoro in stile GitKraken. Un solo motore in Rust, più
+Client Git leggero, in cui si lavora partendo dal grafo ad albero dei commit. Un solo motore in Rust, più
 interfacce: finestra desktop (Tauri), browser tramite un servizio HTTPS locale, LLM esterni via MCP
 e, dopo la v1, terminale.
 
