@@ -7,6 +7,7 @@ import { cleanStatus, commitId } from '../test-samples';
 import { openRepository } from '../test-screen';
 
 type TextContent = Extract<ConflictContent, { kind: 'text' }>;
+type WholeContent = Extract<ConflictContent, { kind: 'whole' }>;
 
 const status: WorkTreeStatus = {
   ...cleanStatus,
@@ -30,15 +31,21 @@ const content: TextContent = {
   lineEnding: 'lf',
   isWrittenByHand: false,
   version: 'v1',
+  source: 's1',
+};
+
+const removed: WholeContent = {
+  kind: 'whole',
+  reason: 'removed',
+  conflict: 'deleted_by_them',
+  isWrittenByHand: false,
 };
 
 let engine: TestEngine;
 beforeEach(() => {
   engine = startEngine();
   engine.answer('repo.status', () => status);
-  engine.answer('conflict.read', ({ path }) =>
-    path === 'src/a.ts' ? content : { kind: 'whole', reason: 'removed', isWrittenByHand: false },
-  );
+  engine.answer('conflict.read', ({ path }) => (path === 'src/a.ts' ? content : removed));
 });
 
 const start = () => openRepository(engine);
@@ -276,8 +283,9 @@ describe('Conflict editor', () => {
 
   it('asks for a whole version where lines cannot be joined', async () => {
     engine.answer('conflict.read', () => ({
-      kind: 'whole',
+      ...removed,
       reason: 'binary',
+      conflict: 'both_modified',
       isWrittenByHand: true,
     }));
     const user = await open();
@@ -285,5 +293,18 @@ describe('Conflict editor', () => {
     editor().getByText(/c’è già qualcosa scritto a mano/);
     await user.click(editor().getByRole('button', { name: 'Tieni la versione di topic' }));
     expect(sent('conflict.choose')).toMatchObject({ path: 'src/a.ts', side: 'theirs' });
+  });
+
+  it('says which choice deletes the file, also when it was already resolved', async () => {
+    engine.answer('repo.status', () => ({
+      ...status,
+      resolved: [{ path: 'src/c.ts', resolution: 'ours' }],
+    }));
+    const user = await start();
+    await openFile(user, 'src/c.ts');
+    await editor().findByText(/^Già risolto/);
+    expect(editor().getByRole('button', { name: 'Eliminalo' })).toBeDefined();
+    await user.click(editor().getByRole('button', { name: 'Tieni il file con le modifiche' }));
+    expect(sent('conflict.choose')).toMatchObject({ path: 'src/c.ts', side: 'ours' });
   });
 });

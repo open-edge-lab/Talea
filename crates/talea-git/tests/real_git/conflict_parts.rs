@@ -4,8 +4,8 @@ mod random_versions;
 mod written_by_hand;
 
 use talea_core::{
-    ConflictContent, ConflictPart, ConflictSide, LineEnding, RepositoryPath, TextEncoding,
-    WholeReason,
+    ConflictContent, ConflictKind, ConflictPart, ConflictSide, LineEnding, RepositoryPath,
+    TextEncoding, WholeReason,
 };
 use talea_git::{GitError, read_conflict_content};
 use talea_testkit::TestRepository;
@@ -28,6 +28,12 @@ fn put_in_conflict(test: &TestRepository, path: &str, versions: [Option<&[u8]>; 
     });
     let entries = entries.collect::<Vec<_>>().concat();
     test.git_reading(&["update-index", "--index-info"], &entries);
+}
+
+/// Aggiunge un altro conflitto: finché ne resta uno si può ancora cambiare idea su quelli già risolti.
+fn keep_going(test: &TestRepository) {
+    let versions = [&b"1\n"[..], b"2\n", b"3\n"];
+    put_in_conflict(test, "other.txt", versions.map(Some));
 }
 
 struct Clash {
@@ -212,6 +218,61 @@ async fn some_files_are_chosen_whole() {
         test.write(NAME, content);
         assert_eq!(clash.is_written_by_hand().await, is_mine, "{content:?}");
     }
+}
+
+/// Chi ripensa a un file già risolto deve sapere ancora quale delle due scelte lo elimina.
+#[tokio::test]
+async fn who_removed_a_file_is_known_also_after_choosing() {
+    let some = Some(&b"a\n"[..]);
+    let cases = [
+        ([some, some, None], ConflictKind::DeletedByThem),
+        ([some, None, some], ConflictKind::DeletedByUs),
+        ([None, some, None], ConflictKind::AddedByUs),
+        ([None, None, some], ConflictKind::AddedByThem),
+        ([some, None, None], ConflictKind::BothDeleted),
+        ([some, Some(b"\0"), some], ConflictKind::BothModified),
+        ([None, Some(b"\0"), some], ConflictKind::BothAdded),
+    ];
+    for (versions, expected) in cases {
+        let clash = Clash::of(versions).await;
+        let test = &clash.workshop.test;
+        keep_going(test);
+        for is_resolved in [false, true] {
+            if is_resolved {
+                test.write(NAME, "chosen\n");
+                test.git(&["add", NAME]);
+            }
+            let read = clash.read().await.unwrap();
+            let ConflictContent::Whole { conflict, .. } = read else {
+                panic!("{expected:?}: {read:?}");
+            };
+            assert_eq!(conflict, expected, "resolved: {is_resolved}");
+        }
+    }
+}
+
+/// Le scelte già fatte valgono finché le versioni sono quelle, qualunque cosa succeda al file.
+#[tokio::test]
+async fn the_source_of_a_conflict_changes_only_with_its_versions() {
+    let clash = Clash::of([Some(b"a\n"), Some(b"b\n"), Some(b"c\n")]).await;
+    let test = &clash.workshop.test;
+    keep_going(test);
+    let read = async || match clash.read().await.unwrap() {
+        ConflictContent::Text {
+            source, version, ..
+        } => (source, version),
+        whole @ ConflictContent::Whole { .. } => panic!("{whole:?} is not text"),
+    };
+    let (source, version) = read().await;
+    test.write(NAME, "mine\n");
+    let (after_writing, newer) = read().await;
+    assert_eq!(after_writing, source);
+    assert_ne!(newer, version);
+    test.git(&["add", NAME]);
+    assert_eq!(read().await.0, source);
+    // Conta anche quella di partenza: da lì dipende che cosa si scontra.
+    put_in_conflict(test, NAME, [Some(b"x\n"), Some(b"b\n"), Some(b"c\n")]);
+    assert_ne!(read().await.0, source);
 }
 
 /// La pagina ne disegnerebbe migliaia, e nessuno li sceglierebbe uno per uno.

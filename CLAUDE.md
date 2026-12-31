@@ -147,7 +147,7 @@ il piano.**
 | cambiamento a un file in conflitto pronto da fare, ciò da cui dipende, come annullarlo | `ConflictChange`, `ConflictState`, `ConflictReturn` |
 | versioni scelte dove le due parti si scontrano: ciò che l'altra ha cambiato altrove resta | `ChosenVersions` |
 | parti di un file in conflitto: uguali, già unite, in scontro | `ConflictPart`: `same`, `joined`, `clash` |
-| testo composto dall'utente, impronta di ciò che aveva davanti | `ComposedText`, `ConflictVersion` |
+| testo composto dall'utente, impronta di ciò che aveva davanti, delle versioni da cui viene | `ComposedText`, `ConflictVersion`, `ConflictSource` |
 | bozza di un conflitto nell'interfaccia, che cosa si è deciso di una parte | `Draft`, `Decision` |
 | file scritti a mano durante una pausa | `find_hand_written` |
 | remoto, suo indirizzo, un branch in un remoto | `Remote`, `RemoteAddress`, `RemotePlace` |

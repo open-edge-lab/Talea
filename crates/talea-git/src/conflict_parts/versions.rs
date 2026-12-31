@@ -1,10 +1,12 @@
 //! Le versioni di un file in conflitto, se è un testo che si può unire riga per riga.
 
-use talea_core::{RepositoryLayout, TextEncoding, WholeReason, is_binary};
+use talea_core::{
+    ConflictKind, ConflictSource, RepositoryLayout, TextEncoding, WholeReason, is_binary,
+};
 
 use super::encoding::encoding_of;
 use crate::conflicts::is_merged_by_line;
-use crate::difference::LARGEST_BYTES;
+use crate::difference::{LARGEST_BYTES, version_of};
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::registered::Registered;
@@ -100,6 +102,26 @@ impl Versions {
             &self.theirs.bytes,
         ]
     }
+}
+
+/// Che cosa hanno fatto le due parti di un file, dalle versioni che ne restano.
+pub fn kind_of(conflict: &StagedFile) -> ConflictKind {
+    let [base, ours, theirs] =
+        [BASE, OURS, THEIRS].map(|number| conflict.version(number).is_some());
+    match (base, ours, theirs) {
+        (true, true, true) => ConflictKind::BothModified,
+        (false, true, true) => ConflictKind::BothAdded,
+        (true, false, true) => ConflictKind::DeletedByUs,
+        (true, true, false) => ConflictKind::DeletedByThem,
+        (false, true, false) => ConflictKind::AddedByUs,
+        (false, false, true) => ConflictKind::AddedByThem,
+        (_, false, false) => ConflictKind::BothDeleted,
+    }
+}
+
+pub fn source_of(conflict: &StagedFile) -> ConflictSource {
+    let versions = format!("{:?}", conflict.entries());
+    ConflictSource(version_of(versions.as_bytes()).0)
 }
 
 /// Ognuna con il suo fine riga, che all'ultima può mancare.

@@ -606,8 +606,8 @@ export interface ConflictChooseInput {
 }
 
 export type ConflictContent =
-  | { readonly encoding: TextEncoding; readonly isWrittenByHand: boolean; readonly kind: 'text'; readonly lineEnding: LineEnding; readonly parts: ReadonlyArray<ConflictPart>; readonly version: ConflictVersion }
-  | { readonly isWrittenByHand: boolean; readonly kind: 'whole'; readonly reason: WholeReason };
+  | { readonly encoding: TextEncoding; readonly isWrittenByHand: boolean; readonly kind: 'text'; readonly lineEnding: LineEnding; readonly parts: ReadonlyArray<ConflictPart>; readonly source: ConflictSource; readonly version: ConflictVersion }
+  | { readonly conflict: ConflictKind; readonly isWrittenByHand: boolean; readonly kind: 'whole'; readonly reason: WholeReason };
 
 /**
  * Che cosa hanno fatto al file le due parti: "nostra" è quella corrente, "loro" quella in arrivo.
@@ -659,6 +659,11 @@ export interface ConflictResolveInput {
 export type ConflictSide =
   | 'ours'
   | 'theirs';
+
+/**
+ * Riconosce le versioni da cui viene un file in conflitto.
+ */
+export type ConflictSource = string;
 
 /**
  * Riconosce le versioni e il file che l'utente aveva davanti.
@@ -3049,8 +3054,10 @@ export function isConflictContent(value: unknown): value is ConflictContent {
     value.kind === 'text' &&
     isLineEnding(value.lineEnding) &&
     Array.isArray(value.parts) && value.parts.every((item: unknown) => isConflictPart(item)) &&
+    isConflictSource(value.source) &&
     isConflictVersion(value.version)) ||
     (isRecord(value) &&
+    isConflictKind(value.conflict) &&
     typeof value.isWrittenByHand === 'boolean' &&
     value.kind === 'whole' &&
     isWholeReason(value.reason)));
@@ -3086,6 +3093,10 @@ export function isConflictPart(value: unknown): value is ConflictPart {
 export function isConflictSide(value: unknown): value is ConflictSide {
   return ((value === 'ours') ||
     (value === 'theirs'));
+}
+
+export function isConflictSource(value: unknown): value is ConflictSource {
+  return typeof value === 'string';
 }
 
 export function isConflictVersion(value: unknown): value is ConflictVersion {

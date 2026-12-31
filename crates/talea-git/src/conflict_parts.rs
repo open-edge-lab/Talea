@@ -21,7 +21,7 @@ use self::encoding::decode;
 pub(crate) use self::encoding::encode;
 use self::joining::{Changes, Piece, Texts, join};
 pub(crate) use self::versions::Versions;
-use self::versions::{Content, lines_of};
+use self::versions::{Content, kind_of, lines_of, source_of};
 pub(crate) use self::written::Written;
 use crate::chosen_versions::ChosenVersions;
 use crate::conflict_state::ConflictState;
@@ -68,6 +68,7 @@ pub async fn read_conflict_content(
         encoding: versions.encoding,
         line_ending: usual_ending(&file.ours),
         version: written.version_with(&state, &conflict),
+        source: source_of(&conflict),
         parts: pieces.iter().map(|piece| file.describe(piece)).collect(),
     })
 }
@@ -117,6 +118,7 @@ async fn whole(
     };
     Ok(ConflictContent::Whole {
         reason,
+        conflict: kind_of(conflict),
         is_written_by_hand: is_written_by_hand || is_staged_by_hand(repository, state, conflict),
     })
 }

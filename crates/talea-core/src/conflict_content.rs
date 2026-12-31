@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::status::ConflictSide;
+use crate::status::{ConflictKind, ConflictSide};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(
@@ -22,10 +22,14 @@ pub enum ConflictContent {
         is_written_by_hand: bool,
         /// Da indicare salvando: se intanto è cambiato qualcosa ci si ferma.
         version: ConflictVersion,
+        /// Finché è lo stesso valgono le scelte già fatte, qualunque cosa ci sia nella cartella.
+        source: ConflictSource,
     },
     /// Non si sceglie riga per riga, ma una versione intera.
     Whole {
         reason: WholeReason,
+        /// Che cosa ne hanno fatto le due parti, anche se è già stato risolto.
+        conflict: ConflictKind,
         /// Come sopra: scegliendo verrebbe sostituito.
         is_written_by_hand: bool,
     },
@@ -88,3 +92,8 @@ pub enum WholeReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ConflictVersion(pub String);
+
+/// Riconosce le versioni da cui viene un file in conflitto.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct ConflictSource(pub String);

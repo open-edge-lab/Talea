@@ -207,7 +207,12 @@ const ANSWERS: Answers = {
   'conflict.resolve': () => null,
   'conflict.reopen': () => null,
   'conflict.open_editor': () => null,
-  'conflict.read': () => ({ kind: 'whole', reason: 'binary', isWrittenByHand: false }),
+  'conflict.read': () => ({
+    kind: 'whole',
+    reason: 'binary',
+    conflict: 'both_modified',
+    isWrittenByHand: false,
+  }),
   'conflict.write': () => null,
   'editor.list': () => [],
   'editor.choose': () => null,

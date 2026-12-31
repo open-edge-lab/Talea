@@ -38,7 +38,8 @@ pub use commit_details::{ChangedLines, CommitDetails, LineCount, Signature};
 pub use commit_id::CommitId;
 pub use commit_summary::{CommitSummary, MissingCommits};
 pub use conflict_content::{
-    ConflictContent, ConflictPart, ConflictVersion, LineEnding, TextEncoding, WholeReason,
+    ConflictContent, ConflictPart, ConflictSource, ConflictVersion, LineEnding, TextEncoding,
+    WholeReason,
 };
 pub use difference::{DifferencePart, FileDifference, PartKind, is_binary};
 pub use error::{AppError, ErrorCode, OperationError, RequestId};

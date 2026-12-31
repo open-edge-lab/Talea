@@ -13,11 +13,10 @@ export function WholeChoice(props: {
   readonly onResolved: () => void;
 }) {
   const { path, content, status, onResolved } = props;
-  const { reason, isWrittenByHand } = content;
+  const { reason, conflict, isWrittenByHand } = content;
   const { conflictEditor: messages } = useMessages();
   const words = useConflictWords(status);
   const changes = useChanges();
-  const conflict = status.conflicted.find((file) => file.path === path)?.conflict ?? null;
   const resolution = status.resolved.find((file) => file.path === path)?.resolution ?? null;
   const explanation =
     reason === 'removed' ? describeRemoval(conflict, words, messages) : messages.whole[reason];
@@ -50,7 +49,7 @@ interface Answer {
   readonly does: 'choose' | 'keepFile' | 'keepIt' | 'deleteFile';
 }
 
-function answersTo(conflict: ConflictKind | null): readonly Answer[] {
+function answersTo(conflict: ConflictKind): readonly Answer[] {
   switch (conflict) {
     case 'deleted_by_us':
     case 'added_by_them':
@@ -68,13 +67,12 @@ function answersTo(conflict: ConflictKind | null): readonly Answer[] {
       return [{ side: 'ours', does: 'deleteFile' }];
     case 'both_modified':
     case 'both_added':
-    case null:
       return SIDES.map((side) => ({ side, does: 'choose' }));
   }
 }
 
 function describeRemoval(
-  conflict: ConflictKind | null,
+  conflict: ConflictKind,
   words: ConflictWords,
   messages: ConflictMessages,
 ): string {
