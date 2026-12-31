@@ -29,7 +29,7 @@ use crate::error::GitError;
 use crate::hand_written::is_as_shown;
 use crate::hashing::{Purpose, hash_as_registered};
 use crate::runner::Git;
-use crate::staged_file::StagedFile;
+use crate::staged_file::{SETTLED, StagedFile};
 use crate::work_file::WorkFile;
 
 /// Con più pezzi di così nessuno sceglierebbe uno per uno, e la pagina che li mostra tutti si bloccherebbe.
@@ -45,7 +45,7 @@ pub async fn read_conflict_content(
     let conflict = state.versions(git, repository).await?;
     let versions = match Versions::read(git, repository, &conflict).await? {
         Ok(versions) => versions,
-        Err(reason) => return whole(git, repository, &conflict, reason).await,
+        Err(reason) => return whole(git, repository, &state, &conflict, reason).await,
     };
     let written = Written::read(repository, path)?;
     let (pieces, is_shown) = tokio::try_join!(
@@ -53,7 +53,7 @@ pub async fn read_conflict_content(
         written.shows_both(git, repository, &versions),
     )?;
     if pieces.len() > MOST_PIECES {
-        return whole(git, repository, &conflict, WholeReason::TooLarge).await;
+        return whole(git, repository, &state, &conflict, WholeReason::TooLarge).await;
     }
     let file = Described::of(&versions);
     let sides = [ConflictSide::Ours, ConflictSide::Theirs];
@@ -62,8 +62,9 @@ pub async fn read_conflict_content(
             .iter()
             .any(|side| written.is_like(&file.favoring(&pieces, *side)))
     };
+    let is_written_by_hand = !is_shown && !written.is_one_of(&versions) && !chosen();
     Ok(ConflictContent::Text {
-        is_written_by_hand: !is_shown && !written.is_one_of(&versions) && !chosen(),
+        is_written_by_hand: is_written_by_hand || is_staged_by_hand(repository, &state, &conflict),
         encoding: versions.encoding,
         line_ending: usual_ending(&file.ours),
         version: written.version_with(&state, &conflict),
@@ -71,10 +72,28 @@ pub async fn read_conflict_content(
     })
 }
 
+/// Vero se in stage c'è un testo che non è nessuna delle versioni, e che non viene da una scelta. Nella cartella può
+/// esserci altro, ma salvando sparirebbe anche quello.
+fn is_staged_by_hand(
+    repository: &RepositoryLayout,
+    state: &ConflictState,
+    conflict: &StagedFile,
+) -> bool {
+    let Some(settled) = state.staged().version(SETTLED) else {
+        return false;
+    };
+    let versions = conflict.entries().iter().map(|entry| entry.object);
+    let choices = ChosenVersions::read(repository);
+    !versions
+        .chain(choices.chosen())
+        .any(|object| object == settled.object)
+}
+
 /// Un file di cui si può scegliere solo una versione intera.
 async fn whole(
     git: &Git,
     repository: &RepositoryLayout,
+    state: &ConflictState,
     conflict: &StagedFile,
     reason: WholeReason,
 ) -> Result<ConflictContent, GitError> {
@@ -98,7 +117,7 @@ async fn whole(
     };
     Ok(ConflictContent::Whole {
         reason,
-        is_written_by_hand,
+        is_written_by_hand: is_written_by_hand || is_staged_by_hand(repository, state, conflict),
     })
 }
 

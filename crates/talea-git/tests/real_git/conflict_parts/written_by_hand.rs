@@ -80,3 +80,18 @@ async fn close_clashes_are_not_the_work_of_the_user() {
         assert!(clash.is_written_by_hand().await, "{style}, half way");
     }
 }
+
+/// Un testo già in stage conta anche se nella cartella adesso c'è una delle versioni.
+#[tokio::test]
+async fn what_is_only_in_the_stage_counts_too() {
+    let test = merging(["base\n", "ours\n", "theirs\n"]);
+    let clash = shown_as(&test, "merge").await;
+    let test = &clash.workshop.test;
+    let staged = [("both\n", true), ("theirs\n", false)];
+    for (staged, is_by_hand) in staged {
+        test.write(NAME, staged);
+        test.git(&["add", NAME]);
+        test.write(NAME, "ours\n");
+        assert_eq!(clash.is_written_by_hand().await, is_by_hand, "{staged}");
+    }
+}
