@@ -78,27 +78,56 @@ async fn an_editor_can_write_in_the_file_that_was_replaced() {
     }
 }
 
-/// Dove dovrebbe andare il file c'è una giunzione, o una cartella con altro dentro.
+/// Dove dovrebbe andare il file c'è una cartella con altro dentro o, su Windows, una giunzione: git non la registra, e
+/// annullando non tornerebbe.
 #[tokio::test]
 async fn what_leads_elsewhere_is_not_removed() {
-    for is_link in [false, true] {
+    for is_junction in [false, true] {
+        if is_junction && !cfg!(windows) {
+            continue;
+        }
         let (bench, input) = ready("conflict.choose").await;
-        let elsewhere = bench.test.parent().join("elsewhere");
-        std::fs::create_dir(&elsewhere).unwrap();
-        std::fs::write(elsewhere.join("theirs.txt"), "theirs\\n").unwrap();
+        let elsewhere = folder_of_others(&bench);
         let place = bench.test.work_tree().join(NAME);
         std::fs::remove_file(&place).unwrap();
-        if is_link {
+        if is_junction {
             link_folder(&elsewhere, &place);
         } else {
             std::fs::rename(&elsewhere, &place).unwrap();
         }
         let outcome = bench.try_call("conflict.choose", input).await;
-        assert!(outcome.is_err(), "link: {is_link}, {outcome:?}");
-        assert!(place.join("theirs.txt").exists(), "link: {is_link}");
+        assert!(outcome.is_err(), "junction: {is_junction}, {outcome:?}");
+        assert!(place.join("theirs.txt").exists(), "junction: {is_junction}");
         let staged = bench.test.git(&["ls-files", "--stage", NAME]);
-        assert_eq!(staged.lines().count(), 3, "link: {is_link}");
+        assert_eq!(staged.lines().count(), 3, "junction: {is_junction}");
     }
+}
+
+/// Altrove un collegamento è un file come gli altri: si sostituisce lui, mai ciò a cui porta, e annullando torna.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_is_replaced_and_comes_back() {
+    let (bench, input) = ready("conflict.choose").await;
+    let elsewhere = folder_of_others(&bench);
+    let place = bench.test.work_tree().join(NAME);
+    std::fs::remove_file(&place).unwrap();
+    link_folder(&elsewhere, &place);
+    bench.call("conflict.choose", input).await;
+    assert!(place.symlink_metadata().unwrap().is_file());
+    assert!(elsewhere.join("theirs.txt").exists());
+    bench.call("undo.last", json!({})).await;
+    assert_eq!(std::fs::read_link(&place).unwrap(), elsewhere);
+    assert!(elsewhere.join("theirs.txt").exists());
+    let staged = bench.test.git(&["ls-files", "--stage", NAME]);
+    assert_eq!(staged.lines().count(), 3);
+}
+
+/// Una cartella fuori dal progetto, con dentro un file di qualcun altro.
+fn folder_of_others(bench: &Bench) -> PathBuf {
+    let folder = bench.test.parent().join("elsewhere");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("theirs.txt"), "theirs\n").unwrap();
+    folder
 }
 
 /// Un altro programma si prende lo stage, aspetta che nella cartella arrivi un file nuovo e conclude l'unione con quello.
