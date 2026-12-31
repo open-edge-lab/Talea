@@ -2,7 +2,7 @@
 
 mod abandoning;
 mod chance;
-mod choosing;
+pub mod choosing;
 mod colleagues;
 mod combinations;
 mod details;

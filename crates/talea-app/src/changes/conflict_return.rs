@@ -60,14 +60,14 @@ impl ConflictReturn {
     }
 }
 
-/// Esegue un cambiamento, e dice come annullarlo. `copy` è il file di prima. Se qualcosa non riesce torna tutto
+/// Esegue un cambiamento, e dice come annullarlo e quando è stato scritto il file nuovo. `copy` è il file di prima. Se qualcosa non riesce torna tutto
 /// com'era, tranne ciò che nel frattempo ha cambiato qualcun altro.
 pub async fn change_reversibly(
     turn: &ChangeTurn,
     state: ConflictState,
     change: ConflictChange,
     copy: LocalWork,
-) -> Result<ConflictReturn, OperationError> {
+) -> Result<(ConflictReturn, Option<Stamps>), OperationError> {
     let before = state.staged().clone();
     let changed = change_conflict(turn, state, change, &copy).await?;
     let ChangedConflict { state, written } = changed;
@@ -82,11 +82,12 @@ pub async fn change_reversibly(
         },
         None => None,
     };
-    Ok(ConflictReturn {
+    let back = ConflictReturn {
         work,
         before,
         after: state,
-    })
+    };
+    Ok((back, written))
 }
 
 async fn change_conflict(

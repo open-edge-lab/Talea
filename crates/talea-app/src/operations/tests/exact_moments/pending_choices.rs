@@ -14,6 +14,7 @@ use super::Moment;
 use super::commit_under_way::{PendingCommit, TOO_LATE};
 use crate::operations::tests::bench::Bench;
 use crate::operations::tests::composed::compose;
+use crate::operations::tests::pulling::choosing::{choice, clash};
 
 const NAME: &str = "README.md";
 const BY_HAND: &str = "by hand\n";
@@ -178,6 +179,49 @@ async fn a_change_already_under_way_wins() {
             assert!(staged.contains(&blob(&bench, "next\n")), "{context}");
             assert_eq!(bench.text(NAME), before, "{context}");
         }
+    }
+}
+
+/// Le mie modifiche tornano dopo un pull, e scelgo una versione. Un editor salva il file un attimo dopo che Talea ci ha
+/// scritto: rinunciando, ciò che contiene si deve ritrovare.
+#[tokio::test]
+async fn a_text_saved_right_after_a_choice_is_kept() {
+    const TYPED: &str = "typed just now\n";
+    const FILE: &str = "shared.txt";
+    let ready = async || {
+        let team = clash(false).await;
+        assert_eq!(team.pull("merge").await["kind"], "conflicts");
+        team
+    };
+    let moment = || Moment {
+        operation: "conflict.choose",
+        input: choice(FILE, "theirs"),
+        step: Step::Reading,
+        find: |names| Some(names.len()),
+    };
+    let twin = ready().await;
+    let steps = moment().position(&twin.bench).await;
+    // Gli ultimi, quando il file è già quello scelto.
+    for position in steps - 6..steps {
+        let team = ready().await;
+        let bench = &team.bench;
+        let file = bench.test.work_tree().join(FILE);
+        let saving = Fault::Meanwhile(Box::new(move || std::fs::write(file, TYPED).unwrap()));
+        let outcome = moment().at(position, bench, saving).await;
+        let context = format!("{position} of {steps}: {outcome:?}");
+        assert_eq!(bench.text(FILE).as_deref(), Some(TYPED), "{context}");
+        bench.call("paused.abort", json!({})).await;
+        let kept: Vec<_> = (0..bench.stashes())
+            .map(|number| {
+                bench
+                    .test
+                    .git(&["show", &format!("stash@{{{number}}}:{FILE}")])
+            })
+            .collect();
+        assert!(
+            kept.iter().any(|text| text == TYPED.trim_end()),
+            "{context}: {kept:?}"
+        );
     }
 }
 

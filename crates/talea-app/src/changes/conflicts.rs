@@ -2,8 +2,8 @@
 
 use talea_core::{ConflictSide, OperationError, RepositoryPath, Resolution};
 use talea_git::{
-    ComposedText, ConflictChange, ConflictState, GitError, forget_chosen_versions, read_resolved,
-    wait_until_stage_is_free,
+    ComposedText, ConflictChange, ConflictState, GitError, Stamps, forget_chosen_versions,
+    read_resolved, wait_until_stage_is_free,
 };
 
 use super::ChangeTurn;
@@ -20,8 +20,10 @@ pub async fn choose_version(
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let prepare = async |state| ConflictChange::choosing(git, layout, state, side).await;
-    change(turn, path, UndoLabel::resolved(path), prepare).await?;
-    remember_choice(turn, path).await;
+    let written = change(turn, path, UndoLabel::resolved(path), prepare).await?;
+    if let Some(written) = written {
+        remember_choice(turn, path, &written).await;
+    }
     Ok(())
 }
 
@@ -33,7 +35,8 @@ pub async fn resolve_as_composed(
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let prepare = async |state| ConflictChange::composing(git, layout, state, composed).await;
-    change(turn, path, UndoLabel::resolved(path), prepare).await
+    let changed = change(turn, path, UndoLabel::resolved(path), prepare);
+    changed.await.map(drop)
 }
 
 /// Segna come risolto un file modificato a mano, con ciò che contiene adesso.
@@ -43,7 +46,8 @@ pub async fn resolve_as_edited(
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     let prepare = async |state| ConflictChange::accepting(git, layout, state).await;
-    change(turn, path, UndoLabel::resolved(path), prepare).await
+    let changed = change(turn, path, UndoLabel::resolved(path), prepare);
+    changed.await.map(drop)
 }
 
 /// Fa tornare in un file già risolto tutte e due le versioni, per modificarlo a mano.
@@ -56,8 +60,10 @@ pub async fn reopen_for_editing(
     let label = UndoLabel::ConflictReopened {
         path: path.to_string(),
     };
-    change(turn, path, label, prepare).await?;
-    remember_choice(turn, path).await;
+    let written = change(turn, path, label, prepare).await?;
+    if let Some(written) = written {
+        remember_choice(turn, path, &written).await;
+    }
     Ok(())
 }
 
@@ -82,13 +88,14 @@ pub fn forget_conflicts(turn: &ChangeTurn) {
     forget_chosen_versions(turn.layout());
 }
 
-/// Finché `prepare` lavora non cambia nulla: se la scelta non si può fare basta dirlo.
+/// Finché `prepare` lavora non cambia nulla: se la scelta non si può fare basta dirlo. Restituisce quando è stato
+/// scritto il file nuovo, se il file è cambiato.
 async fn change(
     turn: &ChangeTurn,
     path: &RepositoryPath,
     label: UndoLabel,
     prepare: impl AsyncFnOnce(ConflictState) -> Result<ConflictChange, GitError>,
-) -> Result<(), OperationError> {
+) -> Result<Option<Stamps>, OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
     // Può essere un commit che sta finendo: quando ha finito qui può essere cambiato tutto.
     wait_until_stage_is_free(layout).await?;
@@ -97,8 +104,8 @@ async fn change(
     let state = ConflictState::read(git.reader(), layout, path).await?;
     let change = prepare(state.clone()).await?;
     let moment = Moment::of(&state);
-    let back = change_reversibly(turn, state, change, copy).await?;
+    let (back, written) = change_reversibly(turn, state, change, copy).await?;
     let actions = vec![Inverse::RestoreConflict(Box::new(back))];
     turn.journal().record(UndoStep::at(moment, label, actions));
-    Ok(())
+    Ok(written)
 }

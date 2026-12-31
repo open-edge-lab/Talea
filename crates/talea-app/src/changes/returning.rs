@@ -135,15 +135,17 @@ async fn look_at(turn: &ChangeTurn, files: ChosenFiles) -> Result<LocalWork, Ope
 }
 
 /// Da chiamare quando in un file Talea ha scritto la versione che l'utente ha scelto: non l'ha scritta lui, e per
-/// tornare indietro non serve conservarla.
-pub async fn remember_choice(turn: &ChangeTurn, path: &RepositoryPath) {
+/// tornare indietro non serve conservarla. `written` è quando.
+pub async fn remember_choice(turn: &ChangeTurn, path: &RepositoryPath, written: &Stamps) {
     let returning = turn.repository().returning();
     // Quasi sempre il conflitto è di un'altra operazione.
     if returning.is_empty() {
         return;
     }
     match LocalWork::look(turn, ChosenFiles::from(path.clone())).await {
-        Ok(now) => returning.update(now),
+        // Si controlla dopo averlo letto: ciò che ci ha salvato intanto un altro programma è dell'utente.
+        Ok(now) if written.is_current(turn.layout(), path) => returning.update(now),
+        Ok(_) => {}
         // Al più la versione resterà in uno stash.
         Err(error) => tracing::warn!(%error, "a chosen version will look written by hand"),
     }
