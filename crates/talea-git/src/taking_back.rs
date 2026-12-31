@@ -52,7 +52,7 @@ pub async fn take_back(
     // Uno sparse checkout tiene fuori dalla cartella solo quelli che già non ci sono.
     let is_there = |path: &&&RepositoryPath| is_work_file(repository, path);
     let present: BTreeSet<_> = known.iter().filter(is_there).copied().collect();
-    let mut moved = MovedFiles::recorded();
+    let mut moved = MovedFiles::recorded(git.reader().journal());
     let mut taken = take_all(&mut moved, repository, &new, &known);
     if taken.is_ok() && !moved.are_as_seen(seen) {
         let reason = "a file was saved while it was being taken away".to_owned();

@@ -37,7 +37,7 @@ impl Operation for RepoOpenInput {
             )
         })?;
         // Talea può essere stata chiusa mentre ne sostituiva qualcuno: non devono sembrare eliminati.
-        return_moved_files(&repository.layout);
+        return_moved_files(&repository.layout, state.journal());
         state.repositories().add(repository.clone());
         if let Err(error) = state.settings().remember(&repository).await {
             // Il repository è aperto comunque: mancherà solo dall'elenco dei recenti.

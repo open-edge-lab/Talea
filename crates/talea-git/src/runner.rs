@@ -38,6 +38,7 @@ pub use self::watch::Consent;
 use self::watch::Watch;
 use crate::error::GitError;
 use crate::locate::GitInstallation;
+use crate::moved_files::Journal;
 use crate::process::{self, Bond, Console, ProcessError, ProcessRequest};
 use crate::version::GitVersion;
 
@@ -51,6 +52,7 @@ pub struct Git {
     watch: Option<Arc<Watch>>,
     /// Uno per tutte le copie.
     log: Arc<CommandLog>,
+    journal: Journal,
 }
 
 /// Che cosa possono fare i comandi. Se cambia, le copie se ne accorgono.
@@ -75,7 +77,18 @@ impl Git {
             permissions: Arc::default(),
             watch: None,
             log: Arc::default(),
+            journal: Journal::default(),
         }
+    }
+
+    /// Dove si segnano i file che si stanno spostando. Senza, se Talea si chiude a metà non tornano da soli.
+    #[must_use]
+    pub fn keeping_journal(self, journal: Journal) -> Self {
+        Self { journal, ..self }
+    }
+
+    pub fn journal(&self) -> &Journal {
+        &self.journal
     }
 
     /// Comandi eseguiti da questo git e dalle sue copie.

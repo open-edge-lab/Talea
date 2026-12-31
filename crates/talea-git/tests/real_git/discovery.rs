@@ -83,6 +83,92 @@ async fn files_kept_elsewhere_are_refused() {
     assert!(is_refused(test.work_tree()).await);
 }
 
+/// Un clone può contenere, fra i suoi file, una cartella che per git è un repository, con i file di lavoro fuori dal clone.
+#[tokio::test]
+async fn a_repository_among_the_files_of_another_does_not_reach_outside() {
+    let test = TestRepository::with_commit();
+    let config = "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = ../../..\n";
+    let files = [
+        ("HEAD", "ref: refs/heads/main\n"),
+        ("config", config),
+        ("objects/keep", ""),
+        ("refs/keep", ""),
+    ];
+    for (name, content) in files {
+        test.write(&format!("tools/data/{name}"), content);
+    }
+    let inner = test.work_tree().join("tools/data");
+    let found = discover_repository(&installed_git().await, &inner).await;
+    let is_refused = matches!(found, Err(GitError::WorkTreeElsewhere { .. }));
+    assert!(is_refused, "{found:?}");
+}
+
+/// Con un nome diverso da `.git` i suoi dati li può riscrivere un commit: basta che contenga una cartella con quel nome.
+#[tokio::test]
+async fn git_data_among_the_files_of_the_project_are_refused() {
+    let git = installed_git().await;
+    let discover = async |test: &TestRepository| discover_repository(&git, test.work_tree()).await;
+    // Tutti i dati, o solo quelli in comune con le altre cartelle di lavoro.
+    for is_shared in [false, true] {
+        let test = TestRepository::with_commit();
+        let (dot_git, data) = (test.work_tree().join(".git"), test.work_tree().join("data"));
+        if is_shared {
+            std::fs::create_dir(&data).unwrap();
+            for name in ["config", "objects", "refs"] {
+                std::fs::rename(dot_git.join(name), data.join(name)).unwrap();
+            }
+            std::fs::write(dot_git.join("commondir"), "../data\n").unwrap();
+        } else {
+            std::fs::rename(&dot_git, &data).unwrap();
+            std::fs::write(&dot_git, "gitdir: data\n").unwrap();
+        }
+        // Per git va bene.
+        test.git(&["rev-parse", "HEAD"]);
+        let found = discover(&test).await;
+        let is_refused = matches!(found, Err(GitError::ExposedGitFolder { .. }));
+        assert!(is_refused, "{is_shared}: {found:?}");
+    }
+    // Fuori dal progetto stanno bene, e anche in una cartella che si chiama `.git`.
+    let test = TestRepository::with_commit();
+    let (dot_git, outside) = (test.work_tree().join(".git"), test.parent().join("data"));
+    std::fs::rename(&dot_git, &outside).unwrap();
+    std::fs::write(&dot_git, "gitdir: ../data\n").unwrap();
+    assert_same_folder(discover(&test).await.unwrap().git_dir(), &outside);
+    let inner = test.work_tree().join("inner/.git");
+    std::fs::create_dir(inner.parent().unwrap()).unwrap();
+    std::fs::rename(&outside, &inner).unwrap();
+    std::fs::write(&dot_git, "gitdir: inner/.git\n").unwrap();
+    assert_same_folder(discover(&test).await.unwrap().git_dir(), &inner);
+}
+
+/// Se `GIT~1` lo ha già preso un altro file, il secondo nome di `.git` è uno che git non conosce: ci scriverebbe un hook.
+/// Succede aprendo un archivio, o copiando una cartella: in un clone `.git` c'è prima di tutto il resto.
+#[cfg(windows)]
+#[tokio::test]
+async fn git_data_with_an_unexpected_short_name_are_refused() {
+    let test = TestRepository::with_commit();
+    let git = installed_git().await;
+    if !test.work_tree().join("GIT~1").exists() {
+        // Questo disco non dà un secondo nome.
+        return;
+    }
+    test.write("..git", "");
+    discover_repository(&git, test.work_tree()).await.unwrap();
+    let copy = test.parent().join("copy");
+    std::fs::create_dir(&copy).unwrap();
+    std::fs::write(copy.join("..git"), "").unwrap();
+    std::fs::rename(test.work_tree().join(".git"), copy.join(".git")).unwrap();
+    assert!(copy.join("GIT~2/config").exists());
+    for is_still_there in [true, false] {
+        if !is_still_there {
+            std::fs::remove_file(copy.join("..git")).unwrap();
+        }
+        let found = discover_repository(&git, &copy).await;
+        let is_refused = matches!(found, Err(GitError::ExposedGitFolder { .. }));
+        assert!(is_refused, "{is_still_there}: {found:?}");
+    }
+}
+
 /// I submodule usano `core.worktree`, ma per tornare nella cartella da cui si parte.
 #[tokio::test]
 async fn submodule_can_be_opened() {

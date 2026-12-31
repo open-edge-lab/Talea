@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
 use talea_git::{
-    ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs, return_moved_files,
+    ChangingGit, Git, GitInstallation, Journal, SearchEnvironment, read_programs,
+    return_moved_files,
 };
 use tokio::sync::OnceCell;
 
@@ -29,6 +30,7 @@ pub struct AppState {
     folder_access: FolderAccess,
     settings: Settings,
     trash: TrashCan,
+    journal: Journal,
     editors: EditorEnvironment,
     browser: Browser,
     askpass: Option<PathBuf>,
@@ -43,6 +45,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            journal,
             editors,
             services,
             vault,
@@ -63,6 +66,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            journal,
             editors,
             browser,
             askpass,
@@ -80,9 +84,16 @@ impl AppState {
     pub(crate) async fn git(&self) -> Result<&Git, OperationError> {
         let git = self
             .git
-            .get_or_try_init(async || GitInstallation::find(&self.search).await.map(Git::new))
+            .get_or_try_init(async || {
+                let found = GitInstallation::find(&self.search).await?;
+                Ok::<_, OperationError>(Git::new(found).keeping_journal(self.journal.clone()))
+            })
             .await?;
         Ok(git)
+    }
+
+    pub(crate) fn journal(&self) -> &Journal {
+        &self.journal
     }
 
     /// Git per confrontare i file di lavoro: avvia i filtri del repository solo se l'utente se ne
@@ -115,7 +126,7 @@ impl AppState {
         // Prima il turno, poi il controllo: chi viene prima può portare il repository su un branch con altri
         // programmi.
         let turn = repository.queue().change_turn().await;
-        return_moved_files(repository.layout());
+        return_moved_files(repository.layout(), &self.journal);
         let (git, approvals) = self.approved_git(&repository).await?;
         Ok(ChangeTurn::new(
             repository,

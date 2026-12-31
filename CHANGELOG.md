@@ -52,6 +52,12 @@ Talea now works with GitHub and GitLab. An editor for conflicts comes next.
 
 Talea now works with remotes.
 
+- Security: a repository prepared on purpose could make Talea put one of its files anywhere in your copy, for example as
+  a Git hook, as soon as you opened it or switched to one of its branches. No published version was affected. If you
+  built Talea from `main` between 28 and 31 December 2026, update it, and look at `.git/hooks` in the repositories of
+  others that you opened with it.
+- Security: an archive that already contains the data of Git could keep them where a branch can write, and start a program
+  when you switched to it. Talea does not open such a repository, and shows the links that lead out of those data.
 - Clone a repository from the first screen or from the repository menu. An interrupted clone leaves nothing behind, and
   Talea warns you if your Git has known flaws in cloning.
 - Pull with changes that are not in a commit yet. Talea puts aside only those in the way, joins what arrived and brings
