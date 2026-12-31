@@ -1,4 +1,4 @@
-import { memo, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type RefObject, useContext, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { FileDifference } from '../generated/api';
@@ -12,6 +12,7 @@ import type { DifferenceLayout } from './DifferenceView';
 import { Line } from './Line';
 import { type LineRow, rowsOf } from './line-rows';
 import { useColors } from './use-colors';
+import { useIsNear } from './use-is-near';
 
 /** Righe disegnate insieme: il browser salta il lavoro per i gruppi fuori dallo schermo. */
 const CHUNK_ROWS = 100;
@@ -138,24 +139,4 @@ function groupByBlock(rows: readonly LineRow[]): readonly RowGroup[] {
     }
   }
   return groups;
-}
-
-/** Vero mentre l'elemento è nello schermo o poco oltre. */
-function useIsNear(
-  element: RefObject<HTMLElement | null>,
-  viewport: RefObject<HTMLElement | null>,
-): boolean {
-  const [isNear, setIsNear] = useState(false);
-  useEffect(() => {
-    if (element.current === null) {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => setIsNear(entry?.isIntersecting === true),
-      { root: viewport.current, rootMargin: '1500px 0px' },
-    );
-    observer.observe(element.current);
-    return () => observer.disconnect();
-  }, [element, viewport]);
-  return isNear;
 }
