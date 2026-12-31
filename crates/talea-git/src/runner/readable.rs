@@ -72,12 +72,26 @@ fn short_list(texts: impl Iterator<Item = String>) -> Vec<String> {
 /// La fine di una risposta, senza colori e senza password.
 pub fn readable(answer: &str) -> String {
     let answer = without_passwords(&without_terminal_codes(answer));
+    let answer = without_unfinished_names(&answer);
     let start = answer.ceil_char_boundary(answer.len().saturating_sub(LONGEST_ANSWER));
     if start == 0 {
         answer
     } else {
         format!("{CUT}{}", &answer[start..])
     }
+}
+
+/// Un comando che Talea ferma si lamenta di un nome lasciato apposta a metà, che ripete migliaia di volte la stessa
+/// cartella: coprirebbe il resto.
+fn without_unfinished_names(answer: &str) -> String {
+    const SAME_FOLDER: &str = "./";
+    let Some((start, rest)) = answer.split_once(&SAME_FOLDER.repeat(20)) else {
+        return answer.to_owned();
+    };
+    let rest = rest.trim_start_matches(SAME_FOLDER);
+    // Git taglia i messaggi troppo lunghi, anche a metà.
+    let rest = rest.trim_start_matches('.');
+    format!("{start}{CUT}{rest}")
 }
 
 #[cfg(test)]
@@ -127,5 +141,8 @@ mod tests {
         assert!(shown.starts_with('…') && shown.ends_with("è la fine"));
         assert!(shown.len() <= LONGEST_ANSWER + "…".len());
         assert_eq!(readable("\u{1b}[31mshort\u{1b}[0m"), "short");
+        let unfinished = format!("fatal: pathspec 'stopped/{}.\n", "./".repeat(2000));
+        assert_eq!(readable(&unfinished), "fatal: pathspec 'stopped/…\n");
+        assert_eq!(readable("cd ././a"), "cd ././a");
     }
 }
