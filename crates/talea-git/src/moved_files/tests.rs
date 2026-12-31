@@ -129,3 +129,25 @@ fn a_newer_file_is_not_replaced() {
     let kept = std::fs::read_dir(folder.path().join(".git")).unwrap();
     assert_eq!(kept.count(), 1);
 }
+
+/// Dove i dati di git stanno su un altro disco i file si spostano accanto agli altri, e `git add` non li deve vedere.
+#[test]
+fn moved_files_stay_out_of_the_project() {
+    let folder = tempfile::tempdir().unwrap();
+    let layout = repository(folder.path());
+    let mut moved = MovedFiles::recorded();
+    moved.folder(0, layout.git_dir()).unwrap();
+    moved.folder(1, layout.root()).unwrap();
+    let ours = super::our_folders(layout.root());
+    let ignored = std::fs::read_to_string(ours[0].join(".gitignore")).unwrap();
+    assert_eq!(ignored, "*\n");
+    moved.keep_folders();
+    // Rimaste vuote, spariscono appena nessuno le usa più.
+    for place in [layout.git_dir(), layout.root()] {
+        let start = std::time::Instant::now();
+        while !super::our_folders(place).is_empty() {
+            assert!(super::return_moved_files(&layout).is_empty());
+            assert!(start.elapsed() < Duration::from_secs(5));
+        }
+    }
+}

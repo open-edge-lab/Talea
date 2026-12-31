@@ -13,6 +13,7 @@ mod exact_copies;
 mod half_written;
 mod hidden;
 mod in_the_way;
+mod interrupted;
 mod kept_in_trash;
 mod local_work;
 mod loose;
@@ -51,6 +52,7 @@ pub use self::conflicts::{
 pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;
 pub use self::exact_copies::ExactCopies;
+pub use self::interrupted::return_interrupted;
 pub use self::local_work::{ChangedFiles, LocalWork, Scope, choose, parse_all};
 pub use self::merging::{Incoming, advance_to, fast_forward_to, merge_branch};
 pub use self::moving::ChangeOutcome;

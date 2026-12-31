@@ -9,7 +9,7 @@ use crate::head::read_head;
 use crate::paused::read_paused;
 use crate::runner::{ChangingGit, Git, Reach, Reservation, change_entries};
 use crate::stage::stage_file_in;
-use crate::staged_file::{StagedFile, refresh_if_possible};
+use crate::staged_file::StagedFile;
 
 /// Ciò da cui dipende che cosa si può fare di un file in conflitto. Se intanto qualcosa cambia, per esempio perché dal
 /// terminale si va avanti, ciò che si stava per fare non vale più.
@@ -128,7 +128,6 @@ impl ConflictState {
             }
             Ok(()) => {}
         }
-        refresh_if_possible(git, repository).await;
         Ok(())
     }
 

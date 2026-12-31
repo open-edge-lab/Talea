@@ -171,7 +171,7 @@ pub use merge::{
     MergeSource, fast_forward, merge, propose_merge_message, read_common_commits_of,
     read_merge_bases,
 };
-pub use moved_files::return_moved_files;
+pub use moved_files::{LeftAside, return_moved_files};
 pub use moved_folders::can_follow_folders;
 pub use movements::{HeadMover, Movement, read_last_movement, read_movements, read_movements_of};
 pub use named_references::{NamedReference, create_tag, delete_tag};

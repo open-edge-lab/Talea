@@ -17,13 +17,15 @@ use talea_core::{RepositoryLayout, RepositoryPath};
 use tempfile::{Builder, NamedTempFile, TempDir};
 
 use self::record::Record;
-pub use self::record::return_moved_files;
+pub use self::record::{LeftAside, return_moved_files};
 use crate::error::GitError;
 use crate::replacing;
 use crate::stamps::{Stamps, read_stamp};
 use crate::work_file::{self, is_work_file};
 
 const PREFIX: &str = ".talea-moved-";
+
+const IGNORING: &str = ".gitignore";
 
 /// Per quanto resta ciò che non è potuto tornare al suo posto. Quanto git tiene ciò che nessuno indica più.
 const TIME_TO_LOOK_FOR_THEM: Duration = Duration::from_hours(14 * 24);
@@ -34,7 +36,19 @@ pub struct MovedFiles {
     /// Di solito una, fra i dati di git. Se quelli stanno su un altro disco, anche una accanto ai file.
     folders: Vec<Folder>,
     files: Vec<MovedFile>,
-    is_recorded: bool,
+    return_to: Returning,
+}
+
+/// Che cosa succede ai file spostati se Talea si chiude prima di aver finito.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Returning {
+    /// L'utente ne ritrova da sé una copia, per esempio in uno stash.
+    #[default]
+    Elsewhere,
+    /// Tornano al loro posto. Se intanto lì c'è altro non servono più.
+    ToTheirPlace,
+    /// Come sopra, ma non sono in nessun altro posto: anche se non possono tornare qualcuno li deve ritrovare.
+    Irreplaceable,
 }
 
 #[derive(Debug)]
@@ -56,10 +70,29 @@ impl MovedFiles {
     /// Se Talea si chiude prima di aver finito, i file tornano al loro posto con [`return_moved_files`]. Per chi non ne
     /// ha una copia che l'utente ritrova da sé, come uno stash.
     pub fn recorded() -> Self {
+        Self::returning(Returning::ToTheirPlace)
+    }
+
+    /// Come [`Self::recorded`], per ciò che può aver scritto l'utente. Se non può tornare, [`return_moved_files`] dice
+    /// dove si trova.
+    pub fn irreplaceable() -> Self {
+        Self::returning(Returning::Irreplaceable)
+    }
+
+    fn returning(return_to: Returning) -> Self {
         Self {
             folders: Vec::new(),
             files: Vec::new(),
-            is_recorded: true,
+            return_to,
+        }
+    }
+
+    /// Il cambiamento per cui si erano spostati è riuscito: anche se Talea si chiude adesso, non devono più tornare.
+    pub fn finish(&mut self) {
+        for Folder { record, .. } in &mut self.folders {
+            if let Some(Err(error)) = record.as_mut().map(Record::finish) {
+                tracing::warn!(%error, "the record of the moved files does not say that they are not needed");
+            }
         }
     }
 
@@ -120,8 +153,15 @@ impl MovedFiles {
         if index == self.folders.len() {
             remove_old_ones(place);
             let folder = Builder::new().prefix(PREFIX).tempdir_in(place)?;
-            let record = self.is_recorded.then(|| Record::create(folder.path()));
-            let record = record.transpose()?;
+            if index > 0 {
+                // Fra i file del progetto: `git add` prenderebbe anche questi.
+                std::fs::write(folder.path().join(IGNORING), "*\n")?;
+            }
+            let record = match self.return_to {
+                Returning::Elsewhere => None,
+                Returning::ToTheirPlace => Some(Record::create(folder.path(), false)?),
+                Returning::Irreplaceable => Some(Record::create(folder.path(), true)?),
+            };
             self.folders.push(Folder { folder, record });
         }
         Ok(&mut self.folders[index])

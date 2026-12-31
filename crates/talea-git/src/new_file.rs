@@ -102,7 +102,8 @@ impl NewFile {
             repository,
             path,
             seen,
-            before: MovedFiles::recorded(),
+            before: MovedFiles::irreplaceable(),
+            placed: Placed::Nothing,
             written: None,
         };
         exchange.written = match self {
@@ -111,7 +112,10 @@ impl NewFile {
             Self::Folder if is_folder => read_stamp(&place),
             Self::Folder => {
                 make_folder_for(&place)?;
-                exchange.make(|| std::fs::create_dir(&place).map(|()| read_stamp(&place)))?
+                let written =
+                    exchange.make(|| std::fs::create_dir(&place).map(|()| read_stamp(&place)))?;
+                exchange.placed = Placed::Folder;
+                written
             }
             Self::Link(target) => {
                 make_room(&place, is_folder)?;
@@ -135,6 +139,17 @@ impl NewFile {
     }
 }
 
+/// Che cosa c'è di nuovo nella cartella.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placed {
+    /// Tutto è rimasto com'era.
+    Nothing,
+    /// Una cartella vuota, per un submodule.
+    Folder,
+    /// Un file, o un posto vuoto.
+    File,
+}
+
 /// Un file che lascia il posto a un altro. Finché esiste questo valore è ancora da parte.
 #[derive(Debug)]
 pub(crate) struct Exchange<'a> {
@@ -143,17 +158,23 @@ pub(crate) struct Exchange<'a> {
     /// Quando era stato scritto quello di prima.
     seen: &'a Stamps,
     before: MovedFiles,
+    placed: Placed,
     /// Quando è stato scritto quello nuovo. Manca se non ce n'è uno.
     written: Stamp,
 }
 
 impl Exchange<'_> {
+    /// Da chiamare appena lo stage è cambiato: anche se Talea si chiude adesso, il file di prima non deve più tornare.
+    pub(crate) fn finish(&mut self) {
+        self.before.finish();
+    }
+
     /// Dice quando è stato scritto il file nuovo. Niente se è tornato quello di prima: chi lo teneva aperto ci ha scritto
     /// anche dopo, ed è come se lo salvasse adesso. Più tardi si chiama, più è sicuro.
     pub(crate) fn settle(mut self) -> Option<Stamps> {
         if !self.before.are_as_seen(self.seen) {
             let place = self.repository.root().join(self.path.as_str());
-            let freed = replacing::remove(&place, self.written);
+            let freed = self.remove_new(&place);
             // Se intanto è stato salvato anche quello nuovo resta lui, e questo dove si trova.
             self.before.put_back();
             if freed.is_ok() {
@@ -167,12 +188,24 @@ impl Exchange<'_> {
     /// lo aveva scritto Talea.
     pub(crate) fn take_back(mut self) -> Result<(), Stamps> {
         let place = self.repository.root().join(self.path.as_str());
-        if replacing::remove(&place, self.written).is_err() {
+        if self.remove_new(&place).is_err() {
             return Err(self.stamps());
         }
         remove_empty_folders(self.repository.root(), &place);
         self.before.put_back();
         Ok(())
+    }
+
+    /// Libera il posto, se nessun altro ci ha messo mano.
+    fn remove_new(&self, place: &Path) -> Result<(), GitError> {
+        match self.placed {
+            Placed::Nothing => Ok(()),
+            // Se non è più vuota non si elimina.
+            Placed::Folder => {
+                std::fs::remove_dir(place).map_err(|error| GitError::file(place, error))
+            }
+            Placed::File => replacing::remove(place, self.written),
+        }
     }
 
     fn stamps(&self) -> Stamps {
@@ -203,7 +236,10 @@ impl Exchange<'_> {
                 before.put_back();
                 freed.and(Err(saved_meanwhile(&place)))
             }
-            Ok(written) => Ok(written),
+            Ok(written) => {
+                self.placed = Placed::File;
+                Ok(written)
+            }
             Err(error) if error.kind() == ErrorKind::AlreadyExists => Err(saved_meanwhile(&place)),
             Err(error) => {
                 before.put_back();

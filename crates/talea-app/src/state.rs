@@ -4,14 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
-use talea_git::{
-    ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs, return_moved_files,
-};
+use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
 use crate::accounts::{Accounts, PictureShelf};
 use crate::browser::Browser;
-use crate::changes::{ChangeTurn, TrashCan};
+use crate::changes::{ChangeTurn, TrashCan, return_interrupted};
 use crate::cloning::CloneSlot;
 use crate::editor::{EditorEnvironment, Launch};
 use crate::folder_access::FolderAccess;
@@ -108,6 +106,11 @@ impl AppState {
         })
     }
 
+    /// Rimette al loro posto i file che Talea stava sostituendo quando è stata chiusa.
+    pub(crate) async fn return_interrupted(&self, layout: &RepositoryLayout) {
+        return_interrupted(layout, &self.trash).await;
+    }
+
     /// Aspetta il proprio turno per modificare un repository aperto. Se quest'ultimo ha programmi suoi, solo
     /// quando l'utente se ne fida: un hook o un filtro parte anche mentre si prepara un commit.
     pub(crate) async fn change(&self, id: &RepositoryId) -> Result<ChangeTurn, OperationError> {
@@ -115,7 +118,7 @@ impl AppState {
         // Prima il turno, poi il controllo: chi viene prima può portare il repository su un branch con altri
         // programmi.
         let turn = repository.queue().change_turn().await;
-        return_moved_files(repository.layout());
+        self.return_interrupted(repository.layout()).await;
         let (git, approvals) = self.approved_git(&repository).await?;
         Ok(ChangeTurn::new(
             repository,

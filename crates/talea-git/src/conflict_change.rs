@@ -13,7 +13,7 @@ use crate::new_file::{Exchange, NewFile};
 use crate::registered::Registered;
 use crate::replacing::saved_meanwhile;
 use crate::runner::{ChangingGit, Git, PATIENCE};
-use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS};
+use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS, refresh_if_possible};
 use crate::stamps::Stamps;
 use crate::version_merge::{Lines, is_file, merge_file};
 
@@ -182,6 +182,10 @@ impl ConflictChange {
             let changed = state.change(git, repository, &wanted, put).await;
             was_shown |= exchange.is_some();
             if !matches!(changed, Err(GitError::Busy { .. })) {
+                if changed.is_ok() {
+                    exchange.as_mut().map(Exchange::finish);
+                    refresh_if_possible(git, repository).await;
+                }
                 break (changed, exchange.and_then(Exchange::settle));
             }
             // Può essere un commit, che registrerebbe il file nuovo: prima torna quello di prima, poi si riprova.

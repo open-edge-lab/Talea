@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
-use talea_git::faults::{Fault, Step};
-use talea_testkit::link_folder;
+use talea_git::faults::{Fault, Faults, Step};
+use talea_testkit::{TestRepository, link_folder};
 
 use super::Moment;
 use super::pending_choices::{BY_HAND, NAME, ready};
@@ -199,4 +199,35 @@ async fn a_text_saved_right_after_a_choice_is_kept() {
             "{context}: {kept:?}"
         );
     }
+}
+
+/// Lo stage è già cambiato, e il file eliminato non deve più tornare: sembrerebbe nuovo. Ciò che conteneva può averlo
+/// scritto l'utente, e un'altra Talea non sa come annullare la scelta.
+#[tokio::test]
+async fn a_file_deleted_by_a_choice_does_not_come_back() {
+    let mut bench = Bench::new(with_removal()).await;
+    bench.test.write(NAME, BY_HAND);
+    let choosing = bench.try_call("conflict.choose", json!({ "path": NAME, "side": "theirs" }));
+    let closing = Faults::at(Step::Changing, 1, Fault::Close);
+    assert_eq!(closing.during(choosing).await, None);
+    assert_eq!(bench.test.git(&["ls-files", "--stage", NAME]), "");
+    bench.restart().await;
+    assert_eq!(bench.text(NAME), None);
+    let trashed = bench.test.parent().join("trash/README.replaced.md");
+    assert_eq!(std::fs::read_to_string(trashed).unwrap(), BY_HAND);
+    let status = bench.call("repo.status", json!({})).await;
+    assert_eq!(status["untracked"], json!([]));
+}
+
+/// Unione in cui l'altra parte ha eliminato il file.
+fn with_removal() -> TestRepository {
+    let test = TestRepository::with_commit();
+    test.git(&["switch", "--quiet", "--create", "topic"]);
+    test.git(&["rm", "--quiet", NAME]);
+    test.git(&["commit", "--quiet", "--message", "Remove"]);
+    test.git(&["switch", "--quiet", "main"]);
+    test.write(NAME, "changed\n");
+    test.commit("Change");
+    test.git_expecting_failure(&["merge", "topic"]);
+    test
 }
