@@ -21,6 +21,9 @@ links: { implements: [roadmap/2026-12-25-fase-4-conflitti], decided_by: [decisio
   enorme o sta in Git LFS si sceglie intero.
 - Vale per unioni, rebase, commit copiati o contrari, stash e pull. Si usa anche solo da tastiera.
 - Se il file era già stato corretto a mano lo dice, e Annulla lo rimette.
+- Ciò che non è ancora salvato resta finché Talea è aperta, anche cambiando file o repository. L'elenco lo segnala, e
+  Talea chiede prima di concludere l'operazione o di chiudersi. Se intanto il conflitto non c'è più, il testo si può
+  ancora copiare.
 
 ## Where it lives
 
@@ -30,7 +33,7 @@ links: { implements: [roadmap/2026-12-25-fase-4-conflitti], decided_by: [decisio
 | Parti di un file | `crates/talea-git/src/conflict_parts.rs` e la sua cartella |
 | Che cosa ha scritto l'utente, e che cosa `git` | `crates/talea-git/src/{hand_written,shown_versions}.rs` |
 | Scelta, scrittura, riapertura | `crates/talea-git/src/{conflict_change,conflict_writing,conflict_state,new_file}.rs`, `crates/talea-app/src/changes/{conflicts,conflict_return}.rs` |
-| Interfaccia | `ui/src/conflicts/`: `draft.ts` che cosa si è deciso, `drafts.ts` annulla e bozze, `Panes.tsx` i due riquadri |
+| Interfaccia | `ui/src/conflicts/`: `draft.ts` che cosa si è deciso, `drafts.ts` annulla e bozze, `writing.ts` e `endings.ts` le righe scritte e come vanno a capo, `Panes.tsx` i due riquadri. Domanda alla chiusura: `ui/src/workspace/use-closing-question.ts`, `apps/desktop/src/closing.rs` |
 | Tests | `crates/talea-git/tests/real_git/conflict_parts*`, `crates/talea-app/src/operations/tests/composed*`, `overtaken_choices.rs`, `exact_moments/pending_choices.rs`, scene "composing" in `pulling/interruptions/scenes.rs`, `e2e/tests/shared-conflicts.spec.ts` |
 
 ## How to use
@@ -44,4 +47,4 @@ links: { implements: [roadmap/2026-12-25-fase-4-conflitti], decided_by: [decisio
 
 - Un file che non è in UTF-8 si legge e si scrive in Windows-1252: ciò che lì non esiste si segnala prima di salvare.
 - Le immagini non si affiancano: dopo la v1.
-- La bozza si perde chiudendo Talea.
+- La bozza si perde chiudendo Talea, se alla domanda si risponde di sì.

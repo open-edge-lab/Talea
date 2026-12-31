@@ -26,7 +26,12 @@ prendere ciò che si scontra, chi scrive il file, e con che cosa si modifica il 
   proprio allora si rifiuta, e non registra il file a metà strada.
 - **Il risultato è un campo di testo per ogni parte**, trasparente, sopra allo stesso testo colorato. Cursore,
   selezione e tastiera sono quelli del browser; Annulla riguarda scelte e testo insieme.
-- **La bozza** sta nell'interfaccia finché Talea è aperta, e vale solo per quelle versioni.
+- **La bozza** sta nell'interfaccia finché Talea è aperta, e vale solo per quelle versioni: dopo un commit di un rebase lo
+  stesso file ne ha altre, e una bozza sua. Resta anche aprendo un altro repository. Prima di concludere l'operazione, o
+  di chiudersi, Talea chiede; con la finestra lo fa una domanda del sistema, che c'è anche se la pagina si è bloccata.
+- **Una riga scritta va a capo come quelle vicine.** Se le due versioni vanno a capo in modo diverso, il risultato può
+  averne due: Talea lo dice, e con un clic diventa uno. Accanto a due versioni che sembrano uguali c'è scritto perché si
+  scontrano.
 
 ## Alternatives considered
 

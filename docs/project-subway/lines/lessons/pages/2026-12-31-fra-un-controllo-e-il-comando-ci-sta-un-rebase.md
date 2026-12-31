@@ -45,6 +45,10 @@ Se dal terminale parte invece `git commit --all`, nel commit il file risulta eli
   lungo di una pipe (`x/./././…`). Solo quando lo sta leggendo si controlla, e con `../<primo file>` il nome diventa
   quello di un file vero. Se Talea rinuncia, o viene chiusa, il nome resta inventato e `git` non mette in stage nulla.
 - Il file nuovo si prepara prima (`talea-git/src/new_file.rs`), così prende il posto dell'altro in un istante.
+- Se la prenotazione risulta di un altro il file di prima torna subito, e solo dopo si aspetta. Aspettando con quello
+  nuovo al suo posto, un `git commit --all` partito nel frattempo lo registrava.
+- Quando lo stage è cambiato il registro dei file spostati lo dice: se Talea si chiude in quell'istante, il testo di prima
+  non deve tornare su un conflitto già risolto. Va nel cestino, e lì lo si ritrova.
 - Se qualcosa non riesce si torna indietro per la stessa strada, quindi solo se nessun altro è andato avanti
   (`talea-app/src/changes/conflict_return.rs`). Vale anche per Annulla. Se il testo di prima non può più tornare va nel
   cestino, e l'errore lo dice: può averlo scritto l'utente.
