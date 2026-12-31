@@ -69,8 +69,16 @@ impl Person {
         self.call("conflict.choose", choice).await?;
         let chosen = self.bench.text(name).unwrap_or_default();
         let missing = &words(&one_version(shown, is_ours)) - &words(&chosen);
-        self.call("conflict.reopen", json!({ "path": name }))
-            .await?;
+        // L'elenco offre di riaprirlo finché c'è qualcosa in corso. Dopo un comando del terminale può non esserci più
+        // nulla, e allora si torna indietro con Annulla.
+        let status = self.bench.status().await;
+        let mut resolved = status["resolved"].as_array().unwrap().iter();
+        if resolved.any(|file| file["path"] == name) {
+            let file = json!({ "path": name });
+            self.call("conflict.reopen", file).await?;
+        } else {
+            self.call("undo.last", json!({})).await?;
+        }
         if missing.is_empty() {
             Ok(())
         } else {

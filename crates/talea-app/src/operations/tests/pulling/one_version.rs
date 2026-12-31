@@ -2,6 +2,7 @@
 //! modifica non ancora registrata non è in nessun altro posto, e sparirebbe senza dirlo.
 
 use serde_json::json;
+use talea_core::ErrorCode;
 use talea_testkit::TestRepository;
 
 use super::{Team, lines, undo};
@@ -84,6 +85,34 @@ async fn what_the_terminal_put_aside_comes_back_too() {
     );
     let joined = lines(&[(2, "WORK"), (11, "THEIRS")]);
     assert_eq!(bench.text(NAME).unwrap(), joined);
+}
+
+/// Rimettendo ciò che il terminale aveva messo da parte, git può lasciare un conflitto senza nulla in pausa. Scelta una
+/// versione è finita: l'elenco non offre di riaprirlo, e si torna indietro con Annulla.
+#[tokio::test]
+async fn a_choice_with_nothing_paused_can_be_undone() {
+    const FILE: &str = "shared.txt";
+    let team = team().await;
+    let bench = &team.bench;
+    team.colleague_sends(FILE, &lines(&[(2, "THEIRS")]));
+    bench.test.write(FILE, &lines(&[(2, "WORK")]));
+    bench.terminal(&["pull", "--no-rebase", "--no-edit", "--autostash"]);
+    let status = bench.status().await;
+    assert!(status["paused"].is_null());
+    assert_eq!(status["conflicted"][0]["path"], FILE);
+    let before = bench.picture();
+    for side in ["ours", "theirs"] {
+        let choice = json!({ "path": FILE, "side": side });
+        bench.call("conflict.choose", choice).await;
+        assert_eq!(bench.status().await["resolved"], json!([]));
+        let file = json!({ "path": FILE });
+        assert_eq!(
+            bench.refused("conflict.reopen", file).await,
+            ErrorCode::FilesChanged
+        );
+        undo(bench).await;
+        assert_eq!(bench.picture(), before, "{side}");
+    }
 }
 
 /// Con `rerere` git ricorda come si è risolto uno scontro, e la volta dopo lo risolve da sé: Talea lo chiede lo stesso.
