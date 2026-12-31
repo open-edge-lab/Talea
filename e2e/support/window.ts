@@ -52,6 +52,9 @@ export class TestWindow {
     }
     if (isAsInstalled === false) {
       await speakItalian(context);
+      // Appena aperta la finestra è ancora vuota: ricaricandola lì si interromperebbe la pagina vera, che sta arrivando.
+      await page.waitForURL((url) => url.protocol !== 'about:');
+      await page.waitForLoadState();
       await page.reload();
     }
     return new TestWindow(window, browser, page, home);

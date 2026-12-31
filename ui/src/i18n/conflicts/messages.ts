@@ -1,0 +1,66 @@
+import type { PausedOperation, WholeReason } from '../../generated/api';
+
+/** Come presentare le due versioni di un conflitto, accanto ai loro nomi. */
+export interface SideRoles {
+  readonly ours: string;
+  readonly theirs: string;
+}
+
+/** Testi dell'editor dei conflitti. */
+export interface ConflictMessages {
+  readonly title: string;
+  readonly loading: string;
+  readonly position: (current: number, count: number) => string;
+  readonly previous: string;
+  readonly next: string;
+  /** Come sopra, con il tasto che fa la stessa cosa. */
+  readonly previousHint: string;
+  readonly nextHint: string;
+  readonly restart: string;
+  readonly restartHint: string;
+  /** `stash` per le modifiche riprese da uno stash. */
+  readonly roles: Readonly<Record<PausedOperation['kind'] | 'stash', SideRoles>>;
+  readonly takeAll: string;
+  readonly takeAllHint: string;
+  readonly takeAllFrom: (name: string) => string;
+  readonly take: string;
+  /** Al posto di {@link take}, se da quella parte le righe sono state tolte. */
+  readonly takeRemoval: string;
+  /** Né le righe di una parte né quelle dell'altra. */
+  readonly takeNone: string;
+  readonly takeLine: string;
+  readonly leaveLine: string;
+  /** Mostra com'erano quelle righe prima che le due parti le cambiassero. */
+  readonly before: string;
+  readonly wasNothing: string;
+  readonly result: string;
+  readonly resultHint: string;
+  readonly undecided: string;
+  readonly noLines: string;
+  /** Nome di un pezzo del risultato, per chi non lo vede. */
+  readonly resultOfClash: (number: number) => string;
+  readonly resultFrom: (line: number) => string;
+  readonly left: (count: number) => string;
+  readonly save: string;
+  readonly saving: string;
+  readonly saveHint: string;
+  readonly writtenByHand: string;
+  readonly resolvedByHand: string;
+  /** `how` dice quale versione si è tenuta. */
+  readonly alreadyResolved: (how: string) => string;
+  readonly showFile: string;
+  readonly unwritable: (characters: string) => string;
+  readonly hiddenInResult: string;
+  /** Ci sono dei ritorni a capo che un campo di testo cambierebbe. */
+  readonly notEditable: string;
+  readonly whole: Readonly<Record<Exclude<WholeReason, 'removed'>, string>>;
+  readonly removed: (by: string, other: string) => string;
+  /** Tolto da tutte e due le parti, o rinominato in due modi. */
+  readonly removedByBoth: string;
+  readonly onlyIn: (name: string) => string;
+  readonly chooseAgain: (how: string) => string;
+  readonly keepFile: string;
+  /** Per un file che si trova da una parte sola. */
+  readonly keepIt: string;
+  readonly deleteFile: string;
+}

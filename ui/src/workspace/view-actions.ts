@@ -67,7 +67,7 @@ export function createViewActions(parts: WorkspaceParts, placement: Placement): 
     showFileHistory: (path) => {
       clearTimeout(typing);
       const criteria = { ...NO_CRITERIA, path };
-      state.setState({ criteria, isOnlyMatches: true, openFile: null });
+      state.setState({ criteria, isOnlyMatches: true, opened: null });
       applyCriteria();
     },
     setOnlyMatches: (isOnlyMatches) => changeView({ isOnlyMatches }),

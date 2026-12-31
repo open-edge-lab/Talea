@@ -163,14 +163,35 @@ https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/m
 
 ## Conflicts
 
-When two versions of a file clash, a bar on top says what is missing. For each file:
+When two versions of a file clash, a bar on top says what is missing, and the files to resolve are on the right. Click
+one to open the conflict editor, with the two versions side by side and the result below.
+
+- What only one side changed is already joined, and marked with the colour of its branch.
+- Where they clash, take the lines of one side, of both or of neither: the side you take first comes first. Clicking a
+  line takes only that one. "As it was before" shows those lines before the two sides changed them.
+- You can write in the result, anywhere. `Ctrl Z` takes back a choice, or what you have just typed.
+
+When every clash is decided, save: the file is marked as resolved and the next one opens. If one side deleted the file,
+you choose whether to keep it. Files that are not text, are very large or are kept elsewhere by Git LFS are chosen whole.
+
+| Key | What it does |
+|---|---|
+| `Space`, `Tab` | takes the lines of a side, goes to the other side |
+| `↑` `↓` `←` `→` | move among the lines: `Enter` takes one |
+| `Alt ↓`, `Alt ↑` | next clash, previous clash |
+| `Ctrl Enter` | saves |
+| `Esc` | goes back to the graph |
+
+What you chose stays while Talea is open, even if you go and look at something else. If you had already corrected the
+file by hand, the editor tells you: saving replaces your text, and Undo brings it back.
+
+Without opening a file you can also:
 
 - keep the version of one of the two branches, called by their names. It counts where they clash: what both changed
-  elsewhere in the same file stays;
-- or open it in your editor, save it and choose "Mark as resolved".
+  elsewhere in the same file stays. Press it again to change your mind;
+- open it in your own editor, save it and choose "Mark as resolved".
 
-You can change your mind by pressing the chosen version again. In the end you complete the operation, or you
-abandon it and the branch goes back to how it was before starting: what you wrote in the conflicting files is in
+In the end you complete the operation, or you abandon it and the branch goes back to how it was before starting: what you wrote in the conflicting files is in
 Stashes, and your other local changes stay. This also works for a merge you started in the terminal.
 
 If during a rebase you keep only what arrived, nothing is left of your commit. Talea tells you, and you decide
@@ -179,7 +200,7 @@ whether to skip it. When you skip a commit, too, what you wrote on its conflicts
 A rebase you started in the terminal can stop between two commits, for example because a check fails. Then fix
 it, create a commit and continue. If you abandon it instead, Undo takes you back to that commit.
 
-The editor is the one you chose in Git. If it runs in a terminal, Talea asks which one to use among those it
+Your own editor is the one you chose in Git. If it runs in a terminal, Talea asks which one to use among those it
 finds.
 
 ## Undo

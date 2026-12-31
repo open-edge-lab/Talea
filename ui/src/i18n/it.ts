@@ -2,6 +2,7 @@ import { accountsIt } from './accounts/it';
 import { createBytes } from './bytes';
 import { changingIt } from './changing/it';
 import { cloningIt } from './cloning/it';
+import { conflictsIt } from './conflicts/it';
 import { createDates } from './dates';
 import { errorsIt } from './errors/it';
 import { logIt } from './log/it';
@@ -181,6 +182,7 @@ export const it: Messages = {
   remotes: remotesIt,
   requests: requestsIt,
   cloning: cloningIt,
+  conflictEditor: conflictsIt,
   sending: sendingIt,
   difference: {
     title: 'Differenze',
@@ -206,6 +208,8 @@ export const it: Messages = {
     open: 'apri il primo file',
     back: 'torna indietro',
     search: 'cerca',
+    nextClash: 'scontro successivo',
+    save: 'salva',
   },
   failures: {
     unreachable: 'Il servizio di Talea non risponde. Controlla che sia avviato e riprova.',

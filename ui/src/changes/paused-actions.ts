@@ -1,6 +1,7 @@
 import type {
   CommitId,
   ConflictSide,
+  ConflictWriteInput,
   Editor,
   KnownEditor,
   PausedOperation,
@@ -15,6 +16,9 @@ const EVERYTHING = { references: true, files: true };
 const FILES = { references: false, files: true };
 const NOTHING = { references: false, files: false };
 
+/** Un file in conflitto, come l'utente lo vuole. */
+export type ComposedConflict = Omit<ConflictWriteInput, 'repository'>;
+
 /** Azioni su un'operazione ferma a metà e sui suoi conflitti. */
 export interface PausedActions {
   /** Registra ciò che è stato risolto e va avanti. */
@@ -25,6 +29,8 @@ export interface PausedActions {
   readonly abandonPaused: () => Promise<void>;
   /** Dove le due parti si scontrano, tiene la versione di una. Altrove restano le modifiche di tutte e due. */
   readonly chooseVersion: (path: string, side: ConflictSide) => Promise<void>;
+  /** Risolve un file con il testo composto dall'utente. Falso se non è riuscito: il motivo è già in un avviso. */
+  readonly composeConflict: (composed: ComposedConflict) => Promise<boolean>;
   /** Rimette in conflitto un file già risolto. */
   readonly reopenConflict: (path: string) => Promise<void>;
   /** Segna come risolto un file modificato a mano. */
@@ -120,6 +126,11 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
     },
     chooseVersion: async (path, side) => {
       await settle(await call('conflict.choose', { repository, path, side }), FILES);
+    },
+    composeConflict: async (composed) => {
+      const result = await call('conflict.write', { repository, ...composed });
+      await settle(result, FILES);
+      return result?.ok === true;
     },
     reopenConflict: (path) => change('conflict.reopen', path),
     resolveConflict: (path) => change('conflict.resolve', path),

@@ -163,7 +163,7 @@ export function createReadingRequests(parts: ChangingParts, changing: Changing):
     },
     showNewerRequest: () => {
       // La differenza aperta è fra i commit di prima.
-      state.setState({ openFile: null });
+      state.setState({ opened: null });
       return readOpened({ isNewerWanted: true });
     },
     retryRequest: () => readOpened({ canAsk: true }),

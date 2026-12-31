@@ -33,7 +33,7 @@ export interface Changing {
     change?: UndoLabel,
   ) => Promise<void>;
   /** Mostra le modifiche locali, dove si trovano i conflitti da risolvere. */
-  readonly showChanges: () => void;
+  readonly showConflictList: () => void;
   /** Vero se c'è un'operazione ferma a metà. */
   readonly isPaused: () => boolean;
   /** Vero se si può creare un commit senza concludere un'operazione in pausa. */
@@ -43,7 +43,7 @@ export interface Changing {
 export interface ChangingParts extends WorkspaceParts {
   readonly refresh: (change: RepositoryChange) => Promise<void>;
   readonly trust: (programs: readonly Program[]) => Promise<Failure | null>;
-  readonly showChanges: () => void;
+  readonly showConflictList: () => void;
   /** Porta il grafo all'ultimo commit di una richiesta di unione. */
   readonly showHead: (commit: CommitId) => Promise<void>;
   /** Smette di raccontare una richiesta. */
@@ -144,7 +144,7 @@ export function createChanging(parts: ChangingParts, changes: StoreApi<ChangesSt
     changes,
     ask,
     call,
-    showChanges: parts.showChanges,
+    showConflictList: parts.showConflictList,
     isPaused: () => {
       const { status } = parts.state.getState();
       return status?.kind === 'ready' && status.value.paused !== null;

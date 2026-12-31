@@ -13,8 +13,8 @@
   <img src="docs/images/graph-light.png" alt="The history of a repository: branches on the left, the graph in the middle, the selected commit on the right">
 </picture>
 
-Talea is open source and still young. **Today it does all the work on a repository, from commits to pull
-requests**: an editor for conflicts comes next. If you would like to help, [you are welcome](#contributing).
+Talea is open source and still young. **Today it does all the work on a repository, from commits to
+conflicts and pull requests**: submodules come next. If you would like to help, [you are welcome](#contributing).
 
 ## What it does
 
@@ -23,8 +23,8 @@ requests**: an editor for conflicts comes next. If you would like to help, [you 
 - Shows the changes of a commit, or your local ones, unified or side by side.
 - Stages files, blocks and single lines, and creates commits.
 - Creates, renames and switches branches, and puts changes aside while you do something else.
-- Merges, rebases, copies and reverts commits. If two versions of a file clash, you choose one or open your
-  editor.
+- Merges, rebases, copies and reverts commits. If two versions of a file clash, you compose the
+  result side by side, line by line.
 - Undoes any of these with `Ctrl Z`, bringing back your files exactly as they were.
 - Clones, receives and sends. A pull also works with changes that are not in a commit yet: it puts them aside only
   if they are in the way, brings them back in their place, and asks only where you and a colleague changed the
@@ -89,9 +89,11 @@ the window yet, and macOS is untested: if you have one of them, telling us what 
 
 ## What comes next
 
-1. An editor for conflicts
-2. An MCP server, to let an external LLM work on a repository within the limits you set
-3. Signed packages, and a service that starts with your computer
+1. Submodules
+2. A search among the lines each commit changed, and through the history of a function
+3. A guided review of large pull requests, with the LLM you choose
+4. An MCP server, to let an external LLM work on a repository within the limits you set
+5. Signed packages, and a service that starts with your computer
 
 ## Contributing
 

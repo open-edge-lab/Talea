@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { NoticeBar } from '../changes/NoticeBar';
+import { ConflictEditor } from '../conflicts/ConflictEditor';
 import { DetailsPanel } from '../details/DetailsPanel';
 import { DifferenceView } from '../diff/DifferenceView';
 import { Graph } from '../graph/Graph';
@@ -33,7 +34,7 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
   const [isShowingReferences, setIsShowingReferences] = useState(
     () => window.innerWidth > NARROW_WINDOW,
   );
-  const openFile = useWorkspaceState((state) => state.openFile);
+  const opened = useWorkspaceState((state) => state.opened);
   const searchInput = useRef<HTMLInputElement>(null);
   useShortcuts(searchInput);
   const [automatic, setAutomatic] = usePreference('automatic-fetch', ['on', 'off'], 'on');
@@ -73,11 +74,12 @@ export function RepositoryScreen(props: { readonly opener: RepositoryOpener }) {
           <LeftBehindBar />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {/* Nascosto senza toglierlo: al ritorno si ritrova lo stesso punto. */}
-            <div className={openFile === null ? 'contents' : 'invisible contents'}>
+            <div className={opened === null ? 'contents' : 'invisible contents'}>
               <ResultsBar />
-              <Graph isCovered={openFile !== null} />
+              <Graph isCovered={opened !== null} />
             </div>
-            {openFile !== null && <DifferenceView file={openFile} />}
+            {opened?.kind === 'difference' && <DifferenceView file={opened.file} />}
+            {opened?.kind === 'conflict' && <ConflictEditor key={opened.path} path={opened.path} />}
           </div>
         </main>
         <PanelHandle
@@ -122,7 +124,7 @@ function useShortcuts(searchInput: RefObject<HTMLInputElement | null>): void {
         }
       }
       if (event.key === 'Escape') {
-        if (store.state.getState().openFile !== null) {
+        if (store.state.getState().opened !== null) {
           actions.closeFile();
         } else if (store.state.getState().request !== null) {
           actions.closeRequest();

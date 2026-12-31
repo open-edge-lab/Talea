@@ -61,7 +61,7 @@ export const pausedEn: PausedMessages = {
   },
   skip: 'Skip this commit',
   running: 'In progress…',
-  hint: 'Choose a version for each file, or change it in your editor. The parts without conflicts are already in place, and stay there.',
+  hint: 'Open a file to choose line by line, or keep one version here. The parts without conflicts are already in place, and stay there.',
   list: 'In conflict',
   toResolve: (count) => `${count} to resolve`,
   allResolved: 'resolved',

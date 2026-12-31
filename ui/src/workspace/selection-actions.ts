@@ -15,6 +15,8 @@ import {
 /** Azioni su ciò che è scelto: un commit, le modifiche locali, un file. */
 export interface SelectionActions {
   readonly selectChanges: () => void;
+  /** Porta alle modifiche locali chi non c'è già. A chi ha aperto un conflitto non lo chiude. */
+  readonly showConflictList: () => void;
   readonly selectRow: (row: number) => Promise<void>;
   /** Un commit cercato di proposito torna visibile anche se i filtri lo escludevano. */
   readonly goTo: (commit: CommitId) => Promise<void>;
@@ -26,11 +28,14 @@ export interface SelectionActions {
   readonly closeRequest: () => void;
   /** Passa al risultato della ricerca successivo o precedente. */
   readonly goToMatch: (direction: 1 | -1) => Promise<void>;
+  /** Mostra che cosa è cambiato in un file. */
   readonly openFile: (file: ListedFile) => void;
+  /** Mostra le due versioni di un file in conflitto, o già risolto, e che cosa ne esce. */
+  readonly openConflict: (path: string) => void;
   readonly openFirstFile: () => Promise<void>;
   readonly closeFile: () => void;
   /** Dopo una rilettura il file aperto può essere passato in un altro gruppo, o non esserci più. */
-  readonly followOpenFile: (status: WorkTreeStatus) => void;
+  readonly followOpened: (status: WorkTreeStatus) => void;
 }
 
 export function createSelectionActions(
@@ -50,7 +55,7 @@ export function createSelectionActions(
     state.setState({
       selection: { kind: 'commit', id, row },
       reveals: reveals + 1,
-      openFile: null,
+      opened: null,
       request: null,
     });
     reading = readContents(id);
@@ -112,9 +117,17 @@ export function createSelectionActions(
     state.setState({
       selection: { kind: 'changes' },
       reveals: reveals + 1,
-      openFile: null,
+      opened: null,
       request: null,
     });
+  }
+
+  function showConflictList(): void {
+    const { opened } = state.getState();
+    // Un conflitto si vede appena git lo scrive, e l'operazione finisce un attimo dopo.
+    if (opened?.kind !== 'conflict') {
+      selectChanges();
+    }
   }
 
   function selectStart(): void {
@@ -131,7 +144,7 @@ export function createSelectionActions(
 
   async function showHead(id: CommitId): Promise<void> {
     const isCurrent = selections.start();
-    state.setState({ selection: { kind: 'commit', id, row: null }, openFile: null });
+    state.setState({ selection: { kind: 'commit', id, row: null }, opened: null });
     const row = await placement.locate(id);
     if (isCurrent() === true && typeof row === 'number') {
       const { reveals } = state.getState();
@@ -141,6 +154,7 @@ export function createSelectionActions(
 
   return {
     selectChanges,
+    showConflictList,
     selectStart,
     showHead,
     closeRequest: () => {
@@ -148,7 +162,7 @@ export function createSelectionActions(
       if (request === null) {
         return;
       }
-      state.setState({ request: null, openFile: null });
+      state.setState({ request: null, opened: null });
       if (selection.kind === 'commit' && selection.row !== null) {
         select(selection.id, selection.row);
       } else {
@@ -158,7 +172,8 @@ export function createSelectionActions(
     selectRow,
     goTo,
     goToMatch,
-    openFile: (openFile) => state.setState({ openFile }),
+    openFile: (file) => state.setState({ opened: { kind: 'difference', file } }),
+    openConflict: (path) => state.setState({ opened: { kind: 'conflict', path } }),
     openFirstFile: async () => {
       // Chi preme Invio subito dopo una freccia arriva prima dei file: si aspettano.
       const { selection } = state.getState();
@@ -169,20 +184,33 @@ export function createSelectionActions(
       const files = shownFiles(state.getState());
       // Guardando la storia di un file, il primo da aprire è quello.
       const { path } = state.getState().criteria;
-      const openFile = files.find((file) => file.path === path) ?? files[0];
-      if (openFile !== undefined) {
-        state.setState({ openFile });
+      const file = files.find((listed) => listed.path === path) ?? files[0];
+      if (file !== undefined) {
+        const isConflict = file.source.kind === 'conflicted';
+        state.setState({
+          opened:
+            isConflict === true
+              ? { kind: 'conflict', path: file.path }
+              : { kind: 'difference', file },
+        });
       }
     },
-    closeFile: () => state.setState({ openFile: null }),
-    followOpenFile: (status) => {
-      const { openFile } = state.getState();
-      if (openFile === null || openFile.source.kind === 'commit') {
-        return;
-      }
-      const files = changedFiles(status);
-      if (files.some((file) => isSameFile(file, openFile)) === false) {
-        state.setState({ openFile: files.find(({ path }) => path === openFile.path) ?? null });
+    closeFile: () => state.setState({ opened: null }),
+    followOpened: (status) => {
+      const { opened } = state.getState();
+      if (opened?.kind === 'conflict') {
+        const conflicts = [...status.conflicted, ...status.resolved];
+        if (conflicts.some(({ path }) => path === opened.path) === false) {
+          state.setState({ opened: null });
+        }
+      } else if (opened !== null && opened.file.source.kind !== 'commit') {
+        const files = changedFiles(status);
+        if (files.some((file) => isSameFile(file, opened.file)) === false) {
+          const moved = files.find(({ path }) => path === opened.file.path);
+          state.setState({
+            opened: moved === undefined ? null : { kind: 'difference', file: moved },
+          });
+        }
       }
     },
   };

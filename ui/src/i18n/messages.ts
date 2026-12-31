@@ -4,6 +4,7 @@ import type { Failure } from '../transport/transport';
 import type { AccountMessages } from './accounts/messages';
 import type { ChangingMessages } from './changing/messages';
 import type { CloningMessages } from './cloning/messages';
+import type { ConflictMessages } from './conflicts/messages';
 import type { Dates } from './dates';
 import type { ErrorMessages } from './errors/messages';
 import type { LogMessages } from './log/messages';
@@ -145,6 +146,7 @@ export interface Messages {
   readonly accounts: AccountMessages;
   readonly remotes: RemoteMessages;
   readonly requests: RequestMessages;
+  readonly conflictEditor: ConflictMessages;
   readonly cloning: CloningMessages;
   readonly sending: SendingMessages;
   readonly difference: {
@@ -170,6 +172,9 @@ export interface Messages {
     readonly open: string;
     readonly back: string;
     readonly search: string;
+    /** Nell'editor dei conflitti. */
+    readonly nextClash: string;
+    readonly save: string;
   };
   readonly failures: Readonly<Record<Exclude<Failure['kind'], 'engine'>, string>>;
   readonly errors: ErrorMessages;

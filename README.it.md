@@ -13,8 +13,8 @@
   <img src="docs/images/graph-light.png" alt="La storia di un repository: a sinistra i branch, al centro il grafo, a destra il commit scelto">
 </picture>
 
-Talea è open source ed è ancora giovane. **Oggi fa tutto il lavoro su un repository, dai commit alle pull
-request**: il prossimo passo è un editor per i conflitti. Ogni aiuto è [ben accetto](#contribuire).
+Talea è open source ed è ancora giovane. **Oggi fa tutto il lavoro su un repository, dai commit ai conflitti e
+alle pull request**: il prossimo passo sono i submodule. Ogni aiuto è [ben accetto](#contribuire).
 
 ## Che cosa fa
 
@@ -24,7 +24,7 @@ request**: il prossimo passo è un editor per i conflitti. Ogni aiuto è [ben ac
 - Mette in stage file, blocchi e singole righe, e crea i commit.
 - Crea, rinomina e cambia branch, e mette da parte le modifiche mentre fai altro.
 - Unisce branch, fa rebase, copia commit e ne crea di contrari. Se due versioni di un file si scontrano,
-  ne scegli una o apri il tuo editor.
+  componi il risultato affiancandole, riga per riga.
 - Annulla tutto questo con `Ctrl Z`, e i tuoi file tornano esattamente com'erano.
 - Clona, riceve e invia. Un pull funziona anche con modifiche che non hai ancora in un commit: le mette da parte
   solo se sono d'intralcio, le rimette al loro posto, e ti chiede solo dove tu e un collega avete cambiato le
@@ -91,9 +91,11 @@ aperto la finestra, e macOS non è mai stato provato: se ne hai uno, raccontarci
 
 ## Che cosa arriva
 
-1. Un editor per i conflitti
-2. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
-3. Pacchetti firmati, e un servizio che parte con il computer
+1. I submodule
+2. Una ricerca fra le righe cambiate da ogni commit, e nella storia di una funzione
+3. Una revisione guidata delle pull request grandi, con l'LLM che scegli tu
+4. Un server MCP, per far lavorare un LLM esterno su un repository entro i limiti che decidi tu
+5. Pacchetti firmati, e un servizio che parte con il computer
 
 ## Contribuire
 

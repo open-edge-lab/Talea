@@ -160,13 +160,35 @@ https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/m
 
 ## Conflitti
 
-Quando due versioni di un file si scontrano, una striscia in alto dice che cosa manca. Per ogni file:
+Quando due versioni di un file si scontrano, una striscia in alto dice che cosa manca, e a destra trovi i file da
+risolvere. Con un clic su uno si apre l'editor dei conflitti: le due versioni affiancate, e sotto il risultato.
 
-- tieni la versione di uno dei due branch, chiamati per nome. Vale dove si scontrano: ciò che hanno cambiato
-  entrambi altrove, nello stesso file, resta;
-- oppure aprilo nel tuo editor, salvalo e scegli "Segna come risolto".
+- Ciò che ha cambiato una parte sola è già unito, e ha il colore del suo branch.
+- Dove si scontrano, prendi le righe di una parte, di tutte e due o di nessuna: viene prima quella che prendi per prima.
+  Un clic su una riga prende solo quella. "Com'era prima" mostra quelle righe prima che le due parti le cambiassero.
+- Nel risultato puoi scrivere, ovunque. `Ctrl Z` toglie una scelta, o ciò che hai appena scritto.
 
-Puoi cambiare idea premendo di nuovo la versione scelta. Alla fine completi l'operazione, oppure la abbandoni
+Quando ogni scontro è deciso, salva: il file è segnato come risolto e si apre il prossimo. Se una parte ha eliminato il
+file, scegli se tenerlo. Di ciò che non è testo, è enorme o sta altrove grazie a Git LFS si sceglie una versione intera.
+
+| Tasto | Che cosa fa |
+|---|---|
+| `Spazio`, `Tab` | prende le righe di una parte, passa all'altra |
+| `↑` `↓` `←` `→` | si muovono fra le righe: `Invio` ne prende una |
+| `Alt ↓`, `Alt ↑` | scontro successivo, scontro precedente |
+| `Ctrl Invio` | salva |
+| `Esc` | torna al grafo |
+
+Ciò che hai scelto resta finché Talea è aperta, anche se vai a guardare altro. Se avevi già corretto il file a mano,
+l'editor te lo dice: salvando sostituisci il tuo testo, e Annulla lo rimette.
+
+Senza aprire un file puoi anche:
+
+- tenere la versione di uno dei due branch, chiamati per nome. Vale dove si scontrano: ciò che hanno cambiato
+  entrambi altrove, nello stesso file, resta. Premila di nuovo per cambiare idea;
+- aprirlo nel tuo editor, salvarlo e scegliere "Segna come risolto".
+
+Alla fine completi l'operazione, oppure la abbandoni
 e il branch torna com'era prima di cominciare: ciò che hai scritto nei file in conflitto lo ritrovi in Stash,
 le altre modifiche locali restano. Funziona anche per un'unione iniziata dal terminale.
 
@@ -176,7 +198,7 @@ saltarlo. Anche saltando un commit, ciò che avevi scritto nei suoi conflitti lo
 Un rebase iniziato dal terminale può fermarsi fra un commit e l'altro, per esempio perché un controllo non
 riesce. Allora correggi, crea un commit e continua. Se invece lo abbandoni, Annulla ti riporta a quel commit.
 
-L'editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale usare fra quelli che trova.
+Il tuo editor è quello che hai scelto in Git. Se è da terminale, Talea chiede quale usare fra quelli che trova.
 
 ## Annulla
 

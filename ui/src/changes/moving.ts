@@ -28,11 +28,15 @@ export async function move(changing: Changing, run: Move, change: UndoLabel): Pr
 }
 
 /** Porta dove si sceglie fra due versioni. */
-export async function showConflicts({ changes, settle, showChanges }: Changing): Promise<void> {
+export async function showConflicts({
+  changes,
+  settle,
+  showConflictList,
+}: Changing): Promise<void> {
   await settle(null, EVERYTHING);
   // Ciò che si è messo da parte lo dice la striscia dell'operazione in pausa, finché aspetta.
   changes.setState({ notice: { kind: 'conflicts' } });
-  showChanges();
+  showConflictList();
 }
 
 /** Dopo un'operazione riuscita dice di che cosa c'è una copia nel cestino, se c'è. */
@@ -59,7 +63,7 @@ export async function finish(
   change: UndoLabel,
   { isPaused = false }: Situation = {},
 ): Promise<boolean> {
-  const { changes, settle, showChanges } = changing;
+  const { changes, settle, showConflictList } = changing;
   if (result?.ok !== true) {
     await settle(result, EVERYTHING);
     return false;
@@ -105,7 +109,7 @@ export async function finish(
     case 'paused':
       // Che cosa manca lo dice la striscia dell'operazione in pausa.
       await settle(result, EVERYTHING);
-      showChanges();
+      showConflictList();
       return false;
     case 'refused':
       await settle(result, EVERYTHING);

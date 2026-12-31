@@ -26,6 +26,12 @@ export type Selection =
   /** La riga manca se la vista in uso non mostra il commit. */
   | { readonly kind: 'commit'; readonly id: CommitId; readonly row: number | null };
 
+/** Ciò che si guarda al posto del grafo. */
+export type Opened =
+  | { readonly kind: 'difference'; readonly file: ListedFile }
+  /** Un file in conflitto, o già risolto, da comporre riga per riga. */
+  | { readonly kind: 'conflict'; readonly path: string };
+
 /** Ciò che si mostra di un commit scelto. */
 export interface CommitContents {
   readonly details: CommitDetails;
@@ -70,7 +76,7 @@ export interface WorkspaceState {
   readonly reveals: number;
   /** Contenuto del commit scelto. */
   readonly contents: Loadable<CommitContents>;
-  readonly openFile: ListedFile | null;
+  readonly opened: Opened | null;
 
   /** Branch nascosti dal grafo, con il nome completo. */
   readonly hidden: ReadonlySet<string>;
@@ -111,7 +117,7 @@ export function initialState(repository: Repository): WorkspaceState {
     selection: { kind: 'none' },
     reveals: 0,
     contents: LOADING,
-    openFile: null,
+    opened: null,
     hidden: new Set(),
     isolated: null,
     criteria: NO_CRITERIA,

@@ -51,7 +51,9 @@ export function FileList(props: FileListProps) {
   const titleId = useId();
   const list = useRef<HTMLUListElement>(null);
   const range = useVisibleRows(viewport, list, { count: files.length, rowHeight: ROW_HEIGHT });
-  const openFile = useWorkspaceState((state) => state.openFile);
+  const openFile = useWorkspaceState(({ opened }) =>
+    opened?.kind === 'difference' ? opened.file : null,
+  );
   return (
     <section aria-labelledby={titleId}>
       <h2

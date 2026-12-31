@@ -1,0 +1,314 @@
+/* Editor dei conflitti. Ogni versione ha il colore del suo branch, lo stesso anche nel risultato. */
+@layer components {
+  .compose {
+    --ours: var(--trunk);
+    --theirs: var(--lane-1);
+    @apply bg-surface absolute inset-0 flex flex-col outline-none;
+    container-type: inline-size;
+  }
+
+  .compose-header {
+    @apply border-line flex h-11 shrink-0 items-center gap-1 border-b pr-2 pl-4 whitespace-nowrap;
+  }
+
+  [data-side="ours"],
+  [data-from="ours"] {
+    --side: var(--ours);
+  }
+
+  [data-side="theirs"],
+  [data-from="theirs"] {
+    --side: var(--theirs);
+  }
+
+  .compose-notice {
+    @apply border-line flex shrink-0 items-center gap-2.5 border-b px-4 py-1.5;
+    background: color-mix(in oklab, var(--changed) 12%, var(--panel));
+
+    .icon {
+      color: var(--changed);
+    }
+  }
+
+  .compose-heads {
+    @apply border-line grid shrink-0 grid-cols-2 border-b;
+
+    h2 {
+      @apply flex h-8.5 min-w-0 items-center gap-1.75 px-3.5 font-normal whitespace-nowrap;
+    }
+
+    h2 + h2 {
+      @apply border-line border-l;
+    }
+
+    strong {
+      @apply min-w-0 shrink truncate font-[650];
+    }
+
+    strong + span {
+      @apply min-w-0 shrink-[3] truncate;
+    }
+
+    [data-side] > .icon {
+      color: var(--side);
+      stroke-width: 2;
+    }
+  }
+
+  .compose-result-head {
+    @apply border-line bg-panel grid-cols-1 border-t;
+  }
+
+  /* Le due versioni: metà pagina ognuna, le righe lunghe vanno a capo. */
+  .compose-pane {
+    @apply pb-0;
+  }
+
+  .compose-pane[data-pane="versions"] {
+    flex: 1.1 1 0;
+  }
+
+  .compose-pane[data-pane="result"] {
+    flex: 1 1 0;
+  }
+
+  .compose-pair {
+    @apply grid grid-cols-2;
+  }
+
+  .compose-version {
+    @apply min-w-0;
+
+    & + & {
+      @apply border-line border-l;
+    }
+
+    &[data-joined="true"] {
+      background: color-mix(in oklab, var(--side) 9%, transparent);
+    }
+  }
+
+  .compose-line {
+    @apply grid min-h-5.25 w-full text-left;
+    grid-template-columns: var(--number) minmax(0, 1fr);
+  }
+
+  .compose-text {
+    @apply pr-4 wrap-anywhere whitespace-pre-wrap;
+  }
+
+  .compose-part[data-kind="clash"] {
+    @apply border-line border-y;
+
+    & + & {
+      @apply border-t-0;
+    }
+
+    .compose-version {
+      @apply pt-1 pb-2;
+      background: color-mix(in oklab, var(--side) 7%, transparent);
+    }
+
+    /* Una parola diversa spicca nel colore della sua versione. */
+    [data-changed] {
+      @apply rounded-xs;
+      background: color-mix(in oklab, var(--side) 30%, transparent);
+    }
+  }
+
+  .compose-take {
+    @apply flex cursor-pointer items-center gap-2 px-3.5 pt-0.5 pb-1.25 font-sans;
+  }
+
+  .compose-part[data-current="true"] .compose-take {
+    @apply font-[650];
+  }
+
+  button.compose-line {
+    @apply cursor-pointer -outline-offset-2;
+
+    /* Ciò che non si è preso resta leggibile, ma un passo indietro. */
+    .compose-text {
+      opacity: 0.78;
+    }
+
+    &:hover {
+      background: color-mix(in oklab, var(--side) 16%, transparent);
+    }
+
+    &[aria-pressed="true"] {
+      background: color-mix(in oklab, var(--side) 24%, transparent);
+
+      .code-number {
+        @apply text-text font-bold;
+      }
+    }
+
+    &:is(:hover, [aria-pressed="true"]) .compose-text {
+      opacity: 1;
+    }
+  }
+
+  .compose-clash-head {
+    @apply border-line text-muted relative min-h-6.5 border-b font-sans;
+
+    label {
+      @apply hover:text-text absolute top-0 right-3.5 flex h-6.5 cursor-pointer items-center gap-2;
+    }
+
+    label:has(:checked) {
+      @apply text-text font-[650];
+    }
+  }
+
+  .compose-before {
+    summary {
+      @apply hover:text-text cursor-pointer px-3.5 py-0.5;
+    }
+
+    .code-chunk {
+      @apply font-mono;
+    }
+
+    p {
+      @apply px-3.5 pb-1.5;
+    }
+
+    .code-number {
+      visibility: hidden;
+    }
+  }
+
+  /* Il risultato: numeri, testo colorato, e sopra il campo in cui si scrive. */
+  .compose-result {
+    @apply grid;
+    /* I numeri lasciano il posto alla riga di colore che dice da dove viene il testo. */
+    grid-template-columns: calc(var(--number) - 8px) minmax(max-content, 1fr);
+
+    &[data-kind="same"]:has(> .code-fold) {
+      @apply block;
+    }
+
+    .compose-text {
+      @apply whitespace-pre;
+    }
+  }
+
+  .compose-numbers {
+    @apply text-muted pr-0.5 text-right whitespace-pre select-none;
+  }
+
+  .compose-field {
+    @apply grid min-w-full;
+
+    > * {
+      grid-area: 1 / 1;
+    }
+
+    > [aria-hidden] {
+      @apply pointer-events-none;
+    }
+
+    /* Le stesse parole negli stessi punti: qualunque differenza sposterebbe il cursore. */
+    textarea,
+    .compose-shown {
+      @apply py-0 pr-4 pl-2 font-mono whitespace-pre;
+      font-size: 13px;
+      font-variant-ligatures: none;
+      letter-spacing: normal;
+      line-height: 21px;
+      tab-size: 2;
+    }
+
+    textarea {
+      /* I gruppi di righe sotto hanno un livello loro: senza dirlo coprirebbero il cursore. */
+      @apply relative z-1 block h-full min-h-5.25 w-full resize-none overflow-hidden rounded-none border-0 bg-transparent outline-none;
+      color: transparent;
+      caret-color: var(--text);
+
+      &::placeholder {
+        @apply font-sans opacity-100;
+        color: var(--muted);
+      }
+
+      &::selection {
+        color: transparent;
+        background: color-mix(in oklab, var(--lane-1) 32%, transparent);
+      }
+    }
+
+    &:focus-within {
+      @apply bg-field;
+    }
+
+    .code-heading {
+      font-weight: inherit;
+    }
+  }
+
+  .compose-shown {
+    @apply min-h-5.25;
+  }
+
+  .compose-shown[data-from] {
+    box-shadow: inset 3px 0 var(--side, var(--text));
+  }
+
+  .compose-shown[data-from="you"] {
+    --side: var(--text);
+  }
+
+  .compose-result[data-open="true"] {
+    @apply my-1;
+    background: color-mix(in oklab, var(--changed) 13%, transparent);
+
+    .compose-field {
+      @apply py-1.5;
+    }
+
+    textarea::placeholder {
+      color: var(--changed);
+    }
+
+    &[data-current="true"] {
+      box-shadow: inset 0 0 0 1px var(--changed);
+    }
+  }
+
+  .compose-remark {
+    @apply text-changed col-start-2 pb-1 pl-2 font-sans;
+  }
+
+  /* Un avviso non copre il pulsante per salvare. */
+  .workspace:has(.compose) > .toast {
+    margin-bottom: 64px;
+  }
+
+  /* Un file che non si unisce riga per riga. */
+  .compose-whole {
+    @apply m-auto grid max-w-115 gap-4 p-6 text-center;
+
+    .button[aria-pressed="true"] {
+      @apply bg-text text-surface;
+    }
+  }
+
+  /* In poco spazio le versioni stanno una sotto l'altra, e dove sono uguali se ne vede una. */
+  @container (width < 560px) {
+    .compose-header .tool span {
+      @apply sr-only;
+    }
+
+    .compose-pair {
+      @apply grid-cols-1;
+    }
+
+    .compose-version + .compose-version {
+      @apply border-t border-l-0;
+    }
+
+    .compose-part[data-kind="same"] .compose-version + .compose-version {
+      @apply hidden;
+    }
+  }
+}

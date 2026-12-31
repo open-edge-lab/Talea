@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { type ChangesStore, createChangesStore } from '../changes/changes-store';
+import { createDraftsStore, type DraftsStore } from '../conflicts/drafts';
 import type { Program, Repository, RepositoryChange } from '../generated/api';
 import { createHistoryStore, type HistoryStore } from '../history/history-store';
 import { settled } from '../state/loadable';
@@ -31,6 +32,7 @@ export interface WorkspaceStore {
   readonly state: StoreApi<WorkspaceState>;
   readonly history: HistoryStore;
   readonly changes: ChangesStore;
+  readonly drafts: DraftsStore;
   readonly actions: WorkspaceActions;
 }
 
@@ -45,7 +47,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     ...parts,
     refresh,
     trust,
-    showChanges: selection.selectChanges,
+    showConflictList: selection.showConflictList,
     showHead: selection.showHead,
     closeRequest: selection.closeRequest,
   });
@@ -108,7 +110,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     if (isSame(state.getState().status, status) === false) {
       state.setState({ status });
       if (status.kind === 'ready') {
-        selection.followOpenFile(status.value);
+        selection.followOpened(status.value);
       }
     }
   }
@@ -175,6 +177,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     state,
     history,
     changes,
+    drafts: createDraftsStore(),
     actions: {
       ...view,
       ...selection,

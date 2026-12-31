@@ -42,7 +42,7 @@ describe('workspace', () => {
     await workspace.refresh();
     expect(workspace.state.getState().selection).toEqual({ kind: 'changes' });
     await workspace.openFirstFile();
-    expect(workspace.state.getState().openFile).toMatchObject({ path: 'new.txt' });
+    expect(workspace.state.getState().opened).toMatchObject({ file: { path: 'new.txt' } });
   });
 
   it('does not ask for the files of a bare repository', async () => {
@@ -115,10 +115,12 @@ describe('workspace', () => {
 
     workspace.engine.answer('repo.status', () => ({ ...cleanStatus, staged: [change] }));
     await workspace.refresh();
-    expect(workspace.state.getState().openFile).toMatchObject({ source: { kind: 'staged' } });
+    expect(workspace.state.getState().opened).toMatchObject({
+      file: { source: { kind: 'staged' } },
+    });
     workspace.engine.answer('repo.status', () => cleanStatus);
     await workspace.refresh();
-    expect(workspace.state.getState().openFile).toBeNull();
+    expect(workspace.state.getState().opened).toBeNull();
   });
 
   it('shows everything again to reach a commit that is hidden', async () => {
@@ -186,7 +188,7 @@ describe('workspace', () => {
 
     await workspace.goTo(commitId('b'));
     await workspace.openFirstFile();
-    expect(workspace.state.getState().openFile).toMatchObject({ path: 'src/main.rs' });
+    expect(workspace.state.getState().opened).toMatchObject({ file: { path: 'src/main.rs' } });
   });
 
   it('reads only the commit it stops on while passing over many', async () => {

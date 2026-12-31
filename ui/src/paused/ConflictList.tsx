@@ -3,8 +3,8 @@ import { Icon } from '../components/Icon';
 import { ShortenedName } from '../components/ShortenedName';
 import type { ConflictSide, Resolution, WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
-import { useActions, useChanges } from '../workspace/context';
-import { filesOfList, type ListedFile } from '../workspace/files';
+import { useActions, useChanges, useWorkspaceState } from '../workspace/context';
+import { filesOfList } from '../workspace/files';
 import { type ConflictWords, useConflictWords } from './use-sides';
 
 /** Caratteri di un nome come `main` o `develop`. */
@@ -19,8 +19,6 @@ interface Conflict {
   readonly resolution: Resolution | null;
   /** Vero se quello che c'è ora nel file non è ancora stato segnato come risolto. */
   readonly isOutdated: boolean;
-  /** Ciò che si apre con un clic sul nome. */
-  readonly file: ListedFile | undefined;
 }
 
 /** File con due versioni, ognuno con le scelte possibili. */
@@ -29,8 +27,6 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
   const titleId = useId();
   const { paused: messages } = useMessages().changing;
   const words = useConflictWords(status);
-  const staged = filesOfList(status, 'staged');
-  const open = filesOfList(status, 'conflicted');
   const changed = new Set(filesOfList(status, 'unstaged').map(({ path }) => path));
   const conflicts: readonly Conflict[] = [
     ...status.conflicted.map(({ path, conflict }) => ({
@@ -38,14 +34,12 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
       about: words.about(conflict),
       resolution: null,
       isOutdated: true,
-      file: open.find((file) => file.path === path),
     })),
     ...status.resolved.map(({ path, resolution }) => ({
       path,
       about: words.resolution(resolution),
       resolution,
       isOutdated: changed.has(path),
-      file: staged.find((file) => file.path === path),
     })),
   ];
   // Un file risolto resta dov'era: l'elenco non deve saltare sotto il puntatore.
@@ -75,18 +69,21 @@ export function ConflictList(props: { readonly status: WorkTreeStatus }) {
 }
 
 function ConflictRow(props: { readonly conflict: Conflict; readonly words: ConflictWords }) {
-  const { path, about, resolution, isOutdated, file } = props.conflict;
+  const { path, about, resolution, isOutdated } = props.conflict;
   const { paused: messages } = useMessages().changing;
   const actions = useActions();
   const changes = useChanges();
   const isResolved = resolution !== null;
+  const isOpened = useWorkspaceState(
+    ({ opened }) => opened?.kind === 'conflict' && opened.path === path,
+  );
   return (
     <li className="conflict">
       <button
         type="button"
         title={`${about}: ${path}`}
-        disabled={file === undefined}
-        onClick={() => file !== undefined && actions.openFile(file)}
+        aria-current={isOpened}
+        onClick={() => actions.openConflict(path)}
         className="conflict-file"
       >
         <span className={isResolved === true ? 'text-added' : 'text-removed'}>
