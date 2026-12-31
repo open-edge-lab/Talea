@@ -1,7 +1,7 @@
 //! Dopo una chiusura improvvisa passa molto tempo, o il progetto cambia posto, prima che qualcuno lo riapra.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use talea_core::RepositoryLayout;
 
@@ -18,9 +18,10 @@ fn make_old(records: &[PathBuf]) {
     }
 }
 
-/// Chi modifica un repository toglie ciò che non serve più anche negli altri, ma non ciò che là qualcuno aspetta.
+/// Ciò che aspetta in un repository non dipende da quando lo si riapre, né da ciò che intanto si fa negli altri. Le copie
+/// che l'utente ha già altrove invece dopo un po' spariscono.
 #[test]
-fn work_in_another_repository_leaves_the_files_there() {
+fn time_takes_away_only_what_nobody_needs() {
     type Start = fn(&Journal) -> MovedFiles;
     let cases: [(Start, bool); 3] = [
         (MovedFiles::recorded, true),
@@ -40,19 +41,14 @@ fn work_in_another_repository_leaves_the_files_there() {
         std::fs::create_dir(&other).unwrap();
         let other = repository(&other);
         std::fs::write(other.root().join("b.txt"), "theirs").unwrap();
-        let start_of_wait = Instant::now();
-        loop {
-            let mut moved = MovedFiles::recorded(&place.journal);
-            moved.take(&other, [&path("b.txt")]).unwrap();
-            moved.put_back();
-            drop(moved);
-            let is_there = !our_folders(place.layout.git_dir()).is_empty();
-            if is_there == is_needed || start_of_wait.elapsed() > Duration::from_secs(5) {
-                assert_eq!(is_there, is_needed);
-                break;
-            }
-        }
-        let left = place.reopen_until(|_| place.file("a.txt").exists() == is_needed);
+        let mut moved = MovedFiles::recorded(&place.journal);
+        moved.take(&other, [&path("b.txt")]).unwrap();
+        moved.put_back();
+        drop(moved);
+        assert_eq!(our_folders(place.layout.git_dir()).len(), 1);
+        assert_eq!(place.records().len(), 1);
+        let is_done = |place: &Place| our_folders(place.layout.git_dir()).is_empty();
+        let left = place.reopen_until(|_| is_done(&place));
         assert!(left.is_empty());
         assert_eq!(place.text("a.txt").is_some(), is_needed);
         place.assert_clean();

@@ -96,29 +96,19 @@ impl Abandoned {
     pub fn found_in(mut self, repository: &RepositoryLayout) -> Option<Self> {
         let folder = repository.git_dir().join(self.folder.file_name()?);
         let is_there = folder.symlink_metadata().is_ok_and(|found| found.is_dir());
+        if !is_there {
+            // Il posto di prima non si guarda: può essere su un altro computer, che non risponde.
+            return None;
+        }
         // Più cartelle possono portare agli stessi dati di git: se quella di allora c'è ancora, i file sono suoi.
-        let is_of_another = !is_same_place(&self.root, repository.root())
-            && leads_to(&self.root, repository.git_dir());
-        if !is_there || is_of_another {
+        let is_same = is_same_place(&self.root, repository.root());
+        if !is_same && leads_to(&self.root, repository.git_dir()) {
             return None;
         }
         self.is_of_a_copy = self.folder.exists() && !is_same_place(&self.folder, &folder);
         self.folder = folder;
         repository.root().clone_into(&mut self.root);
         Some(self)
-    }
-
-    /// Vero se è passato molto tempo, e l'utente non ha nulla da ritrovare. Se i file non sono più dov'erano non lo si
-    /// sa: il progetto può avere un altro nome, o stare su un disco staccato.
-    pub fn is_forgotten(&self) -> bool {
-        let written = self.file.metadata().and_then(|found| found.modified());
-        let age = written.ok().and_then(|written| written.elapsed().ok());
-        let must_be_found = match self.return_to {
-            Returning::Elsewhere => false,
-            Returning::ToTheirPlace => !self.is_finished,
-            Returning::Irreplaceable => true,
-        };
-        age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM) && !must_be_found && self.folder.exists()
     }
 
     /// Dove possono trovarsi i file, dalla prima cartella in cui li si mette.
@@ -138,20 +128,26 @@ impl Abandoned {
     }
 
     /// Da chiamare quando l'utente non ha più nulla da ritrovare. Con ancora un file dentro resta tutto, perché il suo
-    /// posto era di un altro: sparirà fra molto tempo.
+    /// posto era di un altro: sparisce riaprendo il repository dopo molto tempo.
     pub fn forget(self) {
         let is_empty = |folder: PathBuf| match folder.read_dir() {
             Ok(entries) => entries.flatten().all(|entry| entry.file_name() == IGNORING),
             Err(error) => error.kind() == io::ErrorKind::NotFound,
         };
         // Di una copia non si ricorderebbe più nessuno.
-        if self.is_of_a_copy || self.folders().all(is_empty) {
+        if self.is_of_a_copy || self.is_old() || self.folders().all(is_empty) {
             self.remove();
         }
     }
 
+    fn is_old(&self) -> bool {
+        let written = self.file.metadata().and_then(|found| found.modified());
+        let age = written.ok().and_then(|written| written.elapsed().ok());
+        age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM)
+    }
+
     /// Toglie i file, e poi il registro. Se qualcosa resta ci riproverà un'altra volta.
-    pub fn remove(self) {
+    fn remove(self) {
         let are_gone = self.folders().all(|folder| remove_moved_files(&folder));
         if are_gone && !self.is_of_a_copy {
             let _ = std::fs::remove_file(&self.path);

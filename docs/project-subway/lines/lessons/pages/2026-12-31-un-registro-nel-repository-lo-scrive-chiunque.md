@@ -44,8 +44,9 @@ dati di git tenuti fra i file del progetto con un altro nome, e il nome breve di
 file. Quei repository non si aprono, e un collegamento al posto di un file che git scrive si mostra prima di ogni
 modifica.
 
-E la correzione aveva un difetto suo. Un registro solo per tutti i repository si pulisce per tutti: lavorando in uno, dopo
-due settimane, spariva il testo che un altro aspettava ancora. Per età si toglie solo ciò che non serve più a nessuno.
+E la correzione aveva un difetto suo. I registri di tutti i repository stanno insieme, e chi ne cominciava uno ripuliva
+anche quelli degli altri: lavorando in un progetto, dopo due settimane, spariva il testo che un altro aspettava ancora.
+Ora ogni repository si occupa solo dei suoi, quando lo si apre.
 
 ## How it was found
 

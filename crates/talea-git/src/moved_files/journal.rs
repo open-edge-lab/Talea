@@ -33,7 +33,6 @@ impl Journal {
         let Some(journal) = &self.0 else {
             return Ok(None);
         };
-        self.remove_old_ones();
         // Chi legge l'errore deve sapere che non è la cartella del progetto.
         let explain = |error: io::Error| {
             let reason = format!(
@@ -78,17 +77,6 @@ impl Journal {
             kind.is_ok_and(|kind| kind.is_file())
         });
         files.filter_map(|entry| Abandoned::open(entry.path()))
-    }
-
-    /// Toglie i file che nessuno ha cercato per molto tempo, anche negli altri repository. Quelli che l'utente deve
-    /// ancora ritrovare restano, per quanto tempo passi.
-    fn remove_old_ones(&self) {
-        for record in self.abandoned() {
-            if record.is_forgotten() {
-                tracing::info!(record = %record.path().display(), "nobody looked for these files");
-                record.remove();
-            }
-        }
     }
 }
 
