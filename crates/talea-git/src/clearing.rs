@@ -43,7 +43,7 @@ pub async fn clear_files(
     // file invece occupa il suo posto.
     let is_file = |path: &&RepositoryPath| !staged.is_submodule(path);
     let mut known: Vec<_> = known.into_iter().filter(is_file).collect();
-    let mut moved = MovedFiles::default();
+    let mut moved = MovedFiles::copied_elsewhere(git.reader().journal());
     let mut taken = take_all(&mut moved, repository, &new, &known);
     if taken.is_ok() && !moved.are_as_seen(seen) {
         let reason = "a file was saved while it was being put aside".to_owned();

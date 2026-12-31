@@ -4,10 +4,12 @@
 //! editor può salvarlo proprio allora. Spostandolo, invece, o la nuova versione è già lì dentro, e si nota, o arriverà
 //! come un file nuovo, su cui git non scrive.
 
-mod record;
+mod journal;
+mod returning;
 #[cfg(test)]
 mod tests;
 
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -16,8 +18,9 @@ use std::time::Duration;
 use talea_core::{RepositoryLayout, RepositoryPath};
 use tempfile::{Builder, NamedTempFile, TempDir};
 
-use self::record::Record;
-pub use self::record::{LeftAside, return_moved_files};
+pub use self::journal::Journal;
+use self::journal::Record;
+pub use self::returning::{LeftAside, return_moved_files};
 use crate::error::GitError;
 use crate::replacing;
 use crate::stamps::{Stamps, read_stamp};
@@ -31,19 +34,21 @@ const IGNORING: &str = ".gitignore";
 const TIME_TO_LOOK_FOR_THEM: Duration = Duration::from_hours(14 * 24);
 
 /// Spariscono con questo valore, se prima non tornano al loro posto.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct MovedFiles {
-    /// Di solito una, fra i dati di git. Se quelli stanno su un altro disco, anche una accanto ai file.
-    folders: Vec<Folder>,
-    files: Vec<MovedFile>,
+    journal: Journal,
     return_to: Returning,
+    /// Nascono con il primo file.
+    folders: Option<Folders>,
+    files: Vec<MovedFile>,
+    /// Quanti se n'è provato a spostare: ognuno ha un numero suo, anche se non ci si è riusciti.
+    tried: usize,
 }
 
 /// Che cosa succede ai file spostati se Talea si chiude prima di aver finito.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Returning {
     /// L'utente ne ritrova da sé una copia, per esempio in uno stash.
-    #[default]
     Elsewhere,
     /// Tornano al loro posto. Se intanto lì c'è altro non servono più.
     ToTheirPlace,
@@ -51,10 +56,13 @@ enum Returning {
     Irreplaceable,
 }
 
+/// Dove stanno i file spostati. Spariscono in quest'ordine, e per ultimo il registro che ne parla.
 #[derive(Debug)]
-struct Folder {
-    folder: TempDir,
-    /// Si libera dopo che la cartella è sparita: nessun altro deve credere che i suoi file aspettino di tornare.
+struct Folders {
+    /// Fra i file del progetto, se i dati di git stanno su un altro disco.
+    beside: Option<TempDir>,
+    /// Fra i dati di git.
+    hidden: TempDir,
     record: Option<Record>,
 }
 
@@ -67,32 +75,38 @@ struct MovedFile {
 }
 
 impl MovedFiles {
-    /// Se Talea si chiude prima di aver finito, i file tornano al loro posto con [`return_moved_files`]. Per chi non ne
-    /// ha una copia che l'utente ritrova da sé, come uno stash.
-    pub fn recorded() -> Self {
-        Self::returning(Returning::ToTheirPlace)
+    /// Per file di cui l'utente ritrova da sé una copia, come in uno stash: se Talea si chiude prima di aver finito non
+    /// devono tornare.
+    pub fn copied_elsewhere(journal: &Journal) -> Self {
+        Self::returning(journal, Returning::Elsewhere)
+    }
+
+    /// Se Talea si chiude prima di aver finito, i file tornano al loro posto con [`return_moved_files`].
+    pub fn recorded(journal: &Journal) -> Self {
+        Self::returning(journal, Returning::ToTheirPlace)
     }
 
     /// Come [`Self::recorded`], per ciò che può aver scritto l'utente. Se non può tornare, [`return_moved_files`] dice
     /// dove si trova.
-    pub fn irreplaceable() -> Self {
-        Self::returning(Returning::Irreplaceable)
+    pub fn irreplaceable(journal: &Journal) -> Self {
+        Self::returning(journal, Returning::Irreplaceable)
     }
 
-    fn returning(return_to: Returning) -> Self {
+    fn returning(journal: &Journal, return_to: Returning) -> Self {
         Self {
-            folders: Vec::new(),
-            files: Vec::new(),
+            journal: journal.clone(),
             return_to,
+            folders: None,
+            files: Vec::new(),
+            tried: 0,
         }
     }
 
     /// Il cambiamento per cui si erano spostati è riuscito: anche se Talea si chiude adesso, non devono più tornare.
     pub fn finish(&mut self) {
-        for Folder { record, .. } in &mut self.folders {
-            if let Some(Err(error)) = record.as_mut().map(Record::finish) {
-                tracing::warn!(%error, "the record of the moved files does not say that they are not needed");
-            }
+        let record = self.folders.as_mut().and_then(|it| it.record.as_mut());
+        if let Some(Err(error)) = record.map(Record::finish) {
+            tracing::warn!(%error, "the record of the moved files does not say that they are not needed");
         }
     }
 
@@ -129,42 +143,28 @@ impl MovedFiles {
     ) -> io::Result<PathBuf> {
         #[cfg(feature = "faults")]
         crate::faults::before_writing()?;
-        let number = self.files.len();
-        let mut moved = Err(ErrorKind::CrossesDevices.into());
-        for (index, candidate) in [repository.git_dir(), repository.root()]
-            .into_iter()
-            .enumerate()
-        {
-            let Folder { folder, record } = self.folder(index, candidate)?;
-            if let Some(record) = record {
-                record.add(number, path)?;
-            }
-            let now = folder.path().join(number.to_string());
-            moved = std::fs::rename(place, &now).map(|()| now);
-            if !matches!(&moved, Err(error) if error.kind() == ErrorKind::CrossesDevices) {
-                break;
-            }
+        let number = self.tried;
+        self.tried += 1;
+        let folders = self.folders(repository)?;
+        if let Some(record) = &mut folders.record {
+            record.add(number, path)?;
         }
-        moved
+        let now = folders.hidden.path().join(number.to_string());
+        match std::fs::rename(place, &now) {
+            Err(error) if error.kind() == ErrorKind::CrossesDevices => {
+                let now = folders.beside(repository)?.join(number.to_string());
+                std::fs::rename(place, &now).map(|()| now)
+            }
+            moved => moved.map(|()| now),
+        }
     }
 
-    /// La cartella con questo numero. Se manca nasce adesso, in `place`.
-    fn folder(&mut self, index: usize, place: &Path) -> io::Result<&mut Folder> {
-        if index == self.folders.len() {
-            remove_old_ones(place);
-            let folder = Builder::new().prefix(PREFIX).tempdir_in(place)?;
-            if index > 0 {
-                // Fra i file del progetto: `git add` prenderebbe anche questi.
-                std::fs::write(folder.path().join(IGNORING), "*\n")?;
-            }
-            let record = match self.return_to {
-                Returning::Elsewhere => None,
-                Returning::ToTheirPlace => Some(Record::create(folder.path(), false)?),
-                Returning::Irreplaceable => Some(Record::create(folder.path(), true)?),
-            };
-            self.folders.push(Folder { folder, record });
-        }
-        Ok(&mut self.folders[index])
+    fn folders(&mut self, repository: &RepositoryLayout) -> io::Result<&mut Folders> {
+        let folders = match self.folders.take() {
+            Some(folders) => folders,
+            None => Folders::create(repository, &self.journal, self.return_to)?,
+        };
+        Ok(self.folders.insert(folders))
     }
 
     /// Crea accanto a un file quello che prenderà il suo posto. Finché non lo prende sembra un file nuovo dell'utente:
@@ -174,7 +174,7 @@ impl MovedFiles {
         repository: &RepositoryLayout,
         path: &RepositoryPath,
     ) -> io::Result<NamedTempFile<File>> {
-        let Folder { record, .. } = self.folder(0, repository.git_dir())?;
+        let Folders { record, .. } = self.folders(repository)?;
         let (folder, _) = path.as_str().rsplit_once('/').unwrap_or_default();
         let place = repository.root().join(folder);
         replacing::create_named(&place, |name| match record {
@@ -220,10 +220,59 @@ impl MovedFiles {
 
     /// Meglio lasciarli lì che eliminarli.
     fn keep_folders(&mut self) {
-        for Folder { folder, .. } in self.folders.drain(..) {
+        let Some(Folders {
+            beside,
+            hidden,
+            record,
+        }) = self.folders.take()
+        else {
+            return;
+        };
+        for folder in beside.into_iter().chain([hidden]) {
             let folder = folder.keep();
             tracing::error!(folder = %folder.display(), "some files of the user are still here");
         }
+        if let Some(mut record) = record {
+            record.keep();
+        }
+    }
+}
+
+impl Folders {
+    fn create(
+        repository: &RepositoryLayout,
+        journal: &Journal,
+        return_to: Returning,
+    ) -> io::Result<Self> {
+        let git_dir = repository.git_dir();
+        remove_old_ones(git_dir);
+        let hidden = Builder::new().prefix(PREFIX).tempdir_in(git_dir)?;
+        let record = journal.begin(repository, hidden.path(), return_to)?;
+        Ok(Self {
+            beside: None,
+            hidden,
+            record,
+        })
+    }
+
+    /// Una cartella fra i file del progetto, da cui si può spostare un file senza copiarlo.
+    fn beside(&mut self, repository: &RepositoryLayout) -> io::Result<&Path> {
+        let beside = if let Some(beside) = self.beside.take() {
+            beside
+        } else {
+            if let Some(record) = &mut self.record {
+                record.announce_beside()?;
+            }
+            // Con lo stesso nome dell'altra: se nel progetto c'era già, non è di Talea e ci si ferma.
+            let name = self.hidden.path().file_name().unwrap_or(OsStr::new(PREFIX));
+            let mut builder = Builder::new();
+            let builder = builder.prefix(name).rand_bytes(0);
+            let beside = builder.tempdir_in(repository.root())?;
+            // `git add` prenderebbe anche questi.
+            std::fs::write(beside.path().join(IGNORING), "*\n")?;
+            beside
+        };
+        Ok(self.beside.insert(beside).path())
     }
 }
 
@@ -242,29 +291,31 @@ impl MovedFile {
     }
 }
 
-/// Toglie le cartelle rimaste da un'altra volta, per esempio perché Talea è stata chiusa di forza. Se non ci riesce ci
-/// riproverà.
-fn remove_old_ones(place: &Path) {
-    for folder in our_folders(place) {
-        let written = folder.metadata().and_then(|found| found.modified()).ok();
-        let age = written.and_then(|written| written.elapsed().ok());
-        if age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM) {
+/// Toglie le cartelle rimaste fra i dati di git, di cui nessun registro parla. Se non ci riesce ci riproverà.
+fn remove_old_ones(git_dir: &Path) {
+    let entries = git_dir.read_dir().into_iter().flatten().flatten();
+    for folder in entries.map(|entry| entry.path()) {
+        if is_older(&folder) && remove_moved_files(&folder) {
             tracing::info!(folder = %folder.display(), "nobody looked for these files");
-            let _ = std::fs::remove_dir_all(folder);
         }
     }
 }
 
-/// Le cartelle con questo nome. Un collegamento non conta: porterebbe altrove.
-fn our_folders(place: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = place.read_dir() else {
-        return Vec::new();
+/// Vero se nessuno lo cerca da molto tempo.
+fn is_older(place: &Path) -> bool {
+    let written = place.symlink_metadata().and_then(|found| found.modified());
+    let age = written.ok().and_then(|written| written.elapsed().ok());
+    age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM)
+}
+
+/// Elimina una cartella di file spostati. Vero se adesso non c'è più. Una con un altro nome non è di Talea, e un
+/// collegamento porterebbe altrove.
+fn remove_moved_files(folder: &Path) -> bool {
+    let Ok(found) = folder.symlink_metadata() else {
+        return true;
     };
-    let ours = entries.flatten().filter(|entry| {
-        let is_ours = entry.file_name().to_string_lossy().starts_with(PREFIX);
-        is_ours && entry.file_type().is_ok_and(|kind| kind.is_dir())
-    });
-    ours.map(|entry| entry.path()).collect()
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    name.starts_with(PREFIX) && found.is_dir() && std::fs::remove_dir_all(folder).is_ok()
 }
 
 fn put_back_one(now: &Path, place: &Path) -> io::Result<()> {

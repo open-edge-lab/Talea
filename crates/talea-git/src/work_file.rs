@@ -22,15 +22,19 @@ pub enum WorkFile {
     /// Cartella, per esempio un submodule o un altro repository. Su Windows anche una giunzione, altrove ciò che non è
     /// un file: aprendo una pipe si aspetterebbe per sempre.
     Folder,
-    /// Una delle cartelle che lo contengono è in realtà un file o un collegamento: ciò che si
-    /// troverebbe seguendola non appartiene al repository.
+    /// Una delle cartelle che lo contengono è in realtà un file o un collegamento, o quella con i dati di git: ciò che
+    /// si troverebbe seguendola non è un file del progetto.
     Obstructed,
 }
 
 impl WorkFile {
     pub fn find(work_tree: &Path, path: &RepositoryPath) -> Self {
+        if path.is_in_git_folder() {
+            return Self::Obstructed;
+        }
         let mut folder = work_tree.to_owned();
-        let mut parts = path.as_str().split('/').peekable();
+        // Su Windows anche `\\` separa le cartelle.
+        let mut parts = path.as_str().split(std::path::is_separator).peekable();
         while let Some(part) = parts.next() {
             folder.push(part);
             let found = folder.symlink_metadata();
@@ -128,15 +132,19 @@ pub fn folded(name: &str) -> String {
 pub fn remove(path: &Path) -> io::Result<()> {
     #[cfg(feature = "faults")]
     crate::faults::before_writing()?;
-    let removed = match std::fs::remove_file(path) {
-        // Su Windows un collegamento a una cartella si toglie come una cartella.
-        Err(_) if is_link(path) => std::fs::remove_dir(path),
-        removed => removed,
-    };
-    removed.or_else(|error| match error.kind() {
+    remove_one(path).or_else(|error| match error.kind() {
         io::ErrorKind::NotFound => Ok(()),
         _ => Err(error),
     })
+}
+
+/// Toglie un file o un collegamento che c'è.
+pub fn remove_one(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        // Su Windows un collegamento a una cartella si toglie come una cartella.
+        Err(_) if is_link(path) => std::fs::remove_dir(path),
+        removed => removed,
+    }
 }
 
 /// Una cartella vuota lascia il posto a un file. Falso se contiene qualcosa, o se è una giunzione: porta altrove, e

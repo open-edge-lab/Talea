@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talea_core::{ErrorCode, OperationError, Program, RepositoryId, RepositoryLayout, Risk};
-use talea_git::{ChangingGit, Git, GitInstallation, SearchEnvironment, read_programs};
+use talea_git::{ChangingGit, Git, GitInstallation, Journal, SearchEnvironment, read_programs};
 use tokio::sync::OnceCell;
 
 use crate::accounts::{Accounts, PictureShelf};
@@ -27,6 +27,7 @@ pub struct AppState {
     folder_access: FolderAccess,
     settings: Settings,
     trash: TrashCan,
+    journal: Journal,
     editors: EditorEnvironment,
     browser: Browser,
     askpass: Option<PathBuf>,
@@ -41,6 +42,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            journal,
             editors,
             services,
             vault,
@@ -61,6 +63,7 @@ impl AppState {
             folder_access,
             settings,
             trash,
+            journal,
             editors,
             browser,
             askpass,
@@ -76,11 +79,11 @@ impl AppState {
     ///
     /// Un fallimento non viene ricordato: chi installa git a Talea già aperto può riprovare.
     pub(crate) async fn git(&self) -> Result<&Git, OperationError> {
-        let git = self
-            .git
-            .get_or_try_init(async || GitInstallation::find(&self.search).await.map(Git::new))
-            .await?;
-        Ok(git)
+        let find = async || {
+            let found = GitInstallation::find(&self.search).await?;
+            Ok::<_, OperationError>(Git::new(found).keeping_journal(self.journal.clone()))
+        };
+        self.git.get_or_try_init(find).await
     }
 
     /// Git per confrontare i file di lavoro: avvia i filtri del repository solo se l'utente se ne
@@ -108,7 +111,7 @@ impl AppState {
 
     /// Rimette al loro posto i file che Talea stava sostituendo quando è stata chiusa.
     pub(crate) async fn return_interrupted(&self, layout: &RepositoryLayout) {
-        return_interrupted(layout, &self.trash).await;
+        return_interrupted(layout, &self.journal, &self.trash).await;
     }
 
     /// Aspetta il proprio turno per modificare un repository aperto. Se quest'ultimo ha programmi suoi, solo

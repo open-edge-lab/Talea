@@ -165,13 +165,16 @@ impl ConflictChange {
             choice,
         } = self;
         let path = state.path();
+        let journal = git.reader().journal();
         let give_up = Instant::now() + PATIENCE;
         let mut was_shown = false;
         let (changed, written) = loop {
             let mut exchange = None;
             let put = || {
                 match &file {
-                    InFolder::Replaced(file) => exchange = Some(file.put(repository, path, seen)?),
+                    InFolder::Replaced(file) => {
+                        exchange = Some(file.put(journal, repository, path, seen)?);
+                    }
                     InFolder::Seen if !seen.is_current(repository, path) => {
                         return Err(saved_meanwhile(&repository.root().join(path.as_str())));
                     }

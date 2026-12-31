@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
-use talea_git::SearchEnvironment;
 use talea_git::faults::Faults;
+use talea_git::{Journal, SearchEnvironment};
 use talea_testkit::{TestRepository, write_script};
 
 pub use self::samples::{
@@ -89,6 +89,7 @@ impl Bench {
                 ..parts.search
             },
             trash: TrashCan::Folder(trash),
+            journal: Journal::in_folder(&test.parent().join("moving")),
             // Nessuno di quelli del PC: una prova non deve aprire finestre.
             editors: EditorEnvironment {
                 path: programs.clone().into(),

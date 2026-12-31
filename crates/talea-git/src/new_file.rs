@@ -8,7 +8,7 @@ use talea_core::{RepositoryLayout, RepositoryPath};
 use tempfile::{NamedTempFile, TempPath};
 
 use crate::error::GitError;
-use crate::moved_files::MovedFiles;
+use crate::moved_files::{Journal, MovedFiles};
 use crate::object_id::ObjectId;
 use crate::registered::Registered;
 use crate::replacing::{self, create_beside, give_place, pause, remove_forgotten, saved_meanwhile};
@@ -86,6 +86,7 @@ impl NewFile {
     /// Prende il posto di un file, se è ancora quello visto. Se no non cambia nulla. Si può rifare.
     pub(crate) fn put<'a>(
         &self,
+        journal: &Journal,
         repository: &'a RepositoryLayout,
         path: &'a RepositoryPath,
         seen: &'a Stamps,
@@ -102,7 +103,7 @@ impl NewFile {
             repository,
             path,
             seen,
-            before: MovedFiles::irreplaceable(),
+            before: MovedFiles::irreplaceable(journal),
             placed: Placed::Nothing,
             written: None,
         };

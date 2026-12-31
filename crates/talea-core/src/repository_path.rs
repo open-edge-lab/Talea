@@ -32,6 +32,22 @@ impl RepositoryPath {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Vero se passa dalla cartella con i dati di git. Un commit può contenere un nome così, e lo si può mostrare, ma
+    /// nessun file del progetto si trova lì: scrivendoci si avvierebbe un hook, o si cambierebbero le impostazioni.
+    pub fn is_in_git_folder(&self) -> bool {
+        self.0.split(['/', '\\']).any(is_git_folder)
+    }
+}
+
+/// Riconosce `.git` in ogni forma in cui lo riconosce il disco, come fa git: su Windows valgono anche il nome corto, un
+/// punto o uno spazio in più alla fine, e ciò che segue i due punti. Su macOS certi caratteri invisibili non contano.
+fn is_git_folder(name: &str) -> bool {
+    let is_ignored = |character| matches!(character, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}');
+    let visible: String = name.chars().filter(|it| !is_ignored(*it)).collect();
+    let name = visible.split(':').next().unwrap_or_default();
+    let name = name.trim_end_matches(['.', ' ']);
+    name.eq_ignore_ascii_case(".git") || name.eq_ignore_ascii_case("git~1")
 }
 
 impl fmt::Display for RepositoryPath {
@@ -140,6 +156,35 @@ mod tests {
             r"a\..\..\x",
         ] {
             assert!(RepositoryPath::parse(outside).is_none(), "{outside:?}");
+        }
+    }
+
+    #[test]
+    fn the_folder_of_git_is_recognised_in_every_form() {
+        for inside in [
+            ".git",
+            ".git/hooks/pre-commit",
+            "sub/.GIT/config",
+            ".git. ./config",
+            "GIT~1/config",
+            ".git::$INDEX_ALLOCATION/config",
+            ".g\u{200c}it/config",
+            "sub\\.git\\config",
+        ] {
+            let path = RepositoryPath::parse(inside).unwrap();
+            assert!(path.is_in_git_folder(), "{inside:?}");
+        }
+        for outside in [
+            ".gitignore",
+            ".github/workflows/ci.yml",
+            ".git.txt",
+            "git/config",
+            "git~2",
+            "a.git/config",
+            "docs/. git",
+        ] {
+            let path = RepositoryPath::parse(outside).unwrap();
+            assert!(!path.is_in_git_folder(), "{outside:?}");
         }
     }
 

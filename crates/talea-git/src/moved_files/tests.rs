@@ -1,9 +1,9 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
-use super::{MovedFiles, TIME_TO_LOOK_FOR_THEM};
+use super::{Journal, MovedFiles, TIME_TO_LOOK_FOR_THEM};
 use crate::stamps::Stamps;
 
 pub fn repository(root: &Path) -> RepositoryLayout {
@@ -13,6 +13,16 @@ pub fn repository(root: &Path) -> RepositoryLayout {
         git_dir: root.join(".git"),
         common_dir: root.join(".git"),
     }
+}
+
+pub fn our_folders(place: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(place).unwrap();
+    let folders = entries.map(|entry| entry.unwrap().path());
+    let is_ours = |folder: &PathBuf| {
+        let name = folder.file_name().unwrap().to_string_lossy();
+        name.starts_with(super::PREFIX)
+    };
+    folders.filter(is_ours).collect()
 }
 
 #[test]
@@ -35,7 +45,7 @@ fn a_file_saved_in_the_meantime_is_noticed_and_goes_back() {
         if is_saved {
             std::fs::write(&b, "saved now").unwrap();
         }
-        let mut moved = MovedFiles::default();
+        let mut moved = MovedFiles::copied_elsewhere(&Journal::default());
         moved.take(&layout, &paths).unwrap();
         moved.remove_empty_folders(folder.path());
         assert!(!a.exists() && !b.parent().unwrap().exists());
@@ -45,7 +55,7 @@ fn a_file_saved_in_the_meantime_is_noticed_and_goes_back() {
     assert!(a.metadata().unwrap().permissions().readonly());
     assert_eq!(std::fs::read_to_string(&a).unwrap(), "before");
     assert_eq!(std::fs::read_to_string(&b).unwrap(), "saved now");
-    let mut moved = MovedFiles::default();
+    let mut moved = MovedFiles::copied_elsewhere(&Journal::default());
     moved.take(&layout, &paths).unwrap();
     drop(moved);
     assert!(!a.exists() && !b.exists());
@@ -71,7 +81,9 @@ fn what_was_left_behind_goes_away_after_a_while() {
     let recent = left(".talea-moved-recent", Duration::from_hours(1));
     let other = left("other", TIME_TO_LOOK_FOR_THEM + Duration::from_hours(1));
     std::fs::write(folder.path().join("a.txt"), "before").unwrap();
-    MovedFiles::default().take(&layout, [&path]).unwrap();
+    MovedFiles::copied_elsewhere(&Journal::default())
+        .take(&layout, [&path])
+        .unwrap();
     assert!(!old.exists());
     assert!(recent.exists() && other.exists());
 }
@@ -104,7 +116,7 @@ fn only_the_newer_ones_go_back() {
     }
     let seen = Stamps::of(&layout, &paths);
     std::fs::write(&b, "saved now").unwrap();
-    let mut moved = MovedFiles::default();
+    let mut moved = MovedFiles::copied_elsewhere(&Journal::default());
     moved.take(&layout, &paths).unwrap();
     moved.put_newer_back(&seen);
     drop(moved);
@@ -119,7 +131,7 @@ fn a_newer_file_is_not_replaced() {
     let path = RepositoryPath::parse("a.txt").unwrap();
     let file = folder.path().join("a.txt");
     std::fs::write(&file, "before").unwrap();
-    let mut moved = MovedFiles::default();
+    let mut moved = MovedFiles::copied_elsewhere(&Journal::default());
     moved.take(&layout, [&path]).unwrap();
     std::fs::write(&file, "newer").unwrap();
     moved.put_back();
@@ -128,26 +140,4 @@ fn a_newer_file_is_not_replaced() {
     // Quello di prima si ritrova.
     let kept = std::fs::read_dir(folder.path().join(".git")).unwrap();
     assert_eq!(kept.count(), 1);
-}
-
-/// Dove i dati di git stanno su un altro disco i file si spostano accanto agli altri, e `git add` non li deve vedere.
-#[test]
-fn moved_files_stay_out_of_the_project() {
-    let folder = tempfile::tempdir().unwrap();
-    let layout = repository(folder.path());
-    let mut moved = MovedFiles::recorded();
-    moved.folder(0, layout.git_dir()).unwrap();
-    moved.folder(1, layout.root()).unwrap();
-    let ours = super::our_folders(layout.root());
-    let ignored = std::fs::read_to_string(ours[0].join(".gitignore")).unwrap();
-    assert_eq!(ignored, "*\n");
-    moved.keep_folders();
-    // Rimaste vuote, spariscono appena nessuno le usa più.
-    for place in [layout.git_dir(), layout.root()] {
-        let start = std::time::Instant::now();
-        while !super::our_folders(place).is_empty() {
-            assert!(super::return_moved_files(&layout).is_empty());
-            assert!(start.elapsed() < Duration::from_secs(5));
-        }
-    }
 }
