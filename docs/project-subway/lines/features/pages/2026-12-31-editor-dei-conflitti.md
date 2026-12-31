@@ -28,9 +28,10 @@ links: { implements: [roadmap/2026-12-25-fase-4-conflitti], decided_by: [decisio
 |---|---|
 | Operazioni | `conflict.read`, `conflict.write` in `crates/talea-app/src/operations/` |
 | Parti di un file | `crates/talea-git/src/conflict_parts.rs` e la sua cartella |
-| Scrittura | `crates/talea-git/src/conflict_writing.rs`, `crates/talea-app/src/changes/conflicts.rs` |
+| Che cosa ha scritto l'utente, e che cosa `git` | `crates/talea-git/src/{hand_written,shown_versions}.rs` |
+| Scelta, scrittura, riapertura | `crates/talea-git/src/{conflict_change,conflict_writing,conflict_state,new_file}.rs`, `crates/talea-app/src/changes/{conflicts,conflict_return}.rs` |
 | Interfaccia | `ui/src/conflicts/`: `draft.ts` che cosa si è deciso, `drafts.ts` annulla e bozze, `Panes.tsx` i due riquadri |
-| Tests | `crates/talea-git/tests/real_git/conflict_parts*`, `crates/talea-app/src/operations/tests/composed*`, scene "composing" in `pulling/interruptions/scenes.rs`, `e2e/tests/shared-conflicts.spec.ts` |
+| Tests | `crates/talea-git/tests/real_git/conflict_parts*`, `crates/talea-app/src/operations/tests/composed*`, `overtaken_choices.rs`, `exact_moments/pending_choices.rs`, scene "composing" in `pulling/interruptions/scenes.rs`, `e2e/tests/shared-conflicts.spec.ts` |
 
 ## How to use
 
