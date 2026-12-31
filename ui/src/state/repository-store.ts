@@ -25,21 +25,34 @@ export interface RepositoryState {
 
 export interface RepositoryStore {
   readonly state: StoreApi<RepositoryState>;
+  /** Vero se in uno dei repository aperti c'è una bozza che chiudendo Talea si perderebbe. */
+  readonly hasUnsaved: StoreApi<boolean>;
   /** Vero se è stato aperto. */
   readonly open: (path: string) => Promise<boolean>;
 }
 
 export function createRepositoryStore(transport: Transport): RepositoryStore {
   const state = createStore<RepositoryState>(() => ({ current: null, opening: { kind: 'idle' } }));
+  const hasUnsaved = createStore<boolean>(() => false);
   const attempts = createLatest();
   /** Per cartella git: aprendo un altro repository ciò che si stava scrivendo non si perde. */
   const drafts = new Map<string, DraftsStore>();
   let stopWatching = () => {};
 
   function draftsOf({ layout }: Repository): DraftsStore {
-    const known = drafts.get(layout.gitDir) ?? createDraftsStore();
-    drafts.set(layout.gitDir, known);
-    return known;
+    const known = drafts.get(layout.gitDir);
+    if (known !== undefined) {
+      return known;
+    }
+    const started = createDraftsStore();
+    drafts.set(layout.gitDir, started);
+    started.state.subscribe(() => {
+      hasUnsaved.setState(
+        [...drafts.values()].some((store) => store.unsaved().length > 0),
+        true,
+      );
+    });
+    return started;
   }
 
   async function open(path: string): Promise<boolean> {
@@ -66,5 +79,5 @@ export function createRepositoryStore(transport: Transport): RepositoryStore {
     return true;
   }
 
-  return { state, open };
+  return { state, hasUnsaved, open };
 }

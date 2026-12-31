@@ -17,6 +17,19 @@ export const tauriTransport = transportOver({
   },
 });
 
+/** Come chiedere se chiudere la finestra davvero. */
+export interface ClosingQuestion {
+  readonly title: string;
+  readonly explanation: string;
+  readonly yes: string;
+  readonly no: string;
+}
+
+/** Da qui in poi la finestra lo chiede prima di chiudersi. Con `null` si chiude subito. */
+export async function askBeforeClosing(question: ClosingQuestion | null): Promise<void> {
+  await command('ask_before_closing', { question });
+}
+
 function command(name: string, input: Record<string, unknown>): Promise<RawAnswer> {
   return invoke<unknown>(name, input).then(
     (content) => ({ succeeded: true, content }),

@@ -275,6 +275,21 @@ describe('What is written in a conflict', () => {
     expect(openedFile()).toBeNull();
   });
 
+  it('asks before the page goes away, until it is saved or no longer needed', async () => {
+    const leave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const user = await openFirstConflict(engine);
+    await whenComposing();
+    expect(leave()).toBe(true);
+    await user.click(takeAll('topic'));
+    expect(leave()).toBe(false);
+    // Dal terminale qualcuno abbandona l'unione, mentre si guarda il grafo.
+    await user.keyboard('{Escape}');
+    expect(leave()).toBe(false);
+    engine.answer('repo.status', () => cleanStatus);
+    await refresh(engine);
+    expect(leave()).toBe(true);
+  });
+
   it('closes with the operation, if nothing is missing', async () => {
     await openFirstConflict(engine);
     await whenComposing();

@@ -1,5 +1,6 @@
 import type { ChangeKind, ConflictKind, GitDanger } from '../generated/api';
 import type { Appearance } from '../theme';
+import type { ClosingQuestion } from '../transport/tauri';
 import type { Failure } from '../transport/transport';
 import type { AccountMessages } from './accounts/messages';
 import type { ChangingMessages } from './changing/messages';
@@ -148,6 +149,8 @@ export interface Messages {
   readonly requests: RequestMessages;
   readonly conflictEditor: ConflictMessages;
   readonly cloning: CloningMessages;
+  /** Domanda a chi chiude la finestra con qualcosa che non ha salvato. */
+  readonly closing: ClosingQuestion;
   readonly sending: SendingMessages;
   readonly difference: {
     readonly title: string;

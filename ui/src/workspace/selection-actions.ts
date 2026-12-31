@@ -198,14 +198,20 @@ export function createSelectionActions(
     closeFile: () => state.setState({ opened: null }),
     followOpened: (status) => {
       const { opened } = state.getState();
-      if (opened?.kind === 'conflict') {
-        const { path } = opened;
-        // Ciò che si è scritto e non salvato sta solo lì: prima di chiuderlo lo si deve poter copiare.
-        const hasUnsaved = drafts.unsaved().some((draft) => draft.path === path);
-        if (isConflict(status, path) === false && hasUnsaved === false) {
+      const composed = opened?.kind === 'conflict' ? opened.path : null;
+      // Di un conflitto che non c'è più la bozza non serve, a meno che la si stia guardando: ciò che si è scritto e non
+      // salvato sta solo lì, e prima di chiuderla lo si deve poter copiare.
+      for (const { path } of drafts.unsaved()) {
+        if (path !== composed && isConflict(status, path) === false) {
+          drafts.settle(path);
+        }
+      }
+      if (composed !== null) {
+        const hasUnsaved = drafts.unsaved().some(({ path }) => path === composed);
+        if (isConflict(status, composed) === false && hasUnsaved === false) {
           state.setState({ opened: null });
         }
-      } else if (opened !== null && opened.file.source.kind !== 'commit') {
+      } else if (opened?.kind === 'difference' && opened.file.source.kind !== 'commit') {
         const files = changedFiles(status);
         if (files.some((file) => isSameFile(file, opened.file)) === false) {
           const moved = files.find(({ path }) => path === opened.file.path);

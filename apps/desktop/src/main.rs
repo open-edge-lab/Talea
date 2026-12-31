@@ -3,6 +3,7 @@
 // In versione definitiva Windows non deve aprire anche una console.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod closing;
 mod watching;
 
 use std::error::Error;
@@ -15,7 +16,7 @@ use talea_app::{
 };
 use talea_core::{AppError, product};
 use tauri::async_runtime::block_on;
-use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 
 const MAIN_WINDOW: &str = "main";
 
@@ -39,10 +40,17 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
             .keeping_pictures_in(folders.pictures()),
         ))
         .manage(watching::CurrentWatch::default())
+        .manage(closing::CurrentQuestion::default())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                closing::when_asked_to_close(window, api);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             call_operation,
             watching::watch_repository,
-            watching::unwatch_repository
+            watching::unwatch_repository,
+            closing::ask_before_closing
         ])
         .build(tauri::generate_context!())?
         .run(|handle, event| {

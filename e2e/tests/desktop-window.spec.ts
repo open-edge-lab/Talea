@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openRepository } from '../support/interface.ts';
+import { detailsOf, openRepository } from '../support/interface.ts';
 import { TestRepository } from '../support/repository.ts';
 import { expect, test } from '../support/shell.ts';
 import { TestWindow } from '../support/window.ts';
@@ -64,6 +64,43 @@ test('the window finishes a running change before closing', async ({ desktopWind
     const content = readFileSync(join(repository.path, 'shared.txt'), 'utf8');
     expect(content).toBe(lines('1', 'mine'));
     expect(repository.read(['stash', 'list'])).toBe('');
+  } finally {
+    await repository.remove();
+  }
+});
+
+test('the window asks before closing on a conflict half composed', async ({ desktopWindow }) => {
+  const repository = new TestRepository('bozza');
+  try {
+    repository.write('plan.txt', 'first\n');
+    repository.commit('First');
+    repository.git(['switch', '--quiet', '--create', 'topic']);
+    repository.write('plan.txt', 'topic\n');
+    repository.commit('Topic');
+    repository.git(['switch', '--quiet', 'main']);
+    repository.write('plan.txt', 'main\n');
+    repository.commit('Main');
+    // Si ferma sul conflitto.
+    expect(() => repository.git(['merge', '--quiet', 'topic'])).toThrow();
+    const { page } = desktopWindow;
+    await openRepository(page, repository.path);
+    await detailsOf(page)
+      .getByTitle(/: plan.txt$/)
+      .click();
+    const editor = page.getByRole('region', { name: 'Editor dei conflitti' });
+    await editor.getByRole('button', { name: 'Prendi tutto da topic' }).click();
+    await expect(detailsOf(page).getByText('Bozza non salvata')).toBeVisible();
+
+    desktopWindow.pressClose();
+    // La domanda è del sistema: da qui si vede solo che Talea resta aperta.
+    await page.waitForTimeout(1500);
+    expect(desktopWindow.isRunning).toBe(true);
+    await expect(editor.getByLabel('Risultato dello scontro 1')).toHaveValue('topic');
+
+    // Senza più nulla da perdere si chiude subito.
+    await editor.getByRole('button', { name: 'Ricomincia' }).click();
+    await expect(detailsOf(page).getByText('Bozza non salvata')).toBeHidden();
+    await desktopWindow.askToClose();
   } finally {
     await repository.remove();
   }

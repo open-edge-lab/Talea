@@ -7,6 +7,7 @@ import type { Shell } from '../transport/session';
 import type { Transport } from '../transport/transport';
 import { WorkspaceProvider } from './context';
 import { RepositoryScreen } from './RepositoryScreen';
+import { useClosingQuestion } from './use-closing-question';
 import { Welcome } from './Welcome';
 
 /** Tutto ciò che si vede una volta collegati al motore. */
@@ -14,6 +15,7 @@ export function Workspace(props: { readonly transport: Transport; readonly shell
   const { transport, shell } = props;
   const store = useMemo(() => createRepositoryStore(transport), [transport]);
   const { current, opening } = useStore(store.state);
+  useClosingQuestion(store.hasUnsaved, shell);
   const opener = { shell, opening, open: store.open };
   const context = useMemo(
     () => (current === null ? null : { transport, openRepository: store.open, ...current }),

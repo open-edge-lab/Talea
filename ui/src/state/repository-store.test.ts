@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Draft } from '../conflicts/draft';
+import { createDraftActions, type DraftsStore } from '../conflicts/drafts';
 import type { Repository } from '../generated/api';
 import { startEngine } from '../test-engine';
 import { workTree } from '../test-samples';
@@ -16,6 +18,28 @@ describe('repository store', () => {
     const { current, opening } = store.state.getState();
     expect(current?.repository.name).toBe('first');
     expect(opening).toMatchObject({ kind: 'failed', failure: { kind: 'unexpected_answer' } });
+  });
+
+  it('knows whether closing would lose a draft, in any repository', async () => {
+    const engine = startEngine();
+    const store = createRepositoryStore(engine.transport);
+    const openDraft = async (path: string) => {
+      await store.open(path);
+      const { drafts } = store.state.getState().current?.store ?? {};
+      drafts?.open('a.ts', 's1', []);
+      return createDraftActions(drafts as DraftsStore, 'a.ts', 's1');
+    };
+    const written: Draft = new Map([[0, []]]);
+    const first = await openDraft('/work/first');
+    expect(store.hasUnsaved.getState()).toBe(false);
+    first.change(() => written);
+    const second = await openDraft('/work/second');
+    second.change(() => written);
+    second.undo();
+    expect(store.hasUnsaved.getState()).toBe(true);
+    // Tornando al primo si ritrova la sua bozza.
+    expect((await openDraft('/work/first')).undo()).not.toBeNull();
+    expect(store.hasUnsaved.getState()).toBe(false);
   });
 
   it('ignores the answer of a request that was replaced', async () => {

@@ -182,6 +182,13 @@ export const it: Messages = {
   remotes: remotesIt,
   requests: requestsIt,
   cloning: cloningIt,
+  closing: {
+    title: 'Chiudere Talea?',
+    explanation:
+      'In un conflitto hai scelto o scritto qualcosa che non hai salvato. Chiudendo si perde.',
+    yes: 'Chiudi',
+    no: 'Torna a Talea',
+  },
   conflictEditor: conflictsIt,
   sending: sendingIt,
   difference: {

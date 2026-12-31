@@ -69,10 +69,20 @@ export class TestWindow {
     return pid;
   }
 
-  /** Chiede alla finestra di chiudersi, come il suo pulsante, e aspetta che il programma finisca. */
+  /** Vero finché il programma non è finito. */
+  get isRunning(): boolean {
+    return this.process.exitCode === null;
+  }
+
+  /** Come premere il pulsante che la chiude: la finestra può ancora chiedere qualcosa. */
+  pressClose(): void {
+    execFileSync('taskkill', ['/PID', String(this.pid)], { stdio: 'ignore' });
+  }
+
+  /** Chiede alla finestra di chiudersi, e aspetta che il programma finisca. */
   async askToClose(): Promise<void> {
     const exited = new Promise((done) => this.process.once('exit', done));
-    execFileSync('taskkill', ['/PID', String(this.pid)], { stdio: 'ignore' });
+    this.pressClose();
     await exited;
   }
 
