@@ -15,6 +15,7 @@ import { ReferencesPanel } from '../references/ReferencesPanel';
 import { useAutomaticFetch } from '../remotes/use-automatic-fetch';
 import { useFreshRequests } from '../requests/use-fresh-requests';
 import { ResultsBar } from '../search/ResultsBar';
+import { isForInputMethod } from '../state/input-method';
 import { usePreference } from '../state/use-preference';
 import { useActions, useWorkspace, useWorkspaceState } from './context';
 import { Footer } from './Footer';
@@ -110,6 +111,9 @@ function useShortcuts(searchInput: RefObject<HTMLInputElement | null>): void {
   const actions = useActions();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isForInputMethod(event) === true) {
+        return;
+      }
       const isTyping = TYPING.some((field) => event.target instanceof field);
       if (event.key === '/' && isTyping === false) {
         event.preventDefault();

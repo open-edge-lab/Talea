@@ -30,8 +30,19 @@ export interface Places {
   readonly leave: (part: number, step: 1 | -1, column: number) => boolean;
 }
 
-/** Comincia da `first`, o dal primo scontro. */
-export function usePlaces(parts: readonly ConflictPart[], first: number | undefined): Places {
+/** Da dove si comincia. */
+export interface Start {
+  /** Pezzo da guardare per primo. Senza, è il primo scontro. */
+  readonly first: number | undefined;
+  readonly panel: RefObject<HTMLElement | null>;
+  /** Vero se queste versioni hanno preso il posto di altre, che si stavano guardando. */
+  readonly isAnother: boolean;
+}
+
+export function usePlaces(
+  parts: readonly ConflictPart[],
+  { first, panel, isAnother }: Start,
+): Places {
   const versions = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const clashes = useMemo(() => clashesOf(parts), [parts]);
@@ -42,12 +53,24 @@ export function usePlaces(parts: readonly ConflictPart[], first: number | undefi
   // Se le versioni cambiano, quello scontro può non esserci più.
   const current = chosen !== null && clashes.includes(chosen) === true ? chosen : start;
 
-  // Chi usa solo la tastiera comincia subito a scegliere.
   // biome-ignore lint/correctness/useExhaustiveDependencies: solo quando il file si apre
   useEffect(() => {
     if (current !== null) {
       reveal(versions.current, current);
       reveal(result.current, current);
+    }
+    const { activeElement } = document;
+    const isElsewhere =
+      activeElement !== document.body && panel.current?.contains(activeElement) === false;
+    if (isElsewhere === true) {
+      // Mentre il file arrivava l'utente si è messo a scrivere altrove.
+      return;
+    }
+    if (current === null || isAnother === true) {
+      // Chi stava scrivendo non deve scegliere qualcosa con uno spazio.
+      panel.current?.focus();
+    } else {
+      // Chi usa solo la tastiera comincia subito a scegliere.
       focusOn(versions.current, current);
     }
   }, []);

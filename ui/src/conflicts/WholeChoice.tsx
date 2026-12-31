@@ -1,14 +1,15 @@
-import type { ConflictContent, ConflictKind, ConflictSide, WorkTreeStatus } from '../generated/api';
+import type { ConflictKind, ConflictSide, WorkTreeStatus } from '../generated/api';
 import type { ConflictMessages } from '../i18n/conflicts/messages';
 import { useMessages } from '../i18n/language';
 import { type ConflictWords, useConflictWords } from '../paused/use-sides';
 import { useChanges } from '../workspace/context';
+import type { WholeConflict } from './use-conflict';
 import { SIDES } from './Versions';
 
 /** Un file che non si può unire riga per riga: se ne sceglie una versione, o che non ci sia. */
 export function WholeChoice(props: {
   readonly path: string;
-  readonly content: Extract<ConflictContent, { kind: 'whole' }>;
+  readonly content: WholeConflict;
   readonly status: WorkTreeStatus;
   readonly onResolved: () => void;
 }) {
@@ -18,6 +19,11 @@ export function WholeChoice(props: {
   const words = useConflictWords(status);
   const changes = useChanges();
   const resolution = status.resolved.find((file) => file.path === path)?.resolution ?? null;
+  const choose = async (side: ConflictSide) => {
+    if ((await changes.chooseVersion(path, side)) === true) {
+      onResolved();
+    }
+  };
   const explanation =
     reason === 'removed' ? describeRemoval(conflict, words, messages) : messages.whole[reason];
   return (
@@ -33,7 +39,7 @@ export function WholeChoice(props: {
             type="button"
             className="button"
             aria-pressed={resolution === null ? undefined : resolution === side}
-            onClick={() => void changes.chooseVersion(path, side).then(onResolved)}
+            onClick={() => void choose(side)}
           >
             {does === 'choose' ? words.keepVersion(side) : messages[does]}
           </button>

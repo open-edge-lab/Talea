@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from 'react';
+import { isForInputMethod } from '../state/input-method';
 
 /** Ciò che si può fare da tastiera in tutto l'editor. */
 export interface EditorKeys {
@@ -25,7 +26,10 @@ export function useEditorKeys(panel: RefObject<HTMLElement | null>, keys: Editor
       }
       event.preventDefault();
       event.stopPropagation();
-      run(latest.current, action);
+      // Salvato un file si passa al prossimo: tenendo premuto si salverebbe anche quello.
+      if (action !== 'save' || event.repeat === false) {
+        run(latest.current, action);
+      }
     };
     // Anche dal menu della finestra, dove c'è.
     const onBeforeInput = (event: InputEvent) => {
@@ -47,6 +51,8 @@ export function useEditorKeys(panel: RefObject<HTMLElement | null>, keys: Editor
 
 type Action = 'next' | 'previous' | 'save' | 'undo' | 'redo';
 
+const FIELDS = [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement];
+
 function run(keys: EditorKeys, action: Action): void {
   switch (action) {
     case 'next':
@@ -61,9 +67,16 @@ function run(keys: EditorKeys, action: Action): void {
 }
 
 function actionOf(event: KeyboardEvent, isInEditor: boolean): Action | null {
-  const { key, altKey, shiftKey } = event;
+  const { key, altKey, shiftKey, target } = event;
   const isCommand = event.ctrlKey || event.metaKey;
+  if (isForInputMethod(event) === true) {
+    return null;
+  }
   if (altKey === true && isCommand === false && shiftKey === false) {
+    if (isInEditor === false && FIELDS.some((field) => target instanceof field) === true) {
+      // In un menu a tendina Alt+↓ apre l'elenco.
+      return null;
+    }
     return key === 'ArrowDown' ? 'next' : key === 'ArrowUp' ? 'previous' : null;
   }
   if (isCommand === false || altKey === true || isInEditor === false) {

@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand/vanilla';
+import type { DraftsStore } from '../conflicts/drafts';
 import type {
   BranchDistance,
   CommitDetails,
@@ -101,6 +102,8 @@ export interface WorkspaceParts {
   readonly repository: Repository;
   readonly state: StoreApi<WorkspaceState>;
   readonly history: HistoryStore;
+  /** Bozze dei conflitti. */
+  readonly drafts: DraftsStore;
 }
 
 export function initialState(repository: Repository): WorkspaceState {

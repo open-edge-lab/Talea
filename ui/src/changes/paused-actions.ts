@@ -1,3 +1,4 @@
+import { createUnsavedCheck } from '../conflicts/unsaved';
 import type {
   CommitId,
   ConflictSide,
@@ -27,8 +28,11 @@ export interface PausedActions {
   readonly skipPaused: () => Promise<void>;
   /** Chiede conferma, poi riporta il branch a prima di cominciare. */
   readonly abandonPaused: () => Promise<void>;
-  /** Dove le due parti si scontrano, tiene la versione di una. Altrove restano le modifiche di tutte e due. */
-  readonly chooseVersion: (path: string, side: ConflictSide) => Promise<void>;
+  /**
+   * Dove le due parti si scontrano, tiene la versione di una. Altrove restano le modifiche di tutte e due. Falso se non
+   * è riuscito.
+   */
+  readonly chooseVersion: (path: string, side: ConflictSide) => Promise<boolean>;
   /** Risolve un file con il testo composto dall'utente. Falso se non è riuscito: il motivo è già in un avviso. */
   readonly composeConflict: (composed: ComposedConflict) => Promise<boolean>;
   /** Rimette in conflitto un file già risolto. */
@@ -42,9 +46,10 @@ export interface PausedActions {
 }
 
 export function createPausedActions(parts: WorkspaceParts, changing: Changing): PausedActions {
-  const { transport, repository: opened, state } = parts;
+  const { transport, repository: opened, state, drafts } = parts;
   const repository = opened.id;
   const { changes, ask, call, settle } = changing;
+  const leavesNothing = createUnsavedCheck(parts, ask);
 
   function current(): PausedOperation | null {
     const { status } = state.getState();
@@ -54,6 +59,9 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
   async function advance(step: 'paused.continue' | 'paused.skip'): Promise<void> {
     const paused = current();
     if (paused === null || changes.getState().isResuming === true) {
+      return;
+    }
+    if (step === 'paused.continue' && (await leavesNothing()) === false) {
       return;
     }
     const { references } = state.getState();
@@ -86,7 +94,11 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
 
   /** Cambia un file in conflitto. Il risultato si vede nell'elenco: un avviso sarebbe di troppo. */
   async function change(name: 'conflict.resolve' | 'conflict.reopen', path: string): Promise<void> {
-    await settle(await call(name, { repository, path }), FILES);
+    const result = await call(name, { repository, path });
+    if (result?.ok === true && name === 'conflict.resolve') {
+      drafts.settle(path);
+    }
+    await settle(result, FILES);
   }
 
   async function edit(path: string): Promise<void> {
@@ -125,7 +137,12 @@ export function createPausedActions(parts: WorkspaceParts, changing: Changing): 
       }
     },
     chooseVersion: async (path, side) => {
-      await settle(await call('conflict.choose', { repository, path, side }), FILES);
+      const result = await call('conflict.choose', { repository, path, side });
+      if (result?.ok === true) {
+        drafts.settle(path);
+      }
+      await settle(result, FILES);
+      return result?.ok === true;
     },
     composeConflict: async (composed) => {
       const result = await call('conflict.write', { repository, ...composed });

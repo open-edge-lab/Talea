@@ -173,6 +173,13 @@ export const questionsEn: QuestionMessages = {
     yes: 'Skip the commit',
     no: 'Keep working on it',
   },
+  leaveDrafts: {
+    title: 'Go on without what you have not saved?',
+    explanation:
+      'You chose or wrote something in these files after saving them. Going on now leaves it out.',
+    yes: 'Go on',
+    no: 'Back to the file',
+  },
   editor: {
     title: 'With which editor?',
     explanation:

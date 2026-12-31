@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { LanguageProvider } from './i18n/language';
 import type { TestEngine } from './test-engine';
@@ -22,4 +22,14 @@ export async function openRepository(engine: TestEngine): Promise<UserEvent> {
 /** Il pannello di destra. */
 export function detailsPanel() {
   return within(screen.getByRole('complementary', { name: 'Dettaglio' }));
+}
+
+/** Apre un altro repository, dal menu con il nome di quello attuale. */
+export async function switchRepository(user: UserEvent, path: string): Promise<void> {
+  await user.click(screen.getByTitle('Apri un altro repository'));
+  await user.type(screen.getByLabelText('Cartella del repository'), path);
+  await user.click(screen.getByRole('button', { name: 'Apri' }));
+  const name = path.split('/').at(-1) ?? path;
+  await waitFor(() => screen.getByRole('button', { name: new RegExp(`^${name}`) }));
+  await screen.findByTestId('head');
 }

@@ -2,7 +2,7 @@ import type { CommitId, WorkTreeStatus } from '../generated/api';
 import { rowAt } from '../history/history-store';
 import { createLatest } from '../state/latest';
 import { createContentsReader } from './contents';
-import { changedFiles, countChanges, isSameFile, type ListedFile } from './files';
+import { changedFiles, countChanges, isConflict, isSameFile, type ListedFile } from './files';
 import type { Placement } from './placement';
 import type { ViewActions } from './view-actions';
 import {
@@ -43,7 +43,7 @@ export function createSelectionActions(
   placement: Placement,
   view: ViewActions,
 ): SelectionActions {
-  const { transport, repository, state, history } = parts;
+  const { transport, repository, state, history, drafts } = parts;
   const readContents = createContentsReader(parts);
   const selections = createLatest();
   let reading: Promise<void> = Promise.resolve();
@@ -199,8 +199,10 @@ export function createSelectionActions(
     followOpened: (status) => {
       const { opened } = state.getState();
       if (opened?.kind === 'conflict') {
-        const conflicts = [...status.conflicted, ...status.resolved];
-        if (conflicts.some(({ path }) => path === opened.path) === false) {
+        const { path } = opened;
+        // Ciò che si è scritto e non salvato sta solo lì: prima di chiuderlo lo si deve poter copiare.
+        const hasUnsaved = drafts.unsaved().some((draft) => draft.path === path);
+        if (isConflict(status, path) === false && hasUnsaved === false) {
           state.setState({ opened: null });
         }
       } else if (opened !== null && opened.file.source.kind !== 'commit') {

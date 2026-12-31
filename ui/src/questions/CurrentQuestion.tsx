@@ -33,6 +33,7 @@ import { NewFolderQuestion, RemoveFolderQuestion } from './FolderQuestions';
 import {
   AbandonPausedQuestion,
   EditorQuestion,
+  LeaveDraftsQuestion,
   ResetHardQuestion,
   RewritePublishedQuestion,
   SkipPausedQuestion,
@@ -89,6 +90,8 @@ function Asked(props: { readonly open: OpenQuestion }) {
       return <AbandonPausedQuestion question={question} close={close} />;
     case 'skip_paused':
       return <SkipPausedQuestion question={question} close={close} />;
+    case 'leave_drafts':
+      return <LeaveDraftsQuestion question={question} close={close} />;
     case 'editor':
       return <EditorQuestion question={question} close={close} />;
     case 'add_remote':

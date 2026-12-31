@@ -36,10 +36,15 @@ export interface WorkspaceStore {
   readonly actions: WorkspaceActions;
 }
 
-export function createWorkspaceStore(transport: Transport, repository: Repository): WorkspaceStore {
+/** `drafts` può esserci già: chi torna a un repository ritrova ciò che stava scrivendo. */
+export function createWorkspaceStore(
+  transport: Transport,
+  repository: Repository,
+  drafts: DraftsStore = createDraftsStore(),
+): WorkspaceStore {
   const history = createHistoryStore(transport, repository.id);
   const state = createStore<WorkspaceState>(() => initialState(repository));
-  const parts: WorkspaceParts = { transport, repository, state, history };
+  const parts: WorkspaceParts = { transport, repository, state, history, drafts };
   const placement = createPlacement(parts);
   const view = createViewActions(parts, placement);
   const selection = createSelectionActions(parts, placement, view);
@@ -177,7 +182,7 @@ export function createWorkspaceStore(transport: Transport, repository: Repositor
     state,
     history,
     changes,
-    drafts: createDraftsStore(),
+    drafts,
     actions: {
       ...view,
       ...selection,

@@ -97,6 +97,8 @@ export type Question =
   | { readonly kind: 'abandon_paused'; readonly paused: PausedOperation['kind'] }
   /** Il commit su cui un'operazione si è fermata resterebbe fuori dal branch. */
   | { readonly kind: 'skip_paused' }
+  /** Conflitti già risolti in cui si è deciso o scritto altro, senza salvarlo. */
+  | { readonly kind: 'leave_drafts'; readonly files: readonly string[] }
   /** Quale editor usare per i file in conflitto. */
   | {
       readonly kind: 'editor';

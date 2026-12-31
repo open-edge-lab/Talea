@@ -4,6 +4,7 @@ import { CodeText } from '../diff/CodeText';
 import { type SideColors, tokensOf } from '../diff/colors';
 import type { Token } from '../diff/pieces';
 import { useMessages } from '../i18n/language';
+import { isForInputMethod } from '../state/input-method';
 import { Chunks } from './CodeLines';
 import { type Caret, caretIn, placeCaret, revealCaret } from './caret';
 import { editableText, type ResultLine, withoutEnding } from './lines';
@@ -49,6 +50,9 @@ export function ResultField(props: {
   }, [lines.length]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isForInputMethod(event.nativeEvent) === true) {
+      return;
+    }
     // Una riga vuota che è rimasta sola: cancellando non cambierebbe nulla nel testo, e il campo tacerebbe.
     if (event.key === 'Backspace' && text === '' && lines.length === 1) {
       onWrite('', event.timeStamp);

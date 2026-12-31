@@ -51,6 +51,12 @@ export const conflictsIt: ConflictMessages = {
   alreadyResolved: (how) =>
     `Già risolto: ${how}. Salvando qui lo sostituisci, e Annulla lo rimette.`,
   showFile: 'Guarda il file com’è',
+  gone: 'Questo file non è più in conflitto. Ciò che hai scelto e scritto qui non è stato salvato: se ti serve, copialo.',
+  copyResult: 'Copia il risultato',
+  copied: 'Copiato',
+  notCopied: 'Non è stato possibile copiare il risultato.',
+  versionsChanged:
+    'Le versioni di questo file sono cambiate: ciò che avevi scelto e scritto valeva per quelle di prima.',
   unwritable: (characters) =>
     `Questo file non è in UTF-8, e nella sua codifica non esiste ${characters}. Per salvare scrivilo in un altro modo.`,
   hiddenInResult: 'Qui ci sono dei caratteri invisibili: le versioni in alto mostrano dove.',

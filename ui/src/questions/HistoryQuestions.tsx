@@ -82,6 +82,29 @@ export function SkipPausedQuestion({ close }: Asked<'skip_paused'>) {
   );
 }
 
+export function LeaveDraftsQuestion({ question, close }: Asked<'leave_drafts'>) {
+  const { leaveDrafts } = useMessages().changing.questions;
+  return (
+    <QuestionForm
+      title={leaveDrafts.title}
+      yes={leaveDrafts.yes}
+      no={leaveDrafts.no}
+      isDangerous
+      isFinal
+      onClose={close}
+    >
+      <p>{leaveDrafts.explanation}</p>
+      <ul className="grid gap-1">
+        {question.files.map((file) => (
+          <li key={file} className="rounded-sm bg-surface px-2 py-1 font-mono text-xs break-all">
+            {file}
+          </li>
+        ))}
+      </ul>
+    </QuestionForm>
+  );
+}
+
 /** Quello scelto in git manca, o si apre solo in un terminale. */
 export function EditorQuestion({ question, close }: Asked<'editor'>) {
   const { editor: messages } = useMessages().changing.questions;

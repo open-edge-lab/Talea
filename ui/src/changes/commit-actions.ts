@@ -1,3 +1,4 @@
+import { createUnsavedCheck } from '../conflicts/unsaved';
 import type { CommitOutcome } from '../generated/api';
 import type { Result } from '../transport/transport';
 import { filesOfList } from '../workspace/files';
@@ -24,6 +25,7 @@ export interface CommitActions {
 export function createCommitActions(parts: WorkspaceParts, changing: Changing): CommitActions {
   const { transport, repository, state } = parts;
   const { changes, ask, call, settle } = changing;
+  const leavesNothing = createUnsavedCheck(parts, ask);
 
   const show = (commit: CommitProgress) => changes.setState({ commit });
 
@@ -69,6 +71,9 @@ export function createCommitActions(parts: WorkspaceParts, changing: Changing): 
     }
     const { draft } = changes.getState();
     const pushedTo = draft.setAside === null ? null : (lastCommit()?.pushedTo ?? null);
+    if ((await leavesNothing()) === false) {
+      return;
+    }
     if (pushedTo === null || (await ask({ kind: 'amend_pushed', upstream: pushedTo })) === true) {
       await create();
     }

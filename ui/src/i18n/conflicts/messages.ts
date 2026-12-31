@@ -49,6 +49,13 @@ export interface ConflictMessages {
   /** `how` dice quale versione si è tenuta. */
   readonly alreadyResolved: (how: string) => string;
   readonly showFile: string;
+  /** L'operazione è finita altrove, e qui è rimasto qualcosa che non è stato salvato. */
+  readonly gone: string;
+  readonly copyResult: string;
+  readonly copied: string;
+  readonly notCopied: string;
+  /** Al posto delle versioni che si guardavano ce ne sono altre. */
+  readonly versionsChanged: string;
   readonly unwritable: (characters: string) => string;
   readonly hiddenInResult: string;
   /** Ci sono dei ritorni a capo che un campo di testo cambierebbe. */

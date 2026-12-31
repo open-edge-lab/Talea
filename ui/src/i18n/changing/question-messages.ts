@@ -105,6 +105,11 @@ export interface QuestionMessages {
     readonly title: string;
     readonly explanation: string;
   };
+  readonly leaveDrafts: Answers & {
+    readonly title: string;
+    /** Sopra i nomi dei file. */
+    readonly explanation: string;
+  };
   readonly editor: Answers & {
     readonly title: string;
     readonly explanation: string;

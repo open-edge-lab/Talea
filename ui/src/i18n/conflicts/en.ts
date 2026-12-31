@@ -51,6 +51,12 @@ export const conflictsEn: ConflictMessages = {
   alreadyResolved: (how) =>
     `Already resolved: ${how}. Saving here replaces it, and Undo brings it back.`,
   showFile: 'See the file as it is',
+  gone: 'This file is no longer in conflict. What you chose and wrote here was not saved: copy it if you need it.',
+  copyResult: 'Copy the result',
+  copied: 'Copied',
+  notCopied: 'The result could not be copied.',
+  versionsChanged:
+    'The versions of this file have changed: what you chose and wrote was for the ones of before.',
   unwritable: (characters) =>
     `This file is not in UTF-8, and its encoding does not have ${characters}. Write it another way to save.`,
   hiddenInResult: 'There are invisible characters here: the versions above show where.',

@@ -1,19 +1,20 @@
 import { useMemo } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { ConflictPart } from '../generated/api';
-import { isSame } from '../state/use-loaded';
+import type { ConflictPart, ConflictSource } from '../generated/api';
 import { useWorkspace } from '../workspace/context';
 import { type Draft, EMPTY_DRAFT } from './draft';
 
-/** Decisioni prese su un file, e quelle a cui si può tornare. */
+/** Decisioni prese su certe versioni di un file, e quelle a cui si può tornare. */
 interface DraftHistory {
-  /** Valgono solo per questi pezzi: con altre versioni si ricomincia. */
+  readonly source: ConflictSource;
   readonly parts: readonly ConflictPart[];
   readonly past: readonly Draft[];
   readonly now: Draft;
   readonly future: readonly Draft[];
   readonly writing: Writing | null;
+  /** Bozza di quando il file è stato risolto l'ultima volta: fino a lì non manca nulla. */
+  readonly settled: Draft;
 }
 
 /** Dove si sta scrivendo, da quando, e quante righe ci sono. */
@@ -23,8 +24,33 @@ export interface Writing {
   readonly lines: number;
 }
 
-/** Per nome del file. Restano finché il repository è aperto, anche andando a guardare altro. */
-export type DraftsStore = StoreApi<ReadonlyMap<string, DraftHistory>>;
+/** Per nome del file, una per ogni gruppo di versioni: l'ultima è quella che si sta guardando. */
+type Histories = ReadonlyMap<string, readonly DraftHistory[]>;
+
+/** Bozze di un repository. Restano finché Talea è aperta, anche andando a guardare altro. */
+export interface DraftsStore {
+  readonly state: StoreApi<Histories>;
+  /**
+   * Riprende la bozza di queste versioni, o ne comincia una.
+   *
+   * Restituisce i pezzi su cui vale: chi le rilegge può trovarle divise in un altro modo, se il confronto ci mette
+   * troppo, e ciò che si è già deciso finirebbe nel pezzo sbagliato.
+   */
+  readonly open: (
+    path: string,
+    source: ConflictSource,
+    parts: readonly ConflictPart[],
+  ) => readonly ConflictPart[];
+  /** Il file è stato risolto in un altro modo: ciò che c'era nella bozza non serve più. */
+  readonly settle: (path: string) => void;
+  /** File in cui si è deciso o scritto qualcosa che non è ancora stato salvato, e con quali versioni. */
+  readonly unsaved: () => readonly UnsavedDraft[];
+}
+
+export interface UnsavedDraft {
+  readonly path: string;
+  readonly source: ConflictSource;
+}
 
 export interface DraftActions {
   /** La bozza di adesso, che può essere più nuova di quella disegnata. */
@@ -34,72 +60,109 @@ export interface DraftActions {
   /** Bozza a cui si è tornati, o `null` se non c'era nulla prima. */
   readonly undo: () => Draft | null;
   readonly redo: () => Draft | null;
+  /** Questa bozza è stata salvata. Quella di adesso può essere già un'altra. */
+  readonly settle: (draft: Draft) => void;
 }
 
 /** Passi che si possono annullare: ognuno può contenere un pezzo di file intero. */
 const MOST_STEPS = 300;
+/** Bozze dello stesso file che si ricordano: in un rebase può essere in conflitto a ogni commit. */
+const MOST_SOURCES = 5;
 /** Chi smette di scrivere per più di così ha finito un pensiero. */
 const PAUSE_MS = 1000;
 
 export function createDraftsStore(): DraftsStore {
-  return createStore<ReadonlyMap<string, DraftHistory>>(() => new Map());
+  const state = createStore<Histories>(() => new Map());
+  return {
+    state,
+    open: (path, source, parts) => {
+      const known = state.getState().get(path) ?? [];
+      const history = find(known, source) ?? start(source, parts);
+      if (known.at(-1) !== history) {
+        const others = known.filter((other) => other !== history);
+        put(state, path, [...others, history].slice(-MOST_SOURCES));
+      }
+      return history.parts;
+    },
+    settle: (path) => {
+      const known = state.getState().get(path) ?? [];
+      const last = known.at(-1);
+      if (last !== undefined) {
+        put(state, path, [...known.slice(0, -1), { ...last, settled: last.now }]);
+      }
+    },
+    unsaved: () =>
+      [...state.getState()].flatMap(([path, known]) => {
+        const last = known.at(-1);
+        const isSaved = last === undefined || last.now === last.settled || last.now.size === 0;
+        return isSaved === true ? [] : [{ path, source: last.source }];
+      }),
+  };
 }
 
 /** Bozza di un file, che si ritrova riaprendolo. */
-export function useDraft(
-  path: string,
-  parts: readonly ConflictPart[],
-): readonly [Draft, DraftActions] {
+export function useDraft(path: string, source: ConflictSource): readonly [Draft, DraftActions] {
   const { drafts } = useWorkspace().store;
-  const known = useStore(drafts, (all) => all.get(path));
-  const history = useMemo(() => historyFor(known, parts), [known, parts]);
-  const actions = useMemo(() => createDraftActions(drafts, path, parts), [drafts, path, parts]);
-  return [history.now, actions];
+  const draft = useStore(
+    drafts.state,
+    (all) => find(all.get(path) ?? [], source)?.now ?? EMPTY_DRAFT,
+  );
+  const actions = useMemo(() => createDraftActions(drafts, path, source), [drafts, path, source]);
+  return [draft, actions];
 }
 
 export function createDraftActions(
-  drafts: DraftsStore,
+  { state }: DraftsStore,
   path: string,
-  parts: readonly ConflictPart[],
+  source: ConflictSource,
 ): DraftActions {
-  const read = () => historyFor(drafts.getState().get(path), parts);
-  const remember = (next: Omit<DraftHistory, 'parts'>): Draft => {
-    drafts.setState(new Map(drafts.getState()).set(path, { ...next, parts }), true);
+  const read = () => find(state.getState().get(path) ?? [], source);
+  /** Cambia la bozza, se è ancora aperta. Restituisce quella nuova, o `null` se resta com'è. */
+  const update = (change: (history: DraftHistory) => Partial<DraftHistory> | null) => {
+    const history = read();
+    const changed = history === undefined ? null : change(history);
+    if (history === undefined || changed === null) {
+      return null;
+    }
+    const next = { ...history, writing: null, ...changed };
+    const known = state.getState().get(path) ?? [];
+    put(
+      state,
+      path,
+      known.map((other) => (other === history ? next : other)),
+    );
     return next.now;
   };
   return {
-    read: () => read().now,
-    change: (update, writing) => {
-      const { past, now, writing: last } = read();
-      const next = update(now);
-      if (next !== now) {
-        const isSameRun = isGoingOn(last, writing) === true;
-        remember({
-          past: isSameRun === true ? past : [...past, now].slice(-MOST_STEPS),
-          now: next,
-          future: [],
-          writing: writing ?? null,
-        });
-      }
+    read: () => read()?.now ?? EMPTY_DRAFT,
+    change: (decide, writing) => {
+      update(({ past, now, writing: last }) => {
+        const next = decide(now);
+        const isSameRun = isGoingOn(last, writing);
+        return next === now
+          ? null
+          : {
+              past: isSameRun === true ? past : [...past, now].slice(-MOST_STEPS),
+              now: next,
+              future: [],
+              writing: writing ?? null,
+            };
+      });
     },
-    undo: () => {
-      const { past, now, future } = read();
-      const previous = past.at(-1);
-      return previous === undefined
-        ? null
-        : remember({
-            past: past.slice(0, -1),
-            now: previous,
-            future: [now, ...future],
-            writing: null,
-          });
-    },
-    redo: () => {
-      const { past, now, future } = read();
-      const [next, ...rest] = future;
-      return next === undefined
-        ? null
-        : remember({ past: [...past, now], now: next, future: rest, writing: null });
+    undo: () =>
+      update(({ past, now, future }) => {
+        const previous = past.at(-1);
+        return previous === undefined
+          ? null
+          : { past: past.slice(0, -1), now: previous, future: [now, ...future] };
+      }),
+    redo: () =>
+      update(({ past, now, future }) => {
+        const [next, ...rest] = future;
+        return next === undefined ? null : { past: [...past, now], now: next, future: rest };
+      }),
+    settle: (draft) => {
+      update(({ writing }) => ({ writing, settled: draft }));
     },
   };
 }
@@ -115,8 +178,22 @@ function isGoingOn(last: Writing | null, next: Writing | undefined): boolean {
   );
 }
 
-function historyFor(known: DraftHistory | undefined, parts: readonly ConflictPart[]): DraftHistory {
-  return known !== undefined && (known.parts === parts || isSame(known.parts, parts) === true)
-    ? known
-    : { parts, past: [], now: EMPTY_DRAFT, future: [], writing: null };
+function find(known: readonly DraftHistory[], source: ConflictSource): DraftHistory | undefined {
+  return known.find((history) => history.source === source);
+}
+
+function start(source: ConflictSource, parts: readonly ConflictPart[]): DraftHistory {
+  return {
+    source,
+    parts,
+    past: [],
+    now: EMPTY_DRAFT,
+    future: [],
+    writing: null,
+    settled: EMPTY_DRAFT,
+  };
+}
+
+function put(state: StoreApi<Histories>, path: string, histories: readonly DraftHistory[]): void {
+  state.setState(new Map(state.getState()).set(path, histories), true);
 }

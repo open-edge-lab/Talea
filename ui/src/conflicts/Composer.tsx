@@ -1,9 +1,9 @@
 import { type RefObject, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
-import type { ConflictContent, WorkTreeStatus } from '../generated/api';
+import type { WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useConflictWords } from '../paused/use-sides';
-import { useChanges } from '../workspace/context';
+import { useChanges, useWorkspace } from '../workspace/context';
 import { ComposerFooter } from './ComposerFooter';
 import { changeEnd } from './caret';
 import {
@@ -18,35 +18,44 @@ import {
 } from './draft';
 import { useDraft } from './drafts';
 import { EditorHeader } from './EditorHeader';
+import { EditorNotices } from './EditorNotices';
 import { unwritableIn } from './encoding';
 import { editableText } from './lines';
 import { Panes } from './Panes';
 import { SideHead } from './SideHead';
+import type { KnownConflict, TextConflict } from './use-conflict';
 import { useEditorKeys } from './use-editor-keys';
 import { type Places, usePlaces } from './use-places';
 import { SIDES } from './Versions';
-import { WrittenNotice } from './WrittenNotice';
 
 /** Le due versioni di un testo affiancate, e sotto il risultato, in cui si può scrivere. */
 export function Composer(props: {
   readonly path: string;
-  readonly content: Extract<ConflictContent, { kind: 'text' }>;
+  readonly content: TextConflict;
+  readonly conflict: KnownConflict;
   readonly status: WorkTreeStatus;
+  /** Vero se il file non è più in conflitto: si può solo guardare e copiare. */
+  readonly isGone: boolean;
   readonly panel: RefObject<HTMLElement | null>;
   readonly onResolved: () => void;
 }) {
-  const { path, content, status, panel, onResolved } = props;
-  const { parts, lineEnding, encoding, version } = content;
+  const { path, content, conflict, status, isGone, panel, onResolved } = props;
+  const { parts, lineEnding, encoding, version, source, mark } = content;
   const { conflictEditor: messages } = useMessages();
   const words = useConflictWords(status);
   const changes = useChanges();
+  const { store } = useWorkspace();
   const [isSaving, setIsSaving] = useState(false);
-  const [draft, drafting] = useDraft(path, parts);
+  // Dopo aver salvato, finché il file non è stato riletto non si sa a che punto è.
+  const [awaited, setAwaited] = useState(0);
+  const isBusy = isSaving === true || conflict.readAt < awaited;
+  const [draft, drafting] = useDraft(path, source);
   const undecided = undecidedIn(parts, draft);
-  const places = usePlaces(parts, undecided[0]);
-  const { clashes, current, show, putCaret } = places;
+  const places = usePlaces(parts, { first: undecided[0], panel, isAnother: conflict.isAnother });
+  const { clashes, current, show, expand } = places;
   const unwritable = useMemo(() => unwritableIn(writtenIn(draft), encoding), [draft, encoding]);
-  const canSave = undecided.length === 0 && unwritable.length === 0 && isSaving === false;
+  const isReady = undecided.length === 0 && unwritable.length === 0;
+  const canSave = isReady === true && isBusy === false && isGone === false;
 
   const save = async () => {
     if (canSave === false) {
@@ -54,10 +63,19 @@ export function Composer(props: {
     }
     setIsSaving(true);
     const text = compose(parts, draft, lineEnding);
-    const isResolved = await changes.composeConflict({ path, text, version });
+    const isResolved = await changes.composeConflict({
+      path,
+      text: text === '' ? '' : mark + text,
+      version,
+    });
     setIsSaving(false);
+    setAwaited(store.state.getState().refreshes);
+    if (isResolved === false) {
+      return;
+    }
+    drafting.settle(draft);
     // Chi intanto ha scritto altro resta qui: passando oltre non si accorgerebbe che manca.
-    if (isResolved === true && drafting.read() === draft) {
+    if (drafting.read() === draft) {
       onResolved();
     }
   };
@@ -72,7 +90,8 @@ export function Composer(props: {
     show(index);
     if (places.result.current?.contains(document.activeElement) === true) {
       const textIn = (one: Draft) => editableText(resultOf(part, one.get(index)));
-      putCaret(index, changeEnd(textIn(draft), textIn(next)));
+      // Aperto anche se non ci resta nulla di scritto: chiudendosi porterebbe via il cursore.
+      expand(index, changeEnd(textIn(draft), textIn(next)));
     }
   };
 
@@ -106,7 +125,14 @@ export function Composer(props: {
           <span>{messages.restart}</span>
         </button>
       </EditorHeader>
-      <WrittenNotice path={path} status={status} isWrittenByHand={content.isWrittenByHand} />
+      <EditorNotices
+        path={path}
+        status={status}
+        conflict={conflict}
+        isGone={isGone}
+        isWrittenByHand={content.isWrittenByHand}
+        onRead={() => compose(parts, draft, lineEnding)}
+      />
       <div className="compose-heads">
         {SIDES.map((side) => (
           <SideHead
@@ -126,7 +152,7 @@ export function Composer(props: {
       <ComposerFooter
         undecided={undecided.length}
         unwritable={unwritable}
-        isSaving={isSaving}
+        isSaving={isBusy}
         onSave={canSave === true ? () => void save() : null}
       />
     </>

@@ -117,3 +117,8 @@ function isSameSource(one: FileSource, other: FileSource): boolean {
     ? one.commit === other.commit && one.since === other.since
     : one.kind === other.kind;
 }
+
+/** Vero se quel file è in conflitto, o lo era e si può ancora cambiare idea. */
+export function isConflict({ conflicted, resolved }: WorkTreeStatus, path: string): boolean {
+  return [...conflicted, ...resolved].some((file) => file.path === path);
+}

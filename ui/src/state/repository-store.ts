@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { createDraftsStore, type DraftsStore } from '../conflicts/drafts';
 import type { Repository } from '../generated/api';
 import type { Failure, Transport } from '../transport/transport';
 import { keepWatching } from '../workspace/keep-watching';
@@ -31,7 +32,15 @@ export interface RepositoryStore {
 export function createRepositoryStore(transport: Transport): RepositoryStore {
   const state = createStore<RepositoryState>(() => ({ current: null, opening: { kind: 'idle' } }));
   const attempts = createLatest();
+  /** Per cartella git: aprendo un altro repository ciò che si stava scrivendo non si perde. */
+  const drafts = new Map<string, DraftsStore>();
   let stopWatching = () => {};
+
+  function draftsOf({ layout }: Repository): DraftsStore {
+    const known = drafts.get(layout.gitDir) ?? createDraftsStore();
+    drafts.set(layout.gitDir, known);
+    return known;
+  }
 
   async function open(path: string): Promise<boolean> {
     const isCurrent = attempts.start();
@@ -45,7 +54,7 @@ export function createRepositoryStore(transport: Transport): RepositoryStore {
       return false;
     }
     const repository = result.value;
-    const store = createWorkspaceStore(transport, repository);
+    const store = createWorkspaceStore(transport, repository, draftsOf(repository));
     stopWatching();
     state.getState().current?.store.actions.close();
     // Prima di costruire la schermata, che richiede più tempo della risposta.

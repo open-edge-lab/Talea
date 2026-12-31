@@ -177,6 +177,13 @@ export const questionsIt: QuestionMessages = {
     yes: 'Salta il commit',
     no: 'Continua a lavorarci',
   },
+  leaveDrafts: {
+    title: 'Andare avanti senza ciò che non hai salvato?',
+    explanation:
+      'In questi file hai scelto o scritto qualcosa dopo l’ultimo salvataggio. Andando avanti adesso resta fuori.',
+    yes: 'Vai avanti',
+    no: 'Torna al file',
+  },
   editor: {
     title: 'Con quale editor?',
     explanation:
