@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use talea_core::{
     ConflictContent, ConflictPart, ConflictSide, LineEnding, RepositoryLayout, RepositoryPath,
-    TextEncoding,
+    TextEncoding, WholeReason,
 };
 
 use self::changes::{Counted, read_changes};
@@ -26,6 +26,9 @@ pub(crate) use self::written::Written;
 use crate::error::GitError;
 use crate::runner::Git;
 use crate::staged_file::StagedFile;
+
+/// Con più pezzi di così nessuno sceglierebbe uno per uno, e la pagina che li mostra tutti si bloccherebbe.
+const MOST_PIECES: usize = 4_000;
 
 /// Contenuto di un file in conflitto, anche se è già stato risolto.
 pub async fn read_conflict_content(
@@ -43,6 +46,10 @@ pub async fn read_conflict_content(
         split(git, repository, &versions),
         written.shows_both(git, repository, &versions),
     )?;
+    if pieces.len() > MOST_PIECES {
+        let reason = WholeReason::TooLarge;
+        return Ok(ConflictContent::Whole { reason });
+    }
     let file = Described::of(&versions);
     let sides = [ConflictSide::Ours, ConflictSide::Theirs];
     let chosen = || {

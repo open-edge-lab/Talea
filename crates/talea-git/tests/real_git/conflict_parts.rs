@@ -203,6 +203,25 @@ async fn some_files_are_chosen_whole() {
     assert_eq!(clash.read().await.unwrap(), kept_whole);
 }
 
+/// La pagina ne disegnerebbe migliaia, e nessuno li sceglierebbe uno per uno.
+#[tokio::test]
+async fn a_file_in_too_many_pieces_is_chosen_whole() {
+    // Fra uno scontro e l'altro ci sono abbastanza righe uguali perché restino separati.
+    let version = |who: &str, clashes: usize| {
+        let piece = |number| format!("{who} {number}\n1\n2\n3\n4\n");
+        (0..clashes).map(piece).collect::<String>().into_bytes()
+    };
+    for (clashes, is_whole) in [(1_900, false), (2_100, true)] {
+        let [base, ours, theirs] = ["base", "ours", "theirs"].map(|who| version(who, clashes));
+        let file = Clash::of([Some(&base), Some(&ours), Some(&theirs)]).await;
+        let content = file.read().await.unwrap();
+        let expected = ConflictContent::Whole {
+            reason: WholeReason::TooLarge,
+        };
+        assert_eq!(content == expected, is_whole, "{clashes}");
+    }
+}
+
 #[tokio::test]
 async fn a_file_that_is_not_in_conflict_has_no_parts() {
     let workshop = Workshop::new(TestRepository::with_commit()).await;
