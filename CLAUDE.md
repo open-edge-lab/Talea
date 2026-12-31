@@ -141,6 +141,9 @@ il piano.**
 | file che un'operazione porterà nella cartella | `Arrival` |
 | conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |
 | versioni scelte dove le due parti si scontrano: ciò che l'altra ha cambiato altrove resta | `ChosenVersions` |
+| parti di un file in conflitto: uguali, già unite, in scontro | `ConflictPart`: `same`, `joined`, `clash` |
+| testo composto dall'utente, impronta di ciò che aveva davanti | `ComposedText`, `ConflictVersion` |
+| bozza di un conflitto nell'interfaccia, che cosa si è deciso di una parte | `Draft`, `Decision` |
 | file scritti a mano durante una pausa | `find_hand_written` |
 | remoto, suo indirizzo, un branch in un remoto | `Remote`, `RemoteAddress`, `RemotePlace` |
 | turno di chi si collega, posto per uno alla volta, avanzamento | `NetworkTurn`, `NetworkSlot`, `Transfer` |

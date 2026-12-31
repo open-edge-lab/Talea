@@ -1,0 +1,42 @@
+---
+title: 0026-i-conflitti-si-compongono-dalle-versioni-nello-stage
+date: 2026-12-31
+deciders: [Andrea]
+tags: [ui, conflitti]
+status: accepted
+links: { related: [roadmap/2026-12-25-fase-4-conflitti, decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository], enables: [features/2026-12-31-editor-dei-conflitti] }
+---
+
+# 0026 — Un conflitto si compone dalle versioni nello stage, e il risultato si scrive in un campo di testo
+
+## Context
+
+Per tenere qualcosa di una versione e qualcosa dell'altra serviva un altro programma. Mancavano tre risposte: da dove
+prendere ciò che si scontra, chi scrive il file, e con che cosa si modifica il risultato.
+
+## Decision
+
+- **Che cosa si scontra** lo calcola il motore dalle tre versioni nello stage. `git diff` dice dove cambiano, e le parti
+  si uniscono come fa `git merge-file`. Ogni riga porta con sé il suo fine riga: rimesse insieme danno il file, byte per
+  byte.
+- **Chi scrive** è il motore, con lo stesso percorso di chi sceglie una versione intera: copia, sostituzione, Annulla.
+  Scrive solo se versioni e file sono ancora quelli visti, riconosciuti da un'impronta.
+- **Il risultato è un campo di testo per ogni parte**, trasparente, sopra allo stesso testo colorato. Cursore,
+  selezione e tastiera sono quelli del browser; Annulla riguarda scelte e testo insieme.
+- **La bozza** sta nell'interfaccia finché Talea è aperta, e vale solo per quelle versioni.
+
+## Alternatives considered
+
+- **Leggere i segni nel file** (`<<<<<<<`): possono far parte del testo, e l'utente può averli già toccati.
+- **CodeMirror o Monaco**: portano ricerca e selezioni multiple, ma pesano più di tutta l'interfaccia. Il campo di testo
+  regge 2.000 righe in un pezzo solo: un tasto costa circa 25 ms.
+- **`contenteditable`**, come nel prototipo: ogni browser ci mette del suo, e l'annulla si perde a ogni ridisegno.
+- **Un testo solo per tutto il risultato**: non si saprebbe più quale parte è di quale scontro.
+
+## Consequences
+
+- Fra due parti del risultato non si può selezionare. Con le frecce si passa dall'una all'altra.
+- Il testo sotto deve essere identico a quello del campo: stesso carattere, nessuna legatura, nessun grassetto. Un
+  gruppo di righe con `content-visibility` ha un livello suo: senza dare un livello anche al campo, lo copre.
+- Oltre 1.500 righe si disegnano solo quelle vicine a ciò che si vede, e la ricerca del browser non trova le altre.
+- Un ritorno a capo senza `\n` il campo lo cambierebbe: quelle righe si prendono da una versione, ma non si modificano.

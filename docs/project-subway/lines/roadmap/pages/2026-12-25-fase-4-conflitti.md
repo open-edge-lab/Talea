@@ -7,7 +7,7 @@ priority: medium
 owner: Andrea
 tags: [v1]
 status: in-progress
-links: { related: [decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0025-l-interfaccia-parte-in-inglese] }
+links: { related: [decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository, decisions/0025-l-interfaccia-parte-in-inglese, decisions/0026-i-conflitti-si-compongono-dalle-versioni-nello-stage], implemented_by: [features/2026-12-31-editor-dei-conflitti] }
 ---
 
 # Fase 4 — Lingua dell'interfaccia e conflitti

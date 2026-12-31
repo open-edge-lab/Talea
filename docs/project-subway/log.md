@@ -146,3 +146,5 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-31] roadmap/transition | L'ordine deciso dall'utente: 4 conflitti, 5 submodule, 6 ricerca, 7 revisione guidata, 8 MCP, 9 distribuzione
 ## [2026-12-31] roadmap/transition | Fase 4: piano approvato, in corso
 ## [2026-12-31] decisions/ingest | 0025: l'interfaccia parte in inglese, e la lingua si sceglie nelle impostazioni
+## [2026-12-31] decisions/ingest | 0026: un conflitto si compone dalle versioni nello stage, e il risultato si scrive in un campo di testo
+## [2026-12-31] features/ingest | Editor dei conflitti

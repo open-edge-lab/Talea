@@ -4,7 +4,7 @@ date: 2026-12-25
 deciders: [Andrea]
 tags: [ui, prestazioni]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-4-conflitti, decisions/0008-lettura-sicura-dei-repository-non-fidati], enables: [features/2026-12-25-storia-riferimenti-e-differenze] }
+links: { related: [roadmap/2026-12-25-fase-1-lettura, roadmap/2026-12-25-fase-4-conflitti, decisions/0008-lettura-sicura-dei-repository-non-fidati, decisions/0026-i-conflitti-si-compongono-dalle-versioni-nello-stage], enables: [features/2026-12-25-storia-riferimenti-e-differenze] }
 ---
 
 # 0010 — Le differenze si mostrano senza un editor
