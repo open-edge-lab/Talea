@@ -37,6 +37,21 @@ async fn choices_can_be_changed_and_undone() {
     assert_eq!(refused, Err(ErrorCode::FilesChanged));
 }
 
+/// Dove il file non c'è più annullare non toglie nulla, qualunque cosa si fosse scelta.
+#[tokio::test]
+async fn a_choice_can_be_undone_after_its_file_is_gone() {
+    for version in ["ours", "theirs"] {
+        let bench = Bench::new(with_conflict()).await;
+        bench.call("merge.start", merge("keep")).await;
+        bench.test.write("shared.txt", "by hand\n");
+        let before = bench.picture();
+        bench.call("conflict.choose", side(version)).await;
+        std::fs::remove_file(bench.test.work_tree().join("shared.txt")).unwrap();
+        bench.call("undo.last", json!({})).await;
+        assert_eq!(bench.picture(), before, "{version}");
+    }
+}
+
 /// Una parte ha eliminato il file, l'altra lo ha modificato.
 #[tokio::test]
 async fn a_deleted_file_can_stay_deleted_or_come_back() {

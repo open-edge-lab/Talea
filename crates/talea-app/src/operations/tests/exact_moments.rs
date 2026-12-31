@@ -8,6 +8,7 @@ mod pending_choices;
 mod pending_commits;
 mod refusals;
 mod skips;
+mod texts_in_the_way;
 
 use std::ffi::OsString;
 use std::path::PathBuf;

@@ -1,12 +1,16 @@
 //! Un file in conflitto che torna com'era prima di una scelta.
 
+use std::collections::BTreeSet;
+
 use talea_core::{ChosenFiles, ErrorCode, OperationError, RepositoryPath};
 use talea_git::{
-    ChangedConflict, ConflictChange, ConflictState, GitError, Halfway, LeftFile, StagedFile, Stamps,
+    ChangedConflict, ConflictChange, ConflictState, GitError, Halfway, LeftFile, StagedFile,
+    Stamps, is_missing,
 };
 
 use super::ChangeTurn;
 use super::local_work::{LocalWork, Scope};
+use super::unregistered::keep_what_is_not_back;
 use super::work_return::WorkReturn;
 
 /// Come annullare una scelta su un conflitto.
@@ -31,7 +35,10 @@ impl ConflictReturn {
         let is_known = now == self.before || now == *self.after.staged();
         Ok(is_known
             && match &self.work {
-                Some(work) => work.is_possible(turn).await?,
+                // Dove il file non c'è più non c'è nulla da perdere.
+                Some(work) => {
+                    is_missing(turn.layout(), self.path()) || work.is_possible(turn).await?
+                }
                 None => true,
             })
     }
@@ -77,7 +84,7 @@ pub async fn change_reversibly(
             Err(error) => {
                 // Senza sapere come annullarlo, è come se non fosse riuscito.
                 go_back(turn, state, before, written, &copy).await;
-                return Err(error);
+                return Err(keep_if_lost(turn, &copy, error).await);
             }
         },
         None => None,
@@ -99,13 +106,30 @@ async fn change_conflict(
     let changed = change.apply(turn.git(), turn.layout(), copy.stamps());
     match Box::pin(changed).await {
         Ok(changed) => Ok(changed),
-        Err(Halfway { error, left }) => {
-            if let Some(left) = &left {
-                take_file_back(turn, state, left, copy).await;
-            }
-            Err(error.into())
+        Err(Halfway { error, left: None }) => Err(error.into()),
+        Err(Halfway {
+            error,
+            left: Some(left),
+        }) => {
+            take_file_back(turn, state, &left, copy).await;
+            Err(keep_if_lost(turn, copy, error.into()).await)
         }
     }
+}
+
+/// Il file di prima può contenere ciò che l'utente ha scritto, e che non è in nessun altro posto. Se non è potuto
+/// tornare, per esempio perché un hook ha già registrato quello nuovo, va nel cestino. Restituisce l'errore da dare
+/// all'utente: `stopped`, o dove lo trova.
+async fn keep_if_lost(
+    turn: &ChangeTurn,
+    copy: &LocalWork,
+    stopped: OperationError,
+) -> OperationError {
+    let back = copy.unchanged(turn).await.unwrap_or_default();
+    if copy.files().iter().all(|path| back.contains(path)) {
+        return stopped;
+    }
+    keep_what_is_not_back(turn, copy, |_| true, &BTreeSet::new(), stopped).await
 }
 
 /// Rimette il file di prima, dopo un cambiamento che lo ha sostituito ma non è arrivato allo stage.
@@ -116,14 +140,14 @@ async fn take_file_back(
     copy: &LocalWork,
 ) {
     let (path, before) = (state.path().clone(), state.staged().clone());
-    if go_back(turn, state, before, &left.written, copy).await {
+    if go_back(turn, state, before.clone(), &left.written, copy).await {
         return;
     }
     // Qualcun altro usa lo stage, o è andato avanti. Se ci ha messo il file nuovo va bene quello: se no nella cartella
     // sembrerebbe una modifica che nessuno ha chiesto.
     let taking = async {
         let now = StagedFile::read(turn.git().reader(), turn.layout(), &path).await?;
-        if now != left.wanted {
+        if now == before || now != left.wanted {
             copy.put_back(turn, &left.written).await?;
         }
         Ok::<_, OperationError>(())

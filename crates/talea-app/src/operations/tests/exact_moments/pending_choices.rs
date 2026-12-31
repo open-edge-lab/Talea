@@ -14,10 +14,9 @@ use super::Moment;
 use super::commit_under_way::{PendingCommit, TOO_LATE};
 use crate::operations::tests::bench::Bench;
 use crate::operations::tests::composed::compose;
-use crate::operations::tests::pulling::choosing::{choice, clash};
 
-const NAME: &str = "README.md";
-const BY_HAND: &str = "by hand\n";
+pub(super) const NAME: &str = "README.md";
+pub(super) const BY_HAND: &str = "by hand\n";
 
 /// Un'unione ferma su `README.md`.
 fn merging() -> TestRepository {
@@ -47,7 +46,7 @@ fn every_way() -> impl Iterator<Item = &'static str> {
 }
 
 /// Il repository com'è un attimo prima della scelta, e ciò che l'operazione riceve.
-async fn ready(operation: &str) -> (Bench, Value) {
+pub(super) async fn ready(operation: &str) -> (Bench, Value) {
     let bench = Bench::new(merging()).await;
     let file = json!({ "path": NAME });
     bench.test.write(NAME, BY_HAND);
@@ -135,21 +134,34 @@ async fn a_commit_that_begins_right_then_finds_the_file_of_before() {
 async fn nothing_changes_if_the_stage_is_taken_right_then() {
     for operation in every_way() {
         let (bench, input) = ready(operation).await;
-        let before = bench.picture();
-        let lock = bench.test.work_tree().join(".git/index.lock");
-        let taken = lock.clone();
-        let taking = Fault::Meanwhile(Box::new(move || std::fs::write(taken, "").unwrap()));
-        let changing = Moment {
-            operation,
-            input,
-            step: Step::Changing,
-            find: |_| None,
-        };
-        let outcome = changing.at(0, &bench, taking).await;
-        assert_eq!(outcome, Err(ErrorCode::RepositoryBusy), "{operation}");
-        std::fs::remove_file(lock).unwrap();
-        assert_eq!(bench.picture(), before, "{operation}");
+        is_left_alone(&bench, operation, input).await;
     }
+}
+
+/// Riaprendo un conflitto ancora aperto lo stage resta uguale, ma il file no: anche allora conta di chi è lo stage.
+#[tokio::test]
+async fn an_open_conflict_does_not_show_its_versions_if_the_stage_is_taken() {
+    let bench = Bench::new(merging()).await;
+    bench.test.write(NAME, BY_HAND);
+    let input = json!({ "path": NAME });
+    is_left_alone(&bench, "conflict.reopen", input).await;
+}
+
+async fn is_left_alone(bench: &Bench, operation: &str, input: Value) {
+    let before = bench.picture();
+    let lock = bench.test.work_tree().join(".git/index.lock");
+    let taken = lock.clone();
+    let taking = Fault::Meanwhile(Box::new(move || std::fs::write(taken, "").unwrap()));
+    let changing = Moment {
+        operation,
+        input,
+        step: Step::Changing,
+        find: |_| None,
+    };
+    let outcome = changing.at(0, bench, taking).await;
+    assert_eq!(outcome, Err(ErrorCode::RepositoryBusy), "{operation}");
+    std::fs::remove_file(lock).unwrap();
+    assert_eq!(bench.picture(), before, "{operation}");
 }
 
 /// Quando Talea avvia il suo comando, un altro programma ha già prenotato lo stage: sta per metterci un altro
@@ -185,49 +197,6 @@ async fn a_change_already_under_way_wins() {
             assert!(staged.contains(&blob(&bench, "next\n")), "{context}");
             assert_eq!(bench.text(NAME), before, "{context}");
         }
-    }
-}
-
-/// Le mie modifiche tornano dopo un pull, e scelgo una versione. Un editor salva il file un attimo dopo che Talea ci ha
-/// scritto: rinunciando, ciò che contiene si deve ritrovare.
-#[tokio::test]
-async fn a_text_saved_right_after_a_choice_is_kept() {
-    const TYPED: &str = "typed just now\n";
-    const FILE: &str = "shared.txt";
-    let ready = async || {
-        let team = clash(false).await;
-        assert_eq!(team.pull("merge").await["kind"], "conflicts");
-        team
-    };
-    let moment = || Moment {
-        operation: "conflict.choose",
-        input: choice(FILE, "theirs"),
-        step: Step::Reading,
-        find: |names| Some(names.len()),
-    };
-    let twin = ready().await;
-    let steps = moment().position(&twin.bench).await;
-    // Gli ultimi, quando il file è già quello scelto.
-    for position in steps - 6..steps {
-        let team = ready().await;
-        let bench = &team.bench;
-        let file = bench.test.work_tree().join(FILE);
-        let saving = Fault::Meanwhile(Box::new(move || std::fs::write(file, TYPED).unwrap()));
-        let outcome = moment().at(position, bench, saving).await;
-        let context = format!("{position} of {steps}: {outcome:?}");
-        assert_eq!(bench.text(FILE).as_deref(), Some(TYPED), "{context}");
-        bench.call("paused.abort", json!({})).await;
-        let kept: Vec<_> = (0..bench.stashes())
-            .map(|number| {
-                bench
-                    .test
-                    .git(&["show", &format!("stash@{{{number}}}:{FILE}")])
-            })
-            .collect();
-        assert!(
-            kept.iter().any(|text| text == TYPED.trim_end()),
-            "{context}: {kept:?}"
-        );
     }
 }
 
