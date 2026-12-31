@@ -4,6 +4,7 @@
 //! editor può salvarlo proprio allora. Spostandolo, invece, o la nuova versione è già lì dentro, e si nota, o arriverà
 //! come un file nuovo, su cui git non scrive.
 
+mod abandoned;
 mod journal;
 mod returning;
 #[cfg(test)]
@@ -13,7 +14,6 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 use tempfile::{Builder, NamedTempFile, TempDir};
@@ -29,9 +29,6 @@ use crate::work_file::{self, is_work_file};
 const PREFIX: &str = ".talea-moved-";
 
 const IGNORING: &str = ".gitignore";
-
-/// Per quanto resta ciò che non è potuto tornare al suo posto. Quanto git tiene ciò che nessuno indica più.
-const TIME_TO_LOOK_FOR_THEM: Duration = Duration::from_hours(14 * 24);
 
 /// Spariscono con questo valore, se prima non tornano al loro posto.
 #[derive(Debug)]
@@ -244,9 +241,9 @@ impl Folders {
         journal: &Journal,
         return_to: Returning,
     ) -> io::Result<Self> {
-        let git_dir = repository.git_dir();
-        remove_old_ones(git_dir);
-        let hidden = Builder::new().prefix(PREFIX).tempdir_in(git_dir)?;
+        let hidden = Builder::new()
+            .prefix(PREFIX)
+            .tempdir_in(repository.git_dir())?;
         let record = journal.begin(repository, hidden.path(), return_to)?;
         Ok(Self {
             beside: None,
@@ -289,23 +286,6 @@ impl MovedFile {
     fn is_as_seen(&self, seen: &Stamps) -> bool {
         !seen.knows(&self.path) || seen.of_file(&self.path) == read_stamp(&self.now)
     }
-}
-
-/// Toglie le cartelle rimaste fra i dati di git, di cui nessun registro parla. Se non ci riesce ci riproverà.
-fn remove_old_ones(git_dir: &Path) {
-    let entries = git_dir.read_dir().into_iter().flatten().flatten();
-    for folder in entries.map(|entry| entry.path()) {
-        if is_older(&folder) && remove_moved_files(&folder) {
-            tracing::info!(folder = %folder.display(), "nobody looked for these files");
-        }
-    }
-}
-
-/// Vero se nessuno lo cerca da molto tempo.
-fn is_older(place: &Path) -> bool {
-    let written = place.symlink_metadata().and_then(|found| found.modified());
-    let age = written.ok().and_then(|written| written.elapsed().ok());
-    age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM)
 }
 
 /// Elimina una cartella di file spostati. Vero se adesso non c'è più. Una con un altro nome non è di Talea, e un

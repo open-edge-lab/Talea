@@ -1,13 +1,16 @@
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
-use super::{Journal, MovedFiles, TIME_TO_LOOK_FOR_THEM};
+use super::{Journal, MovedFiles};
 use crate::stamps::Stamps;
 
 pub fn repository(root: &Path) -> RepositoryLayout {
     std::fs::create_dir(root.join(".git")).unwrap();
+    layout_of(root)
+}
+
+pub fn layout_of(root: &Path) -> RepositoryLayout {
     RepositoryLayout::WorkTree {
         work_tree: root.to_owned(),
         git_dir: root.join(".git"),
@@ -63,46 +66,21 @@ fn a_file_saved_in_the_meantime_is_noticed_and_goes_back() {
     assert_eq!(left.count(), 0);
 }
 
+/// Di una cartella di cui non parla nessun registro non si sa chi l'ha messa lì, né se a qualcuno serve ancora.
 #[test]
-fn what_was_left_behind_goes_away_after_a_while() {
+fn folders_that_no_record_mentions_are_left_alone() {
     let folder = tempfile::tempdir().unwrap();
     let layout = repository(folder.path());
-    let path = RepositoryPath::parse("a.txt").unwrap();
-    let left = |name: &str, age: Duration| {
-        let left = folder.path().join(".git").join(name);
-        std::fs::create_dir(&left).unwrap();
-        set_age(&left, age);
-        left
-    };
-    let old = left(
-        ".talea-moved-old",
-        TIME_TO_LOOK_FOR_THEM + Duration::from_hours(1),
-    );
-    let recent = left(".talea-moved-recent", Duration::from_hours(1));
-    let other = left("other", TIME_TO_LOOK_FOR_THEM + Duration::from_hours(1));
+    let unknown = layout.git_dir().join(".talea-moved-unknown");
+    std::fs::create_dir(&unknown).unwrap();
+    std::fs::write(unknown.join("0"), "mine").unwrap();
     std::fs::write(folder.path().join("a.txt"), "before").unwrap();
-    MovedFiles::copied_elsewhere(&Journal::default())
-        .take(&layout, [&path])
-        .unwrap();
-    assert!(!old.exists());
-    assert!(recent.exists() && other.exists());
-}
-
-#[cfg(unix)]
-fn set_age(folder: &Path, age: Duration) {
-    let folder = std::fs::File::open(folder).unwrap();
-    folder.set_modified(SystemTime::now() - age).unwrap();
-}
-
-#[cfg(windows)]
-fn set_age(folder: &Path, age: Duration) {
-    use std::os::windows::fs::OpenOptionsExt;
-    // Senza chiedere questo una cartella non si apre.
-    const BACKUP_SEMANTICS: u32 = 0x0200_0000;
-    let mut options = std::fs::File::options();
-    let options = options.write(true).custom_flags(BACKUP_SEMANTICS);
-    let folder = options.open(folder).unwrap();
-    folder.set_modified(SystemTime::now() - age).unwrap();
+    let journal = Journal::in_folder(&folder.path().join("moving"));
+    let path = RepositoryPath::parse("a.txt").unwrap();
+    let mut moved = MovedFiles::copied_elsewhere(&journal);
+    moved.take(&layout, [&path]).unwrap();
+    drop(moved);
+    assert_eq!(our_folders(layout.git_dir()), [unknown]);
 }
 
 #[test]
