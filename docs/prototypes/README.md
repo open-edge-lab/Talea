@@ -10,7 +10,9 @@ i dati sono inventati e, una volta deciso, valgono solo come riferimento.
   i colleghi.
 - `accounts/index.html` — account, pull request e immagini profilo (Fase 3, seconda parte). In basso si sceglie quale
   account è collegato.
-- `conflicts/index.html` — editor dei conflitti (Fase 4, da approvare).
+- `conflicts/index.html` — editor dei conflitti (Fase 4).
+- `ssh-keys/index.html` — chiavi SSH: vederle, crearne una, copiare la parte pubblica (da approvare). In basso si sceglie
+  che cosa c'è sul PC.
 - `submodules/index.html` — submodule: scaricarli, seguirli, lavorarci dentro (da approvare). In basso si sceglie che cosa
   è successo.
 - `search/index.html` — ricerca di base, in tutto ciò che ha un nome, e avanzata (da approvare). Si apre con `/` e con
