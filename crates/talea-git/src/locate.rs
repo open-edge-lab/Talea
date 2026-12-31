@@ -181,6 +181,7 @@ async fn probe(executable: &Path, argument: &'static str) -> Result<String, GitE
         console: Console::Hidden,
         bond: Bond::Tied,
         input: Vec::new(),
+        gate: None,
         companion: None,
     })
     .await

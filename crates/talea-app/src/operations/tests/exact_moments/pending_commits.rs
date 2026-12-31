@@ -23,17 +23,17 @@ const WAIT: &str = "touch ../waiting; \
 const ONLY_WAIT: &str = "touch ../waiting; \
     while [ ! -e ../go ] && [ $((tries += 1)) -lt 1200 ]; do sleep 0.05; done";
 /// Talea ha già smesso di aspettare che lo stage si liberi.
-const TOO_LATE: Duration = Duration::from_millis(4500);
+pub(super) const TOO_LATE: Duration = Duration::from_millis(4500);
 
 /// Un commit fermo in un suo hook.
-struct PendingCommit {
+pub(super) struct PendingCommit {
     git: Child,
     go: PathBuf,
 }
 
 impl PendingCommit {
     /// Con `--all` git tiene occupato lo stage finché non ha finito.
-    async fn start(bench: &Bench, hook: &str, options: &[&str]) -> Self {
+    pub(super) async fn start(bench: &Bench, hook: &str, options: &[&str]) -> Self {
         let script = if hook == "pre-commit" {
             WAIT
         } else {
@@ -61,7 +61,7 @@ impl PendingCommit {
     }
 
     /// Finisce un po' dopo che sul disco è successo qualcosa. Se non succede, finisce lo stesso.
-    fn end_after(
+    pub(super) fn end_after(
         self,
         has_happened: impl Fn() -> bool + Send + 'static,
         delay: Duration,
@@ -291,9 +291,8 @@ async fn files_come_back_even_if_the_stage_stays_busy() {
     let lock = bench.test.work_tree().join(".git/index.lock");
     let place = lock.clone();
     let occupying = Fault::Meanwhile(Box::new(move || std::fs::write(&place, "").unwrap()));
-    let outcome = resetting(&bench, last)
-        .at(position, &bench, occupying)
-        .await;
+    let moment = resetting(&bench, last);
+    let outcome = moment.at(position, &bench, occupying).await;
     assert!(outcome.is_err(), "{outcome:?}");
     assert_eq!(bench.text("README.md").as_deref(), Some("mine\n"));
     std::fs::remove_file(lock).unwrap();

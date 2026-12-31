@@ -1,6 +1,7 @@
 //! Avvio di un processo con limiti di tempo e di output.
 
 mod change;
+mod input;
 mod starting;
 
 use std::borrow::Cow;
@@ -12,10 +13,11 @@ use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use tokio::process::ChildStdin;
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 pub(crate) use self::change::{USUAL_OUTPUT_BYTES, run_change};
+use self::input::write_input;
+pub(crate) use self::input::{Gate, MORE_THAN_A_PIPE};
 pub use self::starting::stop_starting_programs;
 use crate::text::without_passwords;
 
@@ -61,6 +63,8 @@ pub(crate) struct ProcessRequest<'a> {
     pub(crate) bond: Bond,
     /// Testo da consegnare al processo. Se è vuoto il processo non riceve nulla.
     pub(crate) input: Vec<u8>,
+    /// Se c'è, vale al posto di `input`.
+    pub(crate) gate: Option<Gate>,
     pub(crate) companion: Option<&'a dyn Companion>,
 }
 
@@ -115,10 +119,11 @@ pub(crate) async fn run_streaming(
 }
 
 async fn run_to_completion(
-    request: ProcessRequest<'_>,
+    mut request: ProcessRequest<'_>,
     receive: impl FnMut(&[u8]),
 ) -> Result<FinishedProcess, ProcessError> {
     let mut process = RunningProcess::start(&request).map_err(ProcessError::Start)?;
+    let gate = request.gate.take();
     let stdin = process.child.stdin().take();
     let (stdout, stderr) = process.take_output().map_err(ProcessError::Communication)?;
     // Tutto procede insieme: se una lettura si fermasse, il processo resterebbe bloccato appena
@@ -126,7 +131,7 @@ async fn run_to_completion(
     let (stderr, (), ()) = tokio::try_join!(
         read_beginning(stderr),
         deliver(stdout, request.limits.stdout_bytes, receive),
-        write_input(stdin, &request.input),
+        write_input(stdin, &request.input, gate),
     )?;
     let status = process.wait().await.map_err(ProcessError::Communication)?;
     Ok(FinishedProcess { status, stderr })
@@ -152,7 +157,7 @@ impl RunningProcess {
             for (name, value) in &request.set_variables {
                 command.env(name.as_ref(), value);
             }
-            let stdin = if request.input.is_empty() {
+            let stdin = if request.input.is_empty() && request.gate.is_none() {
                 Stdio::null()
             } else {
                 Stdio::piped()
@@ -242,17 +247,6 @@ async fn deliver(
             .and_then(|read| remaining.checked_sub(read))
             .ok_or(ProcessError::OutputTooLarge(limit_bytes))?;
         receive(&buffer[..read]);
-    }
-}
-
-async fn write_input(stdin: Option<ChildStdin>, input: &[u8]) -> Result<(), ProcessError> {
-    let Some(mut stdin) = stdin else {
-        return Ok(());
-    };
-    match stdin.write_all(input).await {
-        // Il processo ha già finito: il motivo sta nel suo codice di uscita e nei suoi messaggi.
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        written => written.map_err(ProcessError::Communication),
     }
 }
 

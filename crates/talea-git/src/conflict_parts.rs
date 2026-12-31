@@ -24,6 +24,7 @@ pub(crate) use self::versions::Versions;
 use self::versions::{Content, lines_of};
 pub(crate) use self::written::Written;
 use crate::chosen_versions::ChosenVersions;
+use crate::conflict_state::ConflictState;
 use crate::error::GitError;
 use crate::hand_written::is_as_shown;
 use crate::hashing::{Purpose, hash_as_registered};
@@ -40,7 +41,8 @@ pub async fn read_conflict_content(
     repository: &RepositoryLayout,
     path: &RepositoryPath,
 ) -> Result<ConflictContent, GitError> {
-    let conflict = StagedFile::read_conflict(git, repository, path).await?;
+    let state = ConflictState::read(git, repository, path).await?;
+    let conflict = state.versions(git, repository).await?;
     let versions = match Versions::read(git, repository, &conflict).await? {
         Ok(versions) => versions,
         Err(reason) => return whole(git, repository, &conflict, reason).await,
@@ -64,7 +66,7 @@ pub async fn read_conflict_content(
         is_written_by_hand: !is_shown && !written.is_one_of(&versions) && !chosen(),
         encoding: versions.encoding,
         line_ending: usual_ending(&file.ours),
-        version: written.version_with(&conflict),
+        version: written.version_with(&state, &conflict),
         parts: pieces.iter().map(|piece| file.describe(piece)).collect(),
     })
 }

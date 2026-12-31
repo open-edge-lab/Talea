@@ -3,7 +3,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use talea_core::{CommitMessage, Head, PausedOperation, RepositoryLayout};
-use talea_git::{Git, GitError, read_head, read_paused};
+use talea_git::{ConflictState, Git, GitError, read_head, read_paused};
 
 use super::{Inverse, UndoLabel};
 
@@ -36,6 +36,14 @@ impl Moment {
     pub async fn now(git: &Git, layout: &RepositoryLayout) -> Result<Self, GitError> {
         let (paused, head) = tokio::try_join!(read_paused(git, layout), read_head(git, layout))?;
         Ok(Self { paused, head })
+    }
+
+    /// Quello di una scelta su un conflitto.
+    pub fn of(state: &ConflictState) -> Self {
+        Self {
+            paused: state.paused().cloned(),
+            head: state.head().clone(),
+        }
     }
 }
 

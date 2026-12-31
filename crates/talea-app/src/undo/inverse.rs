@@ -4,15 +4,16 @@ use std::path::{Path, PathBuf};
 
 use talea_core::{CommitId, ErrorCode, Head, OperationError, ReferenceName, RepositoryPath};
 use talea_git::{
-    Arrival, BranchSettings, NamedReference, Rewrite, SavedStage, StagePicture, StagedFile,
-    add_work_tree, delete_branch, drop_stash, is_stage, is_stage_empty, list_stashes, move_head,
-    picture_stage, read_head, read_unregistered, rename_branch, restore_branch, restore_stage,
-    store_stash,
+    Arrival, BranchSettings, NamedReference, Rewrite, SavedStage, StagePicture, add_work_tree,
+    delete_branch, drop_stash, is_stage, is_stage_empty, list_stashes, move_head, picture_stage,
+    read_head, read_unregistered, rename_branch, restore_branch, restore_stage, store_stash,
 };
 
 use super::heads::{branch_of, destination, go_back, named};
 use super::remotes::RemoteInverse;
-use crate::changes::{ChangeTurn, WorkReturn, is_linked, is_open_elsewhere, remove_folder};
+use crate::changes::{
+    ChangeTurn, ConflictReturn, WorkReturn, is_linked, is_open_elsewhere, remove_folder,
+};
 
 /// Ciò che riporta indietro una parte del repository. Ogni variante conosce lo stato lasciato dalla
 /// modifica, e parte solo se è ancora quello o se il ritorno è già avvenuto.
@@ -39,11 +40,8 @@ pub enum Inverse {
         before: SavedStage,
         after: StagePicture,
     },
-    /// Rimette nello stage ciò che conteneva di un file solo, anche un conflitto.
-    RestoreStagedFile {
-        before: StagedFile,
-        after: StagedFile,
-    },
+    /// Rimette com'era un file in conflitto, insieme a ciò che lo stage ne conteneva.
+    RestoreConflict(Box<ConflictReturn>),
     /// Elimina un branch appena creato.
     DeleteBranch {
         name: ReferenceName,
@@ -111,7 +109,7 @@ impl Inverse {
     /// File di cui torna aperto, o risolto, il conflitto.
     pub fn conflict(&self) -> Option<&RepositoryPath> {
         match self {
-            Self::RestoreStagedFile { before, .. } => Some(before.path()),
+            Self::RestoreConflict(conflict) => Some(conflict.path()),
             _ => None,
         }
     }
@@ -154,10 +152,7 @@ impl Inverse {
             Self::MoveHead { from, .. } | Self::GoBack { from, .. } => head == from,
             Self::RestoreWork(work) => work.is_possible(turn).await?,
             Self::RestoreStage { after, .. } => picture_stage(git, layout).await? == *after,
-            Self::RestoreStagedFile { before, after } => {
-                let now = StagedFile::read(git.reader(), layout, before.path()).await?;
-                now == *after || now == *before
-            }
+            Self::RestoreConflict(conflict) => conflict.is_possible(turn).await?,
             Self::DeleteBranch { created, .. } => read(created.name.clone()).await? == *created,
             Self::RestoreBranch { name, .. } => !read(NamedReference::branch(name)).await?.exists(),
             Self::RenameBranch { from, to } => {
@@ -203,7 +198,7 @@ impl Inverse {
             Self::RestoreStage { before, .. } => is_stage(git, layout, *before).await,
             Self::Remote(remote) => remote.is_done(turn).await?,
             Self::RestoreWork(_)
-            | Self::RestoreStagedFile { .. }
+            | Self::RestoreConflict(_)
             | Self::DropStash { .. }
             | Self::StoreStash { .. } => false,
         })
@@ -247,7 +242,8 @@ impl Inverse {
             Self::GoBack { from, to } => return go_back(turn, from, to).await,
             Self::RestoreWork(work) => work.apply(turn).await?,
             Self::RestoreStage { before, .. } => restore_stage(git, layout, *before).await?,
-            Self::RestoreStagedFile { before, .. } => before.restore(git, layout).await?,
+            // In un'allocazione a sé: è grande, e gli altri non ne hanno bisogno.
+            Self::RestoreConflict(conflict) => Box::pin(conflict.apply(turn)).await?,
             Self::DeleteBranch { name, .. } => delete_branch(git, layout, name).await?,
             Self::RestoreBranch {
                 name,

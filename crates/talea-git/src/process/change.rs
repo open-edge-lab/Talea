@@ -37,11 +37,12 @@ pub(crate) const USUAL_OUTPUT_BYTES: u64 = 64 * 1024;
 /// Come [`super::run`], per un processo che può avviarne altri destinati a sopravvivergli. Con `progress`,
 /// l'avanzamento che scrive fra gli errori finisce lì.
 pub(crate) async fn run_change(
-    request: ProcessRequest<'_>,
+    mut request: ProcessRequest<'_>,
     interruption: &CancellationToken,
     progress: Option<&watch::Sender<Option<Transfer>>>,
 ) -> Result<ProcessOutput, ProcessError> {
     let mut process = RunningProcess::start(&request).map_err(ProcessError::Start)?;
+    let gate = request.gate.take();
     let stdin = process.child.stdin().take();
     let (stdout, stderr) = process.take_output().map_err(ProcessError::Communication)?;
     let mut output = Tail::of(request.limits.stdout_bytes);
@@ -51,7 +52,7 @@ pub(crate) async fn run_change(
             tokio::try_join!(
                 output.read(stdout),
                 errors.read_apart_from(progress, stderr),
-                write_input(stdin, &request.input)
+                write_input(stdin, &request.input, gate)
             )
         });
         let mut limit = pin!(sleep(request.limits.time));

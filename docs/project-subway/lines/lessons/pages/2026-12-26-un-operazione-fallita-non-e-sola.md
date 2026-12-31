@@ -4,7 +4,7 @@ date: 2026-12-26
 categories: [software]
 tags: [git, perdita-di-dati, concorrenza]
 status: active
-links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge, lessons/2026-12-29-annulla-toglieva-lo-stash-prima-di-tornare] }
+links: { related: [decisions/0015-annulla-con-copie-esatte, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, lessons/2026-12-27-riprendendo-uno-stash-git-riscrive-auto-merge, lessons/2026-12-29-annulla-toglieva-lo-stash-prima-di-tornare, lessons/2026-12-31-fra-un-controllo-e-il-comando-ci-sta-un-rebase] }
 ---
 
 # Rimediando a un'operazione fallita si perdeva ciò che l'utente aveva scritto intanto

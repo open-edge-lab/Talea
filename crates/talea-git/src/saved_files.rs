@@ -15,11 +15,12 @@ use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 use self::batch::BatchWriter;
 use crate::error::GitError;
 use crate::hashing::{Purpose, hash_files};
+use crate::new_file::NewFile;
 use crate::object_id::ObjectId;
 use crate::replacing;
 use crate::runner::{ChangingGit, Git};
 use crate::stamps::{Stamp, Stamps};
-use crate::work_file::{self, WorkFile, folded, is_exact_name, is_readable};
+use crate::work_file::{self, WorkFile, folded, is_exact_name, is_readable, make_folder_for};
 
 /// Alcuni file di lavoro com'erano in un certo momento, compresi quelli che mancavano.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -125,6 +126,27 @@ impl SavedFiles {
             command: "hash-object",
             reason: "some files have no identifier".to_owned(),
         })
+    }
+
+    /// Un file com'era, pronto a tornare al suo posto.
+    pub async fn new_file(
+        &self,
+        git: &ChangingGit,
+        repository: &RepositoryLayout,
+        path: &RepositoryPath,
+    ) -> Result<NewFile, GitError> {
+        match self.0.get(path) {
+            Some(Content::Absent) => Ok(NewFile::Missing),
+            Some(Content::Link { target }) => Ok(NewFile::Link(target.clone())),
+            Some(Content::File {
+                object,
+                is_executable,
+            }) => NewFile::copy_of(git.reader(), repository, *object, *is_executable).await,
+            Some(Content::Unreadable) | None => {
+                let reason = format!("there is no copy of {path}");
+                Err(GitError::Outdated { reason })
+            }
+        }
     }
 
     /// Riscrive i file com'erano, solo dove sono diversi. Quelli che mancavano vengono tolti.
@@ -257,9 +279,4 @@ fn find_all(work_tree: &Path, paths: Vec<RepositoryPath>) -> Vec<(WorkFile, Repo
         (file, path)
     });
     found.collect()
-}
-
-fn make_folder_for(file: &Path) -> Result<(), GitError> {
-    let folder = file.parent().unwrap_or(file);
-    std::fs::create_dir_all(folder).map_err(|error| GitError::file(file, error))
 }

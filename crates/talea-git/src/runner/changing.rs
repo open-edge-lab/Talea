@@ -1,5 +1,6 @@
 //! Comandi che modificano un repository.
 
+mod guarded;
 mod running;
 
 use std::ffi::OsString;
@@ -8,12 +9,14 @@ use std::path::{Path, PathBuf};
 use talea_core::RepositoryLayout;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::guarded::change_entries;
+
 use super::invocation::{ConfigOverride, Variable};
 use super::locks::index_lock;
 use super::network::Network;
 use super::{ChangingGit, Git};
 use crate::foreseen_merge::Strategy;
-use crate::process::USUAL_OUTPUT_BYTES;
+use crate::process::{Gate, USUAL_OUTPUT_BYTES};
 
 /// Vedi [`Change::keeping_output`].
 pub(crate) const LONGEST_LIST_BYTES: u64 = 64 * 1024 * 1024;
@@ -37,6 +40,7 @@ impl ChangingGit {
             variables: Vec::new(),
             settings: Vec::new(),
             input: Vec::new(),
+            gate: None,
             interruption: CancellationToken::new(),
             runs_hooks: true,
             looks_into_nested: true,
@@ -61,6 +65,8 @@ pub(crate) struct Change<'a> {
     variables: Vec<Variable>,
     settings: Vec<ConfigOverride>,
     input: Vec<u8>,
+    /// Vedi [`Change::run_if`].
+    gate: Option<Gate>,
     interruption: CancellationToken,
     runs_hooks: bool,
     looks_into_nested: bool,

@@ -5,6 +5,7 @@ use std::io::Read;
 use talea_core::{ConflictVersion, RepositoryLayout, RepositoryPath};
 
 use super::versions::Versions;
+use crate::conflict_state::ConflictState;
 use crate::difference::{LARGEST_BYTES, version_of};
 use crate::error::GitError;
 use crate::hand_written::is_shown_by_git;
@@ -77,11 +78,10 @@ impl Written {
         matches!(self, Self::File(written) if lines(written).eq(lines(content)))
     }
 
-    /// Riconosce tutto ciò che si è visto: cambia se cambia una versione, o il file.
-    pub fn version_with(&self, conflict: &StagedFile) -> ConflictVersion {
-        let entries = conflict.entries().iter();
-        let entries = entries.map(|entry| entry.describe(conflict.path()));
-        let mut seen: Vec<u8> = entries.collect::<String>().into_bytes();
+    /// Riconosce tutto ciò che si è visto: cambia se cambia una versione o il file, se il conflitto viene risolto e se
+    /// l'operazione va avanti.
+    pub fn version_with(&self, state: &ConflictState, conflict: &StagedFile) -> ConflictVersion {
+        let mut seen = format!("{state:?} {conflict:?}").into_bytes();
         match self {
             Self::Missing => seen.push(0),
             Self::File(content) => {

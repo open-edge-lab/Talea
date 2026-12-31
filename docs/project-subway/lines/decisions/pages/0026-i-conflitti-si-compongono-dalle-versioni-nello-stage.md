@@ -4,7 +4,7 @@ date: 2026-12-31
 deciders: [Andrea]
 tags: [ui, conflitti]
 status: accepted
-links: { related: [roadmap/2026-12-25-fase-4-conflitti, decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository], enables: [features/2026-12-31-editor-dei-conflitti] }
+links: { related: [roadmap/2026-12-25-fase-4-conflitti, decisions/0010-differenze-senza-editor, decisions/0016-operazioni-in-pausa-lette-dal-repository, lessons/2026-12-31-fra-un-controllo-e-il-comando-ci-sta-un-rebase], enables: [features/2026-12-31-editor-dei-conflitti] }
 ---
 
 # 0026 — Un conflitto si compone dalle versioni nello stage, e il risultato si scrive in un campo di testo
@@ -20,7 +20,10 @@ prendere ciò che si scontra, chi scrive il file, e con che cosa si modifica il 
   si uniscono come fa `git merge-file`. Ogni riga porta con sé il suo fine riga: rimesse insieme danno il file, byte per
   byte.
 - **Chi scrive** è il motore, con lo stesso percorso di chi sceglie una versione intera: copia, sostituzione, Annulla.
-  Scrive solo se versioni e file sono ancora quelli visti, riconosciuti da un'impronta.
+  Scrive solo se versioni, file e operazione sono ancora quelli visti, riconosciuti da un'impronta.
+- **File e stage cambiano insieme**, mentre `git` tiene già prenotato lo stage: prima si controlla che dal terminale
+  nessuno sia andato avanti, poi si scambia il file, poi `git` riceve le voci da scrivere. Un commit che comincia
+  proprio allora si rifiuta, e non registra il file a metà strada.
 - **Il risultato è un campo di testo per ogni parte**, trasparente, sopra allo stesso testo colorato. Cursore,
   selezione e tastiera sono quelli del browser; Annulla riguarda scelte e testo insieme.
 - **La bozza** sta nell'interfaccia finché Talea è aperta, e vale solo per quelle versioni.

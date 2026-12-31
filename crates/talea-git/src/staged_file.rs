@@ -2,21 +2,22 @@
 
 mod comparing;
 mod entries;
+mod writing;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use talea_core::{ChosenFiles, RepositoryLayout, RepositoryPath};
 
 pub use self::entries::{
-    BASE, Entry, OURS, SETTLED, SUBMODULE, THEIRS, read_entries, read_submodules_in,
+    BASE, Entry, OURS, SETTLED, SUBMODULE, THEIRS, read_entries, read_entries_in,
+    read_submodules_in,
 };
+pub(crate) use self::writing::refresh_if_possible;
 use crate::error::GitError;
 use crate::object_id::ObjectId;
 use crate::registered::Registered;
-use crate::runner::{ChangingGit, Git};
-use crate::stage::one_per_field;
-
-const UPDATE: &str = "update-index";
+use crate::runner::Git;
 
 /// Tutto ciò che lo stage contiene di un file: una voce, le versioni di un conflitto o niente.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +79,15 @@ impl StagedFile {
         })
     }
 
+    /// Le versioni di un conflitto già risolto. Mancano se non ce n'era nessuno.
+    pub(crate) async fn read_resolved(
+        git: &Git,
+        repository: &RepositoryLayout,
+        path: &RepositoryPath,
+    ) -> Result<Self, GitError> {
+        Self::read_as(git, repository, path, "--resolve-undo").await
+    }
+
     async fn read_as(
         git: &Git,
         repository: &RepositoryLayout,
@@ -91,13 +101,18 @@ impl StagedFile {
         })
     }
 
-    /// Rimette nello stage proprio queste voci, al posto di quelle che ci sono.
-    pub async fn restore(
-        &self,
-        git: &ChangingGit,
+    /// Come [`Self::read`], in uno stage a parte.
+    pub(crate) async fn read_in(
+        git: &Git,
         repository: &RepositoryLayout,
-    ) -> Result<(), GitError> {
-        restore_all(git, repository, [(&self.path, &self.entries)].into_iter()).await
+        path: &RepositoryPath,
+        stage: &Path,
+    ) -> Result<Self, GitError> {
+        let mut found = read_entries_in(git, repository, stage, &[path.as_str()]).await?;
+        Ok(Self {
+            path: path.clone(),
+            entries: found.remove(path.as_str()).unwrap_or_default(),
+        })
     }
 
     pub fn version(&self, version: u8) -> Option<&Entry> {
@@ -207,57 +222,5 @@ impl StagedFiles {
     pub(crate) fn is_submodule(&self, path: &RepositoryPath) -> bool {
         let mut entries = self.0.get(path).into_iter().flatten();
         entries.any(|entry| entry.mode == SUBMODULE)
-    }
-
-    /// Rimette nello stage proprio queste voci. Gli altri file restano come sono.
-    pub async fn restore(
-        &self,
-        git: &ChangingGit,
-        repository: &RepositoryLayout,
-    ) -> Result<(), GitError> {
-        if self.0.is_empty() {
-            return Ok(());
-        }
-        restore_all(git, repository, self.0.iter()).await
-    }
-
-    /// Come chiedere a `git update-index` di rimettere queste voci in uno stage qualsiasi.
-    pub(crate) fn request(&self) -> (Vec<&'static str>, Vec<u8>) {
-        request_for(self.0.iter())
-    }
-}
-
-async fn restore_all<'a>(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    files: impl Iterator<Item = (&'a RepositoryPath, &'a Vec<Entry>)> + Clone,
-) -> Result<(), GitError> {
-    let (arguments, input) = request_for(files);
-    let change = git.change(repository, UPDATE, arguments);
-    change.about(input).run().await?;
-    // Senza, git rileggerebbe i file a ogni comando. Risponde con un errore se qualcuno è modificato, e
-    // qui è normale.
-    let refresh = git.change(repository, UPDATE, ["-q", "--refresh"]);
-    refresh.answer().await.map(drop)
-}
-
-/// Opzioni e dati con cui `git update-index` rimette in uno stage proprio queste voci.
-fn request_for<'a>(
-    files: impl Iterator<Item = (&'a RepositoryPath, &'a Vec<Entry>)> + Clone,
-) -> (Vec<&'static str>, Vec<u8>) {
-    let mut entries = files.clone().flat_map(|(_, entries)| entries);
-    if let Some(entry) = entries.next() {
-        // Prima si toglie tutto, con un modo zero e un identificatore di soli zeri.
-        let nothing = "0".repeat(entry.object.to_string().len());
-        let removals = files.clone();
-        let removals = removals.map(|(path, _)| format!("0 {nothing}\t{path}\0"));
-        let mut input: String = removals.collect();
-        for (path, entries) in files {
-            input.extend(entries.iter().map(|entry| entry.describe(path)));
-        }
-        (vec!["-z", "--index-info"], input.into_bytes())
-    } else {
-        let paths = one_per_field(files.map(|(path, _)| path));
-        (vec!["--force-remove", "-z", "--stdin"], paths)
     }
 }

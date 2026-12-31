@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use talea_core::{CommitId, Head};
+use talea_core::{CommitId, Head, RepositoryPath};
 
 /// L'interfaccia ne ricava una frase nella lingua dell'utente.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -103,6 +103,12 @@ pub enum UndoLabel {
 }
 
 impl UndoLabel {
+    pub fn resolved(path: &RepositoryPath) -> Self {
+        Self::ConflictResolved {
+            path: path.to_string(),
+        }
+    }
+
     pub fn switched_to(place: &Head) -> Self {
         Self::Switched {
             to: match place {

@@ -68,6 +68,17 @@ pub async fn read_entries(
     parse(&reading.among(names).output().await?)
 }
 
+/// Come [`read_entries`], per le voci di uno stage a parte.
+pub async fn read_entries_in(
+    git: &Git,
+    repository: &RepositoryLayout,
+    stage: &Path,
+    names: &[&str],
+) -> Result<BTreeMap<String, Vec<Entry>>, GitError> {
+    let reading = git.reading(repository, LIST, ["--stage", "-z", "--"]);
+    parse(&reading.among(names).with_stage(stage).output().await?)
+}
+
 /// Fra i file indicati, quelli che per uno stage a parte sono dei submodule.
 pub async fn read_submodules_in(
     git: &Git,
@@ -75,8 +86,7 @@ pub async fn read_submodules_in(
     stage: &Path,
     names: &[&str],
 ) -> Result<BTreeSet<String>, GitError> {
-    let reading = git.reading(repository, LIST, ["--stage", "-z", "--"]);
-    let entries = parse(&reading.among(names).with_stage(stage).output().await?)?;
+    let entries = read_entries_in(git, repository, stage, names).await?;
     let is_submodule = |entry: &Entry| entry.mode == SUBMODULE;
     let submodules = entries.into_iter();
     let submodules = submodules.filter(|(_, entries)| entries.iter().any(is_submodule));

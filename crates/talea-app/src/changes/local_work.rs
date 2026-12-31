@@ -5,7 +5,7 @@ mod back;
 use std::collections::BTreeSet;
 
 use talea_core::{ChosenFiles, CommitId, OperationError, RepositoryPath, WorkTreeStatus};
-use talea_git::{GitError, Purpose, SavedFiles, StagedFiles, Stamps, read_head};
+use talea_git::{GitError, NewFile, Purpose, SavedFiles, StagedFiles, Stamps, read_head};
 
 use super::ChangeTurn;
 pub use super::changed_files::{ChangedFiles, announced_files, choose, parse_all};
@@ -122,6 +122,17 @@ impl LocalWork {
     /// Che cosa contenevano alcuni dei file.
     pub fn contents_of(&self, files: &[RepositoryPath]) -> SavedFiles {
         self.contents.only(files)
+    }
+
+    /// Un file com'era, pronto a tornare al suo posto.
+    pub async fn new_file(
+        &self,
+        turn: &ChangeTurn,
+        path: &RepositoryPath,
+    ) -> Result<NewFile, GitError> {
+        self.contents
+            .new_file(turn.git(), turn.layout(), path)
+            .await
     }
 
     /// Per i file che ci sono anche in una copia più recente, ricorda quella.

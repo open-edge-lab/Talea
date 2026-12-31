@@ -1,23 +1,16 @@
-//! File in conflitto: le loro versioni, la scelta e i ripensamenti.
+//! File in conflitto: come se ne tiene una versione, e come si riconoscono.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, ErrorKind};
 
-use talea_core::{
-    ChosenFiles, ConflictSide, PausedOperation, RepositoryLayout, RepositoryPath, Resolution,
-};
+use talea_core::{ConflictSide, PausedOperation, RepositoryLayout, RepositoryPath};
 
-use crate::chosen_versions::ChosenVersions;
-use crate::clearing::write_missing;
 use crate::error::GitError;
 use crate::merging_by_line::{OF_CONFLICT, has_merge_driver, merging_by_line};
-use crate::moved_files::MovedFiles;
 use crate::paused::read_paused;
-use crate::runner::{ChangingGit, ConfigOverride, Git, Reach};
+use crate::runner::{ChangingGit, Git, Reach};
 use crate::shown_versions::marker_length;
-use crate::stage::stage_files;
-use crate::staged_file::{BASE, Entry, OURS, SETTLED, StagedFile, THEIRS, read_entries};
-use crate::stamps::Stamps;
+use crate::staged_file::{BASE, Entry, OURS, StagedFile, THEIRS, read_entries};
 use crate::version_merge::merge_favoring;
 use crate::work_file::WorkFile;
 
@@ -28,57 +21,11 @@ fn number_of(side: ConflictSide) -> u8 {
     }
 }
 
-/// Risolve un conflitto con una delle due versioni, dove si scontrano: ciò che l'altra ha cambiato altrove resta. Se
-/// quella parte aveva eliminato il file, il file sparisce. `seen` è di prima che se ne facesse una copia: se da allora
-/// è stato salvato, non cambia nulla.
-pub async fn choose_side(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    path: &RepositoryPath,
-    side: ConflictSide,
-    seen: &Stamps,
-) -> Result<(), GitError> {
-    let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
-    let settled = settle(git.reader(), repository, &conflict, side).await?;
-    put_in_place(git, repository, &settled, seen).await?;
-    let resolution = match side {
-        ConflictSide::Ours => Resolution::Ours,
-        ConflictSide::Theirs => Resolution::Theirs,
-    };
-    remember(repository, &conflict, resolution, &settled);
-    Ok(())
-}
-
-/// Mette nella cartella e nello stage un file risolto. `seen` è come per [`choose_side`].
-pub(crate) async fn put_in_place(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    settled: &StagedFile,
-    seen: &Stamps,
-) -> Result<(), GitError> {
-    // Prima il file: se un altro programma lo tiene aperto, il conflitto resta com'è.
-    let mut moved = move_away(repository, settled.path(), seen)?;
-    let written = async {
-        settled.restore(git, repository).await?;
-        if settled.is_missing() {
-            moved.remove_empty_folders(repository.root());
-            return Ok(());
-        }
-        let files = ChosenFiles::from(settled.path().clone());
-        write_missing(git, repository, &files).await
-    };
-    let written = written.await;
-    if written.is_err() {
-        moved.put_back();
-    }
-    written
-}
-
 /// Il file risolto a favore di una parte.
 ///
 /// Per intero se non è testo, o se chi ha preparato il repository non vuole che si unisca riga per riga (attributo
 /// `merge`).
-async fn settle(
+pub(crate) async fn settle(
     git: &Git,
     repository: &RepositoryLayout,
     conflict: &StagedFile,
@@ -123,89 +70,24 @@ pub(crate) async fn is_merged_by_line(
     }
 }
 
-pub(crate) fn remember(
-    repository: &RepositoryLayout,
-    conflict: &StagedFile,
-    resolution: Resolution,
-    settled: &StagedFile,
-) {
-    let result = settled.version(SETTLED).map(|entry| entry.object);
-    let known = ChosenVersions::read(repository);
-    let name = conflict.path().as_str();
-    known.remember(repository, name, conflict.entries(), (resolution, result));
-}
-
-/// Toglie dal suo posto il file che si sta per riscrivere.
-fn move_away(
-    repository: &RepositoryLayout,
-    path: &RepositoryPath,
-    seen: &Stamps,
-) -> Result<MovedFiles, GitError> {
-    let mut moved = MovedFiles::recorded();
-    moved.take(repository, [path])?;
-    if moved.are_as_seen(seen) {
-        return Ok(moved);
-    }
-    moved.put_back();
-    let reason = format!("{path} was saved in the meantime");
-    Err(GitError::Outdated { reason })
-}
-
-async fn write(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    path: &RepositoryPath,
-    option: &str,
-    settings: &[ConfigOverride],
-) -> Result<(), GitError> {
-    const COMMAND: &str = "checkout";
-    git.beware_of_files([path.as_str()], Reach::OneCommand)?;
-    let change = git.change(repository, COMMAND, ["--quiet", option]);
-    let change = change.with_settings(settings).on_files([path.as_str()]);
-    let answer = change.answer().await?;
-    if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {
-        Ok(())
-    } else {
-        Err(answer.into_failure(COMMAND))
-    }
-}
-
 /// Scrive nel file tutte e due le versioni di un conflitto aperto, con i segni che le separano.
 pub(crate) async fn show_both(
     git: &ChangingGit,
     repository: &RepositoryLayout,
     path: &RepositoryPath,
 ) -> Result<(), GitError> {
+    const COMMAND: &str = "checkout";
     // Il programma del repository potrebbe mostrarne una sola.
     let by_line = merging_by_line(git.reader(), repository, OF_CONFLICT).await?;
-    write(git, repository, path, "--merge", &by_line).await
-}
-
-/// Riapre un conflitto: nello stage tornano le sue versioni, e nel file i segni con cui git le mostra
-/// insieme. `seen` è come per [`choose_side`].
-pub async fn reopen_conflict(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    path: &RepositoryPath,
-    seen: &Stamps,
-) -> Result<(), GitError> {
-    let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
-    let mut moved = move_away(repository, path, seen)?;
-    let written = async {
-        conflict.restore(git, repository).await?;
-        match (conflict.version(OURS), conflict.version(THEIRS)) {
-            (Some(_), Some(_)) => show_both(git, repository, path).await,
-            // Una parte lo ha eliminato: git lascia nella cartella la versione dell'altra.
-            (Some(_), None) => write(git, repository, path, "--ours", &[]).await,
-            (None, Some(_)) => write(git, repository, path, "--theirs", &[]).await,
-            (None, None) => Ok(()),
-        }
-    };
-    let written = written.await;
-    if written.is_err() {
-        moved.put_back();
+    git.beware_of_files([path.as_str()], Reach::OneCommand)?;
+    let change = git.change(repository, COMMAND, ["--quiet", "--merge"]);
+    let change = change.with_settings(&by_line).on_files([path.as_str()]);
+    let answer = change.answer().await?;
+    if answer.exit_code == Some(0) && !answer.has_failed_on_a_file() {
+        Ok(())
+    } else {
+        Err(answer.into_failure(COMMAND))
     }
-    written
 }
 
 /// Vero se un file contiene ancora i segni con cui git mostra insieme le due versioni.
@@ -240,21 +122,30 @@ pub fn has_conflict_markers(
     Ok(true)
 }
 
+/// Fallisce se uno di questi file è in conflitto, e mostra ancora tutte e due le versioni.
+pub(crate) async fn refuse_open_conflicts(
+    git: &Git,
+    repository: &RepositoryLayout,
+    files: &[&RepositoryPath],
+) -> Result<(), GitError> {
+    let is_marked = |path: &&&RepositoryPath| has_conflict_markers(repository, path);
+    let marked = files.iter().filter(|path| is_marked(path).unwrap_or(false));
+    let marked: Vec<_> = marked.map(|path| path.as_str()).collect();
+    // Quasi sempre nessuno, e non serve chiedere altro a git. I segni possono anche far parte di un testo.
+    if marked.is_empty() {
+        return Ok(());
+    }
+    let open = read_entries(git, repository, "--unmerged", &marked).await?;
+    match marked.iter().find(|name| open.contains_key(**name)) {
+        Some(name) => Err(GitError::MarkersLeft {
+            file: (*name).to_owned(),
+        }),
+        None => Ok(()),
+    }
+}
+
 /// Vero se nello stage c'è ancora almeno un file con più versioni.
 pub async fn has_conflicts(git: &Git, repository: &RepositoryLayout) -> Result<bool, GitError> {
     let open = read_entries(git, repository, "--unmerged", &[]).await?;
     Ok(!open.is_empty())
-}
-
-/// Segna come risolto un conflitto, con ciò che il file contiene adesso.
-pub async fn mark_resolved(
-    git: &ChangingGit,
-    repository: &RepositoryLayout,
-    path: &RepositoryPath,
-) -> Result<(), GitError> {
-    let conflict = StagedFile::read_conflict(git.reader(), repository, path).await?;
-    stage_files(git, repository, &ChosenFiles::from(path.clone())).await?;
-    let settled = StagedFile::read(git.reader(), repository, path).await?;
-    remember(repository, &conflict, Resolution::Edited, &settled);
-    Ok(())
 }

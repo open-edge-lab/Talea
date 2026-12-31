@@ -66,6 +66,8 @@ pub enum GitError {
     /// Al posto del file c'è una cartella, o al posto di una sua cartella un file: git li eliminerebbe.
     #[error("something else is in the place of {file}")]
     Obstructed { file: String },
+    #[error("{file} still shows both versions")]
+    MarkersLeft { file: String },
     #[error("{} is not empty", folder.display())]
     FolderNotEmpty { folder: PathBuf },
     #[error("{} contains changes that are not in any commit", folder.display())]
@@ -161,6 +163,7 @@ impl GitError {
             Self::NameNotAllowed { .. } => ErrorCode::NameNotAllowed,
             Self::BranchesConfused { .. } => ErrorCode::BranchesConfused,
             Self::Obstructed { .. } => ErrorCode::FileObstructed,
+            Self::MarkersLeft { .. } => ErrorCode::ConflictMarkersLeft,
             Self::FolderNotEmpty { .. } => ErrorCode::FolderNotEmpty,
             Self::WorkTreeHasChanges { .. } => ErrorCode::WorkTreeHasChanges,
             Self::BranchInUse { .. } => ErrorCode::BranchInUse,

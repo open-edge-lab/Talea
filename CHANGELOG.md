@@ -9,6 +9,9 @@ Every version of Talea, newest first.
 - Conflicts have an editor. The two versions are side by side and the result is below: take one side, both or single
   lines, or write in it. It works for merges, rebases, copied commits, stashes and pulls, also from the keyboard alone.
   Line endings and encoding stay as they were, and what you had already corrected by hand comes back with Undo.
+- Choosing a version while the terminal goes on with the same rebase, or commits everything, no longer gets in its way.
+  The file is always in the folder, and a conflict that is over never takes the place of the next one.
+- Undo reopens a file you had marked as resolved even if you have edited it since, and leaves your text alone.
 - A rebase started by Talea always uses the usual method of Git, even if `rebase.backend` says `apply`: with that one,
   skipping a commit could lose a file staged in that very moment.
 

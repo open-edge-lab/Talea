@@ -47,6 +47,10 @@ il piano.**
   si unisce sempre riga per riga, mai con un programma del repository (`talea-git/src/merging_by_line.rs`).
 - Annullando, ciò che elimina qualcosa o sposta un nome (`Inverse::is_final`) si fa solo dopo aver visto che i file sono
   tornati: `git` può rispondere 0 anche se non li ha sostituiti.
+- Fra un controllo e il comando che cambia lo stage dal terminale ci sta un rebase intero. Un file in conflitto cambia
+  insieme allo stage, con `ConflictChange`; chi deve controllare e poi cambiare delle voci usa `change_entries`, che
+  chiede quando lo stage è già prenotato (`talea-git/src/runner/changing/guarded.rs`). Mai `git add --all` con un elenco
+  che può non arrivare: prenderebbe tutto.
 - Uno stash non contiene ciò che toglie un filtro, come i risultati di un notebook: chi toglie dei file dalla cartella
   passa da `changes/unregistered.rs`, che li mette nel cestino. Le prove agiscono in un momento preciso con
   `talea-git/src/faults.rs`, come in `operations/tests/exact_moments.rs`.
@@ -140,6 +144,7 @@ il piano.**
 | commit creati dall'utente durante una pausa | `OwnCommits` |
 | file che un'operazione porterà nella cartella | `Arrival` |
 | conflitto risolto, versione scelta | `ResolvedConflict`, `ConflictSide` |
+| cambiamento a un file in conflitto pronto da fare, ciò da cui dipende, come annullarlo | `ConflictChange`, `ConflictState`, `ConflictReturn` |
 | versioni scelte dove le due parti si scontrano: ciò che l'altra ha cambiato altrove resta | `ChosenVersions` |
 | parti di un file in conflitto: uguali, già unite, in scontro | `ConflictPart`: `same`, `joined`, `clash` |
 | testo composto dall'utente, impronta di ciò che aveva davanti | `ComposedText`, `ConflictVersion` |

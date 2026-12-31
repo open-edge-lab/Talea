@@ -24,6 +24,11 @@ impl Stamps {
         Self(stamps.collect())
     }
 
+    /// Di un file solo, scritto in quel momento.
+    pub fn one(path: RepositoryPath, stamp: Stamp) -> Self {
+        Self([(path, stamp)].into())
+    }
+
     /// Vero se nessuno dei file indicati è stato salvato da allora. Quelli che non si conoscono non contano.
     pub fn are_current(&self, repository: &RepositoryLayout, files: &ChosenFiles) -> bool {
         files.iter().all(|path| self.is_current(repository, path))

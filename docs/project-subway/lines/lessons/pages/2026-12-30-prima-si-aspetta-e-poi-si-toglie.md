@@ -4,7 +4,7 @@ date: 2026-12-30
 categories: [software]
 tags: [git, hook, concorrenza, perdita-di-dati]
 status: active
-links: { related: [lessons/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, decisions/0015-annulla-con-copie-esatte] }
+links: { related: [lessons/2026-12-29-una-copia-dello-stage-non-vede-un-file-appena-salvato, lessons/2026-12-27-un-file-salvato-mentre-lo-si-mette-da-parte, decisions/0015-annulla-con-copie-esatte, lessons/2026-12-31-fra-un-controllo-e-il-comando-ci-sta-un-rebase] }
 ---
 
 # Prima si aspetta, poi si tolgono i file

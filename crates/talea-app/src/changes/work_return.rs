@@ -65,6 +65,11 @@ impl WorkReturn {
         }
     }
 
+    /// Com'erano i file prima.
+    pub fn earlier(&self) -> &LocalWork {
+        &self.before
+    }
+
     pub fn holds_choices(&self) -> bool {
         self.holds_choices
     }

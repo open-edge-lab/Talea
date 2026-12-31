@@ -148,3 +148,5 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-31] decisions/ingest | 0025: l'interfaccia parte in inglese, e la lingua si sceglie nelle impostazioni
 ## [2026-12-31] decisions/ingest | 0026: un conflitto si compone dalle versioni nello stage, e il risultato si scrive in un campo di testo
 ## [2026-12-31] features/ingest | Editor dei conflitti
+## [2026-12-31] lessons/ingest | Fra un controllo e il comando che segue ci sta un rebase intero
+## [2026-12-31] decisions/update | 0026: file e stage di un conflitto cambiano insieme, mentre lo stage è prenotato

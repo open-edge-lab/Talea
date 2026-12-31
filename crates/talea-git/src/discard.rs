@@ -107,7 +107,7 @@ pub async fn restore_from_stage(
 }
 
 /// Copia dello stage com'è adesso.
-fn copy_stage(repository: &RepositoryLayout) -> Result<TempPath, GitError> {
+pub(crate) fn copy_stage(repository: &RepositoryLayout) -> Result<TempPath, GitError> {
     let stage = repository.git_dir().join("index");
     let failure = |error| GitError::file(&stage, error);
     let copy = NamedTempFile::new().map_err(failure)?.into_temp_path();

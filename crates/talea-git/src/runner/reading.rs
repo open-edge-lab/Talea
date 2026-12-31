@@ -10,6 +10,7 @@ use super::Git;
 use super::invocation::{Invocation, Programs, READ_LIMITS, STREAMING_LIMITS, override_variables};
 use crate::error::GitError;
 use crate::filters::disable_filters;
+use crate::process::ProcessLimits;
 
 /// Su Windows un comando non può superare i 32.767 caratteri.
 const MOST_NAMES: usize = 100;
@@ -83,6 +84,15 @@ impl Reading<'_> {
     /// Rinuncia se la risposta supera `largest_bytes`.
     pub(crate) fn up_to(mut self, largest_bytes: u64) -> Self {
         self.invocation.limits.stdout_bytes = largest_bytes;
+        self
+    }
+
+    /// Per un file di cui non si sa quanto è grande, o che un filtro deve prima scaricare.
+    pub(crate) fn of_any_size(mut self) -> Self {
+        self.invocation.limits = ProcessLimits {
+            time: Duration::from_hours(1),
+            stdout_bytes: u64::MAX,
+        };
         self
     }
 

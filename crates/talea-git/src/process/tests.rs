@@ -2,7 +2,11 @@
 
 use std::time::Duration;
 
-use super::{Bond, Console, ProcessError, ProcessLimits, ProcessRequest, run};
+use tokio::sync::oneshot;
+
+use super::{
+    Bond, Console, Gate, MORE_THAN_A_PIPE, ProcessError, ProcessLimits, ProcessRequest, run,
+};
 use crate::locate::{GitInstallation, SearchEnvironment};
 
 /// Esegue uno script con la shell di git, in una cartella temporanea.
@@ -10,6 +14,15 @@ async fn run_script(
     script: &str,
     directory: &std::path::Path,
     limits: ProcessLimits,
+) -> Result<super::ProcessOutput, ProcessError> {
+    run_deciding(script, directory, limits, None).await
+}
+
+async fn run_deciding(
+    script: &str,
+    directory: &std::path::Path,
+    limits: ProcessLimits,
+    gate: Option<Gate>,
 ) -> Result<super::ProcessOutput, ProcessError> {
     let git = GitInstallation::find(&SearchEnvironment::from_process())
         .await
@@ -28,6 +41,7 @@ async fn run_script(
         console: Console::Hidden,
         bond: Bond::Tied,
         input: Vec::new(),
+        gate,
         companion: None,
     })
     .await
@@ -86,4 +100,38 @@ async fn long_error_output_does_not_block_the_process() {
 
     assert_eq!(output.stdout, b"done\n");
     assert_eq!(output.stderr.len(), 64 * 1024);
+}
+
+/// Il resto del testo si decide quando il processo sta già leggendo, non appena è partito. Se non arriva, il testo
+/// finisce lì.
+#[tokio::test]
+async fn a_text_is_decided_while_the_process_reads() {
+    let limits = ProcessLimits {
+        time: Duration::from_secs(60),
+        stdout_bytes: 1024,
+    };
+    for rest in [Some("the end"), None] {
+        let folder = tempfile::tempdir().unwrap();
+        let (received, is_received) = oneshot::channel();
+        let (answer, decided) = oneshot::channel();
+        let gate = Gate {
+            preamble: vec![b'-'; MORE_THAN_A_PIPE],
+            received,
+            rest: decided,
+        };
+        let script = "sleep 1; touch reading; wc -c";
+        let running = run_deciding(script, folder.path(), limits, Some(gate));
+        let deciding = async {
+            is_received.await.unwrap();
+            assert!(folder.path().join("reading").exists(), "too early");
+            match rest {
+                Some(rest) => answer.send(rest.into()).unwrap(),
+                None => drop(answer),
+            }
+        };
+        let (output, ()) = tokio::join!(running, deciding);
+        let received = String::from_utf8(output.unwrap().stdout).unwrap();
+        let expected = MORE_THAN_A_PIPE + rest.map_or(0, str::len);
+        assert_eq!(received.trim(), expected.to_string());
+    }
 }

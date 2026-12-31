@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use talea_core::{RepositoryLayout, RepositoryPath};
 
+use crate::error::GitError;
+
 /// Che cosa c'è in un percorso della cartella di lavoro.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkFile {
@@ -146,6 +148,12 @@ pub fn remove_empty_folders(root: &Path, file: &Path) {
             break;
         }
     }
+}
+
+/// La cartella di un file che si sta per scrivere.
+pub fn make_folder_for(file: &Path) -> Result<(), GitError> {
+    let folder = file.parent().unwrap_or(file);
+    std::fs::create_dir_all(folder).map_err(|error| GitError::file(file, error))
 }
 
 pub fn is_link(path: &Path) -> bool {

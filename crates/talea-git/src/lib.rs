@@ -10,7 +10,9 @@ mod clearing;
 mod clone;
 mod commit;
 mod comparison;
+mod conflict_change;
 mod conflict_parts;
+mod conflict_state;
 mod conflict_writing;
 mod conflicts;
 mod credentials;
@@ -55,6 +57,7 @@ mod named_references;
 mod nested;
 mod network_failure;
 mod new_commit;
+mod new_file;
 mod object_id;
 mod overwriting;
 mod own_message;
@@ -116,11 +119,11 @@ pub use clone::{
 };
 pub use commit::{read_commit, read_commit_files, read_commit_line_counts};
 pub use comparison::read_difference;
+pub use conflict_change::{ChangedConflict, ConflictChange, Halfway, LeftFile};
 pub use conflict_parts::read_conflict_content;
-pub use conflict_writing::{ComposedText, write_composed};
-pub use conflicts::{
-    choose_side, has_conflict_markers, has_conflicts, mark_resolved, reopen_conflict,
-};
+pub use conflict_state::ConflictState;
+pub use conflict_writing::ComposedText;
+pub use conflicts::{has_conflict_markers, has_conflicts};
 pub use credentials::{
     AccountPlace, KeptAccount, Keychains, Verdict as AccountVerdict, read_silent_ssh,
     would_expose_account,
@@ -173,6 +176,7 @@ pub use moved_folders::can_follow_folders;
 pub use movements::{HeadMover, Movement, read_last_movement, read_movements, read_movements_of};
 pub use named_references::{NamedReference, create_tag, delete_tag};
 pub use new_commit::{CommitAnswer, amend_commit, create_commit};
+pub use new_file::NewFile;
 pub use overwriting::{find_overwritten, find_overwritten_after, find_overwritten_by_first};
 pub use own_message::{read_proposed_words, read_words};
 pub use paused::{LastMerged, read_autostashes, read_last_merged, read_paused, read_start};
@@ -201,7 +205,7 @@ pub use runner::{
     RecentCommands, on_behalf_of, wait_for_stage, wait_until_stage_is_free,
 };
 pub use saved_files::SavedFiles;
-pub use stage::{announce_again, stage_files, unstage_files};
+pub use stage::{announce_again, stage_files, stage_resolved_files, unstage_files};
 pub use staged_file::{StagedFile, StagedFiles};
 pub use stamps::Stamps;
 pub use stash::{

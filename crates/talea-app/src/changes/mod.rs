@@ -5,6 +5,7 @@ mod branch_names;
 mod branches;
 mod changed_files;
 mod commit;
+mod conflict_return;
 mod conflicts;
 mod discard;
 mod discard_lines;
@@ -43,9 +44,9 @@ pub use self::branches::{
     StartOfBranch, create_branch, detach_head, switch_branch, switch_branch_at, track_branch,
 };
 pub use self::commit::{CommitOutcome, NewCommit, commit_changes};
+pub use self::conflict_return::ConflictReturn;
 pub use self::conflicts::{
-    choose_version, refuse_open_conflicts, reopen_for_editing, reopen_if_chosen,
-    resolve_as_composed, resolve_as_edited,
+    choose_version, reopen_for_editing, reopen_if_chosen, resolve_as_composed, resolve_as_edited,
 };
 pub use self::discard::{discard_everything, discard_files};
 pub use self::discard_lines::discard_chosen_lines;

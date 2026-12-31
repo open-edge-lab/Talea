@@ -22,7 +22,7 @@ use std::time::Instant;
 use talea_core::RepositoryLayout;
 
 pub(crate) use self::answer::Answer;
-pub(crate) use self::changing::{Change, LONGEST_LIST_BYTES};
+pub(crate) use self::changing::{Change, LONGEST_LIST_BYTES, change_entries};
 pub use self::changing_git::{ChangingGit, Reach};
 use self::command_log::Starting;
 pub use self::command_log::{CommandLog, Origin, RecentCommands, on_behalf_of};
@@ -221,6 +221,7 @@ impl Git {
             },
             bond: Bond::Tied,
             input: invocation.input,
+            gate: None,
             companion: None,
         };
         // In un'allocazione a sé: è grande, e chi legge più cose insieme ne tiene diverse.

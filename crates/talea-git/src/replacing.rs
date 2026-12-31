@@ -93,7 +93,7 @@ fn exchange(
 /// Nelle prove, qui può succedere qualcosa.
 // Nel prodotto invece riesce sempre.
 #[cfg_attr(not(feature = "faults"), expect(clippy::unnecessary_wraps))]
-fn pause() -> io::Result<()> {
+pub fn pause() -> io::Result<()> {
     #[cfg(feature = "faults")]
     crate::faults::before_writing()?;
     Ok(())
@@ -157,7 +157,7 @@ impl Aside {
 }
 
 /// Dà a un file completo il nome che deve avere. Se quel nome è già preso fallisce.
-fn give_place(new: &Path, place: &Path) -> io::Result<()> {
+pub fn give_place(new: &Path, place: &Path) -> io::Result<()> {
     // Come `rename`, che però coprirebbe ciò che trova. L'altro nome sparisce subito dopo.
     match std::fs::hard_link(new, place) {
         Err(error) if error.kind() != ErrorKind::AlreadyExists => {

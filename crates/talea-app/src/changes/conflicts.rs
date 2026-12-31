@@ -1,18 +1,15 @@
 //! Scelte sui file in conflitto. Ognuna si può annullare, anche mentre l'operazione è in pausa.
 
-use talea_core::{
-    ChosenFiles, ConflictSide, ErrorCode, OperationError, RepositoryPath, Resolution,
-};
+use talea_core::{ConflictSide, OperationError, RepositoryPath, Resolution};
 use talea_git::{
-    ComposedText, GitError, StagedFile, Stamps, choose_side, forget_chosen_versions,
-    has_conflict_markers, mark_resolved, read_resolved, read_status, reopen_conflict,
-    write_composed,
+    ComposedText, ConflictChange, ConflictState, GitError, forget_chosen_versions, read_resolved,
+    wait_until_stage_is_free,
 };
 
 use super::ChangeTurn;
+use super::conflict_return::{change_reversibly, files_of};
 use super::local_work::{LocalWork, Scope};
 use super::returning::remember_choice;
-use super::work_return::WorkReturn;
 use crate::undo::{Inverse, Moment, UndoLabel, UndoStep};
 
 /// Dove le due parti si scontrano, tiene la versione di una. Altrove restano le modifiche di tutte e due.
@@ -21,11 +18,9 @@ pub async fn choose_version(
     path: &RepositoryPath,
     side: ConflictSide,
 ) -> Result<(), OperationError> {
-    let work = async |seen: &Stamps| choose_side(turn.git(), turn.layout(), path, side, seen).await;
-    let label = UndoLabel::ConflictResolved {
-        path: path.to_string(),
-    };
-    change_conflict(turn, path, label, work).await?;
+    let (git, layout) = (turn.git(), turn.layout());
+    let prepare = async |state| ConflictChange::choosing(git, layout, state, side).await;
+    change(turn, path, UndoLabel::resolved(path), prepare).await?;
     remember_choice(turn, path).await;
     Ok(())
 }
@@ -37,11 +32,8 @@ pub async fn resolve_as_composed(
     composed: ComposedText<'_>,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let work = async |seen: &Stamps| write_composed(git, layout, path, composed, seen).await;
-    let label = UndoLabel::ConflictResolved {
-        path: path.to_string(),
-    };
-    change_conflict(turn, path, label, work).await
+    let prepare = async |state| ConflictChange::composing(git, layout, state, composed).await;
+    change(turn, path, UndoLabel::resolved(path), prepare).await
 }
 
 /// Segna come risolto un file modificato a mano, con ciò che contiene adesso.
@@ -49,15 +41,9 @@ pub async fn resolve_as_edited(
     turn: &ChangeTurn,
     path: &RepositoryPath,
 ) -> Result<(), OperationError> {
-    if has_conflict_markers(turn.layout(), path)? {
-        let detail = format!("{path} still shows both versions");
-        return Err(OperationError::new(ErrorCode::ConflictMarkersLeft, detail));
-    }
-    let work = async |_: &Stamps| mark_resolved(turn.git(), turn.layout(), path).await;
-    let label = UndoLabel::ConflictResolved {
-        path: path.to_string(),
-    };
-    change_conflict(turn, path, label, work).await
+    let (git, layout) = (turn.git(), turn.layout());
+    let prepare = async |state| ConflictChange::accepting(git, layout, state).await;
+    change(turn, path, UndoLabel::resolved(path), prepare).await
 }
 
 /// Fa tornare in un file già risolto tutte e due le versioni, per modificarlo a mano.
@@ -65,11 +51,12 @@ pub async fn reopen_for_editing(
     turn: &ChangeTurn,
     path: &RepositoryPath,
 ) -> Result<(), OperationError> {
-    let work = async |seen: &Stamps| reopen_conflict(turn.git(), turn.layout(), path, seen).await;
+    let (git, layout) = (turn.git(), turn.layout());
+    let prepare = async |state| ConflictChange::reopening(git, layout, state).await;
     let label = UndoLabel::ConflictReopened {
         path: path.to_string(),
     };
-    change_conflict(turn, path, label, work).await?;
+    change(turn, path, label, prepare).await?;
     remember_choice(turn, path).await;
     Ok(())
 }
@@ -95,56 +82,23 @@ pub fn forget_conflicts(turn: &ChangeTurn) {
     forget_chosen_versions(turn.layout());
 }
 
-/// Rifiuta di mettere in stage dei file che mostrano ancora tutte e due le versioni di un conflitto: git li
-/// darebbe per risolti, e finirebbero così nel commit.
-pub async fn refuse_open_conflicts(
-    turn: &ChangeTurn,
-    files: &ChosenFiles,
-) -> Result<(), OperationError> {
-    let layout = turn.layout();
-    let is_marked = |path: &&RepositoryPath| has_conflict_markers(layout, path).unwrap_or(false);
-    let marked: Vec<_> = files.iter().filter(is_marked).cloned().collect();
-    // Quasi sempre nessuno, e non serve chiedere altro a git. I segni possono anche far parte di un testo.
-    if marked.is_empty() {
-        return Ok(());
-    }
-    let status = read_status(turn.git().reader(), layout).await?;
-    let mut open = status.conflicted.iter().map(|file| file.path.as_str());
-    match open.find(|name| marked.iter().any(|path| path.as_str() == *name)) {
-        Some(name) => {
-            let detail = format!("{name} still shows both versions");
-            Err(OperationError::new(ErrorCode::ConflictMarkersLeft, detail))
-        }
-        None => Ok(()),
-    }
-}
-
-/// `work` riceve quando era stato scritto il file di cui c'è una copia.
-async fn change_conflict(
+/// Finché `prepare` lavora non cambia nulla: se la scelta non si può fare basta dirlo.
+async fn change(
     turn: &ChangeTurn,
     path: &RepositoryPath,
     label: UndoLabel,
-    work: impl AsyncFnOnce(&Stamps) -> Result<(), GitError>,
+    prepare: impl AsyncFnOnce(ConflictState) -> Result<ConflictChange, GitError>,
 ) -> Result<(), OperationError> {
     let (git, layout) = (turn.git(), turn.layout());
-    let files = ChosenFiles::from(path.clone());
+    // Può essere un commit che sta finendo: quando ha finito qui può essere cambiato tutto.
+    wait_until_stage_is_free(layout).await?;
     // Il file può già contenere delle correzioni fatte a mano: scegliendo una versione sparirebbero.
-    let contents = LocalWork::keep(turn, files, Scope::Files).await?;
-    let before = StagedFile::read(git.reader(), layout, path).await?;
-    if let Err(error) = work(contents.stamps()).await {
-        contents.try_to_put_back(turn).await;
-        if let Err(problem) = before.restore(git, layout).await {
-            tracing::error!(%problem, "the conflict could not be put back");
-        }
-        return Err(error.into());
-    }
-    let back = WorkReturn::after_git(turn, contents, None).await?;
-    let after = StagedFile::read(git.reader(), layout, path).await?;
-    let actions = vec![
-        Inverse::RestoreWork(Box::new(back)),
-        Inverse::RestoreStagedFile { before, after },
-    ];
-    let moment = Moment::now(git.reader(), layout).await?;
+    let copy = LocalWork::keep(turn, files_of(path), Scope::Files).await?;
+    let state = ConflictState::read(git.reader(), layout, path).await?;
+    let change = prepare(state.clone()).await?;
+    let moment = Moment::of(&state);
+    let back = change_reversibly(turn, state, change, copy).await?;
+    let actions = vec![Inverse::RestoreConflict(Box::new(back))];
     turn.journal().record(UndoStep::at(moment, label, actions));
     Ok(())
 }

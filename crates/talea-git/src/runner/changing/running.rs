@@ -68,7 +68,10 @@ impl<'a> Change<'a> {
             folder: repository.root(),
             command,
             arguments: &self.arguments,
-            input: &self.input,
+            input: match &self.gate {
+                Some(gate) if self.input.is_empty() => &gate.preamble,
+                _ => &self.input,
+            },
             is_change: true,
         });
         let request = self.request(runs_hooks, &overrides);
@@ -179,6 +182,7 @@ impl<'a> Change<'a> {
             console: Console::Hidden,
             bond: Bond::Loose,
             input: self.input,
+            gate: self.gate,
             companion: self.strategy.map(|strategy| strategy as &dyn Companion),
         }
     }

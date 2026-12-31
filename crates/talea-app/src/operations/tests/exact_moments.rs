@@ -3,6 +3,7 @@
 
 mod commits;
 mod concluded_elsewhere;
+mod pending_choices;
 mod pending_commits;
 mod refusals;
 mod skips;
