@@ -14,10 +14,16 @@ export function placeCaret(field: HTMLTextAreaElement, { line, column }: Caret):
   const lines = field.value.split('\n');
   const row = Math.min(line, lines.length - 1);
   const before = lines.slice(0, row).reduce((sum, text) => sum + text.length + 1, 0);
-  const position = before + Math.min(column, lines[row]?.length ?? 0);
+  const position = before + columnIn(lines[row] ?? '', column);
   field.focus({ preventScroll: true });
   field.setSelectionRange(position, position);
   revealCaret(field);
+}
+
+/** Un'emoji occupa due posti, e in mezzo il cursore la romperebbe. */
+function columnIn(text: string, column: number): number {
+  const isInside = /^[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(Math.max(column - 1, 0)));
+  return Math.min(isInside === true && column > 0 ? column - 1 : column, text.length);
 }
 
 /** Il campo è alto quanto il suo testo, e a scorrere è ciò che lo contiene: il browser non ci pensa sempre da solo. */
@@ -38,9 +44,14 @@ export function revealCaret(field: HTMLTextAreaElement): void {
 
 /** Dove finisce ciò che è cambiato fra due testi: lì va il cursore, tornando indietro. */
 export function changeEnd(before: string, after: string): Caret {
-  let kept = 0;
   const longest = Math.min(before.length, after.length);
-  while (kept < longest && before.at(-1 - kept) === after.at(-1 - kept)) {
+  // Prima l'inizio: di due lettere uguali di seguito, quella che cambia è la seconda.
+  let same = 0;
+  while (same < longest && before[same] === after[same]) {
+    same += 1;
+  }
+  let kept = 0;
+  while (kept < longest - same && before.at(-1 - kept) === after.at(-1 - kept)) {
     kept += 1;
   }
   const start = after.slice(0, after.length - kept).split('\n');
