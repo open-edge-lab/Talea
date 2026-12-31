@@ -166,6 +166,11 @@ https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/m
 When two versions of a file clash, a bar on top says what is missing, and the files to resolve are on the right. Click
 one to open the conflict editor, with the two versions side by side and the result below.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/conflict-dark.png">
+  <img src="images/conflict-light.png" alt="The conflict editor: the versions of the two branches side by side, and the result below">
+</picture>
+
 - What only one side changed is already joined, and marked with the colour of its branch.
 - Where they clash, take the lines of one side, of both or of neither: the side you take first comes first. Clicking a
   line takes only that one. "As it was before" shows those lines before the two sides changed them.

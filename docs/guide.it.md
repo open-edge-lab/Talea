@@ -163,6 +163,11 @@ https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/m
 Quando due versioni di un file si scontrano, una striscia in alto dice che cosa manca, e a destra trovi i file da
 risolvere. Con un clic su uno si apre l'editor dei conflitti: le due versioni affiancate, e sotto il risultato.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/conflict-dark.png">
+  <img src="images/conflict-light.png" alt="L'editor dei conflitti: le versioni dei due branch affiancate, e sotto il risultato">
+</picture>
+
 - Ciò che ha cambiato una parte sola è già unito, e ha il colore del suo branch.
 - Dove si scontrano, prendi le righe di una parte, di tutte e due o di nessuna: viene prima quella che prendi per prima.
   Un clic su una riga prende solo quella. "Com'era prima" mostra quelle righe prima che le due parti le cambiassero.
