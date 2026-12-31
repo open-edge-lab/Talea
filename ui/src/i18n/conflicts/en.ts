@@ -60,6 +60,18 @@ export const conflictsEn: ConflictMessages = {
   unwritable: (characters) =>
     `This file is not in UTF-8, and its encoding does not have ${characters}. Write it another way to save.`,
   hiddenInResult: 'There are invisible characters here: the versions above show where.',
+  hiddenInWritten:
+    'What you wrote holds invisible characters, which change the order in which it is read.',
+  onlyIn: (name) => `Changed on one side only: ${name}`,
+  traits: {
+    lf: 'LF line endings',
+    crlf: 'CRLF line endings',
+    mixed: 'LF and CRLF line endings',
+    no_final_newline: 'no newline at the end',
+    byte_order_mark: 'begins with a BOM',
+  },
+  mixedEndings: 'The result ends its lines in two ways.',
+  onlyEnding: (ending) => `All ${ending}`,
   notEditable:
     'Some lines here end in an old way that cannot be edited: take them from a version, or use your editor.',
   whole: {
@@ -73,7 +85,7 @@ export const conflictsEn: ConflictMessages = {
   },
   removed: (by, other) => `${by} deleted this file, and ${other} changed it.`,
   removedByBoth: 'Both sides removed this file, or renamed it in two different ways.',
-  onlyIn: (name) => `This file is only in ${name}.`,
+  fileOnlyIn: (name) => `This file is only in ${name}.`,
   chooseAgain: (how) => `Already resolved: ${how}. You can still change your mind.`,
   wholeWrittenByHand:
     'The file already holds something written by hand. Choosing a version replaces it, and Undo brings it back.',

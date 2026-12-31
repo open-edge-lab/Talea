@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import type { LineColors, SideColors } from '../diff/colors';
 import { useMessages } from '../i18n/language';
+import type { Sides } from '../paused/sides';
 import { CodeLines } from './CodeLines';
 import type { Caret } from './caret';
 import { type Decision, resultOf } from './draft';
@@ -11,6 +12,7 @@ import { FoldedLines } from './Versions';
 /** Un pezzo del risultato, in cui si può scrivere. */
 export const ResultPart = memo(function ResultPart(props: {
   readonly section: Section;
+  readonly names: Sides;
   readonly index: number;
   readonly decision: Decision | undefined;
   /** Quante righe del risultato vengono prima. */
@@ -28,7 +30,7 @@ export const ResultPart = memo(function ResultPart(props: {
   /** Ci si è messi a scriverci. */
   readonly onEnter: (index: number) => void;
 }) {
-  const { section, index, decision, start, fold, clash, isCurrent, colors } = props;
+  const { section, names, index, decision, start, fold, clash, isCurrent, colors } = props;
   const { caret, onWrite, onExpand, onLeave, onEnter } = props;
   const { part } = section;
   const { conflictEditor: messages } = useMessages();
@@ -59,6 +61,7 @@ export const ResultPart = memo(function ResultPart(props: {
           section={section}
           colors={colors}
           label={clash === null ? messages.resultFrom(start + 1) : messages.resultOfClash(clash)}
+          description={part.kind === 'joined' ? messages.onlyIn(names[part.from]) : undefined}
           hint={isOpen === true ? messages.undecided : messages.noLines}
           caret={caret}
           onWrite={(text, at) => onWrite(index, text, at)}

@@ -111,6 +111,12 @@ export function useDraft(path: string, source: ConflictSource): readonly [Draft,
   return [draft, actions];
 }
 
+/** Vero se di quel file c'è una bozza che non è ancora stata salvata. */
+export function useIsUnsaved(path: string): boolean {
+  const { drafts } = useWorkspace().store;
+  return useStore(drafts.state, () => drafts.unsaved().some((draft) => draft.path === path));
+}
+
 export function createDraftActions(
   { state }: DraftsStore,
   path: string,

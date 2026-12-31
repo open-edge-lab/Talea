@@ -1,4 +1,5 @@
 import type { ConflictPart, ConflictSide, LineEnding } from '../generated/api';
+import { withMarkFirst } from './byte-order-mark';
 import { type ResultLine, type TakenLine, versionsOf, withoutEnding } from './lines';
 import { NEWLINES, rewrite } from './writing';
 
@@ -155,7 +156,10 @@ export function differenceBetween(one: Draft, other: Draft): number | null {
 
 /** Il file intero, con i suoi fine riga. */
 export function compose(parts: readonly ConflictPart[], draft: Draft, ending: LineEnding): string {
-  const lines = parts.flatMap((part, index) => resultOf(part, draft.get(index)));
+  const lines = parts.flatMap((part, index) => {
+    const result = resultOf(part, draft.get(index));
+    return index === 0 ? withMarkFirst(result) : result;
+  });
   return lines
     .map(({ text }, index) =>
       // Chi prende l'ultima riga di una versione, che può non andare a capo, e poi altre.

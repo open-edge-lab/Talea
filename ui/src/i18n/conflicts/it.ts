@@ -60,6 +60,18 @@ export const conflictsIt: ConflictMessages = {
   unwritable: (characters) =>
     `Questo file non è in UTF-8, e nella sua codifica non esiste ${characters}. Per salvare scrivilo in un altro modo.`,
   hiddenInResult: 'Qui ci sono dei caratteri invisibili: le versioni in alto mostrano dove.',
+  hiddenInWritten:
+    'Fra ciò che hai scritto ci sono dei caratteri invisibili, che cambiano l’ordine in cui si legge.',
+  onlyIn: (name) => `Cambiato da una parte sola: ${name}`,
+  traits: {
+    lf: 'a capo LF',
+    crlf: 'a capo CRLF',
+    mixed: 'a capo LF e CRLF',
+    no_final_newline: 'senza a capo alla fine',
+    byte_order_mark: 'comincia con un BOM',
+  },
+  mixedEndings: 'Il risultato va a capo in due modi.',
+  onlyEnding: (ending) => `Tutto ${ending}`,
   notEditable:
     'Qui delle righe vanno a capo in un modo antico, che non si può modificare: prendile da una versione, o usa il tuo editor.',
   whole: {
@@ -75,7 +87,7 @@ export const conflictsIt: ConflictMessages = {
   },
   removed: (by, other) => `${by} ha eliminato questo file, ${other} lo ha cambiato.`,
   removedByBoth: 'Le due parti hanno tolto questo file, o lo hanno rinominato in due modi diversi.',
-  onlyIn: (name) => `Questo file c’è solo in ${name}.`,
+  fileOnlyIn: (name) => `Questo file c’è solo in ${name}.`,
   chooseAgain: (how) => `Già risolto: ${how}. Puoi ancora cambiare idea.`,
   wholeWrittenByHand:
     'Nel file c’è già qualcosa scritto a mano. Scegliendo una versione lo sostituisci, e Annulla lo rimette.',

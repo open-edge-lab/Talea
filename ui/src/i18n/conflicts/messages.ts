@@ -1,3 +1,4 @@
+import type { HiddenTrait } from '../../conflicts/endings';
 import type { PausedOperation, WholeReason } from '../../generated/api';
 
 /** Come presentare le due versioni di un conflitto, accanto ai loro nomi. */
@@ -58,13 +59,22 @@ export interface ConflictMessages {
   readonly versionsChanged: string;
   readonly unwritable: (characters: string) => string;
   readonly hiddenInResult: string;
+  /** Come sopra, ma li ha scritti l'utente: nelle versioni non ci sono. */
+  readonly hiddenInWritten: string;
+  /** Le righe che solo una delle due parti ha cambiato. */
+  readonly onlyIn: (name: string) => string;
+  /** Accanto a una versione: ciò che la distingue dall'altra e non si vede. */
+  readonly traits: Readonly<Record<HiddenTrait, string>>;
+  readonly mixedEndings: string;
+  readonly onlyEnding: (ending: string) => string;
   /** Ci sono dei ritorni a capo che un campo di testo cambierebbe. */
   readonly notEditable: string;
   readonly whole: Readonly<Record<Exclude<WholeReason, 'removed'>, string>>;
   readonly removed: (by: string, other: string) => string;
   /** Tolto da tutte e due le parti, o rinominato in due modi. */
   readonly removedByBoth: string;
-  readonly onlyIn: (name: string) => string;
+  /** Un file che si trova da una parte sola. */
+  readonly fileOnlyIn: (name: string) => string;
   readonly chooseAgain: (how: string) => string;
   readonly wholeWrittenByHand: string;
   readonly keepFile: string;

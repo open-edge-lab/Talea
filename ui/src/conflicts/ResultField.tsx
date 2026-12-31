@@ -23,6 +23,8 @@ export function ResultField(props: {
   readonly section: Section;
   readonly colors: SideColors;
   readonly label: string;
+  /** Da dove viene, se lo si è già deciso senza chiederlo. */
+  readonly description: string | undefined;
   /** Che cosa vuol dire che è vuoto. */
   readonly hint: string;
   readonly caret: Caret | null;
@@ -30,7 +32,8 @@ export function ResultField(props: {
   readonly onLeave: (step: 1 | -1, column: number) => boolean;
   readonly onEnter: () => void;
 }) {
-  const { lines, start, section, colors, label, hint, caret, onWrite, onLeave, onEnter } = props;
+  const { lines, start, section, colors, label, description, hint, caret } = props;
+  const { onWrite, onLeave, onEnter } = props;
   const { conflictEditor: messages } = useMessages();
   const field = useRef<HTMLTextAreaElement>(null);
   const text = useMemo(() => editableText(lines), [lines]);
@@ -54,7 +57,8 @@ export function ResultField(props: {
       return;
     }
     // Una riga vuota che è rimasta sola: cancellando non cambierebbe nulla nel testo, e il campo tacerebbe.
-    if (event.key === 'Backspace' && text === '' && lines.length === 1) {
+    const isDeleting = event.key === 'Backspace' || event.key === 'Delete';
+    if (isDeleting === true && text === '' && lines.length === 1) {
       onWrite('', event.timeStamp);
     } else if (leaves(event, onLeave) === true) {
       event.preventDefault();
@@ -83,6 +87,7 @@ export function ResultField(props: {
           autoCorrect="off"
           readOnly={hasLoneReturn}
           aria-label={label}
+          title={description}
           placeholder={lines.length === 0 ? hint : undefined}
           onChange={({ target, timeStamp }) => onWrite(target.value, timeStamp)}
           onKeyDown={onKeyDown}
@@ -93,7 +98,11 @@ export function ResultField(props: {
       </div>
       {(hasLoneReturn === true || hasHidden(text) === true) && (
         <p className="compose-remark">
-          {hasLoneReturn === true ? messages.notEditable : messages.hiddenInResult}
+          {hasLoneReturn === true
+            ? messages.notEditable
+            : lines.some((line) => line.from === 'you' && hasHidden(line.text) === true)
+              ? messages.hiddenInWritten
+              : messages.hiddenInResult}
         </p>
       )}
     </>

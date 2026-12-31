@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Icon } from '../components/Icon';
 import { ShortenedName } from '../components/ShortenedName';
+import { useIsUnsaved } from '../conflicts/drafts';
 import type { ConflictSide, Resolution, WorkTreeStatus } from '../generated/api';
 import { useMessages } from '../i18n/language';
 import { useActions, useChanges, useWorkspaceState } from '../workspace/context';
@@ -74,6 +75,7 @@ function ConflictRow(props: { readonly conflict: Conflict; readonly words: Confl
   const actions = useActions();
   const changes = useChanges();
   const isResolved = resolution !== null;
+  const isUnsaved = useIsUnsaved(path);
   const isOpened = useWorkspaceState(
     ({ opened }) => opened?.kind === 'conflict' && opened.path === path,
   );
@@ -92,6 +94,7 @@ function ConflictRow(props: { readonly conflict: Conflict; readonly words: Confl
         <ShortenedName name={path} isFolderMuted />
       </button>
       <p className="pl-6 text-muted">{about}</p>
+      {isUnsaved === true && <p className="pl-6 text-changed">{messages.unsavedDraft}</p>}
       <div className="flex min-w-0 items-center gap-2 pl-6 whitespace-nowrap">
         {messages.keep}
         <div className="conflict-choices">

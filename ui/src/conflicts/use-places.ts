@@ -22,8 +22,11 @@ export interface Places {
   readonly caret: CaretPlace | null;
   /** Passa allo scontro dopo o a quello prima. Da tastiera ci porta anche il fuoco. */
   readonly go: (step: 1 | -1, isByKey: boolean) => void;
-  /** Porta in vista un pezzo su cui si è appena fatto qualcosa. */
-  readonly show: (part: number) => void;
+  /**
+   * Porta in vista un pezzo su cui si è appena fatto qualcosa. Il riquadro in cui lo si è fatto resta fermo: spostandosi
+   * sotto il puntatore il clic finirebbe altrove.
+   */
+  readonly show: (part: number, where?: 'versions' | 'result') => void;
   readonly expand: (part: number, caret?: Caret) => void;
   readonly putCaret: (part: number, caret: Caret) => void;
   /** Esce da un pezzo del risultato con una freccia. Falso se non c'è nulla oltre. */
@@ -90,13 +93,14 @@ export function usePlaces(
   );
 
   const show = useCallback(
-    (part: number) => {
+    (part: number, where?: 'versions' | 'result') => {
       if (parts[part]?.kind === 'clash') {
         setChosen(part);
       }
-      for (const pane of [versions.current, result.current]) {
-        if (isInView(pane, part) === false) {
-          reveal(pane, part);
+      const panes = { versions: versions.current, result: result.current };
+      for (const name of ['versions', 'result'] as const) {
+        if (name !== where && isInView(panes[name], part) === false) {
+          reveal(panes[name], part);
         }
       }
     },

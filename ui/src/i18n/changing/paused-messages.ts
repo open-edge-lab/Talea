@@ -21,6 +21,8 @@ export interface PausedMessages {
   readonly list: string;
   readonly toResolve: (count: number) => string;
   readonly allResolved: string;
+  /** Nell'editor si è scelto o scritto qualcosa che non è nel file. */
+  readonly unsavedDraft: string;
   /** Che cosa hanno fatto al file le due parti. */
   readonly about: Readonly<Record<ConflictKind, (sides: Sides) => string>>;
   readonly resolution: (resolution: Resolution, sides: Sides) => string;

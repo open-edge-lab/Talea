@@ -4,6 +4,7 @@ import type { SideColors } from '../diff/colors';
 import { useTextColors } from '../diff/use-colors';
 import type { ConflictContent } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import type { Sides } from '../paused/sides';
 import { PaneContext } from './CodeLines';
 import { countIn, type Draft, toggleLine, toggleNone, toggleSide, write } from './draft';
 import type { DraftActions } from './drafts';
@@ -18,6 +19,7 @@ const MOST_LINES_AT_ONCE = 1500;
 
 interface PanesProps {
   readonly path: string;
+  readonly names: Sides;
   readonly content: Extract<ConflictContent, { kind: 'text' }>;
   readonly draft: Draft;
   readonly drafting: DraftActions;
@@ -68,21 +70,22 @@ export function Panes(props: PanesProps) {
 }
 
 function VersionsPane(props: Shown) {
-  const { draft, drafting, places, sections, folds, colors, isLazy } = props;
-  const { versions: viewport, current, expanded, show, expand } = places;
+  const { names, draft, drafting, places, sections, folds, colors, isLazy } = props;
+  const { versions: viewport, clashes, current, expanded, show, expand } = places;
+  const { conflictEditor: messages } = useMessages();
   const actions = useMemo<ClashActions>(
     () => ({
       toggleSide: (index, part, side) => {
         drafting.change((known) => toggleSide(known, index, part, side));
-        show(index);
+        show(index, 'versions');
       },
       toggleLine: (index, part, line) => {
         drafting.change((known) => toggleLine(known, index, part, line));
-        show(index);
+        show(index, 'versions');
       },
       toggleNone: (index) => {
         drafting.change((known) => toggleNone(known, index));
-        show(index);
+        show(index, 'versions');
       },
     }),
     [drafting, show],
@@ -98,16 +101,19 @@ function VersionsPane(props: Shown) {
         onFocus={({ target }) => {
           const part = target.closest<HTMLElement>('[data-part]')?.dataset.part;
           if (part !== undefined) {
-            show(Number(part));
+            show(Number(part), 'versions');
           }
         }}
       >
         {sections.map((section, index) => {
+          const clash = clashes.indexOf(index);
           return (
             <VersionsPart
               // biome-ignore lint/suspicious/noArrayIndexKey: i pezzi di un file non cambiano posto
               key={index}
               section={section}
+              names={names}
+              title={clash === -1 ? null : messages.position(clash + 1, clashes.length)}
               index={index}
               decision={draft.get(index)}
               fold={expanded.has(index) === true ? null : (folds[index] ?? null)}
@@ -124,7 +130,7 @@ function VersionsPane(props: Shown) {
 }
 
 function ResultPane(props: Shown) {
-  const { content, draft, drafting, places, sections, folds, colors, isLazy } = props;
+  const { names, content, draft, drafting, places, sections, folds, colors, isLazy } = props;
   const { parts, lineEnding } = content;
   const { result: viewport, clashes, current, expanded, caret, show, expand, leave } = places;
   const onWrite = useCallback(
@@ -140,6 +146,7 @@ function ResultPane(props: Shown) {
     },
     [parts, lineEnding, drafting],
   );
+  const onEnter = useCallback((index: number) => show(index, 'result'), [show]);
   let next = 0;
   return (
     <PaneContext value={useMemo(() => ({ viewport, isLazy }), [viewport, isLazy])}>
@@ -157,6 +164,7 @@ function ResultPane(props: Shown) {
                 // biome-ignore lint/suspicious/noArrayIndexKey: i pezzi di un file non cambiano posto
                 key={index}
                 section={section}
+                names={names}
                 index={index}
                 decision={decision}
                 start={start}
@@ -168,7 +176,7 @@ function ResultPane(props: Shown) {
                 onWrite={onWrite}
                 onExpand={expand}
                 onLeave={leave}
-                onEnter={show}
+                onEnter={onEnter}
               />
             );
           })}

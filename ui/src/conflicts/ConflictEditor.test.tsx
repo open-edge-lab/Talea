@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   box,
@@ -76,6 +76,37 @@ describe('Conflict editor', () => {
     expect(result('Risultato dello scontro 2').value).toBe('added');
   });
 
+  it('says what two versions that look the same have of different', async () => {
+    engine.answer('conflict.read', () => ({
+      ...textContent,
+      parts: [
+        { kind: 'clash', ours: ['one\r\n'], theirs: ['one\n'], base: null },
+        { kind: 'clash', ours: ['two\r\n'], theirs: ['two'], base: null },
+      ],
+    }));
+    const user = await openFirstConflict(engine);
+    expect((await editor().findAllByText('a capo CRLF')).length).toBe(1);
+    expect(editor().getByText('a capo LF')).toBeDefined();
+    expect(editor().getByText('senza a capo alla fine')).toBeDefined();
+    // Una riga di qua e una di là: nessuna delle due versioni andava a capo in due modi.
+    await user.click(box(1));
+    expect(editor().queryByText(/va a capo in due modi/)).toBeNull();
+    await user.click(box(2));
+    expect(editor().getByText(/va a capo in due modi/)).toBeDefined();
+    await user.click(editor().getByRole('button', { name: 'Tutto LF' }));
+    await user.click(saveButton());
+    expect(sentTo(engine, 'conflict.write')).toMatchObject({ text: 'one\ntwo\n' });
+  });
+
+  it('says who changed what also to who does not see the colours', async () => {
+    await openFirstConflict(engine);
+    const second = await editor().findByRole('group', { name: 'Scontro 2 di 2' });
+    const theirs = within(second).getByRole('group', { name: 'topic' });
+    expect(within(theirs).getByRole('checkbox', { name: 'Prendi queste righe' })).toBe(box(3));
+    // Una parte già unita, sopra e nel risultato.
+    expect(editor().getAllByTitle('Cambiato da una parte sola: topic')).toHaveLength(2);
+  });
+
   it('can keep neither side of a clash', async () => {
     const user = await openFirstConflict(engine);
     await user.click(await editor().findByRole('checkbox', { name: 'Nessuna delle due' }));
@@ -96,7 +127,7 @@ describe('Conflict editor', () => {
       return (sentTo(engine, 'conflict.write') as { text: string }).text;
     };
     expect(await composed()).toBe('first\n\njoined\nlast\n');
-    await user.type(first, '{Backspace}');
+    await user.type(first, '{Delete}');
     expect(first.placeholder).toBe('Nessuna riga: qui si tolgono');
     expect(await composed()).toBe('first\njoined\nlast\n');
   });

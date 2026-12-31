@@ -65,6 +65,7 @@ export const pausedEn: PausedMessages = {
   list: 'In conflict',
   toResolve: (count) => `${count} to resolve`,
   allResolved: 'resolved',
+  unsavedDraft: 'Unsaved draft',
   about: {
     both_modified: () => 'changed by both',
     both_added: () => 'added by both',

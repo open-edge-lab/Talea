@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon';
 import { NO_COLORS, type SideColors, tokensOf } from '../diff/colors';
 import type { ConflictSide } from '../generated/api';
 import { useMessages } from '../i18n/language';
+import type { Sides } from '../paused/sides';
 import { Chunks, CodeLines, NumberedText } from './CodeLines';
 import {
   type Clash,
@@ -27,6 +28,9 @@ export interface ClashActions {
 
 interface VersionsPartProps {
   readonly section: Section;
+  readonly names: Sides;
+  /** Nome dello scontro, per chi non lo vede. `null` se non lo è. */
+  readonly title: string | null;
   readonly index: number;
   readonly decision: Decision | undefined;
   readonly fold: Fold | null;
@@ -38,35 +42,46 @@ interface VersionsPartProps {
 
 /** Un pezzo delle due versioni, una accanto all'altra. */
 export const VersionsPart = memo(function VersionsPart(props: VersionsPartProps) {
-  const { section, index, decision, fold, isCurrent, colors, actions, onExpand } = props;
+  const { section, names, title, index, decision, fold, isCurrent } = props;
+  const { colors, actions, onExpand } = props;
   const { part } = section;
+  const attributes = {
+    className: 'compose-part',
+    'data-part': index,
+    'data-kind': part.kind,
+    'data-current': isCurrent,
+  };
+  if (part.kind === 'clash') {
+    return (
+      <fieldset aria-label={title ?? undefined} {...attributes}>
+        <ClashHead part={part} index={index} decision={decision} actions={actions} />
+        <div className="compose-pair">
+          {SIDES.map((side) => (
+            <ClashSide
+              key={side}
+              section={section}
+              name={names[side]}
+              part={part}
+              index={index}
+              decision={decision}
+              side={side}
+              colors={side === 'ours' ? colors.before : colors.after}
+              actions={actions}
+            />
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
   return (
-    <div className="compose-part" data-part={index} data-kind={part.kind} data-current={isCurrent}>
-      {part.kind === 'clash' ? (
-        <>
-          <ClashHead part={part} index={index} decision={decision} actions={actions} />
-          <div className="compose-pair">
-            {SIDES.map((side) => (
-              <ClashSide
-                key={side}
-                section={section}
-                part={part}
-                index={index}
-                decision={decision}
-                side={side}
-                colors={side === 'ours' ? colors.before : colors.after}
-                actions={actions}
-              />
-            ))}
-          </div>
-        </>
-      ) : fold === null ? (
-        <PlainLines section={section} colors={colors} />
+    <div {...attributes}>
+      {fold === null ? (
+        <PlainLines section={section} names={names} colors={colors} />
       ) : (
         <>
-          <PlainLines section={section} colors={colors} to={fold.from} />
+          <PlainLines section={section} names={names} colors={colors} to={fold.from} />
           <FoldedLines count={fold.to - fold.from} onExpand={() => onExpand(index)} />
-          <PlainLines section={section} colors={colors} from={fold.to} />
+          <PlainLines section={section} names={names} colors={colors} from={fold.to} />
         </>
       )}
     </div>
@@ -83,12 +98,14 @@ function isSamePart(one: VersionsPartProps, other: VersionsPartProps): boolean {
 /** Righe su cui non c'è nulla da decidere: tutte, o solo un tratto. */
 function PlainLines(props: {
   readonly section: Section;
+  readonly names: Sides;
   readonly colors: SideColors;
   readonly from?: number;
   readonly to?: number;
 }) {
-  const { section, colors, from = 0, to } = props;
+  const { section, names, colors, from = 0, to } = props;
   const { part, starts } = section;
+  const { conflictEditor: messages } = useMessages();
   const versions = versionsOf(part);
   return (
     <div className="compose-pair">
@@ -98,6 +115,9 @@ function PlainLines(props: {
           className="compose-version"
           data-side={side}
           data-joined={part.kind === 'joined' && part.from === side}
+          title={
+            part.kind === 'joined' && part.from === side ? messages.onlyIn(names[side]) : undefined
+          }
         >
           <CodeLines
             lines={versions[side].slice(from, to)}
@@ -123,6 +143,7 @@ export function FoldedLines(props: { readonly count: number; readonly onExpand: 
 /** Le righe di una parte in uno scontro: si prendono tutte insieme, o una alla volta. */
 function ClashSide(props: {
   readonly section: Section;
+  readonly name: string;
   readonly part: Clash;
   readonly index: number;
   readonly decision: Decision | undefined;
@@ -130,20 +151,24 @@ function ClashSide(props: {
   readonly colors: SideColors['before'];
   readonly actions: ClashActions;
 }) {
-  const { section, part, index, decision, side, colors, actions } = props;
+  const { section, name, part, index, decision, side, colors, actions } = props;
   const { conflictEditor: messages } = useMessages();
   const lines = part[side];
   const taken = takenFrom(decision, side);
+  const traits = section.traits[side].map((trait) => messages.traits[trait]);
   return (
-    <div className="compose-version" data-side={side}>
-      <label className="compose-take">
-        <input
-          type="checkbox"
-          checked={isWholeTaken(part, decision, side)}
-          onChange={() => actions.toggleSide(index, part, side)}
-        />
-        {lines.length === 0 ? messages.takeRemoval : messages.take}
-      </label>
+    <fieldset aria-label={name} className="compose-version" data-side={side}>
+      <div className="compose-side-head">
+        <label className="compose-take">
+          <input
+            type="checkbox"
+            checked={isWholeTaken(part, decision, side)}
+            onChange={() => actions.toggleSide(index, part, side)}
+          />
+          {lines.length === 0 ? messages.takeRemoval : messages.take}
+        </label>
+        {traits.length > 0 && <span className="text-muted">{traits.join(', ')}</span>}
+      </div>
       <Chunks lines={lines}>
         {(text, line) => {
           const isPressed = taken.has(line);
@@ -169,7 +194,7 @@ function ClashSide(props: {
           );
         }}
       </Chunks>
-    </div>
+    </fieldset>
   );
 }
 

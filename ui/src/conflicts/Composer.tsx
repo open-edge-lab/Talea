@@ -20,6 +20,7 @@ import { useDraft } from './drafts';
 import { EditorHeader } from './EditorHeader';
 import { EditorNotices } from './EditorNotices';
 import { unwritableIn } from './encoding';
+import { haveOneEnding, isMixed, withOneEnding } from './endings';
 import { editableText } from './lines';
 import { Panes } from './Panes';
 import { SideHead } from './SideHead';
@@ -53,6 +54,12 @@ export function Composer(props: {
   const undecided = undecidedIn(parts, draft);
   const places = usePlaces(parts, { first: undecided[0], panel, isAnother: conflict.isAnother });
   const { clashes, current, show, expand } = places;
+  // Se una versione ha cambiato come vanno a capo tutte le righe, prendendo qualcosa da entrambe si mescolano.
+  const isUniform = useMemo(() => haveOneEnding(parts), [parts]);
+  const isMixing = useMemo(
+    () => isUniform === true && isMixed(parts, draft) === true,
+    [isUniform, parts, draft],
+  );
   const unwritable = useMemo(() => unwritableIn(writtenIn(draft), encoding), [draft, encoding]);
   const isReady = undecided.length === 0 && unwritable.length === 0;
   const canSave = isReady === true && isBusy === false && isGone === false;
@@ -148,11 +155,23 @@ export function Composer(props: {
           />
         ))}
       </div>
-      <Panes content={content} path={path} draft={draft} drafting={drafting} places={places} />
+      <Panes
+        content={content}
+        path={path}
+        names={words.sides}
+        draft={draft}
+        drafting={drafting}
+        places={places}
+      />
       <ComposerFooter
         undecided={undecided.length}
         unwritable={unwritable}
         isSaving={isBusy}
+        onUnify={
+          isMixing === true
+            ? (ending) => drafting.change((known) => withOneEnding(parts, known, ending))
+            : null
+        }
         onSave={canSave === true ? () => void save() : null}
       />
     </>

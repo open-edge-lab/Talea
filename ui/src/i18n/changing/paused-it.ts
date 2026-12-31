@@ -68,6 +68,7 @@ export const pausedIt: PausedMessages = {
   list: 'In conflitto',
   toResolve: (count) => `${count} da risolvere`,
   allResolved: 'risolti',
+  unsavedDraft: 'Bozza non salvata',
   about: {
     both_modified: () => 'cambiato da entrambi',
     both_added: () => 'aggiunto da entrambi',

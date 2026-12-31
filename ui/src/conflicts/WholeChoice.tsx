@@ -89,9 +89,9 @@ function describeRemoval(
     case 'deleted_by_them':
       return messages.removed(theirs, ours);
     case 'added_by_us':
-      return messages.onlyIn(ours);
+      return messages.fileOnlyIn(ours);
     case 'added_by_them':
-      return messages.onlyIn(theirs);
+      return messages.fileOnlyIn(theirs);
     default:
       return messages.removedByBoth;
   }

@@ -197,6 +197,7 @@ describe('What is written in a conflict', () => {
     const conclude = () => user.click(screen.getByRole('button', { name: 'Completa l’unione' }));
 
     await user.keyboard('{Escape}');
+    expect(detailsPanel().getByText('Bozza non salvata')).toBeDefined();
     await conclude();
     await screen.findByText('Andare avanti senza ciò che non hai salvato?');
     await user.click(screen.getByRole('button', { name: 'Torna al file' }));
