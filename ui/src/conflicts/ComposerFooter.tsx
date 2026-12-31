@@ -17,24 +17,23 @@ export function ComposerFooter(props: {
   const { conflictEditor: messages } = useMessages();
   return (
     <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-line py-2 pr-2.5 pl-4">
-      <p
-        role="status"
-        className={unwritable.length > 0 ? 'flex-1 basis-60 text-changed' : 'flex-1 basis-60'}
-      >
-        {unwritable.length > 0
-          ? messages.unwritable(unwritable.join(' '))
-          : messages.left(undecided)}
-      </p>
-      {onUnify !== null && (
-        <p className="flex gap-2.5 text-changed">
-          {messages.mixedEndings}
-          {(['lf', 'crlf'] as const).map((ending) => (
-            <button key={ending} type="button" className="link" onClick={() => onUnify(ending)}>
-              {messages.onlyEnding(ending.toUpperCase())}
-            </button>
-          ))}
+      <div className="grid flex-1 basis-60 gap-0.5">
+        <p role="status" className={unwritable.length > 0 ? 'text-changed' : undefined}>
+          {unwritable.length > 0
+            ? messages.unwritable(unwritable.join(' '))
+            : messages.left(undecided)}
         </p>
-      )}
+        {onUnify !== null && (
+          <p className="flex flex-wrap gap-x-2.5 text-changed">
+            {messages.mixedEndings}
+            {(['lf', 'crlf'] as const).map((ending) => (
+              <button key={ending} type="button" className="link" onClick={() => onUnify(ending)}>
+                {messages.onlyEnding(ending.toUpperCase())}
+              </button>
+            ))}
+          </p>
+        )}
+      </div>
       <button
         type="button"
         className="button button-primary"
