@@ -19,7 +19,7 @@ tempo reale.
 
 ## Why
 
-È il cuore di un client in stile GitKraken e la parte in cui leggerezza e velocità si vedono.
+È il cuore di Talea, e la parte in cui leggerezza e velocità si vedono.
 
 ## Acceptance criteria
 
