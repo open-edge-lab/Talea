@@ -13,6 +13,7 @@
 @import "./remotes/remotes.css";
 @import "./paused/paused.css";
 @import "./conflicts/conflicts.css";
+@import "./conflicts/result.css";
 @import "./log/log.css";
 
 /*
