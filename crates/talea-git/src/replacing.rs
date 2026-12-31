@@ -178,11 +178,7 @@ impl Aside {
 
     /// Torna al suo posto, se intanto non ne è comparso un altro.
     fn put_back(self, place: &Path) {
-        self.leave_to(|now| match place.symlink_metadata() {
-            Err(error) if error.kind() == ErrorKind::NotFound => std::fs::rename(now, place),
-            Err(error) => Err(error),
-            Ok(_) => Err(ErrorKind::AlreadyExists.into()),
-        });
+        self.leave_to(|now| move_back(now, place));
     }
 
     /// Torna al suo posto, che ora ha un file di cui il contenuto si conosce.
@@ -223,6 +219,24 @@ pub fn give_place(new: &Path, place: &Path) -> io::Result<()> {
         }
         linked => linked,
     }
+}
+
+/// Rimette al suo posto un file dell'utente. Se intanto lì ne è comparso un altro fallisce, e questo resta dov'è.
+pub fn move_back(now: &Path, place: &Path) -> io::Result<()> {
+    if work_file::is_link(now) {
+        // Non è un testo che si possa perdere, e non tutti i dischi gli danno due nomi.
+        return match place.symlink_metadata() {
+            Err(error) if error.kind() == ErrorKind::NotFound => std::fs::rename(now, place),
+            Err(error) => Err(error),
+            Ok(_) => Err(ErrorKind::AlreadyExists.into()),
+        };
+    }
+    give_place(now, place)?;
+    // Se l'altro nome non si riesce a togliere il file è comunque tornato.
+    if let Err(error) = work_file::remove(now) {
+        tracing::warn!(%error, now = %now.display(), "a file that went back still has its other name");
+    }
+    Ok(())
 }
 
 #[cfg(test)]

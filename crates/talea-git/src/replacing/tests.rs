@@ -115,6 +115,19 @@ fn a_name_that_is_taken_is_not_covered() {
     assert_eq!(std::fs::read_dir(place.folder.path()).unwrap().count(), 2);
 }
 
+/// Per un istante il file ha due nomi: alla fine gli resta solo il suo, anche se è in sola lettura.
+#[test]
+fn a_file_that_goes_back_has_one_name() {
+    let (place, _) = Place::holding("mine");
+    let mut permissions = place.file.metadata().unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&place.file, permissions).unwrap();
+    let aside = Aside::take(&place.file).unwrap().unwrap();
+    aside.put_back(&place.file);
+    assert_eq!(place.only(), "mine");
+    assert!(place.file.metadata().unwrap().permissions().readonly());
+}
+
 /// Su Windows un editor può tenere aperto il file in modo che non si possa spostare: allora non cambia nulla.
 #[cfg(windows)]
 #[test]

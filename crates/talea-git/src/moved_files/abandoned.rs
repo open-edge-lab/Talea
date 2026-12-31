@@ -9,6 +9,7 @@ use talea_core::{RepositoryLayout, RepositoryPath};
 
 use super::journal::{BESIDE, COPIED, FINISHED, FOLDER, IRREPLACEABLE, NEW, ROOT, write_line};
 use super::{IGNORING, Returning, remove_moved_files};
+use crate::discover::leads_to;
 
 /// Un registro più lungo non lo ha scritto Talea.
 const LONGEST_BYTES: u64 = 64 * 1024 * 1024;
@@ -88,44 +89,36 @@ impl Abandoned {
         is_known.then_some(found)
     }
 
-    /// Lo stesso registro, se parla dei file di questo repository: con le cartelle dove si trovano adesso, perché il
+    /// Lo stesso registro, se parla dei file di questa cartella di lavoro: con i posti dove si trovano adesso, perché il
     /// progetto può aver cambiato nome o posto.
     ///
     /// Lo dice il nome della cartella con i file, che è a caso: un repository preparato non lo può indovinare.
     pub fn found_in(mut self, repository: &RepositoryLayout) -> Option<Self> {
         let folder = repository.git_dir().join(self.folder.file_name()?);
         let is_there = folder.symlink_metadata().is_ok_and(|found| found.is_dir());
-        if !is_there {
+        // Più cartelle possono portare agli stessi dati di git: se quella di allora c'è ancora, i file sono suoi.
+        let is_of_another = !is_same_place(&self.root, repository.root())
+            && leads_to(&self.root, repository.git_dir());
+        if !is_there || is_of_another {
             return None;
         }
-        self.is_of_a_copy = match (self.folder.canonicalize(), folder.canonicalize()) {
-            (Ok(then), Ok(now)) => then != now,
-            _ => false,
-        };
+        self.is_of_a_copy = self.folder.exists() && !is_same_place(&self.folder, &folder);
         self.folder = folder;
         repository.root().clone_into(&mut self.root);
         Some(self)
     }
 
-    /// Vero se è passato molto tempo, e l'utente non ha nulla da ritrovare.
+    /// Vero se è passato molto tempo, e l'utente non ha nulla da ritrovare. Se i file non sono più dov'erano non lo si
+    /// sa: il progetto può avere un altro nome, o stare su un disco staccato.
     pub fn is_forgotten(&self) -> bool {
         let written = self.file.metadata().and_then(|found| found.modified());
         let age = written.ok().and_then(|written| written.elapsed().ok());
-        age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM) && !self.is_needed()
-    }
-
-    fn is_needed(&self) -> bool {
-        let git_dir = self.folder.parent();
-        if git_dir.is_none_or(|git_dir| !git_dir.exists()) {
-            // Il progetto ha cambiato nome, o sta su un disco staccato: lo si saprà riaprendolo.
-            return true;
-        }
         let must_be_found = match self.return_to {
             Returning::Elsewhere => false,
             Returning::ToTheirPlace => !self.is_finished,
             Returning::Irreplaceable => true,
         };
-        must_be_found && self.folders().any(|folder| folder.exists())
+        age.is_some_and(|age| age > TIME_TO_LOOK_FOR_THEM) && !must_be_found && self.folder.exists()
     }
 
     /// Dove possono trovarsi i file, dalla prima cartella in cui li si mette.
@@ -167,5 +160,12 @@ impl Abandoned {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+fn is_same_place(one: &Path, other: &Path) -> bool {
+    match (one.canonicalize(), other.canonicalize()) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => false,
     }
 }

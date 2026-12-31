@@ -302,9 +302,5 @@ fn put_back_one(now: &Path, place: &Path) -> io::Result<()> {
     if let Some(folder) = place.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    match place.symlink_metadata() {
-        Err(error) if error.kind() == ErrorKind::NotFound => std::fs::rename(now, place),
-        Err(error) => Err(error),
-        Ok(_) => Err(ErrorKind::AlreadyExists.into()),
-    }
+    replacing::move_back(now, place)
 }

@@ -3,8 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use talea_core::RepositoryLayout;
+
 use super::super::super::tests::{layout_of, our_folders, repository};
-use super::super::super::{Journal, MovedFiles};
+use super::super::super::{Journal, MovedFiles, return_moved_files};
 use super::{Place, path};
 
 /// È passato molto tempo da quando Talea si è chiusa.
@@ -88,6 +90,65 @@ fn files_go_back_wherever_the_project_is_now() {
         }
         place.assert_clean();
     }
+}
+
+/// L'utente dà un altro nome alla cartella, e al suo posto clona di nuovo il progetto.
+#[test]
+fn a_new_project_in_the_same_place_does_not_make_the_files_forgotten() {
+    let mut place = Place::new();
+    place.write("a.txt", "mine");
+    place.closing_during(|layout, journal| {
+        let mut moved = MovedFiles::irreplaceable(journal);
+        moved.take(layout, [&path("a.txt")]).unwrap();
+        moved
+    });
+    let elsewhere = place.home.path().join("elsewhere");
+    std::fs::rename(place.layout.root(), &elsewhere).unwrap();
+    std::fs::create_dir(place.layout.root()).unwrap();
+    let new = repository(place.layout.root());
+    make_old(&place.records());
+    std::fs::write(new.root().join("b.txt"), "theirs").unwrap();
+    let mut moved = MovedFiles::recorded(&place.journal);
+    moved.take(&new, [&path("b.txt")]).unwrap();
+    moved.put_back();
+    drop(moved);
+    assert!(return_moved_files(&new, &place.journal).is_empty());
+    assert_eq!(place.text("a.txt"), None);
+    place.layout = layout_of(&elsewhere);
+    place.reopen_until(|_| place.file("a.txt").exists());
+    assert_eq!(place.text("a.txt").as_deref(), Some("mine"));
+}
+
+/// Più cartelle di lavoro possono portare agli stessi dati di git: i file tornano in quella da cui vengono.
+#[test]
+fn files_do_not_go_to_another_folder_of_the_same_repository() {
+    let place = Place::new();
+    place.write("a.txt", "mine");
+    place.closing_during(|layout, journal| {
+        let mut moved = MovedFiles::irreplaceable(journal);
+        moved.take(layout, [&path("a.txt")]).unwrap();
+        moved
+    });
+    let second = place.home.path().join("second");
+    std::fs::create_dir(&second).unwrap();
+    let git_dir = place.layout.git_dir();
+    std::fs::write(
+        second.join(".git"),
+        format!("gitdir: {}\n", git_dir.display()),
+    )
+    .unwrap();
+    let other = RepositoryLayout::WorkTree {
+        work_tree: second.clone(),
+        git_dir: git_dir.to_owned(),
+        common_dir: git_dir.to_owned(),
+    };
+    for _ in 0..3 {
+        assert!(return_moved_files(&other, &place.journal).is_empty());
+        assert!(!second.join("a.txt").exists());
+    }
+    place.reopen_until(|_| place.file("a.txt").exists());
+    assert_eq!(place.text("a.txt").as_deref(), Some("mine"));
+    place.assert_clean();
 }
 
 fn copy_folder(from: &Path, to: &Path) {
