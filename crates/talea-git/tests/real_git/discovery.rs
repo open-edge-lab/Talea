@@ -83,6 +83,26 @@ async fn files_kept_elsewhere_are_refused() {
     assert!(is_refused(test.work_tree()).await);
 }
 
+/// Un clone può contenere, fra i suoi file, una cartella che per git è un repository, con i file di lavoro fuori dal clone.
+#[tokio::test]
+async fn a_repository_among_the_files_of_another_does_not_reach_outside() {
+    let test = TestRepository::with_commit();
+    let config = "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = ../../..\n";
+    let files = [
+        ("HEAD", "ref: refs/heads/main\n"),
+        ("config", config),
+        ("objects/keep", ""),
+        ("refs/keep", ""),
+    ];
+    for (name, content) in files {
+        test.write(&format!("tools/data/{name}"), content);
+    }
+    let inner = test.work_tree().join("tools/data");
+    let found = discover_repository(&installed_git().await, &inner).await;
+    let is_refused = matches!(found, Err(GitError::WorkTreeElsewhere { .. }));
+    assert!(is_refused, "{found:?}");
+}
+
 /// I submodule usano `core.worktree`, ma per tornare nella cartella da cui si parte.
 #[tokio::test]
 async fn submodule_can_be_opened() {

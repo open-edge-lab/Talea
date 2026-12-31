@@ -47,13 +47,14 @@ fn is_inside(directory: &Path, work_tree: &Path) -> bool {
     }
 }
 
-/// Falso se nella cartella di lavoro c'è un altro repository: chi modifica lascia che git cerchi da sé, e
-/// lavorerebbe su quello, con hook e filtri che nessuno ha visto. Se non c'è nulla va bene: a git si indicano
-/// allora le cartelle trovate.
+/// Falso se dalla cartella di lavoro non si torna a questo repository. Se ce n'è un altro, chi modifica lascia che git
+/// cerchi da sé e lavorerebbe su quello, con hook e filtri che nessuno ha visto. Se non ce n'è nessuno, quella cartella
+/// non sa di essere di qualcuno: un clone può contenere fra i suoi file un repository che ne indica una più in alto, fino
+/// a quella personale dell'utente. Un file chiamato `.git` invece non può arrivare con un clone.
 fn leads_to(work_tree: &Path, git_dir: &Path) -> bool {
     let link = work_tree.join(".git");
     let Ok(found) = std::fs::metadata(&link) else {
-        return link.symlink_metadata().is_err();
+        return false;
     };
     let target = if found.is_dir() {
         link
