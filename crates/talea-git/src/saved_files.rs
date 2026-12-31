@@ -20,7 +20,9 @@ use crate::object_id::ObjectId;
 use crate::replacing;
 use crate::runner::{ChangingGit, Git};
 use crate::stamps::{Stamp, Stamps};
-use crate::work_file::{self, WorkFile, folded, is_exact_name, is_readable, make_folder_for};
+use crate::work_file::{
+    self, WorkFile, folded, is_exact_name, is_readable, leave_place, make_folder_for,
+};
 
 /// Alcuni file di lavoro com'erano in un certo momento, compresi quelli che mancavano.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -214,7 +216,7 @@ impl Content {
     ) -> Result<(), GitError> {
         let file = work_tree.join(path.as_str());
         let is_folder = WorkFile::find(work_tree, path) == WorkFile::Folder;
-        if is_folder && *self != Self::Absent && std::fs::remove_dir(&file).is_err() {
+        if is_folder && *self != Self::Absent && !leave_place(&file) {
             let reason = format!("a folder with other files is in the place of {path}");
             return Err(GitError::Outdated { reason });
         }

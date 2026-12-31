@@ -7,7 +7,7 @@ use crate::conflict_state::ConflictState;
 use crate::conflicts::{has_conflict_markers, settle};
 use crate::error::GitError;
 use crate::hashing::store_content;
-use crate::new_file::NewFile;
+use crate::new_file::{Exchange, NewFile};
 use crate::registered::Registered;
 use crate::replacing::saved_meanwhile;
 use crate::runner::{ChangingGit, Git};
@@ -160,10 +160,10 @@ impl ConflictChange {
             choice,
         } = self;
         let path = state.path();
-        let mut written = None;
+        let mut exchange = None;
         let put = || {
             match file {
-                InFolder::Replaced(file) => written = Some(file.put(repository, path, seen)?),
+                InFolder::Replaced(file) => exchange = Some(file.put(repository, path, seen)?),
                 InFolder::Seen if !seen.is_current(repository, path) => {
                     return Err(saved_meanwhile(&repository.root().join(path.as_str())));
                 }
@@ -171,7 +171,9 @@ impl ConflictChange {
             }
             Ok(())
         };
-        if let Err(error) = state.change(git, repository, &wanted, put).await {
+        let changed = state.change(git, repository, &wanted, put).await;
+        let written = exchange.and_then(Exchange::settle);
+        if let Err(error) = changed {
             let left = written.map(|written| Box::new(LeftFile { written, wanted }));
             return Err(Halfway { error, left });
         }

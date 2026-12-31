@@ -2,13 +2,16 @@
 //! deve sempre ritrovare da qualche parte.
 
 use std::ffi::OsString;
+use std::fs::File;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_git::faults::{Fault, Step};
+use talea_testkit::link_folder;
 
 use super::Moment;
 use super::pending_choices::{BY_HAND, NAME, ready};
@@ -40,6 +43,57 @@ async fn a_text_that_cannot_go_back_is_in_the_trash() {
             let trashed = std::fs::read_to_string(trashed).unwrap();
             assert_eq!(trashed, BY_HAND, "{context}");
         }
+    }
+}
+
+/// Un editor tiene aperto il file, e ci scrive quando Talea lo ha già sostituito: è come se lo salvasse adesso.
+#[tokio::test]
+async fn an_editor_can_write_in_the_file_that_was_replaced() {
+    for operation in ["conflict.choose", "conflict.write"] {
+        let (bench, input) = ready(operation).await;
+        let place = bench.test.work_tree().join(NAME);
+        let mut open = File::options().append(true).open(place).unwrap();
+        let writing = Fault::Meanwhile(Box::new(move || open.write_all(b"and more\\n").unwrap()));
+        let changing = Moment {
+            operation,
+            input,
+            step: Step::Changing,
+            // Lo stage è già cambiato, e git riguarda i file.
+            find: |_| None,
+        };
+        let outcome = changing.at(1, &bench, writing).await;
+        assert_eq!(outcome, Ok(Value::Null), "{operation}");
+        let text = format!("{BY_HAND}and more\\n");
+        assert_eq!(bench.text(NAME), Some(text.clone()), "{operation}");
+        let staged = bench.test.git(&["ls-files", "--stage", NAME]);
+        assert_eq!(staged.lines().count(), 1, "{operation}");
+        bench.call("undo.last", json!({})).await;
+        assert_eq!(bench.text(NAME), Some(text), "{operation}");
+        let staged = bench.test.git(&["ls-files", "--stage", NAME]);
+        assert_eq!(staged.lines().count(), 3, "{operation}");
+    }
+}
+
+/// Dove dovrebbe andare il file c'è una giunzione, o una cartella con altro dentro.
+#[tokio::test]
+async fn what_leads_elsewhere_is_not_removed() {
+    for is_link in [false, true] {
+        let (bench, input) = ready("conflict.choose").await;
+        let elsewhere = bench.test.parent().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("theirs.txt"), "theirs\\n").unwrap();
+        let place = bench.test.work_tree().join(NAME);
+        std::fs::remove_file(&place).unwrap();
+        if is_link {
+            link_folder(&elsewhere, &place);
+        } else {
+            std::fs::rename(&elsewhere, &place).unwrap();
+        }
+        let outcome = bench.try_call("conflict.choose", input).await;
+        assert!(outcome.is_err(), "link: {is_link}, {outcome:?}");
+        assert!(place.join("theirs.txt").exists(), "link: {is_link}");
+        let staged = bench.test.git(&["ls-files", "--stage", NAME]);
+        assert_eq!(staged.lines().count(), 3, "link: {is_link}");
     }
 }
 

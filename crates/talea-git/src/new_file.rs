@@ -15,7 +15,9 @@ use crate::replacing::{self, create_beside, give_place, pause, remove_forgotten,
 use crate::runner::{ChangingGit, Git, Reading};
 use crate::staged_file::SUBMODULE;
 use crate::stamps::{Stamp, Stamps, read_stamp};
-use crate::work_file::{WorkFile, link, make_folder_for, remove_empty_folders, set_permissions};
+use crate::work_file::{
+    WorkFile, leave_place, link, make_folder_for, remove_empty_folders, set_permissions,
+};
 
 /// Modi con cui git registra un collegamento, e un file che si può eseguire.
 const LINK: &str = "120000";
@@ -81,14 +83,13 @@ impl NewFile {
         .await
     }
 
-    /// Prende il posto di un file, se è ancora quello visto. Se no non cambia nulla. Restituisce quando è stato scritto
-    /// questo.
-    pub(crate) fn put(
+    /// Prende il posto di un file, se è ancora quello visto. Se no non cambia nulla.
+    pub(crate) fn put<'a>(
         self,
-        repository: &RepositoryLayout,
-        path: &RepositoryPath,
-        seen: &Stamps,
-    ) -> Result<Stamps, GitError> {
+        repository: &'a RepositoryLayout,
+        path: &'a RepositoryPath,
+        seen: &'a Stamps,
+    ) -> Result<Exchange<'a>, GitError> {
         let place = repository.root().join(path.as_str());
         let found = WorkFile::find(repository.root(), path);
         if found == WorkFile::Obstructed {
@@ -102,8 +103,9 @@ impl NewFile {
             path,
             seen,
             before: MovedFiles::recorded(),
+            written: None,
         };
-        let written = match self {
+        exchange.written = match self {
             Self::Missing if is_folder => None,
             Self::Missing => exchange.make(|| Ok(None))?,
             Self::Folder if is_folder => read_stamp(&place),
@@ -126,23 +128,41 @@ impl NewFile {
                 exchange.make(|| give_place(&near, &place).map(|()| written))?
             }
         };
-        if written.is_none() {
+        if exchange.written.is_none() {
             remove_empty_folders(repository.root(), &place);
         }
-        Ok(Stamps::one(path.clone(), written))
+        Ok(exchange)
     }
 }
 
-/// Un file che lascia il posto a un altro.
-struct Exchange<'a> {
+/// Un file che lascia il posto a un altro. Finché esiste questo valore è ancora da parte.
+#[derive(Debug)]
+pub(crate) struct Exchange<'a> {
     repository: &'a RepositoryLayout,
     path: &'a RepositoryPath,
     /// Quando era stato scritto quello di prima.
     seen: &'a Stamps,
     before: MovedFiles,
+    /// Quando è stato scritto quello nuovo. Manca se non ce n'è uno.
+    written: Stamp,
 }
 
 impl Exchange<'_> {
+    /// Dice quando è stato scritto il file nuovo. Niente se è tornato quello di prima: chi lo teneva aperto ci ha scritto
+    /// anche dopo, ed è come se lo salvasse adesso. Più tardi si chiama, più è sicuro.
+    pub(crate) fn settle(mut self) -> Option<Stamps> {
+        if !self.before.are_as_seen(self.seen) {
+            let place = self.repository.root().join(self.path.as_str());
+            let freed = replacing::remove(&place, self.written);
+            // Se intanto è stato salvato anche quello nuovo resta lui, e questo dove si trova.
+            self.before.put_back();
+            if freed.is_ok() {
+                return None;
+            }
+        }
+        Some(Stamps::one(self.path.clone(), self.written))
+    }
+
     /// Toglie dal suo posto il file di prima, e chiama subito `put`, che ci mette l'altro e dice quando è stato scritto.
     /// Se Talea si chiude nel mezzo quello di prima torna: può contenere ciò che l'utente ha scritto, e che non è in
     /// nessun commit.
@@ -152,6 +172,7 @@ impl Exchange<'_> {
             path,
             seen,
             before,
+            ..
         } = self;
         let place = repository.root().join(path.as_str());
         before.take(repository, [*path])?;
@@ -217,7 +238,7 @@ async fn write(
 
 /// Una cartella rimasta vuota lascia il posto.
 fn make_room(place: &Path, is_folder: bool) -> Result<(), GitError> {
-    if is_folder && std::fs::remove_dir(place).is_err() {
+    if is_folder && !leave_place(place) {
         let place = place.display();
         let reason = format!("a folder with other files is in the place of {place}");
         return Err(GitError::Outdated { reason });

@@ -139,6 +139,12 @@ pub fn remove(path: &Path) -> io::Result<()> {
     })
 }
 
+/// Una cartella vuota lascia il posto a un file. Falso se contiene qualcosa, o se è una giunzione: porta altrove, e
+/// annullando non tornerebbe.
+pub fn leave_place(folder: &Path) -> bool {
+    !is_link(folder) && std::fs::remove_dir(folder).is_ok()
+}
+
 /// Toglie le cartelle rimaste vuote dopo aver tolto un file, come fa git, che non le conosce.
 pub fn remove_empty_folders(root: &Path, file: &Path) {
     let folders = file.ancestors().skip(1);
