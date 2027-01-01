@@ -154,3 +154,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2026-12-31] lessons/ingest | Un registro tenuto nel repository lo può scrivere chiunque
 ## [2026-12-31] decisions/update | 0008: ciò che Talea fa da sola dipende solo da ciò che ha scritto lei, fra i suoi dati
 ## [2026-12-31] decisions/update | 0007: anche la cartella del progetto si chiama talea
+## [2027-01-01] reports/update | Le prove del pull ripetute dopo l'editor dei conflitti: 13.508 casi, nessuna riga persa
+## [2027-01-01] lessons/update | Una regola sola: una serie che non si lancia resta indietro, e un allarme falso non si spegne con un'eccezione
+## [2027-01-01] roadmap/update | Fase 4: raggiunti quattro criteri su cinque, manca la misura di un conflitto di 2.000 righe

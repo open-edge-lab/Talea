@@ -95,6 +95,29 @@ ogni giorno su Windows. Il revisore le ha rilette sette volte, fino ad approvarl
 
 **Nell'invio.** Un repository preparato da altri poteva mandare i commit a un server diverso da quello mostrato.
 
+## Ripetute dopo l'editor dei conflitti
+
+Il 1 gennaio 2027, sul codice della 0.5.0: con i conflitti composti anche riga per riga, e con tutte e due le reazioni
+dell'utente a ogni guasto.
+
+| Prove, su Linux | Casi | Righe perse |
+|---|---:|---:|
+| Qualcosa va storto a ogni passo | 10.890 | 0 |
+| Tutte le combinazioni fra lavoro locale e modifiche in arrivo | 1.638 | 0 |
+| Unioni vere di un progetto pubblico | 790 | 0 |
+| Due colleghi simulati, 80 storie con numeri mai usati | 190 | 0 |
+
+In tutto 13.508. Ci sono stati quattro tipi di allarme, tutti delle prove: da una corsa all'altra il prodotto era
+cambiato, e l'utente simulato no.
+
+- Componeva sopra a un file corretto a mano, ignorando l'avviso. Ora lo unisce a mano, ma solo se Talea lo avvisa: un
+  avviso che manca risulta ancora come una perdita.
+- Prendeva per un residuo lo stash in cui Talea, annullando, tiene ciò che si era composto. Ora quel testo si deve
+  ritrovare identico, e Talea deve dirlo.
+- Chiedeva di riaprire un conflitto già finito, che l'interfaccia non offre più. Ora annulla, come farebbe chiunque. Che
+  lì si possa annullare non lo diceva nessuna prova: adesso c'è.
+- In 16 casi il guasto colpiva una lettura della prova stessa. Corretta, sono stati rifatti.
+
 ## Limiti noti
 
 - Con le patch, e con `rebase.backend = apply`, a tornare indietro è `git`: un file salvato in quell'istante può ancora
@@ -111,4 +134,4 @@ ogni giorno su Windows. Il revisore le ha rilette sette volte, fino ad approvarl
 
 `cargo test -p talea-app -- --ignored`, da dividere con `PART=0/4`: durano ore. Vedi
 `crates/talea-app/src/operations/tests/pulling/many.rs`. Con `SCENE` si sceglie una scena, con `ONLY` una parte del nome
-del caso.
+del caso, con `BOTH=1` si provano tutte e due le reazioni a un guasto.

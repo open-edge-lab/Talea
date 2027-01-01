@@ -60,6 +60,12 @@ volte andava avanti, un passo sì e uno no: provarle entrambe durava il doppio. 
 turni si sono scambiati, ed è uscito un difetto che c'era già da giorni: un'unione conclusa dal terminale un attimo
 prima di Talea, con parole che Annulla faceva sparire. Prima di una versione si provano tutte e due (`BOTH=1`).
 
+**Una serie che non si lancia resta indietro.** In due giorni il prodotto aveva imparato ad avvisare di un file corretto
+a mano, a tenere ciò che si era composto, a rifiutare un conflitto già finito. L'utente simulato no, e alla corsa dopo
+ogni novità è sembrata una perdita. Un allarme falso non si spegne con un'eccezione: si insegna all'utente simulato a
+leggere ciò che Talea risponde, e si pretende che sia vero. Così la regola diventa più stretta, e trova anche l'avviso
+che manca. Chi aggiunge una risposta a un'operazione lancia subito un pezzo di ogni serie.
+
 Tre errori da non ripetere, tutti della prova e non del prodotto:
 
 - Un guasto può colpire le letture che fa la prova stessa: il conto dei passi deve contare solo quelli di Talea.

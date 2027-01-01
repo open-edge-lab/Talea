@@ -56,7 +56,8 @@ e accodare in `log.md`:
 - **sintomo**: "verificare eventuali problematiche di perdita di lavoro nelle operazioni di pull quando c'è del lavoro
   non committato locale"
 - **esito**: sì, in casi che `git` dà per riusciti. Alla fine 6.210 casi, nessuna riga persa. Lungo la strada 131 con un
-  problema, da una quindicina di cause, tutte corrette. Restano dei limiti, scritti nella pagina
+  problema, da una quindicina di cause, tutte corrette. Restano dei limiti, scritti nella pagina. Ripetute il 1 gennaio
+  2027 dopo l'editor dei conflitti: 13.508 casi, nessuna riga persa
 - **rif**: [prove del pull](pages/2026-12-28-prove-del-pull.md), decisioni 0016 e 0019
 
 ## Non risolvibili / duplicate

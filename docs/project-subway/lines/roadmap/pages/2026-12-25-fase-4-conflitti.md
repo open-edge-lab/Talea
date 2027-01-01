@@ -25,9 +25,9 @@ nel momento più delicato di un'unione.
 ## Acceptance criteria
 
 - [x] Su un PC in italiano Talea si apre in inglese. Scelto l'italiano cambia subito, e al riavvio è ancora in italiano
-- [ ] Un'unione, un rebase, uno stash e un pull con conflitti si concludono dentro Talea
-- [ ] Il risultato riletto da `git` è identico a ciò che si vede, fine riga e codifica compresi
-- [ ] Un file salvato da un altro programma mentre si sceglie non viene mai sostituito
+- [x] Un'unione, un rebase, uno stash e un pull con conflitti si concludono dentro Talea
+- [x] Il risultato riletto da `git` è identico a ciò che si vede, fine riga e codifica compresi
+- [x] Un file salvato da un altro programma mentre si sceglie non viene mai sostituito
 - [ ] Un conflitto di 2.000 righe si apre entro 200 ms
 
 ## Notes / open questions
