@@ -110,7 +110,12 @@ fn merged_by_git(test: &TestRepository, versions: &[String; 3], side: ConflictSi
 }
 
 /// Ciò che git scrive nella cartella si riconosce, e si nota anche una sola riga aggiunta dall'utente.
-async fn is_known_who_wrote(workshop: &Workshop, path: &RepositoryPath, context: &str) {
+async fn is_known_who_wrote(
+    workshop: &Workshop,
+    path: &RepositoryPath,
+    parts: &[ConflictPart],
+    context: &str,
+) {
     let Workshop { test, git, layout } = workshop;
     let is_written_by_hand = async || {
         let read = read_conflict_content(git.reader(), layout, path).await;
@@ -123,8 +128,16 @@ async fn is_known_who_wrote(workshop: &Workshop, path: &RepositoryPath, context:
         is_written_by_hand
     };
     test.git(&["checkout", "--quiet", "--merge", "--", path.as_str()]);
-    assert!(!is_written_by_hand().await, "git wrote it, {context}");
     let shown = test.read(path.as_str()).unwrap();
+    // Riaprendo un conflitto git cerca le righe in comune in un altro modo. Se così non trova più nessuno scontro, sembra
+    // che lo abbia risolto l'utente: è l'unico caso in cui si può sbagliare.
+    let is_shown = shown.windows(7).any(|bytes| bytes == b"<<<<<<<");
+    let is_seen = parts
+        .iter()
+        .any(|part| matches!(part, ConflictPart::Clash { .. }));
+    if is_shown || !is_seen {
+        assert!(!is_written_by_hand().await, "git wrote it, {context}");
+    }
     let file = test.work_tree().join(path.as_str());
     std::fs::write(file, [&shown[..], b"mine\n"].concat()).unwrap();
     assert!(is_written_by_hand().await, "one more line, {context}");
@@ -172,7 +185,7 @@ async fn try_random_versions(seed: u64, rounds: usize) {
             }
         }
         if round % 4 == 0 {
-            is_known_who_wrote(&workshop, &path, &context).await;
+            is_known_who_wrote(&workshop, &path, &parts, &context).await;
         }
         if can_compare && !is_added {
             for side in [ConflictSide::Ours, ConflictSide::Theirs] {

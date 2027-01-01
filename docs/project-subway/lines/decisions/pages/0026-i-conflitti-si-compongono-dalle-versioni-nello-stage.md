@@ -51,3 +51,9 @@ prendere ciò che si scontra, chi scrive il file, e con che cosa si modifica il 
 - Limiti che restano. Un editor che tiene aperto il file, e ci scrive qualche istante dopo la fine di una scelta,
   scrive in quello di prima. E dove il disco non distingue le maiuscole due nomi come `Readme.txt` e `README.txt` sono
   un file solo: eliminandone uno dalla cartella sparisce anche l'altro, come con `git`, ma lo stage lo ha ancora.
+- Riaprendo un conflitto `git` cerca le righe in comune in un modo diverso da quando unisce due commit. Se così lo
+  scontro sparisce, l'editor dice a torto che il file è stato corretto a mano. È successo una volta su 900, con testi a
+  caso pieni di righe uguali.
+- Avviare un programma costa circa 10 ms, e gli altri intanto aspettano. Perciò un conflitto si legge con sei comandi, a
+  gruppi: il confronto fra le due versioni si chiede solo se uno scontro si può dividere, e ciò che avrebbe scritto
+  `git` solo se il file mostra altro.

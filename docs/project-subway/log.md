@@ -157,3 +157,4 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2027-01-01] reports/update | Le prove del pull ripetute dopo l'editor dei conflitti: 13.508 casi, nessuna riga persa
 ## [2027-01-01] lessons/update | Una regola sola: una serie che non si lancia resta indietro, e un allarme falso non si spegne con un'eccezione
 ## [2027-01-01] roadmap/update | Fase 4: raggiunti quattro criteri su cinque, manca la misura di un conflitto di 2.000 righe
+## [2027-01-01] decisions/update | 0026: un conflitto si legge con sei comandi a gruppi; riaprendolo git può non vedere più lo scontro
