@@ -5,7 +5,6 @@ use talea_core::{
 };
 
 use super::encoding::encoding_of;
-use crate::conflicts::is_merged_by_line;
 use crate::difference::{LARGEST_BYTES, version_of};
 use crate::error::GitError;
 use crate::object_id::ObjectId;
@@ -37,11 +36,13 @@ pub struct Content {
 }
 
 impl Versions {
-    /// Al loro posto il motivo, se si può scegliere solo una versione intera.
+    /// Al loro posto il motivo, se si può scegliere solo una versione intera. `is_merged` dice se il file si unisce riga
+    /// per riga.
     pub async fn read(
         git: &Git,
         repository: &RepositoryLayout,
         conflict: &StagedFile,
+        is_merged: impl Future<Output = Result<bool, GitError>>,
     ) -> Result<Result<Self, WholeReason>, GitError> {
         let version = |number| conflict.version(number).map(Entry::registered);
         let (Some(ours), base, Some(theirs)) = (version(OURS), version(BASE), version(THEIRS))
@@ -58,10 +59,8 @@ impl Versions {
         }
         let objects: Vec<_> = known().map(|version| version.object).collect();
         // Quasi sempre servono tutti e due: insieme arrivano nel tempo di uno.
-        let (is_merged, contents) = tokio::join!(
-            is_merged_by_line(git, repository, conflict.path()),
-            read_contents(git, repository, &objects),
-        );
+        let (is_merged, contents) =
+            tokio::join!(is_merged, read_contents(git, repository, &objects));
         if !is_merged? {
             return Ok(Err(WholeReason::KeptWhole));
         }

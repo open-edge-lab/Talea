@@ -109,6 +109,27 @@ fn merged_by_git(test: &TestRepository, versions: &[String; 3], side: ConflictSi
     std::fs::read_to_string(test.parent().join("ours")).unwrap()
 }
 
+/// Ciò che git scrive nella cartella si riconosce, e si nota anche una sola riga aggiunta dall'utente.
+async fn is_known_who_wrote(workshop: &Workshop, path: &RepositoryPath, context: &str) {
+    let Workshop { test, git, layout } = workshop;
+    let is_written_by_hand = async || {
+        let read = read_conflict_content(git.reader(), layout, path).await;
+        let ConflictContent::Text {
+            is_written_by_hand, ..
+        } = read.expect(context)
+        else {
+            panic!("not text, {context}");
+        };
+        is_written_by_hand
+    };
+    test.git(&["checkout", "--quiet", "--merge", "--", path.as_str()]);
+    assert!(!is_written_by_hand().await, "git wrote it, {context}");
+    let shown = test.read(path.as_str()).unwrap();
+    let file = test.work_tree().join(path.as_str());
+    std::fs::write(file, [&shown[..], b"mine\n"].concat()).unwrap();
+    assert!(is_written_by_hand().await, "one more line, {context}");
+}
+
 async fn try_random_versions(seed: u64, rounds: usize) {
     let test = TestRepository::with_commit();
     let can_compare = merges_files_alike(&test);
@@ -149,6 +170,9 @@ async fn try_random_versions(seed: u64, rounds: usize) {
             if let ConflictPart::Clash { ours, theirs, .. } = part {
                 assert_ne!(ours, theirs, "nothing to choose, {context}");
             }
+        }
+        if round % 4 == 0 {
+            is_known_who_wrote(&workshop, &path, &context).await;
         }
         if can_compare && !is_added {
             for side in [ConflictSide::Ours, ConflictSide::Theirs] {

@@ -9,6 +9,7 @@ mod joining;
 mod versions;
 mod written;
 
+use std::future::ready;
 use std::ops::Range;
 
 use talea_core::{
@@ -16,20 +17,21 @@ use talea_core::{
     TextEncoding, WholeReason,
 };
 
-use self::changes::{Counted, read_changes};
+use self::changes::{Comparison, compare};
 use self::encoding::decode;
 pub(crate) use self::encoding::encode;
-use self::joining::{Changes, Piece, Texts, join};
+use self::joining::{Changes, Piece, Texts, can_be_divided, join};
 pub(crate) use self::versions::Versions;
-use self::versions::{Content, kind_of, lines_of, source_of};
+use self::versions::{kind_of, lines_of, source_of};
 pub(crate) use self::written::Written;
 use crate::chosen_versions::ChosenVersions;
 use crate::conflict_state::ConflictState;
+use crate::conflicts::is_merged_by_line;
 use crate::error::GitError;
 use crate::hand_written::is_as_shown;
 use crate::hashing::{Purpose, hash_as_registered};
 use crate::runner::Git;
-use crate::staged_file::{SETTLED, StagedFile};
+use crate::staged_file::{BASE, OURS, SETTLED, StagedFile, THEIRS};
 use crate::work_file::WorkFile;
 
 /// Con più pezzi di così nessuno sceglierebbe uno per uno, e la pagina che li mostra tutti si bloccherebbe.
@@ -41,28 +43,38 @@ pub async fn read_conflict_content(
     repository: &RepositoryLayout,
     path: &RepositoryPath,
 ) -> Result<ConflictContent, GitError> {
-    let state = ConflictState::read(git, repository, path).await?;
+    // Il tempo se ne va avviando programmi, uno alla volta: si avviano solo quelli che servono, e nessuno aspetta ciò di
+    // cui può fare a meno.
+    let (state, is_merged) = tokio::join!(
+        ConflictState::read(git, repository, path),
+        is_merged_by_line(git, repository, path),
+    );
+    let state = state?;
     let conflict = state.versions(git, repository).await?;
-    let versions = match Versions::read(git, repository, &conflict).await? {
-        Ok(versions) => versions,
-        Err(reason) => return whole(git, repository, &state, &conflict, reason).await,
+    let versions = Versions::read(git, repository, &conflict, ready(is_merged));
+    let versions = async { versions.await?.map_err(Stop::Whole) };
+    // Se poi il file si può scegliere solo intero, il confronto si ferma dov'è: conta il motivo, non com'è andato.
+    let comparisons = async { Ok(Comparisons::read(git, repository, &conflict).await) };
+    let (versions, comparisons) = match tokio::try_join!(versions, comparisons) {
+        Ok(both) => both,
+        Err(Stop::Whole(reason)) => {
+            return whole(git, repository, &state, &conflict, reason).await;
+        }
+        Err(Stop::Failed(error)) => return Err(error),
     };
     let written = Written::read(repository, path)?;
-    let (pieces, is_shown) = tokio::try_join!(
-        split(git, repository, &versions),
-        written.shows_both(git, repository, &versions),
-    )?;
+    let file = Described::of(&versions);
+    let pieces = split(git, repository, &versions, &file, &comparisons?).await?;
     if pieces.len() > MOST_PIECES {
         return whole(git, repository, &state, &conflict, WholeReason::TooLarge).await;
     }
-    let file = Described::of(&versions);
-    let sides = [ConflictSide::Ours, ConflictSide::Theirs];
-    let chosen = || {
-        sides
-            .iter()
-            .any(|side| written.is_like(&file.favoring(&pieces, *side)))
-    };
-    let is_written_by_hand = !is_shown && !written.is_one_of(&versions) && !chosen();
+    let chosen =
+        [ConflictSide::Ours, ConflictSide::Theirs].map(|side| file.favoring(&pieces, side));
+    let [ours, theirs] = &chosen;
+    let is_known = written.shows_only(ours, theirs)
+        || written.is_one_of(&versions)
+        || chosen.iter().any(|text| written.is_like(text));
+    let is_written_by_hand = !is_known && !written.shows_both(git, repository, &versions).await?;
     Ok(ConflictContent::Text {
         is_written_by_hand: is_written_by_hand || is_staged_by_hand(repository, &state, &conflict),
         encoding: versions.encoding,
@@ -125,38 +137,65 @@ async fn whole(
     })
 }
 
+/// Perché non si finisce di leggere un file diviso in parti.
+enum Stop {
+    Whole(WholeReason),
+    Failed(GitError),
+}
+
+impl From<GitError> for Stop {
+    fn from(error: GitError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+/// Che cosa hanno cambiato le due parti della versione di partenza. Manca se non c'era.
+struct Comparisons(Option<[Comparison; 2]>);
+
+impl Comparisons {
+    /// Basta sapere quali sono le versioni, e non serve averle lette.
+    async fn read(
+        git: &Git,
+        repository: &RepositoryLayout,
+        conflict: &StagedFile,
+    ) -> Result<Self, GitError> {
+        let objects = [BASE, OURS, THEIRS].map(|number| conflict.version(number));
+        let [Some(base), Some(ours), Some(theirs)] = objects else {
+            return Ok(Self(None));
+        };
+        let (ours, theirs) = tokio::try_join!(
+            compare(git, repository, base.object, ours.object),
+            compare(git, repository, base.object, theirs.object),
+        )?;
+        Ok(Self(Some([ours, theirs])))
+    }
+}
+
 async fn split(
     git: &Git,
     repository: &RepositoryLayout,
     versions: &Versions,
+    file: &Described<'_>,
+    comparisons: &Comparisons,
 ) -> Result<Vec<Piece>, GitError> {
-    let file = Described::of(versions);
-    let count = |content: &Content, lines: &[&[u8]]| Counted {
-        object: content.object,
-        lines: lines.len(),
-    };
-    let ours = count(&versions.ours, &file.ours);
-    let theirs = count(&versions.theirs, &file.theirs);
-    let base = versions.base.as_ref().map(|base| count(base, &file.base));
-    let since_base = async |version: Counted| match base {
-        Some(base) => read_changes(git, repository, base, version).await,
-        None => Ok(Vec::new()),
-    };
-    let (from_ours, from_theirs, between) = tokio::try_join!(
-        since_base(ours),
-        since_base(theirs),
-        read_changes(git, repository, ours, theirs),
-    )?;
+    let (base, ours, theirs) = (file.base.len(), file.ours.len(), file.theirs.len());
+    let mut changes = Changes::default();
+    if let Comparisons(Some([from_ours, from_theirs])) = comparisons {
+        changes.ours = from_ours.changes(base, ours)?;
+        changes.theirs = from_theirs.changes(base, theirs)?;
+    }
     let texts = Texts {
         ours: &file.ours,
         theirs: &file.theirs,
-        base: base.map(|base| base.lines),
+        base: versions.base.as_ref().map(|_| base),
     };
-    let changes = Changes {
-        ours: from_ours,
-        theirs: from_theirs,
-        between,
-    };
+    let pieces = join(texts, &changes);
+    if !can_be_divided(texts, &pieces) {
+        return Ok(pieces);
+    }
+    let objects = (versions.ours.object, versions.theirs.object);
+    let between = compare(git, repository, objects.0, objects.1).await?;
+    changes.between = Some(between.changes(ours, theirs)?);
     Ok(join(texts, &changes))
 }
 

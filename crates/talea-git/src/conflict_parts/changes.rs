@@ -31,25 +31,22 @@ pub struct Change {
     pub after: Range<usize>,
 }
 
-/// Un contenuto, e di quante righe è fatto.
-#[derive(Debug, Clone, Copy)]
-pub struct Counted {
-    pub object: ObjectId,
-    pub lines: usize,
-}
+/// Che cosa risponde git confrontando due contenuti. Per chiederglielo basta sapere quali sono, per capire la risposta
+/// bisogna averli letti. Vuota se sono lo stesso.
+#[derive(Debug)]
+pub struct Comparison(Vec<u8>);
 
-/// I cambiamenti da un contenuto all'altro, in ordine. Fra uno e il seguente c'è sempre almeno una riga uguale.
-pub async fn read_changes(
+pub async fn compare(
     git: &Git,
     repository: &RepositoryLayout,
-    before: Counted,
-    after: Counted,
-) -> Result<Vec<Change>, GitError> {
-    if before.object == after.object {
-        return Ok(Vec::new());
+    before: ObjectId,
+    after: ObjectId,
+) -> Result<Comparison, GitError> {
+    if before == after {
+        return Ok(Comparison(Vec::new()));
     }
     let compare = |algorithm: &str| {
-        let objects = [before.object, after.object].map(|object| object.to_string());
+        let objects = [before, after].map(|object| object.to_string());
         let arguments = OPTIONS.iter().map(|option| (*option).to_owned());
         let arguments = arguments.chain([format!("--diff-algorithm={algorithm}")]);
         let arguments = arguments.chain(objects).chain(["--".to_owned()]);
@@ -60,10 +57,18 @@ pub async fn read_changes(
         Err(GitError::TimedOut { .. }) => compare("myers").output().await?,
         output => output?,
     };
-    parse(&output, before.lines, after.lines).ok_or_else(|| GitError::InvalidOutput {
-        command: COMMAND,
-        reason: "the changes do not match the files".to_owned(),
-    })
+    Ok(Comparison(output))
+}
+
+impl Comparison {
+    /// I cambiamenti dal primo contenuto al secondo, che hanno queste righe. Sono in ordine, e fra uno e il seguente c'è
+    /// sempre almeno una riga uguale.
+    pub fn changes(&self, before: usize, after: usize) -> Result<Vec<Change>, GitError> {
+        parse(&self.0, before, after).ok_or_else(|| GitError::InvalidOutput {
+            command: COMMAND,
+            reason: "the changes do not match the files".to_owned(),
+        })
+    }
 }
 
 /// Niente se le intestazioni non stanno insieme, o non stanno nei file.

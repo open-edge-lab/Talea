@@ -5,6 +5,7 @@ use talea_core::{ConflictVersion, RepositoryLayout, Resolution};
 use crate::conflict_change::ConflictChange;
 use crate::conflict_parts::{Versions, Written, encode};
 use crate::conflict_state::ConflictState;
+use crate::conflicts::is_merged_by_line;
 use crate::error::GitError;
 use crate::hashing::store_content;
 use crate::registered::Registered;
@@ -33,7 +34,8 @@ impl ConflictChange {
         if Written::read(repository, path)?.version_with(&state, &conflict) != *composed.version {
             return Err(outdated(format!("{path} has changed in the meantime")));
         }
-        let versions = Versions::read(git.reader(), repository, &conflict).await?;
+        let is_merged = is_merged_by_line(git.reader(), repository, path);
+        let versions = Versions::read(git.reader(), repository, &conflict, is_merged).await?;
         let versions = versions
             .map_err(|reason| outdated(format!("{path} cannot be joined by line: {reason:?}")))?;
         let content = encode(composed.text, versions.encoding);

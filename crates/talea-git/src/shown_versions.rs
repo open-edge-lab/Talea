@@ -31,8 +31,7 @@ impl<'a> ShownVersions<'a> {
     pub fn read(content: &'a [u8]) -> Option<Self> {
         let mut shown = Self::default();
         let (mut place, mut length, mut clashes) = (Place::Everyone, 0, 0);
-        for line in content.split(|byte| *byte == b'\n') {
-            let line = line.strip_suffix(b"\r").unwrap_or(line);
+        for line in unended_lines(content) {
             let is_marker = |sign: u8| marker_length(line, sign) == Some(length);
             place = match place {
                 Place::Everyone => {
@@ -69,6 +68,13 @@ impl<'a> ShownVersions<'a> {
         (clashes > 0 && place == Place::Everyone).then_some(shown)
     }
 
+    /// Vero se, tenendo sempre la stessa versione, si leggono questi due testi: allora non contiene altro. Se mostra
+    /// anche quella di partenza non lo dice, perché può averla cambiata l'utente.
+    pub fn are(&self, ours: &[u8], theirs: &[u8]) -> bool {
+        let is_same = |shown: &[&[u8]], text| shown.iter().copied().eq(unended_lines(text));
+        !self.has_base && is_same(&self.ours, ours) && is_same(&self.theirs, theirs)
+    }
+
     fn add(&mut self, place: Place, line: &'a [u8]) {
         let versions = [
             (Place::Ours, &mut self.ours),
@@ -81,6 +87,12 @@ impl<'a> ShownVersions<'a> {
             }
         }
     }
+}
+
+/// Le righe di un testo, senza guardare come vanno a capo.
+pub fn unended_lines(content: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let lines = content.split(|byte| *byte == b'\n');
+    lines.map(|line| line.strip_suffix(b"\r").unwrap_or(line))
 }
 
 /// Quanto è lungo il segno con cui comincia una riga. Niente se non è un segno: dopo può esserci solo un nome.
@@ -134,6 +146,18 @@ mod tests {
         assert!(are_same(apart, together));
         let half_resolved = b"1\n}\n<<<<<<< a\n3\n=======\n4\n>>>>>>> b\n";
         assert!(!are_same(apart, half_resolved));
+    }
+
+    #[test]
+    fn nothing_but_the_two_versions_is_shown() {
+        let are = |content, ours: &[u8], theirs: &[u8]| {
+            ShownVersions::read(content).unwrap().are(ours, theirs)
+        };
+        assert!(are(WRITTEN, b"a\nmine\nb\n", b"a\r\ntheirs\r\nb\r\n"));
+        assert!(!are(WRITTEN, b"a\nmine\nb\n", b"a\nmine\nb\n"));
+        assert!(!are(WRITTEN, b"a\nmine\n", b"a\ntheirs\n"));
+        let with_base = b"<<<<<<< a\n1\n||||||| b\n0\n=======\n2\n>>>>>>> c\n";
+        assert!(!are(with_base, b"1\n", b"2\n"), "the first one is unknown");
     }
 
     #[test]

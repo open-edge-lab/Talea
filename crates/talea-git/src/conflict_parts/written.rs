@@ -10,6 +10,7 @@ use crate::difference::{LARGEST_BYTES, version_of};
 use crate::error::GitError;
 use crate::hand_written::is_shown_by_git;
 use crate::runner::Git;
+use crate::shown_versions::{ShownVersions, unended_lines};
 use crate::staged_file::StagedFile;
 use crate::stamps::read_stamp;
 use crate::work_file::WorkFile;
@@ -45,6 +46,15 @@ impl Written {
         Ok(Self::Other(format!("{found:?} {:?}", read_stamp(&file))))
     }
 
+    /// Vero se mostra insieme questi due testi, e niente altro: basta leggerlo. Se no può averli scritti git in un altro
+    /// modo, e lo dice [`Self::shows_both`].
+    pub fn shows_only(&self, ours: &[u8], theirs: &[u8]) -> bool {
+        let Self::File(content) = self else {
+            return false;
+        };
+        ShownVersions::read(content).is_some_and(|shown| shown.are(ours, theirs))
+    }
+
     /// Vero se mostra insieme le due versioni, come le ha scritte git.
     pub async fn shows_both(
         &self,
@@ -71,11 +81,7 @@ impl Written {
 
     /// Vero se ha le stesse righe: nella cartella può andare a capo in un altro modo.
     pub fn is_like(&self, content: &[u8]) -> bool {
-        let lines = |content| {
-            let lines = <[u8]>::split(content, |byte: &u8| *byte == b'\n');
-            lines.map(|line| line.strip_suffix(b"\r").unwrap_or(line))
-        };
-        matches!(self, Self::File(written) if lines(written).eq(lines(content)))
+        matches!(self, Self::File(written) if unended_lines(written).eq(unended_lines(content)))
     }
 
     /// Riconosce tutto ciò che si è visto: cambia se cambia una versione o il file, se il conflitto viene risolto e se
