@@ -8,8 +8,10 @@ use tokio::sync::oneshot;
 
 use super::ProcessError;
 
-/// Più di quanto tenga una pipe, su ogni sistema.
-pub(crate) const MORE_THAN_A_PIPE: usize = 256 * 1024;
+/// Più di quanto tenga una pipe. Su Windows sono 64 KB, e lì git legge una lettera alla volta: con 256 ogni file messo in
+/// stage aspettava venti millisecondi in più. Altrove leggere non costa nulla, e dove le pagine di memoria sono più
+/// grandi una pipe arriva a 256.
+pub(crate) const MORE_THAN_A_PIPE: usize = if cfg!(windows) { 96 } else { 256 } * 1024;
 
 /// Un testo che si decide mentre il processo aspetta di riceverlo.
 #[derive(Debug)]
