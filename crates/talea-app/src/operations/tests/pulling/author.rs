@@ -34,7 +34,8 @@ impl Author {
 /// In ogni file in conflitto tiene la versione della stessa persona, o di tutte e due. Restituisce i file che ha composto
 /// riga per riga: gli altri li ha scelti interi.
 pub async fn choose_everywhere(bench: &Bench, author: Author) -> Result<Value, ErrorCode> {
-    let status = bench.status().await;
+    // Anche questa lettura può non riuscire: l'utente se lo sente dire, e non sceglie nulla.
+    let status = bench.try_call("repo.status", json!({})).await?;
     let sides = author.sides(&status["paused"]);
     let mut composed = Vec::new();
     for file in status["conflicted"].as_array().unwrap() {
