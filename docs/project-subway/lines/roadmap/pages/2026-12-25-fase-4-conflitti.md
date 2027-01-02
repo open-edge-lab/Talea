@@ -28,9 +28,12 @@ nel momento più delicato di un'unione.
 - [x] Un'unione, un rebase, uno stash e un pull con conflitti si concludono dentro Talea
 - [x] Il risultato riletto da `git` è identico a ciò che si vede, fine riga e codifica compresi
 - [x] Un file salvato da un altro programma mentre si sceglie non viene mai sostituito
-- [ ] Un conflitto di 2.000 righe si apre entro 200 ms
+- [x] Un conflitto di 2.000 righe si apre entro 200 ms
 
 ## Notes / open questions
+
+Un conflitto di 2.000 righe si apre in 164-191 ms. Con lo stile `diff3`, o con delle righe uguali dentro uno scontro, si
+superano i 200: vedi le [misure](../../../../measurements.md).
 
 I dati vengono dagli stage 1, 2 e 3 dell'indice, non dai marcatori scritti nel file.
 

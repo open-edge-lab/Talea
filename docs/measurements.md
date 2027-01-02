@@ -10,7 +10,71 @@ npm run measure -- <repository>
 
 I tempi sono la mediana di 15 ripetizioni e dipendono da quanto il PC è occupato: le righe di
 riferimento dicono quanto ci mette `git` da solo nello stesso momento. Le misure lavorano su una
-cartella dei dati temporanea e non modificano il repository indicato.
+cartella dei dati temporanea e non modificano il repository indicato. Due versioni si confrontano solo alternandole:
+[misurate in momenti diversi](project-subway/lines/lessons/pages/2027-01-02-due-versioni-si-misurano-a-coppie.md) una
+più lenta può sembrare uguale.
+
+## Fase 4 — 2 gennaio 2027
+
+Stesso PC e stessi repository della Fase 3, con il PC altrettanto libero.
+
+| Dal clic dell'utente, nella finestra | Misurato | Obiettivo |
+|---|---:|---:|
+| Un conflitto di 2.000 righe si apre, con venti scontri | 169 ms | 200 ms |
+| Lo stesso, se si scontrano tutte le righe | 185 ms | 200 ms |
+| Un tasto in un pezzo di 2.000 righe | 24 ms | |
+| Un file passa in stage | 257 ms | 250 ms |
+| Il commit compare nel grafo, senza hook | 482 ms | 600 ms |
+| Un commit annullato sparisce dal grafo | 355 ms | 400 ms |
+| Un'unione senza conflitti compare nel grafo | 815 ms | 800 ms |
+| Prime righe del grafo | 248 ms | 300 ms |
+| Storia completa | 689 ms | 1 s |
+| Un commit fatto da un altro programma compare dopo | 338 ms | 1 s |
+| Scorrimento: fotogrammi in ritardo | 2 su 177 | |
+
+| Un pull, senza contare la rete | Misurato | Obiettivo |
+|---|---:|---:|
+| 3 commit, nessuna modifica d'intralcio | 863 ms | 800 ms |
+| 3 commit che toccano 4 file con modifiche non ancora in un commit | 2,7 s | 2,5 s |
+| Annullarlo, modifiche comprese | 2,2 s | |
+| Riferimento: `git stash`, `merge` e `stash pop` dal terminale | 1,5 s | |
+
+| Peso | Misurato | Obiettivo |
+|---|---:|---:|
+| Eseguibile `talea`, interfaccia compresa | 14,3 MB | 15 MB |
+| Eseguibile della finestra | 18,4 MB | |
+| Memoria del servizio a riposo | 6,0 MB | 30 MB |
+| Memoria del servizio con il repository aperto | 12,9 MB | 40 MB |
+| Memoria della finestra con il repository aperto, solo Talea | 18,0 MB | |
+| Memoria della finestra con il repository aperto, WebView compresa | 292 MB | |
+
+| Tempo del servizio | Misurato |
+|---|---:|
+| Riferimento: una chiamata a `git` dal terminale | 36 ms |
+| Riferimento: `git status` dal terminale | 84 ms |
+| Riferimento: la stessa unione dal terminale | 224 ms |
+| `repo.open` | 36 ms |
+| `repo.status` | 146 ms |
+| `refs.list` | 57 ms |
+
+**Un conflitto alla prima misura si apriva in 242-252 ms.** Il motore avviava otto programmi in tre gruppi, uno dopo
+l'altro; ora sono sei in due gruppi. In otto misure a PC libero è rimasto fra 164 e 191 ms, e fra 185 e 210 se si
+scontrano tutte le righe. Serve un programma in più se dentro uno scontro ci sono almeno quattro righe uguali di fila, e
+un altro con lo stile `diff3`. Lì il motore da solo passa da 146 ms a 190-240, e l'obiettivo si supera.
+
+**Un file in stage** era salito a 285 ms. Mentre `git` ha già prenotato lo stage si controlla che il file non sia in
+conflitto, e per farlo aspettare gli si consegna più di quanto stia in una pipe: erano 256 KB, che su Windows legge una
+lettera alla volta in venti millisecondi. Ne bastano 96. Rispetto alla Fase 3 ne restano in media sei in più, su 32
+misure per versione.
+
+**Un'unione supera l'obiettivo di poco, e non per questa fase.** Alternate nello stesso momento, questa versione e quella
+della Fase 3 ci mettono lo stesso: 852 e 855 ms, su 24 unioni ciascuna in finestre appena aperte. Il prossimo risparmio
+è leggere lo stato dei file mentre si calcola che cosa cambierà, invece che dopo.
+
+**Un pull con modifiche d'intralcio** dura un quarto in meno rispetto alla Fase 3: alternati, 3,3 secondi invece di 4,4,
+rete compresa. Manca ancora poco all'obiettivo.
+
+**L'eseguibile è cresciuto di 2,6 MB**, e sotto l'obiettivo ne restano 0,7.
 
 ## Fase 3, prima parte — 28 dicembre 2026
 

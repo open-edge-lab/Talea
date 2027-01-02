@@ -4,7 +4,7 @@ date: 2026-12-28
 categories: [process]
 tags: [prove, perdita-di-dati]
 status: active
-links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-28-l-eccezione-di-una-prova-nasconde-un-difetto, reports/2026-12-28-prove-del-pull] }
+links: { related: [decisions/0019-un-pull-toglie-solo-cio-che-intralcia, lessons/2026-12-26-le-correzioni-vanno-riviste, lessons/2026-12-28-l-eccezione-di-una-prova-nasconde-un-difetto, lessons/2027-01-02-un-attesa-fissa-non-dice-che-git-ha-finito, reports/2026-12-28-prove-del-pull] }
 ---
 
 # Una regola sola, provata su migliaia di casi, trova ciò che le revisioni non vedono

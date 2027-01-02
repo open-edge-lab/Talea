@@ -42,6 +42,8 @@ See [schema](../../schema.md#lessons) for inclusion criteria.
 - [Una regola sola, provata su migliaia di casi, trova ciò che le revisioni non vedono](pages/2026-12-28-una-regola-sola-per-migliaia-di-casi.md) — prove, perdita-di-dati — un'operazione con tre dimensioni indipendenti e una regola che vale sempre
 - [L'eccezione scritta in una prova nascondeva proprio il difetto peggiore](pages/2026-12-28-l-eccezione-di-una-prova-nasconde-un-difetto.md) — prove, revisione — un `if` in una prova che toglie un controllo in un caso intero
 - [Un commit nato per sbaglio è meglio impedirlo che riconoscerlo](pages/2026-12-30-impedire-e-meglio-che-riconoscere.md) — git, perdita-di-dati, revisione — una regola che cerca le tracce di qualcosa, e a ogni revisione ha bisogno di un'eccezione
+- [Una versione più lenta sembrava uguale, perché era stata misurata in un altro momento](pages/2027-01-02-due-versioni-si-misurano-a-coppie.md) — prestazioni, misure, windows — un tempo peggiore di poco, e una spiegazione comoda che nessuno ha misurato
+- [Una prova cadeva solo con il PC occupato, e l'errore non parlava di tempo](pages/2027-01-02-un-attesa-fissa-non-dice-che-git-ha-finito.md) — prove, windows, linux, concorrenza — un `sleep` in una prova, dopo aver lasciato solo un altro programma
 
 ## decision
 

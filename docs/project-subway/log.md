@@ -158,3 +158,6 @@ The format is grep/awk-friendly. Conventions follow Karpathy's "LLM Wiki"
 ## [2027-01-01] lessons/update | Una regola sola: una serie che non si lancia resta indietro, e un allarme falso non si spegne con un'eccezione
 ## [2027-01-01] roadmap/update | Fase 4: raggiunti quattro criteri su cinque, manca la misura di un conflitto di 2.000 righe
 ## [2027-01-01] decisions/update | 0026: un conflitto si legge con sei comandi a gruppi; riaprendolo git può non vedere più lo scontro
+## [2027-01-02] lessons/ingest | Una versione più lenta sembrava uguale, perché era stata misurata in un altro momento
+## [2027-01-02] lessons/ingest | Una prova cadeva solo con il PC occupato, e l'errore non parlava di tempo
+## [2027-01-02] roadmap/update | Fase 4: raggiunto anche l'ultimo criterio, un conflitto di 2.000 righe si apre in 164-191 ms
