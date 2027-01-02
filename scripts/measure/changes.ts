@@ -64,12 +64,14 @@ async function measureAll(page: Page): Promise<Measures> {
     await wait(PAUSE_MS);
   }
   const references = page.getByRole('navigation', { name: 'Riferimenti' });
+  const merged = row("Merge branch 'topic'");
   for (let number = 0; number < REPETITIONS; number += 1) {
     await references.getByTitle('topic').click({ button: 'right' });
     const merging = page.getByRole('menuitem', { name: /^Unisci topic/ });
-    merge?.push(await timeOf(merging, row("Merge branch 'topic'")));
+    merge?.push(await timeOf(merging, merged));
     await wait(PAUSE_MS);
-    await undoing.click();
+    // Finché non è annullata, il menu giustamente non propone di unirlo di nuovo.
+    await timeOf(undoing, merged, 'disappears');
     await wait(2 * PAUSE_MS);
   }
   return { stage: stage ?? [], commit: commit ?? [], undo: undo ?? [], merge: merge ?? [] };
