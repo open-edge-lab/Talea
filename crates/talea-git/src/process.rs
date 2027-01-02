@@ -25,6 +25,11 @@ use crate::text::without_passwords;
 const STDERR_LIMIT_BYTES: u64 = 64 * 1024;
 const READ_BUFFER_BYTES: usize = 64 * 1024;
 
+/// Tempo concesso a un comando che di solito risponde subito. Durante le prove il PC può essere molto più occupato: con
+/// un altro programma che prende tutto il processore, `git --exec-path` ci ha messo quaranta secondi.
+pub(crate) const TIME_TO_ANSWER: Duration =
+    Duration::from_secs(if cfg!(feature = "faults") { 180 } else { 30 });
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ProcessLimits {
     pub(crate) time: Duration,

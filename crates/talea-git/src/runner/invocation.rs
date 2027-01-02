@@ -7,12 +7,11 @@ use std::time::Duration;
 
 use talea_core::{CommitId, RepositoryLayout};
 
-use crate::process::ProcessLimits;
+use crate::process::{ProcessLimits, TIME_TO_ANSWER};
 use crate::work_file::is_link;
 
 pub const READ_LIMITS: ProcessLimits = ProcessLimits {
-    // Durante le prove il PC può essere molto più occupato di così.
-    time: Duration::from_secs(if cfg!(feature = "faults") { 180 } else { 30 }),
+    time: TIME_TO_ANSWER,
     stdout_bytes: 64 * 1024 * 1024,
 };
 

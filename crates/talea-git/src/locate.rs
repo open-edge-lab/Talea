@@ -4,17 +4,16 @@ use std::borrow::Cow;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::error::GitError;
-use crate::process::{self, Bond, Console, ProcessLimits, ProcessRequest};
+use crate::process::{self, Bond, Console, ProcessLimits, ProcessRequest, TIME_TO_ANSWER};
 use crate::version::GitVersion;
 
 const EXECUTABLE: &str = if cfg!(windows) { "git.exe" } else { "git" };
 
 const PROBE_LIMITS: ProcessLimits = ProcessLimits {
     // Appena acceso, un PC lento può metterci parecchio anche solo a leggere l'eseguibile.
-    time: Duration::from_secs(30),
+    time: TIME_TO_ANSWER,
     stdout_bytes: 16 * 1024,
 };
 
