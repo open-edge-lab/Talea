@@ -129,12 +129,13 @@ impl HostingServer {
             git: Arc::clone(&git),
             accesses: Accesses::default(),
         }));
-        let served = Arc::clone(&site);
-        let repositories = Arc::clone(&git);
-        // Il processo della prova finisce senza aspettarlo.
+        // Il processo della prova finisce senza aspettarlo. Se il servizio fosse suo, nessuno ne eliminerebbe la cartella.
+        let (served, repositories) = (Arc::downgrade(&site), Arc::downgrade(&git));
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (site, git) = (Arc::clone(&served), Arc::clone(&repositories));
+                let (Some(site), Some(git)) = (served.upgrade(), repositories.upgrade()) else {
+                    return;
+                };
                 thread::spawn(move || serve(&site, &git, stream));
             }
         });
