@@ -1,7 +1,5 @@
 //! Talea che si chiude, o un hook interrotto, nel momento peggiore.
 
-use std::time::Duration;
-
 use serde_json::{Value, json};
 use talea_core::ErrorCode;
 use talea_git::faults::{Fault, Faults, Step};
@@ -14,7 +12,7 @@ use super::bench::{
 };
 
 /// Chiude Talea appena un hook crea `running`; git finisce comunque il suo comando.
-fn closed_during(
+pub(super) fn closed_during(
     test: TestRepository,
     hook: (&str, &str),
     prepare: &[(&str, Value)],
@@ -40,18 +38,7 @@ fn closed_during(
     });
     runtime.shutdown_background();
     let test = bench.test;
-    // Dopo l'hook git ha ancora da scrivere: con il computer occupato può volerci un po'.
-    let is_busy = || {
-        let left = [".git/index.lock", ".git/rebase-merge"];
-        left.iter().any(|name| test.work_tree().join(name).exists())
-    };
-    for _ in 0..100 {
-        std::thread::sleep(Duration::from_millis(200));
-        if !is_busy() {
-            break;
-        }
-    }
-    std::thread::sleep(Duration::from_secs(1));
+    test.wait_for_git();
     let global = test.global_config();
     let global = global.to_str().unwrap();
     test.git(&["config", "--file", global, "--unset", "core.hooksPath"]);

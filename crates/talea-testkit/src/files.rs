@@ -41,6 +41,27 @@ pub fn link_folder(target: &Path, link: &Path) {
     assert!(made.status.success(), "{} was not created", link.display());
 }
 
+/// Vero se un programma lavora in questa cartella: finché c'è, Windows non lascia nemmeno chiedere di eliminarla.
+#[cfg(windows)]
+pub(crate) fn is_in_use(folder: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const DELETE: u32 = 0x0001_0000;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let mut options = fs::OpenOptions::new();
+    options.access_mode(DELETE);
+    options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    options.open(folder).is_err()
+}
+
+/// Vero se un programma lavora in questa cartella. Lo sa dire solo Linux.
+#[cfg(unix)]
+pub(crate) fn is_in_use(folder: &Path) -> bool {
+    let folder = fs::canonicalize(folder).expect("existing folder");
+    let processes = fs::read_dir("/proc").into_iter().flatten().flatten();
+    let mut places = processes.filter_map(|it| fs::read_link(it.path().join("cwd")).ok());
+    places.any(|place| place == folder)
+}
+
 pub(crate) fn copy_folder(from: &Path, to: &Path) {
     for entry in fs::read_dir(from).expect("readable folder") {
         let entry = entry.expect("entry of the folder");

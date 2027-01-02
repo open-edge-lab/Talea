@@ -14,11 +14,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+use std::thread;
 use std::time::Duration;
 
 use tempfile::TempDir;
 
-use self::files::copy_folder;
+use self::files::{copy_folder, is_in_use};
 pub use self::files::{link_folder, write_script};
 pub use self::git_server::{GitServer, Mischief};
 pub use self::hosting::{
@@ -34,6 +35,10 @@ const GLOBAL_CONFIG: &str = "[user]
 [commit]
 \tgpgsign = false
 ";
+
+/// Ogni quanto si guarda se un altro programma è andato avanti, e per quante volte: con il PC occupato può volerci molto.
+const PAUSE: Duration = Duration::from_millis(50);
+const LOOKS: usize = 3600;
 
 struct InstalledGit {
     program: PathBuf,
@@ -171,13 +176,28 @@ impl TestRepository {
     /// Aspetta che un programma avviato da git crei un file accanto alla cartella di lavoro.
     pub async fn wait_for(&self, name: &str) {
         let file = self.parent().join(name);
-        for _ in 0..600 {
+        for _ in 0..LOOKS {
             if file.exists() {
                 return;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(PAUSE).await;
         }
         panic!("{} never appeared", file.display());
+    }
+
+    /// Aspetta che git abbia finito, quando chi lo ha avviato non c'è più.
+    pub fn wait_for_git(&self) {
+        // Dove non si può sapere, gli si lascia un secondo.
+        if cfg!(target_os = "macos") {
+            thread::sleep(Duration::from_secs(1));
+        }
+        for _ in 0..LOOKS {
+            if !is_in_use(&self.work_tree) {
+                return;
+            }
+            thread::sleep(PAUSE);
+        }
+        panic!("a program never left {}", self.work_tree.display());
     }
 
     /// Contenuto di un file di lavoro, o `None` se manca.

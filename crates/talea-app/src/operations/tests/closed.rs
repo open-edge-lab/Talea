@@ -1,7 +1,5 @@
 //! Talea che si chiude nel mezzo di una modifica: riaprendola, il lavoro locale c'è ancora.
 
-use std::time::Duration;
-
 use serde_json::{Value, json};
 use talea_testkit::TestRepository;
 use tokio::runtime::Runtime;
@@ -9,40 +7,10 @@ use tokio::runtime::Runtime;
 use super::bench::{
     Bench, abandoned, done, merge_topic as merge, rebase_topic as rebase, with_two_stories,
 };
+use super::crashes::closed_during;
 
-/// Chiude Talea appena parte un hook dell'operazione, che git porta comunque a termine.
-fn closed_during(
-    test: TestRepository,
-    hook: &str,
-    prepare: &[(&str, Value)],
-    operation: &str,
-    input: Value,
-) -> TestRepository {
-    let runtime = Runtime::new().unwrap();
-    let bench = runtime.block_on(async {
-        let bench = Bench::new(test).await;
-        for (operation, input) in prepare {
-            bench.call(operation, input.clone()).await;
-        }
-        bench.user_hook(
-            hook,
-            "touch ../running; sleep 0.5; touch ../finished; exit 0",
-        );
-        tokio::select! {
-            outcome = bench.try_call(operation, input) => panic!("too fast: {outcome:?}"),
-            () = bench.test.wait_for("running") => {}
-        }
-        bench
-    });
-    runtime.shutdown_background();
-    let test = bench.test;
-    Runtime::new().unwrap().block_on(async {
-        test.wait_for("finished").await;
-        // Git ha ancora qualcosa da scrivere dopo l'hook.
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    });
-    test
-}
+/// Fa aspettare git abbastanza da chiudere Talea prima che vada avanti.
+const SLOW_HOOK: &str = "touch ../running; sleep 0.5; exit 0";
 
 fn work_in_progress() -> TestRepository {
     let test = with_two_stories();
@@ -75,16 +43,16 @@ fn assert_work_is_offered(test: TestRepository) {
 
 #[test]
 fn work_put_aside_for_a_rebase_is_offered_again() {
-    let test = work_in_progress();
-    let test = closed_during(test, "pre-rebase", &[], "rebase.start", rebase("put_aside"));
+    let (test, hook) = (work_in_progress(), ("pre-rebase", SLOW_HOOK));
+    let test = closed_during(test, hook, &[], "rebase.start", rebase("put_aside"));
     assert_work_is_offered(test);
 }
 
 #[test]
 fn work_is_not_lost_while_undoing() {
-    let test = work_in_progress();
+    let (test, hook) = (work_in_progress(), ("post-checkout", SLOW_HOOK));
     let prepare = [("merge.start", merge("put_aside"))];
-    let test = closed_during(test, "post-checkout", &prepare, "undo.last", json!({}));
+    let test = closed_during(test, hook, &prepare, "undo.last", json!({}));
     assert_work_is_offered(test);
 }
 
@@ -92,7 +60,7 @@ fn work_is_not_lost_while_undoing() {
 #[tokio::test]
 async fn a_change_is_finished_before_closing() {
     let bench = Bench::new(work_in_progress()).await;
-    bench.user_hook("post-checkout", "touch ../running; sleep 0.5; exit 0");
+    bench.user_hook("post-checkout", SLOW_HOOK);
     let input = json!({ "name": "topic", "localChanges": "put_aside" });
     tokio::select! {
         outcome = bench.try_call("branch.switch", input) => panic!("too fast: {outcome:?}"),
